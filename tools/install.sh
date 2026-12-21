@@ -479,18 +479,42 @@ use_plugin_path() {
 need_login=false
 
 # builds in the container (atomic distros); the files land in $builddir/stage and are copied to ~/.local after
+box_exists() {
+    case $boxtool in
+        toolbox) toolbox list -c 2>/dev/null | awk -v b="$box" '$2 == b { f = 1 } END { exit !f }' ;;
+        distrobox) distrobox list 2>/dev/null | awk -F'|' -v b="$box" '{ gsub(/ /, "", $2) } $2 == b { f = 1 } END { exit !f }' ;;
+    esac
+}
+box_create() {
+    case $boxtool in
+        toolbox) toolbox create --assumeyes --image "$boximage" "$box" ;;
+        distrobox) distrobox create --yes --name "$box" --image "$boximage" ;;
+    esac
+}
+# only ever removes the container called $box (kiri-build), never another one
+box_remove() {
+    case $boxtool in
+        toolbox) toolbox rm --force "$box" >/dev/null 2>&1 || podman rm -f "$box" >/dev/null 2>&1 || true ;;
+        distrobox) distrobox rm --force --yes "$box" >/dev/null 2>&1 || podman rm -f "$box" >/dev/null 2>&1 || true ;;
+    esac
+}
 build_in_box() {
     case $boxtool in
-        toolbox)
-            toolbox list -c 2>/dev/null | awk -v b="$box" '$2 == b { f = 1 } END { exit !f }' ||
-                toolbox create --assumeyes --image "$boximage" "$box" || return 1
-            boxrun="toolbox run --container $box" ;;
-        distrobox)
-            distrobox list 2>/dev/null | awk -F'|' -v b="$box" '{ gsub(/ /, "", $2) } $2 == b { f = 1 } END { exit !f }' ||
-                distrobox create --yes --name "$box" --image "$boximage" || return 1
-            boxrun="distrobox enter --name $box --" ;;
+        toolbox) boxrun="toolbox run --container $box" ;;
+        distrobox) boxrun="distrobox enter --name $box --" ;;
         custom) boxrun=$KIRI_BUILD_CMD ;;
     esac
+    if [ "$boxtool" != custom ]; then
+        box_exists || box_create || return 1
+        # a container made by an older toolbox ("too old and no longer supported") or a broken one cannot be entered:
+        # recreate kiri-build once; the new one has the same name, so kiri-update finds it later
+        if ! $boxrun true >/dev/null 2>&1; then
+            echo "The container $box cannot be entered, recreating it ..."
+            box_remove
+            box_create || return 1
+            $boxrun true >/dev/null 2>&1 || { echo "The new container $box still cannot be entered."; return 1; }
+        fi
+    fi
     cat >"$builddir/box-build.sh" <<'BOXSCRIPT'
 #!/bin/sh
 # runs inside the container: $1 distro family, $2 KWin version of the host, $3 sources, $4 build dir, $5 plugin dir,

@@ -167,7 +167,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | Touchpad 3-finger horizontal swipe: view scroll with rubber band, velocity projection, release spring | | scrolling.rs `view_offset_gesture_*`; input/swipe_tracker.rs | done | FX swipe/, common/NiriSwipe.h, utils/gestureScroll.ts, utils/niriSwipe.ts, verified against niri's own Rust (tools/swipe/) | gestureNiri, gestureScroll, units/utils/gestureScroll |
 | Touchpad 3-finger vertical swipe: workspace switch gesture | | monitor.rs `workspace_switch_gesture_*` | done | FX switch/ | gestureNiri |
 | Touchpad 4-finger vertical swipe: overview | | layout/mod.rs | done | FX overview/ | overview |
-| Touchscreen swipes (one finger scroll, long-press move, Mod+drag) | | input/touch_overview_grab.rs; wiki Gestures | missing | KWin passes touch to clients; touchscreen edge/3-4 finger gestures would use `registerTouchscreenSwipeShortcut` | - |
+| Touchscreen swipes (one finger scroll, long-press move, Mod+drag) | niri 26.04 has no touchscreen swipe gestures: only Mod+drag of a window and edge scroll while drag-and-dropping | input/touch_overview_grab.rs; wiki Gestures | partial | not niri, so off by default: `touchscreenGestures` lets the `gestureBinds` with 3 to 5 fingers work on a touchscreen too (the view follows the fingers 1:1, the vertical swipes switch desktops and open the overview). FX swipe/ (TouchFilter turns the touch points into the swipe events of a touchpad). Mod+drag of a window and one-finger scroll are not done | - |
 | Scroll factor / `scroll-factor` rule, `pinch-sensitivity` | | window_rule.rs | n/a | Plasma input / client side | - |
 
 ### 3.2 Interactive move and resize

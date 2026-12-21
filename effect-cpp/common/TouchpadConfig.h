@@ -8,6 +8,7 @@
 #include "core/inputdevice.h"
 #include "input.h"
 
+#include <QCoreApplication>
 #include <QLoggingCategory>
 #include <QVariant>
 

@@ -77,7 +77,7 @@ EFFECT_ONLY = {
     "focusFollowsMouseModifier", "pointerBinds", "middleDragScroll", "tabIndicatorWheelSwitches", "tabIndicatorStyle", "tabIndicatorBarHeight", "tabIndicatorBarPosition", "tabIndicatorBarColors",
     "tabIndicatorTitleActiveColor", "tabIndicatorTitleInactiveColor",
     "dndEdgeWorkspaceSwitchTriggerHeight", "dndEdgeWorkspaceSwitchDelay", "dndEdgeWorkspaceSwitchMaxSpeed",
-    "gestureOverview", "gestureBinds", "gestureDiscreteThreshold", "hotCorner", "hotCornerTopLeft", "hotCornerTopRight", "hotCornerBottomLeft", "hotCornerBottomRight",
+    "gestureOverview", "touchscreenGestures", "gestureBinds", "gestureDiscreteThreshold", "hotCorner", "hotCornerTopLeft", "hotCornerTopRight", "hotCornerBottomLeft", "hotCornerBottomRight",
     "overviewZoom", "overviewBackdropColor", "overviewBackdropBlur", "overviewBackdropBlurRadius", "overviewDesktopCornerRadius",
     "overviewWindowIcons", "overviewWindowTitles",
     "overviewMinimap",
@@ -221,6 +221,7 @@ FIELDS = [
 
     # Gestures & Overview
     F("gestureBinds", "Gestures & Overview", "Touchpad", "Gesture binds", "Touchpad gesture binds", lines=6, above=True, fixed=True, placeholder="3+SwipeHorizontal=view-scroll"),
+    F("touchscreenGestures", "Gestures & Overview", "Touchpad", "", "The gesture binds below also work with three or more fingers on a touchscreen: the view follows the fingers one to one. niri has no such swipes, so this is off by default; touches of three fingers then no longer reach the windows", label_text="Use the gestures on a touchscreen too"),
     F("gestureDiscreteThreshold", "Gestures & Overview", "Touchpad", "Swipe threshold", "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)", suffix="units", lo=1, hi=10000),
     F("gestureScroll", "Gestures & Overview", "Touchpad", "", "Scroll the columns with a three-finger horizontal swipe", label_text="Scroll the columns with a three-finger horizontal swipe"),
     F("gestureScrollInvert", "Gestures & Overview", "Touchpad", "", "Invert the swipe direction", label_text="Natural scrolling"),

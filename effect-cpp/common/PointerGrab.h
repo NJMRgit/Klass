@@ -85,6 +85,15 @@ inline bool enabled()
     return config->group(QStringLiteral("Script-kiri")).readEntry("middleDragScroll", true);
 }
 
+// kiri's `touchscreenGestures` setting (kwinrc [Script-kiri], default off: niri has no touchscreen swipes of its own):
+// the touchpad gesture binds (3 or 4 fingers) also work on a touchscreen
+inline bool touchscreenGestures()
+{
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    return config->group(QStringLiteral("Script-kiri")).readEntry("touchscreenGestures", false);
+}
+
 // the name of what Plasma does on Mod+middle click ([MouseBindings] CommandAll2)
 inline QString clickCommand()
 {

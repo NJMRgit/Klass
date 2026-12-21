@@ -2760,6 +2760,10 @@ msgid "The color follows the accent color chosen in System Settings, keeping the
 msgstr "Колір слідує за акцентним кольором із системних параметрів, зберігаючи прозорість, задану нижче. Градієнт нижче все одно важливіший"
 
 #: package/contents/ui/config.ui
+msgid "The gesture binds below also work with three or more fingers on a touchscreen: the view follows the fingers one to one. niri has no such swipes, so this is off by default; touches of three fingers then no longer reach the windows"
+msgstr "Прив'язки жестів нижче працюють і на сенсорному екрані трьома й більше пальцями: вигляд іде за пальцями один до одного. У niri таких свайпів немає, тому типово вимкнено; дотики трьома пальцями тоді не доходять до вікон"
+
+#: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "Назви, на які ведуть скорочення «Стільниця: перейти на іменовану N», N-та назва для N (JSON-список). Заповнюється під час імпорту з niri"
 
@@ -2946,6 +2950,10 @@ msgstr "Градієнт термінового"
 #: package/contents/ui/config.ui
 msgid "Use the Plasma accent color"
 msgstr "Використовувати акцентний колір Plasma"
+
+#: package/contents/ui/config.ui
+msgid "Use the gestures on a touchscreen too"
+msgstr "Використовувати жести й на сенсорному екрані"
 
 #: package/contents/ui/config.ui
 msgid "Use this niri config"
