@@ -21,6 +21,7 @@ class Desktop {
     private dirtyScroll: boolean;
     private dirtyPins: boolean;
     private margins = "";
+    private pinInset = "0,0";
     public clientArea: QmlRect;
     public fullScreenArea: QmlRect;
     public tilingArea: QmlRect;
@@ -44,7 +45,7 @@ class Desktop {
         this.fullScreenArea = Desktop.getFullScreenArea(this.getScreen(), kwinDesktop);
         const config = this.config;
         this.margins = [config.marginTop, config.marginBottom, config.marginLeft, config.marginRight].join();
-        this.tilingArea = Desktop.getTilingArea(this.clientArea, kwinDesktop, pinManager, config);
+        this.tilingArea = Desktop.getTilingArea(this.clientArea, kwinDesktop, pinManager, config, [0, 0]);
     }
 
     public get profile(): LayoutProfile {
@@ -73,13 +74,17 @@ class Desktop {
         const newClientArea = Desktop.getClientArea(this.getScreen(), this.kwinDesktop);
         const config = this.config;
         const margins = [config.marginTop, config.marginBottom, config.marginLeft, config.marginRight].join();
-        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && margins === this.margins) {
+        this.grid.onPinnedWidthChanged();
+        const inset = this.grid.getPinInset();
+        const insetKey = inset.join();
+        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && margins === this.margins && insetKey === this.pinInset) {
             return;
         }
         this.margins = margins;
+        this.pinInset = insetKey;
         this.clientArea = newClientArea;
         this.fullScreenArea = Desktop.getFullScreenArea(this.getScreen(), this.kwinDesktop);
-        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, this.config);
+        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, this.config, inset);
         this.dirty = true;
         this.dirtyScroll = true;
         this.dirtyPins = false;
@@ -95,12 +100,12 @@ class Desktop {
         return Workspace.clientArea(ClientAreaOption.FullScreenArea, screen, kwinDesktop);
     }
 
-    private static getTilingArea(clientArea: QmlRect, kwinDesktop: KwinDesktop, pinManager: PinManager, config: Desktop.Config) {
+    private static getTilingArea(clientArea: QmlRect, kwinDesktop: KwinDesktop, pinManager: PinManager, config: Desktop.Config, inset: [number, number]) {
         const availableSpace = pinManager.getAvailableSpace(kwinDesktop, clientArea);
         const top = availableSpace.top + config.marginTop;
         const bottom = availableSpace.bottom - config.marginBottom;
-        const left = availableSpace.left + config.marginLeft;
-        const right = availableSpace.right - config.marginRight;
+        const left = availableSpace.left + config.marginLeft + inset[0];
+        const right = availableSpace.right - config.marginRight - inset[1];
         return Qt.rect(
             left,
             top,
@@ -233,6 +238,11 @@ class Desktop {
     }
 
     public scrollToColumn(column: Column, force: boolean, previous: Column|null = null) {
+        if (this.grid.isPinned(column)) {
+            // nothing to scroll to, but the view must still fit the narrower area
+            this.setScroll(this.scrollX, false);
+            return;
+        }
         if (force || this.dirtyScroll || this.config.scroller.alwaysScroll === true || !Range.contains(this.getCurrentVisibleRange(), column)) {
             this.config.scroller.scrollToColumn(this, column, previous);
         }
@@ -348,7 +358,7 @@ class Desktop {
         this.gestureRight = projected >= 0;
 
         const marginLeft = this.config.marginLeft;
-        const columns = this.grid.getColumns();
+        const columns = this.grid.getScrollingColumns();
         const result = NiriSnap.choose({
             columns: columns.map(c => ({ x: c.getLeft(), width: c.getWidth() })),
             viewWidth: this.getWorkingWidth(),

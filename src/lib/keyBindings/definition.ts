@@ -191,6 +191,21 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
             action: () => world.do((cm, dm) => actions.focusWindowPrevious(cm, dm, "output", true)),
         },
         {
+            name: "window-toggle-mark",
+            description: "Window: toggle mark",
+            action: () => world.do(actions.windowToggleMark),
+        },
+        {
+            name: "window-focus-next-mark",
+            description: "Focus: next marked window",
+            action: () => world.do((cm, dm) => actions.focusMark(true, cm, dm)),
+        },
+        {
+            name: "window-focus-previous-mark",
+            description: "Focus: previous marked window",
+            action: () => world.do((cm, dm) => actions.focusMark(false, cm, dm)),
+        },
+        {
             name: "focus-floating",
             description: "Focus: floating windows",
             action: () => world.do(actions.focusFloating),
@@ -364,6 +379,16 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
             description: "Column: toggle tabbed",
             defaultKeys: ["Meta+W"],
             action: () => world.doIfTiledFocused(actions.columnToggleTabbed),
+        },
+        {
+            name: "column-toggle-pin-start",
+            description: "Column: pin to the left edge",
+            action: () => world.doIfTiledFocused(actions.columnTogglePinStart),
+        },
+        {
+            name: "column-toggle-pin-end",
+            description: "Column: pin to the right edge",
+            action: () => world.doIfTiledFocused(actions.columnTogglePinEnd),
         },
         {
             name: "column-move-left",
@@ -551,6 +576,11 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
             name: "columns-width-equalize",
             description: "Width: equalize visible columns",
             action: () => world.do(actions.columnsWidthEqualize),
+        },
+        {
+            name: "columns-width-fit-visible-proportional",
+            description: "Width: fit visible columns, keep proportions",
+            action: () => world.do(actions.columnsWidthFitVisibleProportional),
         },
         {
             name: "columns-squeeze-left",

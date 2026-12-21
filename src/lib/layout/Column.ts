@@ -607,7 +607,7 @@ class Column {
 
     public arrange(x: number, visibleRange: Range, forceOpaque: boolean) {
         if (this.grid.config.offScreenOpacity < 1.0 && !forceOpaque) {
-            const opacity = Range.contains(visibleRange, this) ? 1 : this.grid.config.offScreenOpacity;
+            const opacity = Range.contains(visibleRange, this) || this.grid.isPinned(this) ? 1 : this.grid.config.offScreenOpacity;
             for (const window of this.windows.iterator()) {
                 window.client.setBaseOpacity(opacity);
             }
@@ -632,7 +632,7 @@ class Column {
     }
 
     private isParked(visibleRange: Range, forceOpaque: boolean) {
-        return !forceOpaque && this.grid.desktop.getParkOffset() !== null &&
+        return !forceOpaque && this.grid.desktop.getParkOffset() !== null && !this.grid.isPinned(this) &&
             (this.getRight() <= visibleRange.getLeft() || this.getLeft() >= visibleRange.getRight());
     }
 

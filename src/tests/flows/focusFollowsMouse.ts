@@ -421,3 +421,47 @@ tests.register("Focus follows mouse: a parked full-screen window is hit where it
         ffm.destroy();
     }
 });
+
+tests.register("Focus follows mouse: a mostly visible window is focused without scrolling the view", 1, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    config.followMinVisiblePercent = 40;
+    const { workspaceMock, world } = init(config);
+    const [client1, client2] = workspaceMock.createClientsWithWidths(500, 500);
+    workspaceMock.stackingOrder.push(client1, client2);
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
+    try {
+        const kiri = new Kiri(config, world);
+        workspaceMock.activeWindow = client1;
+        const before = client2.frameGeometry.clone();
+        ffmTestHover(workspaceMock, before.x + 50, before.y + 50);
+        Assert.assert(workspaceMock.activeWindow === client2, { message: "the window is focused" });
+        const after = client2.getActualFrameGeometry();
+        Assert.assert(Math.abs(after.x - before.x) < 1, { message: "the view did not move" });
+        kiri.destroy();
+    } finally {
+        qmlBase = originalQmlBase;
+    }
+});
+
+tests.register("Focus follows mouse scrolls a half visible window into view when the threshold is off", 1, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    const { workspaceMock, world } = init(config);
+    const [client1, client2] = workspaceMock.createClientsWithWidths(500, 500);
+    workspaceMock.stackingOrder.push(client1, client2);
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
+    try {
+        const kiri = new Kiri(config, world);
+        workspaceMock.activeWindow = client1;
+        const before = client2.frameGeometry.clone();
+        ffmTestHover(workspaceMock, before.x + 50, before.y + 50);
+        Assert.assert(workspaceMock.activeWindow === client2, { message: "the window is focused" });
+        Assert.assert(client2.getActualFrameGeometry().x < before.x, { message: "the view scrolled" });
+        kiri.destroy();
+    } finally {
+        qmlBase = originalQmlBase;
+    }
+});

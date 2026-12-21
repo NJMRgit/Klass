@@ -719,7 +719,7 @@ class Kiri {
         setRingConfig(config);
         this.configJson = JSON.stringify(config);
         this.world = world;
-        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from)) : null;
+        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.followMinVisiblePercent) : null;
         this.edgeScroll = this.makeEdgeScroll(config);
     }
 
@@ -783,7 +783,7 @@ class Kiri {
             this.config = config;
             this.configJson = configJson;
             this.focusFollowsMouse?.destroy();
-            this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from)) : null;
+            this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.followMinVisiblePercent) : null;
             this.edgeScroll?.destroy();
             this.edgeScroll = this.makeEdgeScroll(config);
             setRingConfig(config);

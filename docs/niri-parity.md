@@ -59,6 +59,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | focus-window-in-column N | 1-based, clamps | scrolling.rs | done | `focus-window-in-column-{}` | nirActions |
 | focus-window-or-workspace-up/down | window, else workspace | layout/mod.rs | done | `focus-window-or-desktop-up/down` | nirActions |
 | focus-window-previous (scope, filter props) | go to the previously focused window (MRU) | niri.rs `focus_window_previous`; ui/mru.rs | done | `focus-window-previous` and the `scope`/`filter` variants `focus-window-previous-{workspace,output,app,workspace-app,output-app}` (ClientManager.findPreviousFocused); the import picks the variant | nirActions, niriSizeActions |
+| window marks (not in niri; scroll `trailmark`, sway marks) | bookmark windows and hop between them, across desktops | n/a | beyond niri | `window-toggle-mark`, `window-focus-next-mark`, `window-focus-previous-mark`, no default keys; a closed window drops off the list (ClientManager.toggleMark/findMark) | marks |
 | focus-window-or-monitor-up/down, focus-column-or-monitor-left/right | window/column, else monitor | layout/mod.rs | done | one output only: the import maps them to `focus-up/down`, `focus-left/right` (niri does exactly that when no output lies in that direction); other monitors do not exist for Kiri (see focus-monitor) | NiriImport |
 | focus-floating, focus-tiling, switch-focus-between-floating-and-tiling | layer focus | layout/workspace.rs | done | `focus-floating`, `focus-tiling`, `window-switch-focus-floating-tiling` | floatingKeys, leaveUntiled |
 | focus-workspace-down/up, N, previous | | monitor.rs | done | `desktop-next/previous`, `desktop-{}`, `desktop-previous-used`; DesktopManager.ts, DynamicDesktops.ts `clampIndex` | keyBindings, dynamicDesktops |
@@ -105,6 +106,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | toggle-column-tabbed-display, set-column-display normal/tabbed | | scrolling.rs | done | `column-toggle-tabbed`, `column-display-normal/tabbed` | tabbed, nirActions |
 | center-column, center-window | centre the column (floating: centre the window) | scrolling.rs; workspace.rs | done | `grid-scroll-focused`; floating via windowRules | centerFocused, windowRules |
 | center-visible-columns | centre the group of visible columns | scrolling.rs | done | `column-center-visible` | centerFocused |
+| (kiri extra, from scroll fit_size / hyprscroller fitsize) | fit visible columns to the screen keeping their ratios | - | extra | `columns-width-fit-visible-proportional` (same as `columns-width-equalize` when the ratios are equal) | - |
 | fullscreen-window (toggle) | | layout/mod.rs; scrolling.rs | done | `window-toggle-fullscreen` | fullScreenToggle |
 | set-window-fullscreen, unset-window-fullscreen | explicit, not toggling | binds.rs | done | `window-set-fullscreen`, `window-unset-fullscreen` (a windowed full-screen window becomes real on set; unset ends windowed full-screen too, like niri's `set_fullscreen`) | niriSizeActions, NiriImport |
 | toggle-windowed-fullscreen | app thinks full-screen, window keeps its tile | wiki Fullscreen-and-Maximize | done | `window-toggle-windowed-fullscreen` | windowedFullScreen |
@@ -222,6 +224,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | Layer rules: place-within-backdrop; top/overlay layers stay above | | layer_rule.rs | n/a | Plasma panels and wallpaper are KWin-managed | - |
 | No cursor warp / focus follows mouse while the overview is up | | | done | | overview |
 | Pointer pushed against a screen edge scrolls to the neighbouring column | not in niri, optional (off) | | done | `edgeScroll`, `edgeScrollInner` (off: also edges between monitors), `edgeScrollDelay` (250 ms), `edgeScrollRepeat` (450 ms); EdgeScroll.ts (script only): outer left/right edges only (also the ones between monitors with `edgeScrollInner`), not while a button is held, in the overview or with a full-screen window focused | edgeScroll, edgeScrollInner |
+| Mouse focus leaves the view alone for a mostly visible window | not in niri, optional (0 = off) | | done | `followMinVisiblePercent`: when the pointer focuses a window at least this much visible, the view does not scroll | followMinVisible |
 
 ## 6. Input config (`input {}`)
 

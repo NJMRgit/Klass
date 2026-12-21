@@ -700,6 +700,11 @@ function withoutKiriLog<T>(f: () => T): T {
                 // the columns keep their order from left to right and do not overlap
                 let previous: { right: number, name: string } | null = null;
                 for (const column of desktop.grid.getColumns()) {
+                    if (desktop.grid.isPinned(column)) {
+                        // the pinned column is outside the strip, the others scroll under it
+                        previous = null;
+                        continue;
+                    }
                     const clients = column.getWindows().map(window => window.client.kwinClient as MockKwinClient);
                     if (clients.some(c => c.fullScreen || c.maximizedHorizontally || c.maximizedVertically || c.minimized || c.slowClient || this.coversScreen(c) || this.changedHidden.has(c) || this.refuses(c, column))) {
                         previous = null;
@@ -777,7 +782,8 @@ function withoutKiriLog<T>(f: () => T): T {
                     // a column with a full-screen or maximized window reaches past its edges by the margins, which are
                     // not content
                     const slack = column.getOverflow().reduce((a, b) => a + b, 0);
-                    if (column.getWidth() <= range.getWidth() && (column.getLeft() < range.getLeft() - slack || column.getRight() > range.getRight() + slack)) {
+                    // a pinned column sits beside the strip, always on screen
+                    if (!currentDesktop.grid.isPinned(column) && column.getWidth() <= range.getWidth() && (column.getLeft() < range.getLeft() - slack || column.getRight() > range.getRight() + slack)) {
                         fail(`the focused column of ${active} as ${tiled.client.kwinClient} (${column.getWindows().map(w => w.client.kwinClient)}) [${column.getLeft()}, ${column.getRight()}] is outside the view [${range.getLeft()}, ${range.getRight()}] (Kiri thinks the focus is on ${currentDesktop.grid.getLastFocusedColumn()?.getWindows().map(w => w.client.kwinClient)})`);
                     }
                 }

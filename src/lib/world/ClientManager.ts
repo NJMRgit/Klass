@@ -35,6 +35,7 @@ class ClientManager {
     private shellReturnUntil = 0;
     private floatingFocusOrder: KwinClient[] = [];
     private focusStamps = new Map<KwinClient, number>(); // for focus-window-previous
+    private marks: KwinClient[] = []; // bookmarked windows, in the order they were marked
     private lastPickStamp = 0; // the stamp the last activated window had before that activation
     private focusCounter = 0;
     private readonly floatingFrames = new Map<KwinClient, { x: number, y: number, width: number, height: number }>();
@@ -621,6 +622,7 @@ class ClientManager {
         this.clientMap.delete(kwinClient);
         this.toggledManually.delete(kwinClient);
         this.focusStamps.delete(kwinClient);
+        this.marks = this.marks.filter(marked => marked !== kwinClient);
         this.floatingFrames.delete(kwinClient);
         this.floatingPresetIndex.width.delete(kwinClient);
         this.floatingPresetIndex.height.delete(kwinClient);
@@ -1734,7 +1736,8 @@ class ClientManager {
         }
         const window = this.findTiledWindow(kwinClient);
         if (window !== null) {
-            const held = this.closedSlot !== null ? window.column.grid.desktop.getScrollX() : null;
+            const holdView = KiriFocus.takeHoldView(kwinClient);
+            const held = this.closedSlot !== null || holdView ? window.column.grid.desktop.getScrollX() : null;
             window.onFocused();
             if (held !== null) {
                 window.column.grid.desktop.setScroll(held, true);
@@ -1773,6 +1776,35 @@ class ClientManager {
             bestStamp = stamp;
         }
         return best;
+    }
+
+    // add the window to the marks, or take it off when it is there already
+    public toggleMark(kwinClient: KwinClient) {
+        if (!this.clientMap.has(kwinClient)) {
+            return;
+        }
+        if (this.marks.includes(kwinClient)) {
+            this.marks = this.marks.filter(marked => marked !== kwinClient);
+        } else {
+            this.marks.push(kwinClient);
+        }
+    }
+
+    public isMarked(kwinClient: KwinClient) {
+        return this.marks.includes(kwinClient);
+    }
+
+    // the mark after (or before) the active window, wrapping around; from an unmarked window the first (last) one
+    public findMark(forward: boolean): KwinClient|null {
+        const marks = this.marks.filter(marked => this.clientMap.has(marked));
+        if (marks.length === 0) {
+            return null;
+        }
+        const at = Workspace.activeWindow === null ? -1 : marks.indexOf(Workspace.activeWindow);
+        if (at === -1) {
+            return forward ? marks[0] : marks[marks.length - 1];
+        }
+        return marks[(at + (forward ? 1 : marks.length - 1)) % marks.length];
     }
 
     public isDesktopOccupied(kwinDesktop: KwinDesktop) {

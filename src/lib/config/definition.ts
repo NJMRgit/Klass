@@ -165,6 +165,11 @@ const configDef = [
         default: 100,
     },
     {
+        name: "followMinVisiblePercent", // not in niri: pointer focus leaves the view alone when this much of the window is visible; 0 = always scroll
+        type: "UInt",
+        default: 0,
+    },
+    {
         name: "edgeScroll", // not in niri: the pointer pushed against the left or right screen edge focuses the neighbouring column
         type: "Bool",
         default: false,

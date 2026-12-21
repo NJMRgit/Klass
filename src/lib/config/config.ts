@@ -38,6 +38,7 @@ interface Config {
     focusFollowsMouse: boolean;
     focusFollowsMouseModifier: string;
     focusFollowsMouseMaxScroll: number;
+    followMinVisiblePercent: number;
     edgeScroll: boolean;
     edgeScrollInner: boolean;
     edgeScrollDelay: number;

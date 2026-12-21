@@ -215,3 +215,40 @@ tests.register("niri focus-window-previous scope and filter", 10, () => {
     qtMock.fireShortcut("focus-window-previous-workspace-app");
     Assert.equal(workspaceMock.activeWindow, b, { message: "the last window of the same application on this desktop" });
 });
+
+tests.register("window marks: toggle, hop, wrap around, closed windows", 10, () => {
+    const { qtMock, workspaceMock } = init(getDefaultConfig());
+    const [a, b, c, d] = workspaceMock.createClients(4);
+    const mark = (client: MockKwinClient) => {
+        workspaceMock.activeWindow = client;
+        qtMock.fireShortcut("window-toggle-mark");
+    };
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, d, { message: "no marks: nothing happens" });
+    mark(a);
+    mark(c);
+    mark(d);
+    mark(d); // off again
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, a, { message: "from an unmarked window: the first mark" });
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, c);
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, a, { message: "wraps around" });
+    qtMock.fireShortcut("window-focus-previous-mark");
+    Assert.equal(workspaceMock.activeWindow, c, { message: "wraps backwards" });
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-focus-previous-mark");
+    Assert.equal(workspaceMock.activeWindow, c, { message: "from an unmarked window: the last mark" });
+    c.desktops = [workspaceMock.desktops[1]];
+    workspaceMock.activeWindow = a;
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, c, { message: "a mark on another desktop is reached too" });
+    workspaceMock.removeWindow(c);
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, a);
+    qtMock.fireShortcut("window-focus-next-mark");
+    Assert.equal(workspaceMock.activeWindow, a, { message: "the closed window is gone, a is the only mark" });
+});

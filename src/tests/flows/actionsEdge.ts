@@ -41,3 +41,19 @@ tests.register("Trading window height stops at the minimum height", 1, () => {
         Assert.assert(client.getActualFrameGeometry().height > 0, { message: "height: " + client.getActualFrameGeometry().height });
     }
 });
+
+// 3 columns fit on the screen, a 4th one sits off to the right
+tests.register("Fit visible columns (proportional) leaves hidden columns alone", 1, () => {
+    const { qtMock, workspaceMock } = init(getDefaultConfig());
+    const clients = workspaceMock.createClientsWithWidths(150, 150, 300, 500);
+    workspaceMock.activeWindow = clients[0];
+    qtMock.fireShortcut("window-move-start");
+    const hiddenBefore = clients[3].getActualFrameGeometry().width;
+    qtMock.fireShortcut("columns-width-fit-visible-proportional");
+    const geos = clients.map(c => c.getActualFrameGeometry());
+    const visible = geos.filter(g => g.x >= tilingArea.x && rectRight(g) <= rectRight(tilingArea));
+    Assert.equal(visible.length, 3, { message: "three columns are on screen" });
+    Assert.equal(geos[3].width, hiddenBefore, { message: "hidden column keeps its width" });
+    Assert.equal(rectRight(visible[2]), rectRight(tilingArea), { message: "visible columns fill the screen" });
+    Assert.assert(Math.abs(visible[2].width / visible[0].width - 2) < 0.05, { message: "ratio kept" });
+});

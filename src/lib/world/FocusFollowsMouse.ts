@@ -6,8 +6,9 @@ class FocusFollowsMouse {
     private readonly signalManager = new SignalManager();
 
     // `busy`: a swipe is on or settling; `maxScroll` is niri's max-scroll-amount in percent of the screen width;
+    // `minVisible`: percent of the window that must be visible for the focus to leave the view where it is (0: always scroll);
     // `modifier`: "Meta", "Alt", "Ctrl" or "Shift" = focus follows the mouse only while that key is held ("off": always)
-    constructor(private readonly busy: () => boolean, private readonly maxScroll: number, private readonly modifier = "off", private readonly onEmptyOutput: (from: { x: number, y: number }) => void = () => {}) {
+    constructor(private readonly busy: () => boolean, private readonly maxScroll: number, private readonly modifier = "off", private readonly onEmptyOutput: (from: { x: number, y: number }) => void = () => {}, private readonly minVisible = 0) {
         const pos = Workspace.cursorPos;
         this.prevPos = { x: pos.x, y: pos.y };
         this.signalManager.connect(Workspace.cursorPosChanged, () => this.onPointerMoved());
@@ -53,6 +54,9 @@ class FocusFollowsMouse {
             // window the pointer already rests on.
             if (!showing && buttons === 0 && !FocusFollowsMouse.windowDragged() && this.modifierHeld(modifiers) && !overviewActive() && window !== Workspace.activeWindow && Workspace.activeWindow === activeAtEvent &&
                 FocusFollowsMouse.topWindowAt(Workspace.cursorPos) === window) {
+                if (this.minVisible > 0 && FocusFollowsMouse.visiblePercent(window) >= this.minVisible) {
+                    KiriFocus.holdView(window);
+                }
                 activateWindow(window, "focus-follows-mouse");
             }
         }));
@@ -69,6 +73,19 @@ class FocusFollowsMouse {
 
     // Qt::KeyboardModifier values
     private static readonly MODIFIER_BITS: Record<string, number> = { Shift: 0x02000000, Ctrl: 0x04000000, Alt: 0x08000000, Meta: 0x10000000 };
+
+    // how much of the window is on its screen, in percent of its width
+    static visiblePercent(window: KwinClient) {
+        const strip = windowOutputs.get(String(window.internalId));
+        const output = Workspace.screens.find(screen => screen.name === strip) ?? window.output;
+        const area = Workspace.clientArea(ClientAreaOption.PlacementArea, output, currentDesktopOn(output));
+        const g = FocusFollowsMouse.shownGeometry(window);
+        if (g.width <= 0) {
+            return 100;
+        }
+        const shown = Math.min(g.x + g.width, area.x + area.width) - Math.max(g.x, area.x);
+        return 100 * Math.max(0, shown) / g.width;
+    }
 
     private static scrollAmount(window: KwinClient) {
         // a column that peeks over the edge of its output may be reported on the next one: its own strip's output counts
