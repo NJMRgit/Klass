@@ -143,3 +143,17 @@ tests.register("Hunt: window-move-to-column past the last column moves to the la
         Assert.assert(cm.findTiledWindow(second)!.column !== cm.findTiledWindow(third)!.column, { message: "the middle column is left alone" });
     });
 });
+
+tests.register("Hunt: a dialog id dropped in the overview does not move its parent", 1, () => {
+    const { workspaceMock, world } = init(getDefaultConfig());
+    const clients = workspaceMock.createClientsWithWidths(300, 300, 300);
+    const dialog = new MockKwinClient(new MockQmlRect(100, 100, 200, 150), clients[0]);
+    workspaceMock.createWindows(dialog);
+    world.do((cm, dm) => {
+        const before = cm.findTiledWindow(clients[0])!.column;
+        Assert.assert(!cm.overviewDragStart(dialog), { message: "a dialog cannot be picked up" });
+        cm.overviewDrop(dialog, workspaceMock.desktops[0], 2, 0);
+        Assert.assert(cm.findTiledWindow(clients[0])!.column === before, { message: "the parent stayed in its column" });
+        Assert.equal(dm.getCurrentDesktop()!.grid.getColumns().indexOf(before), 0);
+    });
+});

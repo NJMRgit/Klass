@@ -3782,7 +3782,7 @@ msgstr "宽度: 均衡可见列"
 
 #: src/lib/keyBindings/definition.ts:582
 msgid "Width: fit visible columns, keep proportions"
-msgstr "宽度：让可见列适应屏幕并保持比例"
+msgstr "宽度: 让可见列适应屏幕并保持比例"
 
 #: src/lib/keyBindings/definition.ts:587
 msgid "Scroll: squeeze left column onto screen"

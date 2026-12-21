@@ -696,7 +696,7 @@ class ClientManager {
 
     private focusAfterFloatingClose(kwinClient: KwinClient, desktop: Desktop|undefined, kwinPicked: boolean, closedStamp: number) {
         const parent = kwinClient.transientFor;
-        if (parent !== null && this.clientMap.has(parent) && !parent.minimized) {
+        if (parent !== null && this.clientMap.has(parent) && !parent.minimized && isOnShownDesktop(parent)) {
             KiriFocus.mark(parent);
             activateWindow(parent, "client-manager");
             requestCursorWarp();
@@ -2071,7 +2071,8 @@ class ClientManager {
     public overviewDragStart(kwinClient: KwinClient) {
         this.overviewDragEnd();
         const client = this.clientMap.get(kwinClient);
-        const window = this.findTiledWindow(kwinClient);
+        // a dialog of a tiled window is not draggable itself (findTiledWindow would hand back its parent)
+        const window = client !== undefined && kwinClient.transientFor === null ? this.findTiledWindow(kwinClient) : null;
         if (client === undefined || window === null || window.column.getWindowCount() < 2) {
             return false;
         }
@@ -2109,7 +2110,7 @@ class ClientManager {
 
     // a tiled window dropped in the overview: `columnIndex` and `tile` count the target's columns without the dragged window
     public overviewDrop(kwinClient: KwinClient, kwinDesktop: KwinDesktop, columnIndex: number, tile: number, outputName?: string) {
-        const window = this.findTiledWindow(kwinClient);
+        const window = kwinClient.transientFor === null ? this.findTiledWindow(kwinClient) : null;
         const desktop = this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, outputName);
         if (window === null || desktop === undefined) {
             return;
