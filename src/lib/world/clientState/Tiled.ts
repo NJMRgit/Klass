@@ -258,6 +258,21 @@ namespace ClientState {
             });
 
             const externalFrameGeometryChangedRateLimiter = new RateLimiter(4, Tiled.maxExternalFrameGeometryChangedIntervalMs);
+            // separate budget for putting the window back, and a pause after it runs out, so that a window
+            // KWin keeps moving (on-screen keyboard) is left to the delayer instead of being fought over
+            const putBackRateLimiter = new RateLimiter(4, Tiled.maxExternalFrameGeometryChangedIntervalMs);
+            let putBackPausedUntil = 0;
+            const canPutBack = () => {
+                const now = Date.now();
+                if (now < putBackPausedUntil) {
+                    return false;
+                }
+                if (putBackRateLimiter.acquire()) {
+                    return true;
+                }
+                putBackPausedUntil = now + 5 * Tiled.maxExternalFrameGeometryChangedIntervalMs;
+                return false;
+            };
             manager.connect(kwinClient.frameGeometryChanged, (oldGeometry: QmlRect) => {
                 // on Wayland, this fires after `tileChanged`
                 if (kwinClient.tile !== null) {
@@ -341,7 +356,13 @@ namespace ClientState {
                     // column, and kiri_swipe paints it from where it is, so it jumped when a swipe settled
                     const moved = client.getMovedByKwinFrom(newGeometry, oldGeometry);
                     if (moved !== null && moved.onlyMoved && isOnShownDesktop(kwinClient)) {
-                        client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                        // KWin moves the window by itself too (e.g. for the on-screen keyboard): putting it back at once
+                        // would start a loop, so past the limit the relayout is left to the delayer
+                        if (canPutBack()) {
+                            client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                        } else {
+                            relayoutDelayer.run();
+                        }
                     }
                 } else if (
                     !window.column.grid.isUserResizing() &&
@@ -361,7 +382,14 @@ namespace ClientState {
                     if (moved !== null) {
                         // the position is not Kiri's: put the window back
                         if (isOnShownDesktop(kwinClient)) {
-                            client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                            // limited, or KWin and Kiri (e.g. with the on-screen keyboard) move the window back and
+                            // forth without end and freeze the compositor
+                            if (canPutBack()) {
+                                client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                            } else {
+                                relayoutDelayer.run();
+                                return;
+                            }
                         } else {
                             window.column.grid.desktop.onLayoutChanged();
                             return;

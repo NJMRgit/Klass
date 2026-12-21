@@ -12,6 +12,7 @@
 #include <scene/surfaceitem.h>
 #include <scene/windowitem.h>
 #include <effect/effectwindow.h>
+#include <window.h>
 
 #include <QDynamicPropertyChangeEvent>
 #include <QDateTime>
@@ -271,7 +272,7 @@ bool Effect::animatable(KWin::EffectWindow *w) const
     if (w->caption().startsWith(QLatin1String("kiri-ring-"))) {
         return false;
     }
-    if (w->isOnScreenDisplay() || w->isNotification() || w->isCriticalNotification()) {
+    if (w->isOnScreenDisplay() || w->isNotification() || w->isCriticalNotification() || w->window()->isInternal()) {
         return false;
     }
     const QString windowClass = w->windowClass();

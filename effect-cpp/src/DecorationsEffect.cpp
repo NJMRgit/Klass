@@ -2237,7 +2237,7 @@ static bool isPhantom(KWin::EffectWindow *w)
 // windows that get a ring, a border and rounded corners; like niri, floating windows too. Menus, panels, pop-ups and windows that skip the taskbar are left alone
 bool Effect::decoratable(KWin::EffectWindow *w) const
 {
-    if (!isActive() || w->isSpecialWindow() || isPlasmaShell(w) || isPhantom(w) || kiriInvisible(w)) {
+    if (!isActive() || w->isSpecialWindow() || w->window()->isInternal() || isPlasmaShell(w) || isPhantom(w) || kiriInvisible(w)) {
         return false;
     }
     if (!(w->isNormalWindow() || w->isDialog())) {

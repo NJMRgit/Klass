@@ -1066,11 +1066,18 @@ go_kiri() {
         loaded=$(loaded_effects) || loaded=
         if $from_plasma || ! script_alive; then
             unload_script
-            if start_script; then started=true; else reconfigure; fi
+            if start_script; then started=true
+            else
+                # a script KWin still lists makes the load fail: remove it and try once more before leaving it to KWin
+                unload_script
+                if start_script; then started=true; else reconfigure; fi
+            fi
         elif $settings_changed; then
             reconfigure # a script that runs already does not set them again
         fi
     elif start_script; then
+        started=true
+    elif script_loaded && unload_script && start_script; then
         started=true
     else
         reconfigure # KWin loads the script itself (Plugins kiriEnabled)
