@@ -856,9 +856,9 @@ msgstr "Maximale Höhe"
 msgid "Opacity (0 to 1)"
 msgstr "Deckkraft (0 bis 1)"
 
-#: effect-cpp/config/WindowRulesEditor.h:128
-msgid "Clip to geometry"
-msgstr "An Geometrie beschneiden"
+#: effect-cpp/config/WindowRulesEditor.h:127
+msgid "Full-screen backdrop color"
+msgstr "Hintergrundfarbe bei Vollbild"
 
 #: effect-cpp/config/WindowRulesEditor.h:129
 msgid "Draw the border with a background"
@@ -1256,14 +1256,17 @@ msgid "Column to end, keep the focus in place"
 msgstr "Spalte ans Ende, Fokus bleibt"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}"
 msgstr "Spalte an Position {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep focus"
 msgstr "Spalte an Position {}, Fokus bleibt"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep the focus in place"
 msgstr "Spalte an Position {}, Fokus bleibt"
 
@@ -1284,6 +1287,7 @@ msgid "Column width"
 msgstr "Spaltenbreite"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column {}"
 msgstr "Spalte {}"
 
@@ -1588,6 +1592,7 @@ msgid "Go to last used"
 msgstr "Zur zuletzt benutzten"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to named desktop {}"
 msgstr "Arbeitsfläche: zur benannten {} wechseln"
 
@@ -1600,6 +1605,7 @@ msgid "Go to previous"
 msgstr "Zur vorherigen"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to {}"
 msgstr "Zu {} wechseln"
 
@@ -1984,6 +1990,7 @@ msgid "Move column right"
 msgstr "Spalte nach rechts"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to named desktop {}"
 msgstr "Arbeitsfläche: Spalte auf benannte {}"
 
@@ -2028,14 +2035,17 @@ msgid "Move column to previous, stay on this one"
 msgstr "Spalte auf vorherige, auf dieser bleiben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}"
 msgstr "Spalte auf {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay here"
 msgstr "Spalte auf {}, hier bleiben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay on this one"
 msgstr "Spalte auf {}, auf dieser bleiben"
 
@@ -2048,6 +2058,7 @@ msgid "Move down"
 msgstr "Nach unten verschieben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move the current desktop to position {}"
 msgstr "Arbeitsfläche: aktuelle an Position {} verschieben"
 
@@ -2068,6 +2079,7 @@ msgid "Move this and later columns to previous"
 msgstr "Diese und spätere Spalten auf vorherige"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later columns to {}"
 msgstr "Diese und spätere Spalten auf {}"
 
@@ -2080,6 +2092,7 @@ msgid "Move this and later to previous"
 msgstr "Diese und spätere Spalten auf vorherige"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later to {}"
 msgstr "Diese und spätere Spalten auf {}"
 
@@ -2116,6 +2129,7 @@ msgid "Move window right"
 msgstr "Fenster nach rechts"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to named desktop {}"
 msgstr "Arbeitsfläche: Fenster auf benannte {}"
 
@@ -2160,14 +2174,17 @@ msgid "Move window to previous, stay on this one"
 msgstr "Fenster auf vorherige, auf dieser bleiben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}"
 msgstr "Fenster auf {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay here"
 msgstr "Fenster auf {}, hier bleiben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay on this one"
 msgstr "Fenster auf {}, auf dieser bleiben"
 
@@ -2176,6 +2193,7 @@ msgid "Move window up"
 msgstr "Fenster nach oben"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Name this desktop with name {}"
 msgstr "Arbeitsfläche: dieser den Namen {} geben"
 
@@ -2328,6 +2346,7 @@ msgid "Preset widths"
 msgstr "Voreingestellte Breiten"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Preset {}"
 msgstr "Vorgabe {}"
 
@@ -2370,6 +2389,10 @@ msgstr "Gekachelte Fenster beim erneuten Fokussieren wieder maximieren und im Vo
 #: package/contents/ui/config.ui
 msgid "Regular expression matched against the virtual desktop names. Only matching desktops are tiled"
 msgstr "Regulärer Ausdruck, der mit den Namen der virtuellen Arbeitsflächen verglichen wird. Nur passende Arbeitsflächen werden gekachelt"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "Spaltenbreite pro App merken"
 
 #: package/contents/ui/config.ui
 msgid "Remove the name of the current desktop"
@@ -2964,6 +2987,10 @@ msgid "When off, the wallpaper stays still and only the windows slide while the 
 msgstr "Wenn aus, bleibt das Hintergrundbild stehen und beim Wechsel der Arbeitsflächen gleiten nur die Fenster"
 
 #: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "Wenn eingeschaltet, öffnet sich die Spalte einer App wieder mit der Breite, mit der sie geschlossen wurde, auch wenn sie mit Meta+F erweitert war. Die Einstellung „width“ oder „maximized“ einer Fensterregel hat Vorrang."
+
+#: package/contents/ui/config.ui
 msgid "Width"
 msgstr "Breite"
 
@@ -3060,10 +3087,15 @@ msgid "Window rules like niri's window-rule"
 msgstr "Fensterregeln wie window-rule in niri"
 
 #: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "Fensterzustand"
+
+#: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr "Fenstertitel"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window to column {}"
 msgstr "Fenster in Spalte {}"
 
@@ -3112,6 +3144,7 @@ msgid "Window up, keep the focus in place"
 msgstr "Fenster nach oben, Fokus bleibt"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window {} in column"
 msgstr "Fenster {} in der Spalte"
 
@@ -4000,111 +4033,111 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "de"
 
-#: tools/kiri-mode:1081
+#: tools/kiri-mode:1096
 msgid "Kiri mode"
 msgstr "Kiri-Modus"
 
-#: tools/kiri-mode:1117
+#: tools/kiri-mode:1132
 msgid "Plasma mode"
 msgstr "Plasma-Modus"
 
-#: tools/kiri-update:523
+#: tools/kiri-update:524
 msgid "Support"
 msgstr "Unterstützen"
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Later"
 msgstr "Später"
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Update"
 msgstr "Aktualisieren"
 
-#: tools/kiri-update:531
+#: tools/kiri-update:532
 msgid "Run: kiri-update install"
 msgstr "Führen Sie aus: kiri-update install"
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "%1. Log: %2"
 msgstr "%1. Protokoll: %2"
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "Kiri update failed"
 msgstr "Kiri konnte nicht aktualisiert werden"
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs install.sh"
 msgstr "Kiri %1 benötigt install.sh"
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr "Kiri %1 benötigt Pakete oder eine einmalige Bereinigung mit sudo. Führen Sie aus: cd %2 && ./install.sh"
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri %1 is installed. Log out and in so KWin loads the new effects."
 msgstr "Kiri %1 ist installiert. Melden Sie sich ab und wieder an, damit KWin die neuen Effekte lädt."
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri updated"
 msgstr "Kiri wurde aktualisiert"
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "Für KWin %1 sind Pakete nötig, die sudo erfordern. Führen Sie aus: %2"
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "Kiri's effects need a rebuild"
 msgstr "Die Effekte von Kiri müssen neu gebaut werden"
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Kiri's effects were not rebuilt"
 msgstr "Die Effekte von Kiri konnten nicht neu gebaut werden"
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "Das Neubauen für KWin %1 ist fehlgeschlagen. Protokoll: %2"
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt"
 msgstr "Die Effekte von Kiri wurden neu gebaut"
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt for KWin %1, log out and in"
 msgstr "Die Effekte von Kiri wurden für KWin %1 neu gebaut. Bitte melden Sie sich ab und wieder an."
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Its script is gone, so Kiri's effects, commands and updater are being removed too."
 msgstr "Das Skript ist weg, darum werden auch die Effekte, Befehle und die Aktualisierung von Kiri entfernt."
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Kiri was removed"
 msgstr "Kiri wurde entfernt"
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Kiri could not be removed completely"
 msgstr "Kiri konnte nicht vollständig entfernt werden"
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "Starten Sie das Deinstallationsprogramm selbst. Protokoll: %1"
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Kiri was removed completely"
 msgstr "Kiri wurde vollständig entfernt"
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Log out and in so KWin lets go of Kiri's effects."
 msgstr "Melden Sie sich ab und wieder an, damit KWin die Effekte von Kiri loslässt."
 
-#: tools/kiri-update:701
+#: tools/kiri-update:704
 msgid "If you enjoyed using Kiri, consider supporting us! <3"
 msgstr "Wenn Ihnen Kiri gefallen hat, unterstützen Sie uns doch! <3"
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "Kiri %1 is out"
 msgstr "Kiri %1 ist erschienen"
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "You have Kiri %1. Update now?"
 msgstr "Sie haben Kiri %1. Jetzt aktualisieren?"
 
@@ -4315,15 +4348,3 @@ msgstr "workspace blocks: open-on-output wird nicht abgebildet (die Namen schon)
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr "Kiris Standard-windowRules konnten nicht gelesen werden, Ihre ersetzen sie"
-
-#: package/contents/ui/config.ui
-msgid "Remember column width per app"
-msgstr "Spaltenbreite pro App merken"
-
-#: package/contents/ui/config.ui
-msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
-msgstr "Wenn eingeschaltet, öffnet sich die Spalte einer App wieder mit der Breite, mit der sie geschlossen wurde, auch wenn sie mit Meta+F erweitert war. Die Einstellung „width“ oder „maximized“ einer Fensterregel hat Vorrang."
-
-#: package/contents/ui/config.ui
-msgid "Window state"
-msgstr "Fensterzustand"

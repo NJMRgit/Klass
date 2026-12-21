@@ -856,9 +856,9 @@ msgstr "Максимальна висота"
 msgid "Opacity (0 to 1)"
 msgstr "Непрозорість (від 0 до 1)"
 
-#: effect-cpp/config/WindowRulesEditor.h:128
-msgid "Clip to geometry"
-msgstr "Обрізати за межами"
+#: effect-cpp/config/WindowRulesEditor.h:127
+msgid "Full-screen backdrop color"
+msgstr "Колір тла на весь екран"
 
 #: effect-cpp/config/WindowRulesEditor.h:129
 msgid "Draw the border with a background"
@@ -1257,14 +1257,17 @@ msgid "Column to end, keep the focus in place"
 msgstr "Стовпець у кінець, фокус лишається"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}"
 msgstr "Стовпець на позицію {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep focus"
 msgstr "Стовпець на позицію {}, фокус лишається"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep the focus in place"
 msgstr "Стовпець на позицію {}, фокус лишається"
 
@@ -1285,6 +1288,7 @@ msgid "Column width"
 msgstr "Ширина стовпця"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column {}"
 msgstr "Стовпець {}"
 
@@ -1589,6 +1593,7 @@ msgid "Go to last used"
 msgstr "До останньої використаної"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to named desktop {}"
 msgstr "Стільниця: перейти на іменовану {}"
 
@@ -1601,6 +1606,7 @@ msgid "Go to previous"
 msgstr "Попередня"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to {}"
 msgstr "Перейти на {}"
 
@@ -1985,6 +1991,7 @@ msgid "Move column right"
 msgstr "Стовпець на екран праворуч"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to named desktop {}"
 msgstr "Стільниця: стовпець на іменовану {}"
 
@@ -2029,14 +2036,17 @@ msgid "Move column to previous, stay on this one"
 msgstr "Стовпець на попередню, лишитися на цій"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}"
 msgstr "Стовпець на {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay here"
 msgstr "Стовпець на {}, лишитися тут"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay on this one"
 msgstr "Стовпець на {}, лишитися на цій"
 
@@ -2049,6 +2059,7 @@ msgid "Move down"
 msgstr "Перемістити вниз"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move the current desktop to position {}"
 msgstr "Стільниця: перемістити поточну на позицію {}"
 
@@ -2069,6 +2080,7 @@ msgid "Move this and later columns to previous"
 msgstr "Цей і наступні стовпці на попередню"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later columns to {}"
 msgstr "Цей і наступні стовпці на {}"
 
@@ -2081,6 +2093,7 @@ msgid "Move this and later to previous"
 msgstr "Цей і наступні стовпці на попередню"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later to {}"
 msgstr "Цей і наступні стовпці на {}"
 
@@ -2117,6 +2130,7 @@ msgid "Move window right"
 msgstr "Вікно на екран праворуч"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to named desktop {}"
 msgstr "Стільниця: вікно на іменовану {}"
 
@@ -2161,14 +2175,17 @@ msgid "Move window to previous, stay on this one"
 msgstr "Вікно на попередню, лишитися на цій"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}"
 msgstr "Вікно на {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay here"
 msgstr "Вікно на {}, лишитися тут"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay on this one"
 msgstr "Вікно на {}, лишитися на цій"
 
@@ -2177,6 +2194,7 @@ msgid "Move window up"
 msgstr "Вікно на екран вище"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Name this desktop with name {}"
 msgstr "Стільниця: дати цій назву {}"
 
@@ -2329,6 +2347,7 @@ msgid "Preset widths"
 msgstr "Наперед задані ширини"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Preset {}"
 msgstr "Варіант {}"
 
@@ -2371,6 +2390,10 @@ msgstr "Знову розгортати й розгортати на весь е
 #: package/contents/ui/config.ui
 msgid "Regular expression matched against the virtual desktop names. Only matching desktops are tiled"
 msgstr "Регулярний вираз, що зіставляється з назвами віртуальних стільниць. У плитках розміщуються лише відповідні стільниці"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "Запам'ятовувати ширину стовпця для застосунку"
 
 #: package/contents/ui/config.ui
 msgid "Remove the name of the current desktop"
@@ -2965,6 +2988,10 @@ msgid "When off, the wallpaper stays still and only the windows slide while the 
 msgstr "Якщо вимкнено, шпалери лишаються на місці й під час перемикання стільниць зсуваються лише вікна"
 
 #: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "Якщо увімкнено, стовпець застосунку відкривається з тією самою шириною, з якою був закритий, зокрема розгорнутий за допомогою Meta+F. Значення width або maximized правила вікна мають пріоритет."
+
+#: package/contents/ui/config.ui
 msgid "Width"
 msgstr "Ширина"
 
@@ -3061,10 +3088,15 @@ msgid "Window rules like niri's window-rule"
 msgstr "Правила вікон, як window-rule в niri"
 
 #: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "Стан вікна"
+
+#: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr "Заголовки вікон"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window to column {}"
 msgstr "Вікно в стовпець {}"
 
@@ -3113,6 +3145,7 @@ msgid "Window up, keep the focus in place"
 msgstr "Вікно вгору, фокус лишається"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window {} in column"
 msgstr "Вікно {} у стовпці"
 
@@ -4001,111 +4034,111 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "uk"
 
-#: tools/kiri-mode:1081
+#: tools/kiri-mode:1096
 msgid "Kiri mode"
 msgstr "Режим Kiri"
 
-#: tools/kiri-mode:1117
+#: tools/kiri-mode:1132
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 
-#: tools/kiri-update:523
+#: tools/kiri-update:524
 msgid "Support"
 msgstr "Підтримати"
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Later"
 msgstr "Пізніше"
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Update"
 msgstr "Оновити"
 
-#: tools/kiri-update:531
+#: tools/kiri-update:532
 msgid "Run: kiri-update install"
 msgstr "Виконайте: kiri-update install"
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "%1. Log: %2"
 msgstr "%1. Журнал: %2"
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "Kiri update failed"
 msgstr "Не вдалося оновити Kiri"
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs install.sh"
 msgstr "Для Kiri %1 потрібен install.sh"
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr "Для Kiri %1 потрібні пакунки або одноразове очищення з правами sudo. Виконайте: cd %2 && ./install.sh"
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri %1 is installed. Log out and in so KWin loads the new effects."
 msgstr "Kiri %1 встановлено. Вийдіть із сеансу й увійдіть знову, щоб KWin завантажив нові ефекти."
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri updated"
 msgstr "Kiri оновлено"
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "Для KWin %1 потрібні пакунки, що вимагають sudo. Виконайте: %2"
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "Kiri's effects need a rebuild"
 msgstr "Ефекти Kiri потрібно перезібрати"
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Kiri's effects were not rebuilt"
 msgstr "Не вдалося перезібрати ефекти Kiri"
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "Не вдалося перезібрати під KWin %1. Журнал: %2"
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt"
 msgstr "Ефекти Kiri перезібрано"
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt for KWin %1, log out and in"
 msgstr "Ефекти Kiri перезібрано під KWin %1. Вийдіть із сеансу й увійдіть знову."
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Its script is gone, so Kiri's effects, commands and updater are being removed too."
 msgstr "Його скрипта більше немає, тому ефекти, команди та засіб оновлення Kiri теж видаляються."
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Kiri was removed"
 msgstr "Kiri видалено"
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Kiri could not be removed completely"
 msgstr "Kiri не вдалося видалити повністю"
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "Запустіть деінсталятор самі. Журнал: %1"
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Kiri was removed completely"
 msgstr "Kiri видалено повністю"
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Log out and in so KWin lets go of Kiri's effects."
 msgstr "Вийдіть із сеансу й увійдіть знову, щоб KWin відпустив ефекти Kiri."
 
-#: tools/kiri-update:701
+#: tools/kiri-update:704
 msgid "If you enjoyed using Kiri, consider supporting us! <3"
 msgstr "Якщо вам подобається Kiri, підтримайте нас! <3"
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "Kiri %1 is out"
 msgstr "Вийшов Kiri %1"
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "You have Kiri %1. Update now?"
 msgstr "У вас Kiri %1. Оновити зараз?"
 
@@ -4316,15 +4349,3 @@ msgstr "workspace blocks: open-on-output не відображається (на
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr "не вдалося прочитати типові windowRules Kiri, ваші замінюють їх"
-
-#: package/contents/ui/config.ui
-msgid "Remember column width per app"
-msgstr "Запам'ятовувати ширину стовпця для застосунку"
-
-#: package/contents/ui/config.ui
-msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
-msgstr "Якщо увімкнено, стовпець застосунку відкривається з тією самою шириною, з якою був закритий, зокрема розгорнутий за допомогою Meta+F. Значення width або maximized правила вікна мають пріоритет."
-
-#: package/contents/ui/config.ui
-msgid "Window state"
-msgstr "Стан вікна"

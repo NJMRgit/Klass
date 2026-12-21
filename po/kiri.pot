@@ -841,8 +841,8 @@ msgstr ""
 msgid "Opacity (0 to 1)"
 msgstr ""
 
-#: effect-cpp/config/WindowRulesEditor.h:128
-msgid "Clip to geometry"
+#: effect-cpp/config/WindowRulesEditor.h:127
+msgid "Full-screen backdrop color"
 msgstr ""
 
 #: effect-cpp/config/WindowRulesEditor.h:129
@@ -1241,14 +1241,17 @@ msgid "Column to end, keep the focus in place"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep focus"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep the focus in place"
 msgstr ""
 
@@ -1269,6 +1272,7 @@ msgid "Column width"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column {}"
 msgstr ""
 
@@ -1573,6 +1577,7 @@ msgid "Go to last used"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to named desktop {}"
 msgstr ""
 
@@ -1585,6 +1590,7 @@ msgid "Go to previous"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to {}"
 msgstr ""
 
@@ -1969,6 +1975,7 @@ msgid "Move column right"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to named desktop {}"
 msgstr ""
 
@@ -2013,14 +2020,17 @@ msgid "Move column to previous, stay on this one"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay here"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay on this one"
 msgstr ""
 
@@ -2033,6 +2043,7 @@ msgid "Move down"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move the current desktop to position {}"
 msgstr ""
 
@@ -2053,6 +2064,7 @@ msgid "Move this and later columns to previous"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later columns to {}"
 msgstr ""
 
@@ -2065,6 +2077,7 @@ msgid "Move this and later to previous"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later to {}"
 msgstr ""
 
@@ -2101,6 +2114,7 @@ msgid "Move window right"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to named desktop {}"
 msgstr ""
 
@@ -2145,14 +2159,17 @@ msgid "Move window to previous, stay on this one"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay here"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay on this one"
 msgstr ""
 
@@ -2161,6 +2178,7 @@ msgid "Move window up"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Name this desktop with name {}"
 msgstr ""
 
@@ -2313,6 +2331,7 @@ msgid "Preset widths"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Preset {}"
 msgstr ""
 
@@ -2354,6 +2373,10 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "Regular expression matched against the virtual desktop names. Only matching desktops are tiled"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
 msgstr ""
 
 #: package/contents/ui/config.ui
@@ -2949,6 +2972,10 @@ msgid "When off, the wallpaper stays still and only the windows slide while the 
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Width"
 msgstr ""
 
@@ -3045,10 +3072,15 @@ msgid "Window rules like niri's window-rule"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Window state"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window to column {}"
 msgstr ""
 
@@ -3097,6 +3129,7 @@ msgid "Window up, keep the focus in place"
 msgstr ""
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window {} in column"
 msgstr ""
 
@@ -3985,111 +4018,111 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr ""
 
-#: tools/kiri-mode:1081
+#: tools/kiri-mode:1096
 msgid "Kiri mode"
 msgstr ""
 
-#: tools/kiri-mode:1117
+#: tools/kiri-mode:1132
 msgid "Plasma mode"
 msgstr ""
 
-#: tools/kiri-update:523
+#: tools/kiri-update:524
 msgid "Support"
 msgstr ""
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Later"
 msgstr ""
 
-#: tools/kiri-update:525
+#: tools/kiri-update:526
 msgid "Update"
 msgstr ""
 
-#: tools/kiri-update:531
+#: tools/kiri-update:532
 msgid "Run: kiri-update install"
 msgstr ""
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "%1. Log: %2"
 msgstr ""
 
-#: tools/kiri-update:591
+#: tools/kiri-update:593
 msgid "Kiri update failed"
 msgstr ""
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs install.sh"
 msgstr ""
 
-#: tools/kiri-update:615
+#: tools/kiri-update:617
 msgid "Kiri %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr ""
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri %1 is installed. Log out and in so KWin loads the new effects."
 msgstr ""
 
-#: tools/kiri-update:622
+#: tools/kiri-update:624
 msgid "Kiri updated"
 msgstr ""
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr ""
 
-#: tools/kiri-update:640
+#: tools/kiri-update:643
 msgid "Kiri's effects need a rebuild"
 msgstr ""
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Kiri's effects were not rebuilt"
 msgstr ""
 
-#: tools/kiri-update:645
+#: tools/kiri-update:648
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr ""
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt"
 msgstr ""
 
-#: tools/kiri-update:654
+#: tools/kiri-update:657
 msgid "Kiri's effects were rebuilt for KWin %1, log out and in"
 msgstr ""
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Its script is gone, so Kiri's effects, commands and updater are being removed too."
 msgstr ""
 
-#: tools/kiri-update:669
+#: tools/kiri-update:672
 msgid "Kiri was removed"
 msgstr ""
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Kiri could not be removed completely"
 msgstr ""
 
-#: tools/kiri-update:676
+#: tools/kiri-update:679
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr ""
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Kiri was removed completely"
 msgstr ""
 
-#: tools/kiri-update:680
+#: tools/kiri-update:683
 msgid "Log out and in so KWin lets go of Kiri's effects."
 msgstr ""
 
-#: tools/kiri-update:701
+#: tools/kiri-update:704
 msgid "If you enjoyed using Kiri, consider supporting us! <3"
 msgstr ""
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "Kiri %1 is out"
 msgstr ""
 
-#: tools/kiri-update:730
+#: tools/kiri-update:733
 msgid "You have Kiri %1. Update now?"
 msgstr ""
 
@@ -4299,16 +4332,4 @@ msgstr ""
 
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
-msgstr ""
-
-#: package/contents/ui/config.ui
-msgid "Remember column width per app"
-msgstr ""
-
-#: package/contents/ui/config.ui
-msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
-msgstr ""
-
-#: package/contents/ui/config.ui
-msgid "Window state"
 msgstr ""

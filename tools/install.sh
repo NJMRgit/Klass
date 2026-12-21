@@ -608,7 +608,7 @@ mkdir -p "$statedir"
 if $compiled; then
     running_kwin >"$statedir/kwin-version"
     rm -f "$statedir/kwin-failed" "$statedir/effects-off"
-elif $asked_no_build; then
+elif $asked_no_build && [ -z "$old_effects" ]; then
     : >"$statedir/effects-off" # kiri-update leaves the effects alone until a full install builds them
 fi
 if $effects_only; then
