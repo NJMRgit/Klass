@@ -7,6 +7,7 @@ class World {
     private readonly keyBindings: KeyBindings;
     private readonly actions: Actions;
     private keyBindingsReleased = false;
+    private ownsKeyBindings = false;
     private settingsStartedAt = 0;
     private static readonly settingsStartTimeout = 10000;
     private readonly screenResizedDelayer: Delayer;
@@ -50,140 +51,147 @@ class World {
         this.focusPasser = focusPasser;
         this.workspaceSignalManager = initWorkspaceSignalHandlers(this, focusPasser);
 
-        this.layoutProfiles = new LayoutProfiles(config, layoutConfig => World.buildProfile(layoutConfig));
-
-        // niri's floating layer takes the presets relative to the work area
-        let floatingPresetWidths = { getOrdered: (size: number): number[] => [] };
-        let floatingPresetHeights = { getOrdered: (size: number): number[] => [] };
         try {
-            floatingPresetWidths = new PresetWidths(config.presetWidths, 0);
-            floatingPresetHeights = new PresetWidths(config.presetHeights, 0);
-        } catch (error: any) {
-            log("failed to parse the floating presets:", error);
-        }
+            this.layoutProfiles = new LayoutProfiles(config, layoutConfig => World.buildProfile(layoutConfig));
 
-        const actionsConfig = {
-            floatingPresetWidths: floatingPresetWidths,
-            floatingPresetHeights: floatingPresetHeights,
-            manualScrollStep: config.manualScrollStep,
-            columnWidthStep: config.columnWidthStep,
-            windowHeightStep: config.windowHeightStep,
-            verticalResizeStep: config.verticalResizeStep,
-            clampDesktopIndex: (index: number) => this.dynamicDesktops.clampIndex(index),
-            emptyDesktopNextToCurrent: (below: boolean) => this.dynamicDesktops.emptyDesktopNextToCurrent(below),
-            releaseNewDesktop: () => this.dynamicDesktops.releaseReserved(),
-            columnWidthChanges: SizeChange.parseList(config.columnWidthSet),
-            windowHeightChanges: SizeChange.parseList(config.windowHeightSet),
-        };
-        this.actions = new Actions(actionsConfig);
-        if (keyBindings === null) {
-            this.keyBindings = new KeyBindings(this, actionsConfig, config.shortcutKeys);
-        } else {
-            this.keyBindings = keyBindings;
-            keyBindings.setActions(this, actionsConfig);
-        }
-
-        this.screenResizedDelayer = new Delayer(1000, () => {
-            // this delay ensures that docks are taken into account by `Workspace.clientArea`
-            for (const desktop of this.desktopManager.getAllDesktops()) {
-                desktop.onLayoutChanged();
+            // niri's floating layer takes the presets relative to the work area
+            let floatingPresetWidths = { getOrdered: (size: number): number[] => [] };
+            let floatingPresetHeights = { getOrdered: (size: number): number[] => [] };
+            try {
+                floatingPresetWidths = new PresetWidths(config.presetWidths, 0);
+                floatingPresetHeights = new PresetWidths(config.presetHeights, 0);
+            } catch (error: any) {
+                log("failed to parse the floating presets:", error);
             }
-            this.update();
-        });
 
-        this.gestureSettleDuration = config.gestureSettleDuration;
-        this.gestureDesktopSwitch = config.gestureDesktopSwitch;
-        this.gestureEndDelayer = new Delayer(40, () => this.gestureRelease());
-        this.gestureAnimationTimer = initQmlTimer()!;
-        this.gestureAnimationTimer.interval = 16;
-        this.gestureAnimationTimer.repeat = true;
-        this.gestureAnimationTimer.triggered.connect(() => this.gestureAnimationStep());
+            const actionsConfig = {
+                floatingPresetWidths: floatingPresetWidths,
+                floatingPresetHeights: floatingPresetHeights,
+                manualScrollStep: config.manualScrollStep,
+                columnWidthStep: config.columnWidthStep,
+                windowHeightStep: config.windowHeightStep,
+                verticalResizeStep: config.verticalResizeStep,
+                clampDesktopIndex: (index: number) => this.dynamicDesktops.clampIndex(index),
+                emptyDesktopNextToCurrent: (below: boolean) => this.dynamicDesktops.emptyDesktopNextToCurrent(below),
+                releaseNewDesktop: () => this.dynamicDesktops.releaseReserved(),
+                columnWidthChanges: SizeChange.parseList(config.columnWidthSet),
+                windowHeightChanges: SizeChange.parseList(config.windowHeightSet),
+            };
+            this.actions = new Actions(actionsConfig);
+            if (keyBindings === null) {
+                this.keyBindings = new KeyBindings(this, actionsConfig, config.shortcutKeys);
+                this.ownsKeyBindings = true;
+            } else {
+                this.keyBindings = keyBindings;
+                keyBindings.setActions(this, actionsConfig);
+            }
 
-        // KWin has no signal for a change of a client's minimum size: look twice a second
-        this.minSizeTimer = initQmlTimer()!;
-        this.minSizeTimer.interval = 500;
-        this.minSizeTimer.repeat = true;
-        this.minSizeTimer.triggered.connect(() => {
-            let changed = this.desktopManager.getCurrentDesktop()?.grid.minHeightsChanged() ?? false;
-            // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
-            // edit mode ends), and KWin tells scripts nothing then: compare the work area too
-            for (const desktop of this.desktopManager.getAllDesktops()) {
-                if (desktop.isAreaStale()) {
+            this.screenResizedDelayer = new Delayer(1000, () => {
+                // this delay ensures that docks are taken into account by `Workspace.clientArea`
+                for (const desktop of this.desktopManager.getAllDesktops()) {
                     desktop.onLayoutChanged();
-                    changed = true;
                 }
-            }
-            if (changed) {
                 this.update();
-            }
-        });
-        this.minSizeTimer.start();
+            });
 
-        this.closeRelayoutDelay = config.closeRelayoutDelay;
-        this.closeRelayoutDelayer = new Delayer(config.closeRelayoutDelay, () => {
-            this.arrangeHeld = false;
-            this.update();
-        });
+            this.gestureSettleDuration = config.gestureSettleDuration;
+            this.gestureDesktopSwitch = config.gestureDesktopSwitch;
+            this.gestureEndDelayer = new Delayer(40, () => this.gestureRelease());
+            this.gestureAnimationTimer = initQmlTimer()!;
+            this.gestureAnimationTimer.interval = 16;
+            this.gestureAnimationTimer.repeat = true;
+            this.gestureAnimationTimer.triggered.connect(() => this.gestureAnimationStep());
 
-        this.pinManager = new PinManager();
-
-        this.desktopManager = new DesktopManager(
-            this.pinManager,
-            this.layoutProfiles,
-            focusPasser,
-            new DesktopFilter(config.tiledDesktops),
-            () => this.getFocusedTileOutput(),
-        );
-        this.clientManager = new ClientManager(config, this, this.desktopManager, this.pinManager);
-        this.clientManager.setRememberedColumns(layout?.rememberedColumns ?? {});
-        warpFrame.provider = kwinClient => this.clientManager.getWarpFrame(kwinClient);
-        this.dynamicDesktops = new DynamicDesktops(
-            {
-                enabled: config.dynamicDesktops,
-                emptyAbove: config.emptyDesktopAboveFirst,
-                names: DynamicDesktops.parseNames(config.namedDesktops),
-            },
-            desktop => this.clientManager.isDesktopOccupied(desktop),
-            layout?.namedDesktops ?? [],
-            (oldDesktop, newDesktop) => {
-                for (const [name, desktop] of this.previousDesktops) {
-                    if (desktop === oldDesktop) {
-                        this.previousDesktops.set(name, newDesktop);
+            // KWin has no signal for a change of a client's minimum size: look twice a second
+            this.minSizeTimer = initQmlTimer()!;
+            this.minSizeTimer.interval = 500;
+            this.minSizeTimer.repeat = true;
+            this.minSizeTimer.triggered.connect(() => {
+                let changed = this.desktopManager.getCurrentDesktop()?.grid.minHeightsChanged() ?? false;
+                // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
+                // edit mode ends), and KWin tells scripts nothing then: compare the work area too
+                for (const desktop of this.desktopManager.getAllDesktops()) {
+                    if (desktop.isAreaStale()) {
+                        desktop.onLayoutChanged();
+                        changed = true;
                     }
                 }
-            },
-        );
-        this.desktopAutoBackAndForth = config.desktopAutoBackAndForth;
-        this.desktopBindNames = DynamicDesktops.parseNames(config.desktopBindNames);
-        if (layout?.previousDesktop !== undefined) {
-            const previous = Workspace.desktops.find(desktop => desktop.id === layout.previousDesktop);
-            if (previous !== undefined) {
-                for (const output of Workspace.screens) {
-                    this.previousDesktops.set(output.name, previous);
+                if (changed) {
+                    this.update();
+                }
+            });
+            this.minSizeTimer.start();
+
+            this.closeRelayoutDelay = config.closeRelayoutDelay;
+            this.closeRelayoutDelayer = new Delayer(config.closeRelayoutDelay, () => {
+                this.arrangeHeld = false;
+                this.update();
+            });
+
+            this.pinManager = new PinManager();
+
+            this.desktopManager = new DesktopManager(
+                this.pinManager,
+                this.layoutProfiles,
+                focusPasser,
+                new DesktopFilter(config.tiledDesktops),
+                () => this.getFocusedTileOutput(),
+            );
+            this.clientManager = new ClientManager(config, this, this.desktopManager, this.pinManager);
+            this.clientManager.setRememberedColumns(layout?.rememberedColumns ?? {});
+            warpFrame.provider = kwinClient => this.clientManager.getWarpFrame(kwinClient);
+            this.dynamicDesktops = new DynamicDesktops(
+                {
+                    enabled: config.dynamicDesktops,
+                    emptyAbove: config.emptyDesktopAboveFirst,
+                    names: DynamicDesktops.parseNames(config.namedDesktops),
+                },
+                desktop => this.clientManager.isDesktopOccupied(desktop),
+                layout?.namedDesktops ?? [],
+                (oldDesktop, newDesktop) => {
+                    for (const [name, desktop] of this.previousDesktops) {
+                        if (desktop === oldDesktop) {
+                            this.previousDesktops.set(name, newDesktop);
+                        }
+                    }
+                },
+            );
+            this.desktopAutoBackAndForth = config.desktopAutoBackAndForth;
+            this.desktopBindNames = DynamicDesktops.parseNames(config.desktopBindNames);
+            if (layout?.previousDesktop !== undefined) {
+                const previous = Workspace.desktops.find(desktop => desktop.id === layout.previousDesktop);
+                if (previous !== undefined) {
+                    for (const output of Workspace.screens) {
+                        this.previousDesktops.set(output.name, previous);
+                    }
                 }
             }
+            this.overview = new Overview(this, this.clientManager, this.desktopManager);
+            if (layout !== null) {
+                this.clientManager.prepareRestore(layout.floating, layout.manual, layout.floatingFrames);
+            }
+            ClientState.Tiled.savedOwnFrames = new Map((layout?.ownFrames ?? []).map(saved => [saved.id, saved]));
+            this.addExistingClients(layout);
+            ClientState.Tiled.savedOwnFrames = new Map();
+            if (layout !== null) {
+                this.restoreLayout(layout, config);
+            }
+            // the focused window keeps the focus (KWin does not say it again)
+            const active = Workspace.activeWindow;
+            if (active !== null && this.clientManager.hasClient(active)) {
+                this.clientManager.onClientFocused(active);
+            }
+            if (layout !== null) {
+                this.restoreViews(layout);
+            }
+            this.rememberShownDesktops();
+            this.update();
+            this.clientManager.armStartupTimer();
+        } catch (error: any) {
+            // the signal handlers and timers of a half-built world must not outlive it (the caller may build another)
+            this.abortConstruction();
+            throw error;
         }
-        this.overview = new Overview(this, this.clientManager, this.desktopManager);
-        if (layout !== null) {
-            this.clientManager.prepareRestore(layout.floating, layout.manual, layout.floatingFrames);
-        }
-        ClientState.Tiled.savedOwnFrames = new Map((layout?.ownFrames ?? []).map(saved => [saved.id, saved]));
-        this.addExistingClients(layout);
-        ClientState.Tiled.savedOwnFrames = new Map();
-        if (layout !== null) {
-            this.restoreLayout(layout, config);
-        }
-        // the focused window keeps the focus (KWin does not say it again)
-        const active = Workspace.activeWindow;
-        if (active !== null && this.clientManager.hasClient(active)) {
-            this.clientManager.onClientFocused(active);
-        }
-        if (layout !== null) {
-            this.restoreViews(layout);
-        }
-        this.rememberShownDesktops();
-        this.update();
-        this.clientManager.armStartupTimer();
     }
 
     private static buildProfile(config: Config): LayoutProfile {
@@ -1116,6 +1124,31 @@ class World {
     public releaseKeyBindings() {
         this.keyBindingsReleased = true;
         return this.keyBindings;
+    }
+
+    // the constructor threw: tear down what exists, each part on its own (the ones after the failure are not there)
+    private abortConstruction() {
+        const steps: (() => void)[] = [
+            () => this.workspaceSignalManager.destroy(),
+            () => this.gestureEndDelayer.destroy(),
+            () => this.gestureAnimationTimer.destroy(),
+            () => this.minSizeTimer.destroy(),
+            () => this.screenResizedDelayer.destroy(),
+            () => this.closeRelayoutDelayer.destroy(),
+            () => this.focusPasser.destroy(),
+            () => this.overview.close(),
+            () => this.dynamicDesktops.destroy(),
+            () => this.ownsKeyBindings && this.keyBindings.destroy(),
+            () => this.clientManager.destroy(true),
+            () => this.desktopManager.destroy(),
+        ];
+        for (const step of steps) {
+            try {
+                step();
+            } catch (error: any) {
+                // that part was not built yet
+            }
+        }
     }
 
     public destroy(forReload = false) {

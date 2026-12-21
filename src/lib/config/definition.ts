@@ -63,6 +63,11 @@ const defaultWindowRules = `[
         "tile": false
     },
     {
+        "class": "(org\\\\.chromium\\\\.Chromium|com\\\\.google\\\\.Chrome|com\\\\.brave\\\\.Browser|chromium|chromium-browser|[Gg]oogle-chrome|brave-browser|vivaldi-stable|microsoft-edge|opera)",
+        "caption": "Picture in picture",
+        "tile": false
+    },
+    {
         "class": "jetbrains-.*",
         "caption": "splash",
         "tile": false

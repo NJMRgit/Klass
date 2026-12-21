@@ -34,6 +34,25 @@ tests.register("Full-screen window that cannot be resized is tiled once it is fu
     Assert.equal(workspaceMock.activeWindow, a);
 });
 
+tests.register("Fixed-size game is tiled again every time it goes full-screen", 2, () => {
+    const { qtMock, workspaceMock } = init(getDefaultConfig());
+    const [a] = workspaceMock.createClients(1);
+    const game = new MockKwinClient(new MockQmlRect(100, 100, 400, 300));
+    game.fixedSize = true;
+    workspaceMock.createWindows(game);
+    for (let i = 0; i < 2; i++) {
+        workspaceMock.activeWindow = game;
+        game.fullScreen = true;
+        workspaceMock.activeWindow = a;
+        qtMock.fireShortcut("focus-right");
+        Assert.equal(workspaceMock.activeWindow, game, { message: "tiled while full-screen, round " + i });
+        game.fullScreen = false;
+        workspaceMock.activeWindow = a;
+        qtMock.fireShortcut("focus-right");
+        Assert.equal(workspaceMock.activeWindow, a, { message: "floating again outside full-screen, round " + i });
+    }
+});
+
 tests.register("Window with full-screen geometry but no full-screen flag is tiled", 1, () => {
     const { qtMock, workspaceMock } = init(getDefaultConfig());
     const [a] = workspaceMock.createClients(1);

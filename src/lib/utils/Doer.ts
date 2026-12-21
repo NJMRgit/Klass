@@ -7,8 +7,11 @@ class Doer {
 
     public do (f: () => void) {
         this.nCalls++;
-        f();
-        this.nCalls--;
+        try {
+            f();
+        } finally {
+            this.nCalls--;
+        }
     }
 
     public isDoing() {

@@ -11,6 +11,10 @@ class MockQSignal<T extends unknown[]> {
         this.handlers.delete(handler);
     };
 
+    public get handlerCount() {
+        return this.handlers.size;
+    }
+
     public fire(...args: [...T]) {
         // like Qt: a handler that is connected while the signal is emitted is not called by this emission
         for (const handler of [...this.handlers]) {

@@ -778,8 +778,10 @@ class Kiri {
             KeyBindings.resetToDefaultKeys(removed);
         }
         this.world.destroy(true);
+        let built: World | null = null;
         try {
-            this.world = new World(config, keyBindings, layout);
+            built = new World(config, keyBindings, layout);
+            this.world = built;
             this.config = config;
             this.configJson = configJson;
             this.focusFollowsMouse?.destroy();
@@ -789,6 +791,11 @@ class Kiri {
             setRingConfig(config);
         } catch (error: any) {
             log("failed to apply the new settings, going back to the old ones:", error, error.stack);
+            if (built !== null) {
+                // it is running (its signals are connected): stop it before the old settings get a new world
+                keyBindings = built.releaseKeyBindings();
+                built.destroy(true);
+            }
             this.world = new World(this.config, keyBindings, layout);
         }
         return true;

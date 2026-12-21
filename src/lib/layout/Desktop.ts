@@ -104,12 +104,18 @@ class Desktop {
         const availableSpace = pinManager.getAvailableSpace(kwinDesktop, clientArea);
         const top = availableSpace.top + config.marginTop;
         const bottom = availableSpace.bottom - config.marginBottom;
-        const left = availableSpace.left + config.marginLeft + inset[0];
-        const right = availableSpace.right - config.marginRight - inset[1];
+        let left = availableSpace.left + config.marginLeft;
+        let right = availableSpace.right - config.marginRight;
+        // a pinned column as wide as the screen (or a screen that shrank under it) must not leave the others without a strip
+        const taken = Math.min(inset[0] + inset[1], Math.max(0, Math.floor((right - left) * 2 / 3)));
+        const share = inset[0] + inset[1] > 0 ? taken / (inset[0] + inset[1]) : 0;
+        left += Math.floor(inset[0] * share);
+        right -= Math.floor(inset[1] * share);
         return Qt.rect(
             left,
             top,
-            right - left,
+            // a wide pinned column must not leave the rest a negative width
+            Math.max(right - left, 1),
             bottom - top,
         );
     }

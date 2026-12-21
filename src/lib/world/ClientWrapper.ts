@@ -66,9 +66,6 @@ class ClientWrapper {
         this.kwinClient = kwinClient;
         this.transientFor = transientFor;
         this.transients = [];
-        if (transientFor !== null) {
-            transientFor.addTransient(this);
-        }
         this.fullScreenSeen = kwinClient.fullScreen;
         this.signalManager = ClientWrapper.initSignalManager(this);
         this.rulesSignalManager = rulesSignalManager;
@@ -77,6 +74,10 @@ class ClientWrapper {
         this.partialCommitDelayer = new Delayer(ClientWrapper.partialCommitWaitMs, () => this.onPartialCommitWaitOver());
         this.lastPlacement = null;
         this.stateManager = new ClientState.Manager(constructInitialState(this));
+        // only now: the parent walks its dialogs while it is arranged, and this one has no state before this line
+        if (transientFor !== null) {
+            transientFor.addTransient(this);
+        }
     }
 
     // niri's min-width, min-height, max-width and max-height window rules; a rule can only tighten the limits

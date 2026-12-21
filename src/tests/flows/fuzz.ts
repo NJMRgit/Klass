@@ -174,6 +174,8 @@ function withoutKiriLog<T>(f: () => T): T {
                 description = this.gestureStep();
             } else if (this.chance(0.06)) {
                 description = this.gestureStep();
+            } else if (this.extended && this.chance(0.15)) {
+                description = this.hostileStep();
             } else if (this.extended && this.chance(0.3)) {
                 description = this.extraStep();
             } else if (roll < (live.length > 24 ? 3 : 12)) {
@@ -339,6 +341,7 @@ function withoutKiriLog<T>(f: () => T): T {
                     cm.expireClosedSlot();
                 }
             });
+            this.answerStubborn();
             this.settleActivation();
             return description;
         }
@@ -431,6 +434,109 @@ function withoutKiriLog<T>(f: () => T): T {
             } finally {
                 Date.now = realNow;
                 setSwipeVisualForTests(true);
+            }
+        }
+
+        // clients that fight the layout: they change their own size, limits, class and state behind Kiri's back
+        private hostileStep(): string {
+            const wm = this.workspaceMock;
+            const live = this.liveWindows();
+            const target = live.length > 0 ? this.pick(live) : null;
+            const roll = this.int(100);
+            if (target === null) { return "hostile nothing"; }
+            if (!this.onCurrent(target)) { this.changedHidden.add(target); }
+            if (roll < 12) {
+                // min = max: the window turns into a fixed-size one (a game that locks its resolution)
+                const frame = target.getRealFrameGeometry();
+                const width = Math.max(60, Math.round(frame.width)), height = Math.max(60, Math.round(frame.height));
+                target.minSize = new MockQmlSize(width, height);
+                target.maxSize = new MockQmlSize(width, height);
+                this.selfResized.add(target);
+                return `${target} is fixed at ${width}x${height}`;
+            } else if (roll < 20) {
+                // limits that move: an app that raises its minimum or lowers its maximum later
+                const min = this.pick([0, 100, 300, 600]);
+                const max = this.pick([200, 500, 1000, 9999]);
+                target.minSize = new MockQmlSize(min, min);
+                target.maxSize = new MockQmlSize(Math.max(min, max), Math.max(min, max));
+                this.selfResized.add(target);
+                return `${target} limits ${min}..${max}`;
+            } else if (roll < 30) {
+                // an aspect ratio: the height is not up to Kiri (scrcpy, wine, mpv)
+                target.stubbornHeight = this.pick([null, 150, 300, 450, 700]);
+                this.selfResized.add(target);
+                return `${target} keeps height ${target.stubbornHeight}`;
+            } else if (roll < 42) {
+                // moves itself somewhere after Kiri placed it
+                const x = this.int(screen.width * 2) - 200, y = this.int(screen.height) - 100;
+                this.selfResized.add(target);
+                target.moveByApp(x, y);
+                return `${target} moves itself to ${x},${y}`;
+            } else if (roll < 54) {
+                // flips full-screen or maximized state several times in a row
+                const n = 2 + this.int(5);
+                this.selfResized.add(target);
+                for (let i = 0; i < n; i++) {
+                    if (this.chance(0.6)) { target.fullScreen = !target.fullScreen; } else { target.setMaximize(this.chance(0.5), this.chance(0.5)); }
+                }
+                return `${target} flips state ${n} times`;
+            } else if (roll < 62) {
+                target.resourceClass = this.pick(["steam_app_1", "wine", "chromium", "app", "org.kde.dolphin", "explorer.exe"]);
+                target.resourceName = target.resourceClass;
+                target.x11 = this.chance(0.7);
+                target.windowClassChanged.fire();
+                target.captionChanged.fire();
+                return `${target} class ${target.resourceClass}`;
+            } else if (roll < 70) {
+                // a window that becomes a transient of another one (or stops being one) after it was tiled
+                const other = this.pick(live);
+                if (other === target || target.transientFor === other) { return "no transient"; }
+                if (this.chance(0.3) || other.transientFor === target) {
+                    target.transientFor = null;
+                    target.transient = false;
+                } else {
+                    target.transientFor = other;
+                    target.transient = true;
+                }
+                target.captionChanged.fire();
+                target.windowClassChanged.fire();
+                return `${target} transient for ${target.transientFor}`;
+            } else if (roll < 78) {
+                // refuses every size change, or answers in two steps
+                this.selfResized.add(target);
+                if (this.chance(0.5)) { target.refusesSize = !target.refusesSize; } else { target.twoStep = !target.twoStep; }
+                return `${target} refuses ${target.refusesSize} twostep ${target.twoStep}`;
+            } else if (roll < 88) {
+                if (target.transientFor !== null) { return "no drag for a dialog"; } // the overview only lists tiled windows, never a dialog
+                // the overview is open and a window is dragged, then the dragged window or its desktop is gone
+                this.world.overviewPoll(JSON.stringify({ open: true, p: 1, events: [{ t: "dragstart", w: String(target.internalId) }] }));
+                this.overviewDragged = target;
+                if (this.chance(0.5)) {
+                    this.close(target);
+                    return `${target} closes during an overview drag`;
+                }
+                return `${target} dragged in the overview`;
+            } else {
+                // the end of an overview drag: a drop on some desktop and column, or the end without one
+                const dragged = this.overviewDragged;
+                this.overviewDragged = null;
+                const events: object[] = [];
+                if (dragged !== null && this.chance(0.6)) {
+                    events.push({ t: "drop", w: String(dragged.internalId), d: this.pick(wm.desktops).id, c: this.int(6), i: this.int(3) });
+                } else if (this.chance(0.3)) {
+                    events.push({ t: "dropf", w: String(target.internalId), d: this.pick(wm.desktops).id, x: this.int(800), y: this.int(500) });
+                }
+                events.push({ t: "dragend" });
+                this.world.overviewPoll(JSON.stringify({ open: this.chance(0.5), p: 1, events: events }));
+                return "overview drag ends";
+            }
+        }
+        private overviewDragged: MockKwinClient | null = null;
+
+        // the clients that keep their own height answer once after every step
+        private answerStubborn() {
+            for (const w of this.liveWindows()) {
+                if (w.stubbornHeight !== null) { w.answerStubborn(); }
             }
         }
 
@@ -682,7 +788,7 @@ function withoutKiriLog<T>(f: () => T): T {
             for (const [key, desktop] of desktopManager.getKeyedDesktops()) {
                 for (const column of desktop.grid.getColumns()) {
                     const clients = column.getWindows().map(window => window.client.kwinClient as MockKwinClient);
-                    if (column.isTabbed() || clients.some(c => c.fullScreen || c.maximizedHorizontally || c.maximizedVertically || c.minimized || c.slowClient || this.coversScreen(c) || this.changedHidden.has(c) || this.refuses(c, column))) {
+                    if (column.isTabbed() || clients.some(c => c.refusesSize || c.stubbornHeight !== null || c.fullScreen || c.maximizedHorizontally || c.maximizedVertically || c.minimized || c.slowClient || this.coversScreen(c) || this.changedHidden.has(c) || this.refuses(c, column))) {
                         continue;
                     }
                     const frames = clients.map(c => c.getActualFrameGeometry());
@@ -842,7 +948,7 @@ function withoutKiriLog<T>(f: () => T): T {
                 run.checkInvariants();
             }
         } catch (error: any) {
-            const recent = run === null ? [] : run.log.slice(-8);
+            const recent = run === null ? [] : run.log.slice(process.env.FUZZ_ALL !== undefined ? 0 : -8);
             if (process.env.FUZZ_DUMP !== undefined && run !== null) {
                 console.log(run.dump());
                 run.world.do((cm, dm) => { for (const desktop of dm.getAllDesktops()) { desktop.forceArrange(); } });

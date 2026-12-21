@@ -37,6 +37,8 @@ namespace ClientState {
         }
 
         // TODO: move to `Tiled.restoreClientAfterTiling`
+        private static readonly minFloatingWidth = 40;
+
         private static limitHeight(client: ClientWrapper) {
             const placementArea = Workspace.clientArea(
                 ClientAreaOption.PlacementArea,
@@ -44,7 +46,8 @@ namespace ClientState {
                 Clients.getKwinDesktopApprox(client.kwinClient),
             );
             const clientRect = client.kwinClient.frameGeometry;
-            const width = client.preferredWidth;
+            // a window that was mapped at 0x0 or 1x1 never had a real width of its own: it keeps the column's
+            const width = client.preferredWidth < Floating.minFloatingWidth ? Math.max(clientRect.width.round(), 1) : client.preferredWidth;
             client.place(
                 clientRect.x.round(),
                 clientRect.y.round(),

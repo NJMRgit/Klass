@@ -426,7 +426,8 @@ namespace ClientState {
                 world.do((clientManager, desktopManager) => {
                     // some clients only turn out to be untileable after exiting full-screen mode
                     if (!Clients.canTileEver(kwinClient) || clientManager.tiledOnlyWhileFullScreen(kwinClient)) {
-                        clientManager.floatClient(client);
+                        // a game that is not resizable is tiled again the next time it goes full-screen
+                        clientManager.floatClient(client, false, Clients.isFixedSize(kwinClient));
                         return;
                     }
 

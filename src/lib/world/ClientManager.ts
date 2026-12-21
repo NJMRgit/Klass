@@ -157,6 +157,15 @@ class ClientManager {
         } else if (existing && this.restoredFloating.has(String(kwinClient.internalId))) {
             constructState = (client: ClientWrapper) => new ClientState.Floating(this.world, client, this.config, false);
         } else if (
+            kwinClient.minimized &&
+            Clients.canTileEver(kwinClient) &&
+            this.windowRuleEnforcer.shouldTile(kwinClient, open) &&
+            this.desktopManager.getDesktopForClient(kwinClient, outputName) !== undefined
+        ) {
+            // an app that starts minimized (tray apps), or a window minimized before Kiri started or reloaded, stays
+            // minimized and is tiled when it comes back
+            constructState = (client: ClientWrapper) => new ClientState.TiledMinimized(this.world, client);
+        } else if (
             Clients.canTileEver(kwinClient) &&
             this.windowRuleEnforcer.shouldTile(kwinClient, open) &&
             (desktop = this.desktopManager.getDesktopForClient(kwinClient, outputName)) !== undefined
@@ -588,6 +597,9 @@ class ClientManager {
         if (this.gestureDragState !== null && this.gestureDragState.client === client) {
             this.gestureDragAbandon(this.gestureDragState);
         }
+        if (this.overviewDragSlot !== null && this.overviewDragSlot.client === client) {
+            this.overviewDragSlot = null; // a window that closed while it was held must not be put back
+        }
         // KWin may have dropped the focus already; a neighbour must get it
         const focusLost = Workspace.activeWindow === null || Workspace.activeWindow === kwinClient;
         // KWin's own pick right before the close is reported does not count, only a click does
@@ -618,8 +630,9 @@ class ClientManager {
             client.destroy(held ? FocusPassing.Type.None : passFocus);
         } finally {
             Grid.closingWindow = false;
+            // the window is gone from KWin whatever went wrong: no stale entry
+            this.clientMap.delete(kwinClient);
         }
-        this.clientMap.delete(kwinClient);
         this.toggledManually.delete(kwinClient);
         this.focusStamps.delete(kwinClient);
         this.marks = this.marks.filter(marked => marked !== kwinClient);
@@ -1465,12 +1478,12 @@ class ClientManager {
         client.stateManager.setState(() => new ClientState.Tiled(this.world, client, grid, placement), FocusPassing.Type.None);
     }
 
-    public floatClient(client: ClientWrapper, recoverTiling = false) {
+    public floatClient(client: ClientWrapper, recoverTiling = false, tileAfterFullScreen = false) {
         if (client.stateManager.getState() instanceof ClientState.Floating) {
             return;
         }
         client.unpark();
-        client.stateManager.setState(() => new ClientState.Floating(this.world, client, this.config, !recoverTiling, false, recoverTiling), FocusPassing.Type.None);
+        client.stateManager.setState(() => new ClientState.Floating(this.world, client, this.config, !recoverTiling, tileAfterFullScreen, recoverTiling), FocusPassing.Type.None);
     }
 
     public tileKwinClient(kwinClient: KwinClient, grid: Grid) {
@@ -1961,8 +1974,9 @@ class ClientManager {
         }
         const area = Workspace.clientArea(ClientAreaOption.PlacementArea, kwinClient.output, Clients.getKwinDesktopApprox(kwinClient));
         const frame = kwinClient.frameGeometry;
-        const min = horizontal ? kwinClient.minSize.width.ceil() : kwinClient.minSize.height.ceil();
-        const max = horizontal ? kwinClient.maxSize.width.floor() : kwinClient.maxSize.height.floor();
+        // the window rules' limits count too, like at open
+        const min = horizontal ? client.getMinWidth() : client.getMinHeight();
+        const max = horizontal ? client.getMaxWidth() : client.getMaxHeight();
         size = Math.max(1, Math.round(size));
         if (max > 0) {
             size = Math.min(size, max);

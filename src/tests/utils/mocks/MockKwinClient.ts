@@ -11,7 +11,7 @@ class MockKwinClient {
     public caption = "App";
     public minSize: Readonly<QmlSize> = new MockQmlSize(randomJitter(), randomJitter());
     public maxSize: Readonly<QmlSize> = new MockQmlSize(9999, 9999);
-    public readonly transient: boolean;
+    public transient: boolean;
     public move = false;
     public resize = false;
     public fullScreenable = true;
@@ -127,7 +127,7 @@ class MockKwinClient {
 
     constructor(
         private _frameGeometry: MockQmlRect = new MockQmlRect(10, 10, 100, 200),
-        public readonly transientFor: MockKwinClient|null = null,
+        public transientFor: MockKwinClient|null = null,
     ) {
         this.windowedFrameGeometry = _frameGeometry.clone();
         this.transient = transientFor !== null;

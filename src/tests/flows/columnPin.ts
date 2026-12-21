@@ -156,3 +156,17 @@ tests.register("Column pin: a pinned focused column counts as visible, the strip
         }
     }
 });
+
+tests.register("Column pin: a full-screen column that is pinned leaves a strip for the others", 2, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock } = init(config);
+    const clients = workspaceMock.createClients(3);
+    clients[0].fullScreen = true;
+    workspaceMock.activeWindow = clients[0];
+    qtMock.fireShortcut("column-toggle-pin-end");
+    for (const client of clients) {
+        const frame = client.getActualFrameGeometry();
+        Assert.assert(frame.width >= 0 && frame.height >= 0, { message: "no negative size" });
+    }
+    Assert.assert(clients[1].getActualFrameGeometry().width > 0, { message: "the scrolling part keeps some width" });
+});
