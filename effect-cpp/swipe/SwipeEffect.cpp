@@ -394,35 +394,16 @@ SwipeEffect::SwipeEffect()
     input()->installInputEventFilter(m_filter.get());
     m_gestureFilter = std::make_unique<GestureFilter>(this);
     input()->installInputEventFilter(m_gestureFilter.get());
-    // m_g0 is keyed by window pointer and lockVisual() calls scrolls() on its keys: a deleted window must go
-    // a closed window is still painted (its close animation) where the swipe had put it: it stays in m_g0 as long as it
-    // lives, and is dropped when it is gone (pruneGhosts)
+    // m_g0 is keyed by window pointer and scrolls() reads the window behind each key: a deleted window must go at once, a
+    // dangling key would be dereferenced by the next begin call, before any frame prunes it. A closed window that is still
+    // painted (its close animation) is not deleted yet and stays in m_g0 until it is
     connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
         m_tile.offsets.remove(w);
         m_catch.remove(w);
         m_glide.remove(w);
         m_seen.remove(w);
-        if (m_g0.contains(w) && m_visual != Visual::Off) {
-            m_ghosts.insert(w, QPointer<EffectWindow>(w));
-        } else {
-            m_g0.remove(w);
-        }
+        m_g0.remove(w);
     });
-}
-
-void SwipeEffect::pruneGhosts()
-{
-    for (auto it = m_ghosts.begin(); it != m_ghosts.end();) {
-        if (it.value().isNull()) {
-            m_g0.remove(it.key());
-            m_catch.remove(it.key());
-            m_glide.remove(it.key());
-            m_seen.remove(it.key());
-            it = m_ghosts.erase(it);
-        } else {
-            ++it;
-        }
-    }
 }
 
 // a cubic Hermite from where the window is painted, at the speed it moves, to where the layout wants it at rest: a new
@@ -475,7 +456,7 @@ void SwipeEffect::checkRelayout()
             continue;
         }
         it.value() = x;
-        if (!m_g0.contains(w) || m_ghosts.contains(w) || !scrolls(w)) {
+        if (!m_g0.contains(w) || !scrolls(w)) {
             continue;
         }
         const double wanted = x - (m_g0.value(w) + finalShift);
@@ -1645,7 +1626,6 @@ void SwipeEffect::lockVisual()
 {
     m_d0 = 0.0;
     double s0 = 0.0;
-    pruneGhosts();
     // where every window is painted now, relative to its frame (a picture still held or settling)
     QHash<EffectWindow *, double> painted;
     if (m_visual != Visual::Off && m_visual != Visual::Fade && m_began) {
@@ -1653,7 +1633,7 @@ void SwipeEffect::lockVisual()
         for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
             const double offset = windowOffset(it.key());
             painted.insert(it.key(), offset);
-            if (!found && scrolls(it.key()) && !m_ghosts.contains(it.key())) {
+            if (!found && scrolls(it.key())) {
                 s0 = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(it.key()) : 0.0) - stripX(it.key());
                 found = true;
             }
@@ -1663,7 +1643,6 @@ void SwipeEffect::lockVisual()
     m_catch.clear();
     m_glide.clear();
     m_seen.clear();
-    m_ghosts.clear();
     for (EffectWindow *w : effects->stackingOrder()) {
         m_g0.insert(w, stripX(w));
     }
@@ -1700,7 +1679,6 @@ void SwipeEffect::stopVisual()
     m_catch.clear();
     m_glide.clear();
     m_seen.clear();
-    m_ghosts.clear();
     m_began = false;
     effects->setProperty("kiriSwipeVisual", false);
     effects->addRepaintFull();
@@ -1911,7 +1889,6 @@ void SwipeEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
             effects->addRepaintFull();
         }
     }
-    pruneGhosts();
     for (auto it = m_glide.begin(); it != m_glide.end(); ++it) {
         if (it->since < 0.0) {
             it->since = m_frameTime;

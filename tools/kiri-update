@@ -510,6 +510,7 @@ lock() {
 # waits for the desktop's notification service. Any notification but the support one leaves a mark file
 # (notify often runs in a subshell, so a variable would not do) that cmd_support looks for.
 other_mark=$state/.notified-run.$$
+trap 'rm -f "$other_mark"' EXIT # no stray marks when a run ends without cmd_support
 notify() {
     title=$1 body=$2 actions=${3:-}
     log "notify: $title - $body"
@@ -627,6 +628,7 @@ cmd_kwin() {
     [ -d "$state/release" ] || return 0
     # a package update replaces many files; wait until it is done
     $settle && sleep "${KIRI_SETTLE_SECS:-60}"
+    $force || [ ! -e "$state/effects-off" ] || return 0 # installed with --no-build
     cur=$(kwin_version)
     [ -n "$cur" ] || return 0
     [ "$(cat "$state/kwin-version" 2>/dev/null)" = "$cur" ] && return 0

@@ -1424,6 +1424,8 @@ bool OverviewEffect::acquire()
         active && active != this && QByteArrayView(active->metaObject()->className()) != QByteArrayView("KWin::DesktopSwitchEffect")) {
         return false;
     }
+    // a touch drag that was cut off by the last closing (no end phase ever came) must not block this one
+    m_touch = false;
     if (m_zoom != m_zoomConfig) {
         m_zoom = m_zoomConfig;
         Q_EMIT optionsChanged();

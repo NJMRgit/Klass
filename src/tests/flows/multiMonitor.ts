@@ -89,6 +89,19 @@
         Assert.assert(b !== null);
     });
 
+    tests.register("Multi-monitor: the script stopping leaves a window moved to another output on that output", 5, () => {
+        const { qtMock, workspaceMock, world } = setup();
+        const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
+        const c = openOnRight(workspaceMock);
+        workspaceMock.activeWindow = a;
+        qtMock.fireShortcut("column-move-to-monitor-right");
+        inside(a, right(), "the column is on the second output");
+        world.destroy();
+        inside(a, right(), "Plasma mode keeps it on the second output");
+        inside(b, screen, "the other window stays on the first");
+        inside(c, right(), "and the one of the second output");
+    });
+
     tests.register("Multi-monitor: column-move-to-monitor and window-move-to-monitor", 5, () => {
         const { qtMock, workspaceMock, world } = setup();
         const [a, b] = workspaceMock.createClientsWithWidths(300, 300);

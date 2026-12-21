@@ -77,13 +77,14 @@ done
 effect=$root/effect
 cpp=$root/effect-cpp
 build=true
+asked_no_build=false
 yes=false
 nosudo=false
 effects_only=false
 updates=
 for arg in "$@"; do
     case $arg in
-        --no-build) build=false ;;
+        --no-build) build=false; asked_no_build=true ;;
         --yes) yes=true ;;
         --no-sudo) nosudo=true ;;
         --updates) updates=on ;;
@@ -606,7 +607,9 @@ statedir=$data/kiri
 mkdir -p "$statedir"
 if $compiled; then
     running_kwin >"$statedir/kwin-version"
-    rm -f "$statedir/kwin-failed"
+    rm -f "$statedir/kwin-failed" "$statedir/effects-off"
+elif $asked_no_build; then
+    : >"$statedir/effects-off" # kiri-update leaves the effects alone until a full install builds them
 fi
 if $effects_only; then
     bar_clear

@@ -611,7 +611,22 @@ namespace ClientState {
                 client.setMaximize(true, true);
             } else if (client.scriptStopping && defaultState.frame !== null && !client.kwinClient.fullScreen && client.getMaximizedMode() !== MaximizedMode.Maximized) {
                 const frame = defaultState.frame;
-                client.place(frame.x, frame.y, frame.width, frame.height);
+                // the window was moved to another output while tiled: its old place is on the first output, it stays on this one
+                const area = Tiled.ownArea(client);
+                const centerX = frame.x + frame.width / 2;
+                const centerY = frame.y + frame.height / 2;
+                if (centerX >= area.x && centerX <= rectRight(area) && centerY >= area.y && centerY <= rectBottom(area)) {
+                    client.place(frame.x, frame.y, frame.width, frame.height);
+                } else {
+                    const width = Math.min(frame.width, area.width);
+                    const height = Math.min(frame.height, area.height);
+                    client.place(
+                        Math.min(Math.max(frame.x, area.x), rectRight(area) - width),
+                        Math.min(Math.max(frame.y, area.y), rectBottom(area) - height),
+                        width,
+                        height,
+                    );
+                }
             } else if (!client.keepTitlebarHidden) {
                 client.ensureVisible(screenSize);
             }
