@@ -570,7 +570,7 @@ if $build && [ -d "$cpp" ]; then
         # move the old ones away first (a new file instead of overwriting one KWin may have mapped); they come back if the
         # install fails
         mkdir -p "$builddir/old"
-        for f in $(find "$effectdir" -name 'kiri_*.so' 2>/dev/null) "$plugindir/kwin/effects/configs/kcm_kiri.so"; do
+        for f in "$effectdir"/kiri_*.so "$plugindir/kwin/effects/configs/kcm_kiri.so"; do
             [ -f "$f" ] && mv -f "$f" "$builddir/old/$(basename "$f")"
         done
         restore_old() {

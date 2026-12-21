@@ -148,6 +148,7 @@ class ClientManager {
         let constructState: (client: ClientWrapper) => ClientState.State;
         let desktop: Desktop | undefined;
         let widthBeforeMaximize: number | undefined;
+        let tiling = false;
         if (kwinClient.dock) {
             constructState = () => new ClientState.Docked(this.world, kwinClient);
         } else if (Clients.isPlasmaUi(kwinClient)) {
@@ -161,6 +162,7 @@ class ClientManager {
         ) {
             Clients.makeTileable(kwinClient);
             console.assert(Clients.canTileNow(kwinClient));
+            tiling = true;
             constructState = (client: ClientWrapper) => {
                 if (slot !== null) {
                     client.preferredWidth = slot.preferredWidth;
@@ -210,6 +212,10 @@ class ClientManager {
             constructState = (client: ClientWrapper) => new ClientState.Floating(this.world, client, this.config, false, true);
         }
 
+        if (slot !== null && !tiling) {
+            // a dialog or popup of the closed app is not the window that comes back: the slot stays for it
+            this.closedSlot = slot;
+        }
         const stateOfRules = constructState;
         constructState = (client: ClientWrapper) => {
             client.ruleLimits = ClientManager.limitsOf(open); // before the layout reads them
@@ -232,7 +238,7 @@ class ClientManager {
                 this.floatingFrames.set(kwinClient, frame);
             }
         }
-        if (slot !== null) {
+        if (slot !== null && tiling) {
             client.x11 = true;
         } else {
             queryX11Window(kwinClient, x11 => { client.x11 = x11; });
@@ -250,7 +256,7 @@ class ClientManager {
                 }
             }
         }
-        if (slot !== null) {
+        if (slot !== null && tiling) {
             this.fillClosedSlot(slot, kwinClient, client);
         }
         if (!existing && Workspace.activeWindow === kwinClient) {
@@ -1748,14 +1754,16 @@ class ClientManager {
         const activeApp = appOnly && active !== null ? active.resourceClass : null;
         let best: KwinClient|null = null;
         let bestStamp = -1;
+        const focused = this.desktopManager.getFocusedOutput();
         for (const [kwinClient, stamp] of this.focusStamps) {
             if (kwinClient === active || kwinClient.minimized || stamp <= bestStamp || !this.clientMap.has(kwinClient)) {
                 continue;
             }
-            if (scope === "workspace" && kwinClient.desktops.length > 0 && !kwinClient.desktops.includes(Workspace.currentDesktop)) {
+            // a parked tiled window may be reported on a neighbouring output: its strip says where it is
+            if (scope !== "all" && (this.findTiledWindow(kwinClient)?.column.grid.desktop.outputName ?? kwinClient.output?.name) !== focused.name) {
                 continue;
             }
-            if (scope === "output" && kwinClient.output !== (active !== null ? active.output : this.desktopManager.getFocusedOutput())) {
+            if (scope === "workspace" && kwinClient.desktops.length > 0 && !kwinClient.desktops.includes(currentDesktopOn(focused))) {
                 continue;
             }
             if (activeApp !== null && kwinClient.resourceClass !== activeApp) {
@@ -2062,6 +2070,9 @@ class ClientManager {
         }
         const grid = desktop.grid;
         const oldColumn = window.column;
+        if (oldColumn.grid.desktop.outputName !== desktop.outputName) {
+            oldColumn.homeOutput = undefined; // put there by the user now: a returning output does not pull it back
+        }
         const others = grid.getColumns().filter(column => !(column === oldColumn && column.getWindowCount() === 1));
         const wasFocused = window.isFocused();
         const pass = wasFocused ? FocusPassing.Type.Immediate : FocusPassing.Type.None;

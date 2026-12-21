@@ -89,7 +89,7 @@ class PresetWidths {
 
     private static parseNumberSafe(str: string) {
         const num = Number(str);
-        if (isNaN(num) || num <= 0) {
+        if (!isFinite(num) || num <= 0) {
             throw new Error("Invalid number: " + str);
         }
         return num;

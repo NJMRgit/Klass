@@ -132,3 +132,14 @@ tests.register("Hunt: a held slot of a closed window ends with the focus and the
         Assert.assert(focused.getLeft() >= range.getLeft() && focused.getRight() <= range.getRight(), { message: "and it is in view" });
     });
 });
+
+tests.register("Hunt: window-move-to-column past the last column moves to the last column", 3, () => {
+    const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+    const [first, second, third] = workspaceMock.createClientsWithWidths(300, 300, 300);
+    workspaceMock.activeWindow = first;
+    qtMock.fireShortcut("window-move-to-column-9");
+    world.do((cm, dm) => {
+        Assert.assert(cm.findTiledWindow(first)!.column === cm.findTiledWindow(third)!.column, { message: "the window joined the last column" });
+        Assert.assert(cm.findTiledWindow(second)!.column !== cm.findTiledWindow(third)!.column, { message: "the middle column is left alone" });
+    });
+});

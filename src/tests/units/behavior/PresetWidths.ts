@@ -20,6 +20,8 @@ tests.register("PresetWidths", 1, () => {
         { str: "100px,, 0.1 ", error: true },
         { str: "100px, 25 % , ", error: true },
         { str: "asdf", error: true },
+        { str: "Infinity", error: true },
+        { str: "1e999px", error: true },
         { str: "", error: true },
         { str: " ", error: true },
     ];

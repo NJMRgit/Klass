@@ -71,7 +71,10 @@ class FocusFollowsMouse {
     private static readonly MODIFIER_BITS: Record<string, number> = { Shift: 0x02000000, Ctrl: 0x04000000, Alt: 0x08000000, Meta: 0x10000000 };
 
     private static scrollAmount(window: KwinClient) {
-        const area = Workspace.clientArea(ClientAreaOption.PlacementArea, window.output, currentDesktopOn(window.output));
+        // a column that peeks over the edge of its output may be reported on the next one: its own strip's output counts
+        const strip = windowOutputs.get(String(window.internalId));
+        const output = Workspace.screens.find(screen => screen.name === strip) ?? window.output;
+        const area = Workspace.clientArea(ClientAreaOption.PlacementArea, output, currentDesktopOn(output));
         const g = FocusFollowsMouse.shownGeometry(window);
         const left = Math.max(0, area.x - g.x);
         const right = Math.max(0, g.x + g.width - (area.x + area.width));

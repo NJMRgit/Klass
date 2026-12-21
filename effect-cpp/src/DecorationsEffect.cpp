@@ -952,6 +952,7 @@ Effect::Effect()
         m_windowOutputs.remove(w->internalId());
         m_overhangShaped.remove(w->internalId());
         m_windowOpacities.remove(w->internalId());
+        m_lastRing.remove(w->internalId());
         m_parkPainted.remove(w->internalId());
         m_textureView.remove(w->internalId());
         m_viewDrawsWindow.remove(w->internalId());

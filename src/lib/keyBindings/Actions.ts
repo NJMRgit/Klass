@@ -1044,7 +1044,7 @@ class Actions {
     };
 
     public readonly windowMoveToColumn = (columnIndex: number, cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
-        const targetColumn = grid.getColumnAtIndex(columnIndex);
+        const targetColumn = grid.getColumnAtIndex(columnIndex) ?? grid.getLastColumn();
         if (targetColumn === null) {
             return;
         }

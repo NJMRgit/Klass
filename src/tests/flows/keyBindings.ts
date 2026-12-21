@@ -6,6 +6,7 @@
         Assert.equal(parseKeySequence("Meta+F12"), 0x10000000 | 0x0100003b);
         Assert.equal(parseKeySequence("Meta+-"), 0x10000000 | 0x2d);
         Assert.equal(parseKeySequence("Meta++"), 0x10000000 | 0x2b);
+        Assert.equal(parseKeySequence("+"), 0x2b);
         Assert.equal(parseKeySequence("Hyper+H"), undefined);
         Assert.equal(parseKeySequence("Meta+Nope"), undefined);
     });
