@@ -1014,6 +1014,11 @@ def yapfast_transform(layout, glass, active, state):
         layout["theme"] = opaque_id
         see = copy.deepcopy(layout.get("see_through") or {})
         see["follow_theme"] = True
+        # Keep the fallback at 0 too: while Yapfast restores the saved session
+        # it first shows its stock (protected) screen, then switches to Klass;
+        # starting from an already solid setting avoids a transparent window
+        # being left behind for the opaque theme.
+        see["amount"] = 0
         layout["see_through"] = see
     else:
         saved_state = state.get("yapfast")
@@ -1025,19 +1030,21 @@ def yapfast_transform(layout, glass, active, state):
                     layout["theme"] = saved_state.get("theme")
             saved_see = saved_state.get("see_through") or {}
             see = copy.deepcopy(layout.get("see_through") or {})
-            for key in ("amount", "follow_theme"):
-                if key in saved_see:
-                    see[key] = saved_see[key]
-            if see or "see_through" in layout:
-                layout["see_through"] = see
+            for key, value in saved_see.items():
+                see[key] = copy.deepcopy(value)
             state.pop("yapfast", None)
         else:
             if layout.get("theme") in (opaque_id, None):
                 layout["theme"] = glass_theme["id"]
             see = copy.deepcopy(layout.get("see_through") or {})
-            if not see.get("follow_theme", False):
-                see["follow_theme"] = True
-                layout["see_through"] = see
+        # Yapfast opens its window while the stock protected screen is up
+        # (the saved session is still loading) and then switches to the chosen
+        # theme without recreating the window. Keeping the user's fallback at
+        # 80% makes that initial surface transparent, while the Glass'd theme
+        # still carries 80 and Klass carries 0 in its own window layer.
+        see["follow_theme"] = True
+        see["amount"] = 80
+        layout["see_through"] = see
     return layout, packages_changed
 
 def yapfast_save_layout(layout):
