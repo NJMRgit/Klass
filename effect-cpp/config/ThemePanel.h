@@ -123,6 +123,7 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
 
@@ -141,6 +142,7 @@ private:
     bool m_shadowOn = false;
     bool m_selected = false;
     bool m_editMode = false;
+    bool m_pressed = false;
     ThemePreviewOptions m_options;
 };
 

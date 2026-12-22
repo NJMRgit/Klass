@@ -741,19 +741,36 @@ void ThemeModePreview::paintEvent(QPaintEvent *event)
     p.end();
 }
 
+void ThemeModePreview::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        m_pressed = true;
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
 void ThemeModePreview::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
-        if (m_editMode && !m_selected) {
-            const QPointF pos = event->position();
-            const double dx = pos.x() - (width() - 15.0);
-            const double dy = pos.y() - 15.0;
-            if (std::hypot(dx, dy) <= 14.0) {
-                Q_EMIT removeRequested();
-                return;
+        const bool pressed = m_pressed;
+        m_pressed = false;
+        if (pressed && rect().contains(event->position().toPoint())) {
+            if (m_editMode && !m_selected) {
+                const QPointF pos = event->position();
+                const double dx = pos.x() - (width() - 15.0);
+                const double dy = pos.y() - 15.0;
+                if (std::hypot(dx, dy) <= 14.0) {
+                    Q_EMIT removeRequested();
+                    event->accept();
+                    return;
+                }
             }
+            Q_EMIT clicked();
         }
-        Q_EMIT clicked();
+        event->accept();
+        return;
     }
     QWidget::mouseReleaseEvent(event);
 }
@@ -761,7 +778,10 @@ void ThemeModePreview::mouseReleaseEvent(QMouseEvent *event)
 void ThemeModePreview::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
+        m_pressed = false;
         Q_EMIT doubleClicked();
+        event->accept();
+        return;
     }
     QWidget::mouseDoubleClickEvent(event);
 }
