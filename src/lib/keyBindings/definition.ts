@@ -44,6 +44,16 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
             action: () => world.focusOutputAtPointer(),
         },
         {
+            name: "focus-under-pointer",
+            description: "Kiri internal: focus the window under the pointer (don't bind)",
+            action: () => world.focusUnderPointer(),
+        },
+        {
+            name: "pointer-shortcut",
+            description: "Kiri internal: a shortcut invoked by the mouse (don't bind)",
+            action: () => world.notePointerShortcut(),
+        },
+        {
             name: "view-scroll-pointer",
             description: "Kiri internal: pointer drag of the view (don't bind)",
             action: () => world.startPointerViewScroll(),
@@ -752,6 +762,11 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
             description: "Desktop: move up",
             defaultKeys: ["Meta+Shift+PgUp", "Meta+Shift+I"],
             action: () => world.do((clientManager, desktopManager) => world.dynamicDesktops.moveCurrent(desktopManager, -1)),
+        },
+        {
+            name: "desktop-remove",
+            description: "Desktop: remove the current desktop",
+            action: () => world.do(() => world.dynamicDesktops.removeDesktop(world.getFocusedKwinDesktop())),
         },
         {
             name: "column-move-to-new-desktop-below",

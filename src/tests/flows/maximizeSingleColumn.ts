@@ -122,7 +122,7 @@ tests.register("Maximize single column: the max width of a window is respected",
 });
 
 tests.register("Maximize single column: a width set by the user is left alone", 5, () => {
-    for (const shortcut of ["column-width-decrease", "cycle-preset-widths"]) {
+    for (const shortcut of ["column-width-decrease", "cycle-preset-widths-reverse"]) {
         const config = getDefaultConfig();
         config.maximizeSingleColumn = true;
         config.defaultColumnWidth = "400px";

@@ -1,0 +1,26 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "KWin development team"
+            },
+            {
+                "Name": "taj_ny"
+            },
+            {
+                "Name": "DaddelZeit"
+            },
+            {
+                "Name": "iGerman00"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Patched Glass effect with refraction, blur and more (accounts for client-side shadow margins in surface regions)",
+        "Description[fr]": "Effet de verre avec réfraction, flou et plus",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Glass (Patched)",
+        "Name[fr]": "Verre (Patché)"
+    },
+    "X-KDE-ConfigModule": "kwin_glassfix_config"
+}

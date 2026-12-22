@@ -136,6 +136,8 @@ struct Settings
     QColor background;
     QHash<QString, QColor> outputBackgrounds;
     QString pointerBinds;
+    bool focusFollowsMouse = false;
+    QString focusFollowsMouseModifier = QStringLiteral("off");
 };
 
 struct TabGroup
@@ -162,7 +164,16 @@ struct PointerChord
     QElapsedTimer cooldown;
 };
 
+struct PointerAxisBind
+{
+    Qt::KeyboardModifiers modifiers;
+    KWin::PointerAxisDirection direction = KWin::PointerAxisUp;
+    QAction *action = nullptr;
+};
+
 class PointerChordFilter;
+class PointerAxisBindFilter;
+class FocusModifierFilter;
 class OverhangFilter;
 class TabBarFilter;
 
@@ -182,6 +193,12 @@ public:
     // for OverhangFilter: after KWin picked the pointer focus, hand it to the window really visible there (issue 124)
     void correctPointerFocus(bool pressing);
     void runChord(Qt::MouseButton button, Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction);
+    // wheel binds are handled by PointerAxisBindFilter before KWin's global shortcuts, so they win over KWin's own
+    // Meta+Alt+wheel desktop switching
+    bool hasAxisBind(Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction) const;
+    void runAxisBind(Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction);
+    // the focus-follows-mouse modifier key went down: focus the window under the pointer now
+    void focusModifierKey(Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers previous);
     // the wheel over a tab indicator switches tabs (setting tabIndicatorWheelSwitches)
     bool tabWheelEnabled() const;
     bool tabIndicatorAt(const QPointF &pos) const;
@@ -261,8 +278,10 @@ private:
     double babaOffset(KWin::EffectWindow *w) const;
     void updateReach();
     void registerPointerBinds();
-    void invokeShortcut(const QString &shortcut);
-    void bind(Qt::KeyboardModifiers modifiers, const QString &trigger, const QString &shortcut, int cooldownMs);
+    // `pointer`: the command comes from a pointer bind/drag, not a keyboard shortcut
+    void invokeShortcut(const QString &shortcut, bool pointer = false);
+    QAction *bind(Qt::KeyboardModifiers modifiers, const QString &trigger, const QString &shortcut, int cooldownMs);
+    Qt::KeyboardModifiers focusModifier() const;
     bool decoratable(KWin::EffectWindow *w) const;
     bool decorated(KWin::EffectWindow *w) const;
     // niri's tiled-state: the xdg_toplevel tiled states of every window follow the setting and the window's rule
@@ -442,7 +461,10 @@ private:
     std::vector<std::unique_ptr<QAction>> m_wheelActions;
     bool m_pointerBindsRegistered = false;
     std::vector<PointerChord> m_chords;
+    std::vector<PointerAxisBind> m_axisBinds;
     std::unique_ptr<PointerChordFilter> m_chordFilter;
+    std::unique_ptr<PointerAxisBindFilter> m_axisBindFilter;
+    std::unique_ptr<FocusModifierFilter> m_focusModifierFilter;
     std::unique_ptr<OverhangFilter> m_overhangFilter;
 };
 

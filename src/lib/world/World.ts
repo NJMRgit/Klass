@@ -27,6 +27,8 @@ class World {
     private readonly closeRelayoutDelay: number;
     private arrangeHeld = false;
     public readonly dynamicDesktops: DynamicDesktops;
+    // set by Kiri: the key-down action focuses through it when the held key is pressed (see focusUnderPointer)
+    public focusFollowsMouse: FocusFollowsMouse | null = null;
     public readonly desktopAutoBackAndForth: boolean;
     public readonly desktopBindNames: string[];
     // the desktop each output showed at the last change, and the one before it (niri's back-and-forth, per monitor)
@@ -897,6 +899,37 @@ class World {
         this.do((clientManager) => clientManager.gestureHintPreview(kind));
     }
 
+    // focus-follows-mouse assigned to a held key: the key went down, focus the window under the pointer now
+    public focusUnderPointer() {
+        this.focusFollowsMouse?.focusNow();
+    }
+
+    // a Kiri keyboard shortcut ran: focus-follows-mouse keeps its hands off for a moment (see FocusFollowsMouse.holdFocus)
+    public noteKeyboardShortcut() {
+        this.focusFollowsMouse?.holdFocus();
+    }
+
+    // the effects run pointer binds and mouse gestures through Kiri's shortcuts too; a marker action just before them
+    // tells the shortcut handler not to count that one as a keyboard command
+    private pointerShortcuts = 0;
+    private pointerShortcutAt = 0;
+    public notePointerShortcut() {
+        const now = Date.now();
+        if (now - this.pointerShortcutAt > 250) {
+            this.pointerShortcuts = 0;
+        }
+        this.pointerShortcutAt = now;
+        this.pointerShortcuts++;
+    }
+    public consumePointerShortcut() {
+        if (this.pointerShortcuts > 0 && Date.now() - this.pointerShortcutAt <= 250) {
+            this.pointerShortcuts--;
+            return true;
+        }
+        this.pointerShortcuts = 0;
+        return false;
+    }
+
     // niri's click on an output with no window under the pointer (a panel and the desktop are no window) focuses that
     // output, and so does focus-follows-mouse when the pointer enters it. Moving the pointer there alone does not: the
     // keys and the new windows stay on the focused output, not on KWin's active one (which follows the pointer).
@@ -1196,7 +1229,7 @@ namespace World {
             }[];
             heightRatios: number[];
             tabbed: boolean;
-            width?: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number };
+            width?: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number, presetOrderIndex?: number };
         }[];
         presetWidths?: string;
         presetHeights?: string;

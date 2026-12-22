@@ -154,7 +154,7 @@ const configDef = [
         default: false, // off like niri
     },
     {
-        name: "focusFollowsMouseModifier", // "off": always; else focus only follows the mouse while this key is held
+        name: "focusFollowsMouseModifier", // "off": always; else focus and edge scrolling only while this key is held
         type: "Enum",
         default: "off",
         choices: ["off", "Meta", "Alt", "Ctrl", "Shift"],
@@ -163,6 +163,11 @@ const configDef = [
         name: "focusFollowsMouseMaxScroll", // niri's max-scroll-amount, percent of the screen width; 100 = no limit
         type: "UInt",
         default: 100,
+    },
+    {
+        name: "focusFollowsMouseShortcutDelay", // keep the focus on a window a Kiri keyboard shortcut manipulated for this long
+        type: "UInt",
+        default: 450,
     },
     {
         name: "edgeScroll", // not in niri: the pointer pushed against the left or right screen edge focuses the neighbouring column
@@ -292,7 +297,7 @@ const configDef = [
     {
         name: "dndEdgeWorkspaceSwitchDelay",
         type: "UInt",
-        default: 100,
+        default: 450,
     },
     {
         name: "dndEdgeWorkspaceSwitchMaxSpeed",
@@ -625,6 +630,32 @@ const configDef = [
         name: "animWindowResize",
         type: "String",
         default: "spring 1 800 0.0001",
+    },
+    // layer-shell overlays (GPU Screen Recorder's fullscreen UI and the like): Kiri's own animation category, not in niri
+    {
+        name: "animOverlayOpen",
+        type: "String",
+        default: "ease-out-expo 150",
+    },
+    {
+        name: "animOverlayClose",
+        type: "String",
+        default: "ease-out-quad 150",
+    },
+    {
+        name: "animOverlayMovement",
+        type: "String",
+        default: "spring 1 800 0.0001",
+    },
+    {
+        name: "animOverlayResize",
+        type: "String",
+        default: "spring 1 800 0.0001",
+    },
+    {
+        name: "overlayFadeOnly", // overlays fade in and out without the open/close scale; off restores the scale
+        type: "Bool",
+        default: true,
     },
     {
         name: "animHorizontalViewMovement",

@@ -15,7 +15,7 @@ endif()
 set(CMAKE_AUTOMOC ON)
 # the texts are looked up in the catalog "kiri" (po/, installed by install.sh)
 add_definitions(-DTRANSLATION_DOMAIN="kiri")
-add_library(kcm_kiri MODULE KiriConfig.cpp)
+add_library(kcm_kiri MODULE KiriConfig.cpp ThemePanel.cpp)
 target_link_libraries(kcm_kiri PRIVATE
     KF6::KCMUtils
     KF6::ConfigCore

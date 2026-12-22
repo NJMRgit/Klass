@@ -67,6 +67,14 @@ namespace Clients {
         return kwinClient.opacity <= 0;
     }
 
+    // full-screen borderless keep-above overlays (GPU Screen Recorder's UI): they sit above the desktops, not in the overview's layout
+    export function isOverlay(kwinClient: KwinClient) {
+        return !kwinClient.dock && !kwinClient.desktopWindow && !kwinClient.popupWindow && !kwinClient.appletPopup &&
+            kwinClient.notification !== true && kwinClient.criticalNotification !== true && kwinClient.onScreenDisplay !== true &&
+            !isPlasmaShell(kwinClient) && !isProhibitedClass(kwinClient) &&
+            kwinClient.fullScreen && kwinClient.keepAbove && !kwinClient.normalWindow;
+    }
+
     // Plasma's own UI that Kiri never treats as a window: not an app's utility or tool window
     export function isPlasmaUi(kwinClient: KwinClient) {
         return kwinClient.dock || kwinClient.desktopWindow || kwinClient.popupWindow || kwinClient.appletPopup ||
@@ -95,10 +103,12 @@ namespace Clients {
     }
 
     export function canTileNow(kwinClient: KwinClient) {
+        // activities.length === 0: the window is on every activity, or KWin started before kactivitymanagerd and never
+        // assigned any (see DesktopManager.getDesktopForClient). Either way it belongs on the current activity's layout.
         return canTileEver(kwinClient) &&
             !kwinClient.minimized &&
             kwinClient.desktops.length === 1 &&
-            kwinClient.activities.length === 1;
+            kwinClient.activities.length <= 1;
     }
 
     export function makeTileable(kwinClient: KwinClient) {
@@ -108,7 +118,7 @@ namespace Clients {
         if (kwinClient.desktops.length !== 1) {
             kwinClient.desktops = [currentDesktopOn(kwinClient.output)];
         }
-        if (kwinClient.activities.length !== 1) {
+        if (kwinClient.activities.length !== 1 && Workspace.currentActivity) {
             kwinClient.activities = [Workspace.currentActivity];
         }
     }

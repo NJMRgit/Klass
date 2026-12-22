@@ -398,6 +398,132 @@ tests.register("Focus follows mouse only while the chosen modifier is held", 1, 
     }
 });
 
+tests.register("Focus follows mouse: pressing the held key focuses the window under the pointer at once", 2, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    config.focusFollowsMouseModifier = "Meta";
+    const { qtMock, workspaceMock, world } = init(config);
+    const [client1, client2] = workspaceMock.createClientsWithWidths(700, 700);
+    workspaceMock.stackingOrder.push(client1, client2);
+    const META = 0x10000000;
+    let modifiers = 0;
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number, modifiers?: number) => void) => callback(0, modifiers) } as any;
+    const kiri = new Kiri(config, world);
+    try {
+        workspaceMock.activeWindow = client1;
+        const f2 = client2.getActualFrameGeometry();
+        // the pointer rests on client2, where it arrived while Meta was not held
+        ffmTestHover(workspaceMock, Math.floor(f2.x + f2.width / 2), Math.floor(f2.y + f2.height / 2));
+        Assert.assert(workspaceMock.activeWindow === client1, { message: "no focus without the key" });
+        // the held key goes down: the action the decorations effect invokes on key-down focuses at once, no pointer move
+        modifiers = META;
+        qtMock.fireShortcut("focus-under-pointer");
+        Assert.assert(workspaceMock.activeWindow === client2, { message: "the key press focuses the window under the pointer" });
+    } finally {
+        qmlBase = originalQmlBase;
+        kiri.destroy();
+    }
+});
+
+tests.register("Focus follows mouse: a Kiri keyboard shortcut keeps the focus for 450 ms", 4, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    const { qtMock, workspaceMock, world } = init(config);
+    const [client1, client2, client3] = workspaceMock.createClientsWithWidths(200, 200, 200);
+    workspaceMock.stackingOrder.push(client1, client2, client3);
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
+    workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
+    workspaceMock.activeWindow = client3;
+    const kiri = new Kiri(config, world);
+    try {
+        timeControl(addTime => {
+            qtMock.fireShortcut("focus-1");
+            Assert.assert(workspaceMock.activeWindow === client1, { message: "invalid test setup: focus-1 focuses client1" });
+            addTime(300);
+            const p = ffmTestCenter(client3);
+            ffmTestHover(workspaceMock, p.x, p.y);
+            Assert.assert(workspaceMock.activeWindow === client1, { message: "the pointer does not take the focus during the hold" });
+
+            // every Kiri command restarts the hold
+            qtMock.fireShortcut("focus-1");
+            addTime(300);
+            ffmTestHover(workspaceMock, p.x + 1, p.y);
+            Assert.assert(workspaceMock.activeWindow === client1, { message: "the last command restarts the hold" });
+            addTime(151);
+            ffmTestHover(workspaceMock, p.x + 2, p.y);
+            Assert.assert(workspaceMock.activeWindow === client3, { message: "focus-follows-mouse works again after the hold" });
+        });
+    } finally {
+        qmlBase = originalQmlBase;
+        kiri.destroy();
+    }
+});
+
+tests.register("Focus follows mouse: the shortcut focus hold is adjustable", 2, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    config.focusFollowsMouseShortcutDelay = 1000;
+    const { qtMock, workspaceMock, world } = init(config);
+    const [client1, client2, client3] = workspaceMock.createClientsWithWidths(200, 200, 200);
+    workspaceMock.stackingOrder.push(client1, client2, client3);
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
+    workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
+    workspaceMock.activeWindow = client3;
+    const kiri = new Kiri(config, world);
+    try {
+        timeControl(addTime => {
+            qtMock.fireShortcut("focus-1");
+            addTime(600);
+            const p = ffmTestCenter(client3);
+            ffmTestHover(workspaceMock, p.x, p.y);
+            Assert.assert(workspaceMock.activeWindow === client1, { message: "held for the configured 1000 ms" });
+            addTime(401);
+            ffmTestHover(workspaceMock, p.x + 1, p.y);
+            Assert.assert(workspaceMock.activeWindow === client3, { message: "follows again after the configured hold" });
+        });
+    } finally {
+        qmlBase = originalQmlBase;
+        kiri.destroy();
+    }
+});
+
+tests.register("Focus follows mouse: mouse commands do not hold the focus, only keyboard shortcuts do", 4, () => {
+    const config = getDefaultConfig();
+    config.focusFollowsMouse = true;
+    const { qtMock, workspaceMock, world } = init(config);
+    const [client1, client2, client3] = workspaceMock.createClientsWithWidths(200, 200, 200);
+    workspaceMock.stackingOrder.push(client1, client2, client3);
+    const originalQmlBase = qmlBase;
+    qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
+    workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
+    workspaceMock.activeWindow = client3;
+    const kiri = new Kiri(config, world);
+    try {
+        // the effects mark pointer binds/gestures by running pointer-shortcut just before the action
+        qtMock.fireShortcut("pointer-shortcut");
+        qtMock.fireShortcut("focus-1");
+        Assert.assert(workspaceMock.activeWindow === client1);
+        const p = ffmTestCenter(client3);
+        ffmTestHover(workspaceMock, p.x, p.y);
+        Assert.assert(workspaceMock.activeWindow === client3, { message: "a pointer bind does not hold the focus" });
+
+        // the marker is consumed by that command and does not leak onto the next keyboard shortcut
+        ffmTestHover(workspaceMock, 3000, -3000);
+        qtMock.fireShortcut("pointer-shortcut");
+        qtMock.fireShortcut("focus-under-pointer");
+        qtMock.fireShortcut("focus-1");
+        Assert.assert(workspaceMock.activeWindow === client1);
+        ffmTestHover(workspaceMock, p.x + 1, p.y);
+        Assert.assert(workspaceMock.activeWindow === client1, { message: "the next keyboard shortcut still holds the focus" });
+    } finally {
+        qmlBase = originalQmlBase;
+        kiri.destroy();
+    }
+});
+
 tests.register("Focus follows mouse: a parked full-screen window is hit where it is painted, not at its real corner", 1, () => {
     // a full-screen X11 window out of view keeps its real geometry at the screen's corner (0, 0) while the effect paints
     // it at its column: empty desktop under the pointer must not focus it

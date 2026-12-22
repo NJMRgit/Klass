@@ -1,6 +1,6 @@
 // the optional edge scroll: the pointer pushed against an outer left or right screen edge focuses the next column
 {
-    function setupEdge(outputs = false, inner = false) {
+    function setupEdge(outputs = false, inner = false, modifier = "off") {
         const config = getDefaultConfig();
         config.edgeScroll = true;
         const result = init(config);
@@ -8,7 +8,7 @@
             result.workspaceMock.setOutputs(["DP-1", screen], ["DP-2", new MockQmlRect(800, 0, 800, 600)]);
         }
         const clients = result.workspaceMock.createClientsWithWidths(700, 700, 700);
-        const edge = new EdgeScroll(dx => result.world.edgeScrollStep(dx), () => false, 250, 450, inner);
+        const edge = new EdgeScroll(dx => result.world.edgeScrollStep(dx), () => false, 250, 450, inner, modifier);
         return { ...result, clients, edge };
     }
 
@@ -17,9 +17,9 @@
         workspaceMock.cursorPosChanged.fire();
     }
 
-    function withButtons<T>(buttons: () => number, f: () => T) {
+    function withButtons<T>(buttons: () => number, f: () => T, modifiers: () => number = () => -1) {
         const original = qmlBase;
-        qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(buttons()) } as any;
+        qmlBase = { queryPointerButtons: (callback: (buttons: number, modifiers?: number) => void) => callback(buttons(), modifiers()) } as any;
         try {
             return f();
         } finally {
@@ -164,6 +164,23 @@
                 setOverviewPolling(false);
             }
         }));
+        edge.destroy();
+    });
+
+    tests.register("Edge scroll: respects the only-while-holding key", 1, () => {
+        const { workspaceMock, clients, edge } = setupEdge(false, false, "Meta");
+        const [a, b] = clients;
+        const META = 0x10000000;
+        let modifiers = 0;
+        withButtons(() => 0, () => deferTimers(() => {
+            workspaceMock.activeWindow = a;
+            moveTo(workspaceMock, 799);
+            MockQmlTimer.flush();
+            Assert.equal(workspaceMock.activeWindow, a, { message: "no step while the key is up" });
+            modifiers = META;
+            MockQmlTimer.flush();
+            Assert.equal(workspaceMock.activeWindow, b, { message: "steps while the key is held" });
+        }), () => modifiers);
         edge.destroy();
     });
 }

@@ -38,6 +38,7 @@ interface Config {
     focusFollowsMouse: boolean;
     focusFollowsMouseModifier: string;
     focusFollowsMouseMaxScroll: number;
+    focusFollowsMouseShortcutDelay: number;
     edgeScroll: boolean;
     edgeScrollInner: boolean;
     edgeScrollDelay: number;
@@ -99,6 +100,11 @@ interface Config {
     animWindowClose: string;
     animWindowMovement: string;
     animWindowResize: string;
+    animOverlayOpen: string;
+    animOverlayClose: string;
+    animOverlayMovement: string;
+    animOverlayResize: string;
+    overlayFadeOnly: boolean;
     animHorizontalViewMovement: string;
     animWorkspaceSwitch: string;
     animOverviewOpenClose: string;

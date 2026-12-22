@@ -112,6 +112,27 @@ int main()
             }
         }
     }
+    // clamped values stay inside [from, to] for every setting, even when the spring starts moving the other way or an
+    // easing curve overshoots; the resize cross-fade and the open fade use them as fractions of the animation
+    for (const char *text : {"spring 0.2 800 0.0001", "spring 0.47 1261 0.0001", "spring 1 800 0.0001", "spring 3 800 0.0001",
+                             "cubic-bezier 300 0.2 1.8 0.4 -0.8", "linear 200", "off"}) {
+        const Spec spec = Spec::parse(text, Spec());
+        for (double dir : {1.0, -1.0}) {
+            const double from = dir > 0 ? 0.0 : 1.0, to = dir > 0 ? 1.0 : 0.0;
+            for (double v0 : {-30.0, 0.0, 30.0}) {
+                const Anim a = spec.make(from, to, v0, 1.0);
+                const double dur = a.duration();
+                bool inside = true;
+                for (int i = 0; i <= 500; ++i) {
+                    const double v = a.clampedValue(dur * i / 500.0);
+                    inside = inside && v >= std::min(from, to) - 1e-9 && v <= std::max(from, to) + 1e-9;
+                }
+                char buf[180];
+                std::snprintf(buf, sizeof buf, "clamped value (%s) %s v0=%g stays in [from, to]", text, dir > 0 ? "up" : "down", v0);
+                check(inside, buf);
+            }
+        }
+    }
     // retarget continuity: a new animation made from the position and velocity of one running keeps both
     for (const char *text : {"spring 1 800 0.0001", "spring 0.4 600 0.0001", "spring 3 1000 0.0001", "ease-out-cubic 400", "linear 300", "off"}) {
         const Spec spec = Spec::parse(text, Spec());
@@ -179,7 +200,12 @@ int main()
     {
         Config c;
         c.windowOpen = Spec::parse("linear 90", c.windowOpen);
-        check(c.describe("animWindowOpen") == "linear 90" && c.describe("animWorkspaceSwitch") == "spring 1 1000 0.0001" && c.describe("nope").empty(), "Config::describe");
+        c.overlayOpen = Spec::parse("linear 120", c.overlayOpen);
+        c.overlayClose = Spec::parse("spring 1 800 0.0001", c.overlayClose);
+        check(c.overlayFadeOnly && c.describe("animWindowOpen") == "linear 90" && c.describe("animOverlayOpen") == "linear 120"
+              && c.describe("animOverlayClose") == "spring 1 800 0.0001" && c.describe("animOverlayMovement") == "spring 1 800 0.0001"
+              && c.describe("animOverlayResize") == "spring 1 800 0.0001" && c.describe("animWorkspaceSwitch") == "spring 1 1000 0.0001"
+              && c.describe("nope").empty(), "Config::describe");
     }
     std::printf("%s: %d failed\n", failures ? "FAIL" : "all ok", failures);
     return failures ? 1 : 0;

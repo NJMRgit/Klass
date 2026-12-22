@@ -268,16 +268,16 @@ dep_hint() {
     $nixos && { echo "nix develop (or nix-shell) in a git checkout of Kiri, then KIRI_SKIP_SYSTEM_CHECKS=1 ./install.sh"; return; }
     case " $distro " in
         *" arch "*|*" cachyos "*|*" manjaro "*|*" endeavouros "*)
-            echo "sudo pacman -S --needed base-devel cmake extra-cmake-modules kwin libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers" ;;
+            echo "sudo pacman -S --needed base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers" ;;
         *" fedora "*|*" rhel "*)
-            echo "sudo dnf install cmake gcc-c++ make extra-cmake-modules kwin-devel kdecoration-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel vulkan-headers qt6-qtbase-devel qt6-qttools-devel kf6-kpackage" ;;
+            echo "sudo dnf install cmake gcc-c++ make extra-cmake-modules kwin-devel kdecoration-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel vulkan-headers qt6-qtbase-devel qt6-qttools-devel kf6-kpackage" ;;
         *" suse "*|*" opensuse "*|*" opensuse-tumbleweed "*)
-            echo "sudo zypper install cmake gcc-c++ make kf6-extra-cmake-modules kwin6-devel kdecoration6-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel vulkan-headers qt6-base-devel qt6-uitools-devel qt6-declarative-devel kf6-kwindowsystem-devel qt6-tools-qdbus kf6-kpackage kwin6" ;;
+            echo "sudo zypper install cmake gcc-c++ make kf6-extra-cmake-modules kwin6-devel kdecoration6-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel vulkan-headers qt6-base-devel qt6-uitools-devel qt6-declarative-devel kf6-kwindowsystem-devel qt6-tools-qdbus kf6-kpackage kwin6" ;;
         *" debian "*|*" ubuntu "*|*" neon "*)
             echo "sudo apt install build-essential cmake extra-cmake-modules kwin-dev libkdecorations3-dev libkf6config-dev libkf6configwidgets-dev libkf6kcmutils-dev libkf6coreaddons-dev libkf6globalaccel-dev libkf6i18n-dev libkf6xmlgui-dev libepoxy-dev libdrm-dev libvulkan-dev libxcb-shape0-dev pkgconf qt6-base-dev qt6-tools-dev kpackagetool6 qdbus-qt6" ;;
         *" nixos "*)
             echo "use nix develop or nix-shell in the repo (flake.nix / shell.nix provided)" ;;
-        *) echo "install cmake, a C++ compiler, extra-cmake-modules, the KWin and KDecoration development packages, KF6 Config, ConfigWidgets, KCMUtils and CoreAddons, libepoxy, the Vulkan headers and Qt6 base and UiTools development files" ;;
+        *) echo "install cmake, a C++ compiler, extra-cmake-modules, the KWin and KDecoration development packages, KF6 Config, ConfigWidgets, KCMUtils, CoreAddons, GuiAddons, KDecoration3, libepoxy, the Vulkan headers and Qt6 base and UiTools development files" ;;
     esac
 }
 
@@ -454,7 +454,7 @@ if $build && [ -d "$cpp" ]; then
         if command -v pacman >/dev/null 2>&1; then
             bar_clear
             echo "Installing build tools and KWin headers (sudo pacman -S --needed) ..."
-            $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers
+            $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers
         else
             bar_clear
             echo "Missing:$missing. Skipping the compiled effects; to build them, run" >&2
@@ -502,7 +502,7 @@ S=sudo
 echo KIRI-PHASE deps
 case $family in
     fedora)
-        pkgs="cmake gcc-c++ make extra-cmake-modules kdecoration-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel qt6-qtbase-devel qt6-qttools-devel kf6-kpackage"
+        pkgs="cmake gcc-c++ make extra-cmake-modules kdecoration-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel qt6-qtbase-devel qt6-qttools-devel kf6-kpackage"
         if ! $S dnf install -y --setopt=install_weak_deps=False $pkgs "kwin-devel-$want"; then
             $S dnf install -y --setopt=install_weak_deps=False $pkgs kwin-devel
             # the repos only keep the newest KWin, so a host a week behind (atomic stable images) gets its exact build
@@ -521,11 +521,11 @@ case $family in
             fi
         fi ;;
     suse)
-        pkgs="cmake gcc-c++ make kf6-extra-cmake-modules kdecoration6-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel qt6-base-devel qt6-uitools-devel qt6-declarative-devel kf6-kwindowsystem-devel qt6-tools-qdbus kf6-kpackage"
+        pkgs="cmake gcc-c++ make kf6-extra-cmake-modules kdecoration6-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel qt6-base-devel qt6-uitools-devel qt6-declarative-devel kf6-kwindowsystem-devel qt6-tools-qdbus kf6-kpackage"
         $S zypper --non-interactive install --no-recommends $pkgs "kwin6-devel=$want" ||
             $S zypper --non-interactive install --no-recommends $pkgs kwin6-devel ;;
     arch)
-        $S pacman -Syu --needed --noconfirm base-devel cmake extra-cmake-modules kwin libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers ;;
+        $S pacman -Syu --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers ;;
 esac
 have=
 for c in /usr/lib*/cmake/KWin/KWinConfigVersion.cmake /usr/lib/*/cmake/KWin/KWinConfigVersion.cmake; do
@@ -569,12 +569,24 @@ if $build && [ -d "$cpp" ]; then
         # move the old ones away first (a new file instead of overwriting one KWin may have mapped); they come back if the
         # install fails
         mkdir -p "$builddir/old"
-        for f in $(find "$effectdir" -name 'kiri_*.so' 2>/dev/null) "$plugindir/kwin/effects/configs/kcm_kiri.so"; do
+        # Glass and Rounded Corners are built and installed by Kiri too now (their plugin ids stay
+        # glassfix and kwin4_effect_shapecorners so existing kwinrc/theme colours keep working).
+        # They are not unloaded first: a running KWin keeps the old mapped copy until logout.
+        for f in $(find "$effectdir" -name 'kiri_*.so' 2>/dev/null) \
+                 "$effectdir/glassfix.so" "$effectdir/kwin4_effect_shapecorners.so" \
+                 "$plugindir/kwin/effects/configs/kcm_kiri.so" \
+                 "$plugindir/kwin/effects/configs/kwin_glassfix_config.so" \
+                 "$plugindir/kwin/effects/configs/kwin_shapecorners_config.so"; do
             [ -f "$f" ] && mv -f "$f" "$builddir/old/$(basename "$f")"
         done
         restore_old() {
-            for f in "$builddir"/old/kiri_*.so; do [ -f "$f" ] && mv -f "$f" "$effectdir/"; done
-            [ -f "$builddir/old/kcm_kiri.so" ] && mv -f "$builddir/old/kcm_kiri.so" "$plugindir/kwin/effects/configs/"
+            for f in "$builddir"/old/*.so; do
+                [ -f "$f" ] || continue
+                case "$(basename "$f")" in
+                    kcm_kiri.so|kwin_glassfix_config.so|kwin_shapecorners_config.so) mv -f "$f" "$plugindir/kwin/effects/configs/" ;;
+                    *) mv -f "$f" "$effectdir/" ;;
+                esac
+            done
             return 0
         }
         # a failing sudo (no terminal, no rights) must not leave the install half done
@@ -590,7 +602,7 @@ if $build && [ -d "$cpp" ]; then
         use_plugin_path "$plugindir"
         compiled=true
         bar_clear
-        echo "Built and installed the compiled effects (kiri_decorations, kiri_desktop_switch, kiri_motion, kiri_swipe, kiri_mirror, kiri_overview)."
+        echo "Built and installed the compiled effects (kiri_decorations, kiri_desktop_switch, kiri_motion, kiri_swipe, kiri_mirror, kiri_overview, Glass, Rounded Corners)."
     elif $atomic && grep -q KIRI-VERSION-MISMATCH "$log"; then
         bar_clear
         echo "The $boxtool container has $(grep -o 'container=[^ ]*' "$log" | head -1 | cut -d= -f2) but your KWin is $kwinver: an effect built for another KWin can crash it, so none was installed." >&2
@@ -745,6 +757,9 @@ mkdir -p "$bin" "$apps"
 install -m 755 "$here/kiri-mode" "$bin/kiri-mode" 2>/dev/null || install -m 755 "$root/tools/kiri-mode" "$bin/kiri-mode"
 # the converter the settings page's "Import niri config..." button runs
 install -m 755 "$here/niri2kiri.py" "$bin/niri2kiri" 2>/dev/null || install -m 755 "$root/tools/niri2kiri.py" "$bin/niri2kiri" 2>/dev/null || true
+# wallpaper colour helper for the Theme tab in the settings page
+mkdir -p "$data/kiri"
+install -m 755 "$here/theme-palette.py" "$data/kiri/theme-palette.py" 2>/dev/null || install -m 755 "$root/tools/theme-palette.py" "$data/kiri/theme-palette.py" 2>/dev/null || true
 # Meta+Ctrl+Shift+K, unless something else already has it (kglobalacceld takes the shortcut from a .desktop file with X-KDE-Shortcuts)
 shortcut=Meta+Ctrl+Shift+K
 if [ ! -f "$apps/kiri-mode.desktop" ] && grep -rqs -- "$shortcut" "${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc"; then
@@ -840,7 +855,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh kiri-mode niri2kiri.py kiri-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh kiri-mode niri2kiri.py theme-palette.py kiri-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/kiri-update.service "$sysd"/kiri-update.timer "$sysd"/kiri-update-kwin.service "$sysd"/kiri-update-login.service "$sysd"/kiri-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"

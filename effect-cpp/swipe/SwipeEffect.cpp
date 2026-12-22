@@ -1255,21 +1255,32 @@ QPointF SwipeEffect::dragOffset(EffectWindow *w) const
 void SwipeEffect::runDiscrete(const QString &action)
 {
     m_dbgFired << action;
-    invokeShortcut(action);
+    invokeShortcut(action, true);
 }
 
-void SwipeEffect::invokeShortcut(const QString &action)
+void SwipeEffect::invokeShortcut(const QString &action, bool pointer)
 {
-    QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
-                                                          QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
-    message << action;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [action](QDBusPendingCallWatcher *w) {
-        if (w->isError()) {
-            qCWarning(KIRI_SWIPE) << "gesture bind: invoking" << action << "failed:" << w->error().message();
-        }
-        w->deleteLater();
-    });
+    if (pointer) {
+        // pointer and gesture commands are mouse commands in Kiri even when KWin never saw the key/button that started them:
+        // releasing Meta afterwards must not open the launcher
+        KiriModifierOnly::cancel();
+    }
+    const auto send = [this](const QString &name) {
+        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
+                                                              QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+        message << name;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [name](QDBusPendingCallWatcher *w) {
+            if (w->isError()) {
+                qCWarning(KIRI_SWIPE) << "gesture bind: invoking" << name << "failed:" << w->error().message();
+            }
+            w->deleteLater();
+        });
+    };
+    if (pointer) {
+        send(QStringLiteral("pointer-shortcut"));
+    }
+    send(action);
 }
 
 void SwipeEffect::swipeGestureUpdate(PointerSwipeGestureUpdateEvent *event)
@@ -1348,6 +1359,8 @@ void SwipeEffect::pointerButton(PointerButtonEvent *event)
         if (m_pointer || !PointerGrab::mayStart(event->modifiers)) {
             return;
         }
+        // the grab consumes the middle press, so KWin's shortcut manager does not see it: cancel a pending Meta-only launcher
+        KiriModifierOnly::cancel();
         stashPrevious();
         m_queue.clear();
         m_ended = false;

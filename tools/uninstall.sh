@@ -1,6 +1,7 @@
 #!/bin/sh
 # Removes what install.sh put on this machine: the Kiri script, the kiri_animations effect, the compiled
-# effects (kiri_decorations, kiri_desktop_switch, kiri_motion, kiri_swipe, kiri_mirror, kiri_overview) and the build cache, and turns Plasma's own effects back on.
+# effects (kiri_decorations, kiri_desktop_switch, kiri_motion, kiri_swipe, kiri_mirror, kiri_overview, plus the
+# folded-in glassfix / kwin4_effect_shapecorners effects and their settings pages) and the build cache, and turns Plasma's own effects back on.
 # On atomic distros it also removes the effects in ~/.local/lib/qt6/plugins, the QT_PLUGIN_PATH files and the kiri-build container.
 # It lists what it is going to do and asks first, then asks again whether to delete your Kiri settings and
 # shortcuts too. Keep them if you only want Kiri gone for a while: installing it again brings everything back as
@@ -212,10 +213,14 @@ shaders=$(find /usr/share/kwin/shaders /usr/local/share/kwin/shaders -name 'kiri
 sudo_rm $shaders
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/kiri-build"
 # atomic distros: effects in the home dir, the plugin path files and the build container
-home_effects=$(find "$own_plugins/kwin" -name 'kiri_*.so' -o -name 'kcm_kiri.so' 2>/dev/null || true)
+# Kiri also installs its folded-in Glass and Rounded Corners plugins here; remove only the
+# ~/.local copies (the system package versions, if any, stay untouched).
+home_effects=$(find "$own_plugins/kwin" \( -name 'kiri_*.so' -o -name 'kcm_kiri.so' -o -name 'glassfix.so' \
+    -o -name 'kwin4_effect_shapecorners.so' -o -name 'kwin_glassfix_config.so' \
+    -o -name 'kwin_shapecorners_config.so' \) 2>/dev/null || true)
 if [ -n "$home_effects" ]; then
     for f in $home_effects; do rm -f "$f"; done
-    rm -f "$data"/kwin/shaders/kiri_*
+    rm -f "$data"/kwin/shaders/kiri_* "$data"/kwin/shaders/shapecorners.frag "$data"/kwin/shaders/shapecorners_core.frag
     relogin=true
 fi
 find "$HOME/.local/lib/qt6" -type d -empty -delete 2>/dev/null || true

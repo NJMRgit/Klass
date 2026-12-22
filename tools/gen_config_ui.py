@@ -67,6 +67,7 @@ def F(key, tab, group, label, tip="", **o):
 #     drag to another desktop: effect only
 EFFECT_ONLY = {
     "animationsOff", "animationsSlowdown", "animWindowOpen", "animWindowClose", "animWindowMovement", "animWindowResize",
+    "animOverlayOpen", "animOverlayClose", "animOverlayMovement", "animOverlayResize", "overlayFadeOnly",
     "animHorizontalViewMovement", "animWorkspaceSwitch", "desktopSwitchSlideWallpaper", "animOverviewOpenClose",
     "backgroundColor", "fullscreenBackdropColor", "cornerRadius",
     "focusRingInactiveColor", "focusRingUrgentColor", "focusRingActiveGradient", "focusRingInactiveGradient", "focusRingUrgentGradient",
@@ -128,9 +129,10 @@ FIELDS = [
 
     # Focus & Mouse
     F("focusFollowsMouse", "Focus & Mouse", "Focus", "", "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Kiri sets KWin's focus policy to \"Click to focus\" when installing", label_text="Focus follows mouse"),
-    F("focusFollowsMouseModifier", "Focus & Mouse", "Focus", "Only while holding", "Focus follows the mouse only while this key is held, so that crossing a window on the way to a screen-edge bar does not change the focus. Needs the compiled effects (not in the store version): without them focus always follows the mouse. Meta alone, pressed and released, also opens Plasma's launcher", labels=["Always", "Meta", "Alt", "Ctrl", "Shift"]),
+    F("focusFollowsMouseModifier", "Focus & Mouse", "Focus", "Only while holding", "Focus follows the mouse and scroll at the screen edges only while this key is held, so that crossing a window on the way to a screen-edge bar does not change the focus. Needs the compiled effects (not in the store version): without them focus always follows the mouse and the edges always scroll. Meta alone, pressed and released, also opens Plasma's launcher", labels=["Always", "Meta", "Alt", "Ctrl", "Shift"]),
     F("focusFollowsMouseMaxScroll", "Focus & Mouse", "Focus", "Max scroll", "Like niri's max-scroll-amount: do not focus a window that needs more scrolling than this to be fully shown, in percent of the screen width", suffix="%", hi=100),
-    F("edgeScroll", "Focus & Mouse", "Focus", "", "Not in niri. Pushing the pointer against the left or right edge of the screen focuses the neighbouring column, so the view scrolls to windows that are off screen. Only at an edge no other monitor continues past, and not while a button is held, in the overview or with a full-screen window focused", label_text="Scroll at the screen edges"),
+    F("focusFollowsMouseShortcutDelay", "Focus & Mouse", "Focus", "Shortcut hold", "After a Kiri keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window", suffix="ms", lo=0, hi=5000),
+    F("edgeScroll", "Focus & Mouse", "Focus", "", "Not in niri. Pushing the pointer against the left or right edge of the screen focuses the neighbouring column, so the view scrolls to windows that are off screen. Only at an edge no other monitor continues past, not while a button is held, in the overview or with a full-screen window focused; with Only while holding set, only while that key is held", label_text="Scroll at the screen edges"),
     F("edgeScrollInner", "Focus & Mouse", "Focus", "", "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)", label_text="Also at edges between screens"),
     F("edgeScrollDelay", "Focus & Mouse", "Focus", "Edge delay", "How long the pointer must rest at the edge before the first step", suffix="ms", lo=0, hi=5000),
     F("edgeScrollRepeat", "Focus & Mouse", "Focus", "Edge repeat", "Time between further steps while the pointer stays at the edge", suffix="ms", lo=50, hi=5000),
@@ -152,6 +154,11 @@ FIELDS = [
     F("animWindowClose", "Animations", "Windows", "Window closes", "How a closing window disappears", placeholder="ease-out-quad 150"),
     F("animWindowMovement", "Animations", "Windows", "Windows move", "How windows move to a new place", placeholder="spring 1 800 0.0001"),
     F("animWindowResize", "Animations", "Windows", "Windows resize", "How windows change size", placeholder="spring 1 800 0.0001"),
+    F("animOverlayOpen", "Animations", "Overlays", "Overlay opens", "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone", placeholder="ease-out-expo 150"),
+    F("animOverlayClose", "Animations", "Overlays", "Overlay closes", "How an overlay disappears", placeholder="ease-out-quad 150"),
+    F("animOverlayMovement", "Animations", "Overlays", "Overlays move", "How overlays move to a new place", placeholder="spring 1 800 0.0001"),
+    F("animOverlayResize", "Animations", "Overlays", "Overlays resize", "How overlays change size", placeholder="spring 1 800 0.0001"),
+    F("overlayFadeOnly", "Animations", "Overlays", "", "Fade overlays in and out without scaling them when they open or close", label_text="Fade overlays without scaling"),
     F("animHorizontalViewMovement", "Animations", "View and desktops", "View scrolls", "How the columns scroll sideways", placeholder="spring 1 800 0.0001"),
     F("animWorkspaceSwitch", "Animations", "View and desktops", "Desktop switch", "How the desktops switch", placeholder="spring 1 1000 0.0001"),
     F("desktopSwitchSlideWallpaper", "Animations", "View and desktops", "", "When off, the wallpaper stays still and only the windows slide while the desktops switch", label_text="Slide the wallpaper with the desktops"),
@@ -245,9 +252,9 @@ FIELDS = [
     F("dndEdgeViewScrollTriggerWidth", "Gestures & Overview", "Edge scrolling while dragging", "Side width", "Dragging a window this close to the left or right screen edge scrolls the columns (niri dnd-edge-view-scroll trigger-width)", suffix="px", hi=65535),
     F("dndEdgeViewScrollDelay", "Gestures & Overview", "Edge scrolling while dragging", "Side delay", "How long the pointer must stay in the zone before the columns scroll", suffix="ms", hi=65535),
     F("dndEdgeViewScrollMaxSpeed", "Gestures & Overview", "Edge scrolling while dragging", "Side max speed", "Scroll speed at the very edge", suffix="px/s", hi=1000000),
-    F("dndEdgeWorkspaceSwitchTriggerHeight", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom height", "In the overview, dragging this close to the top or bottom edge scrolls the desktops (niri dnd-edge-workspace-switch trigger-height)", suffix="px", hi=65535),
-    F("dndEdgeWorkspaceSwitchDelay", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom delay", "How long the pointer must stay in the zone before the desktops scroll", suffix="ms", hi=65535),
-    F("dndEdgeWorkspaceSwitchMaxSpeed", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom max speed", "Scroll speed at the very edge", suffix="px/s", hi=1000000),
+    F("dndEdgeWorkspaceSwitchTriggerHeight", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom height", "In the overview, dragging a window this close to the top or bottom edge snaps to the previous or next desktop when one exists (niri dnd-edge-workspace-switch trigger-height)", suffix="px", hi=65535),
+    F("dndEdgeWorkspaceSwitchDelay", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom delay", "How long the pointer must stay at the top or bottom edge before it snaps to the previous or next desktop", suffix="ms", hi=65535),
+    F("dndEdgeWorkspaceSwitchMaxSpeed", "Gestures & Overview", "Edge scrolling while dragging", "Top/bottom max speed", "Not used: the overview snaps to the neighbouring desktop with the same animation as wheel scrolling", suffix="px/s", hi=1000000),
 
     # Window Rules
     F("floatClasses", "Window Rules", "Simple rules", "Always float", "Window classes that are never tiled. One per line, regular expressions are allowed", lines=4, above=True, placeholder="calc\nmpv"),

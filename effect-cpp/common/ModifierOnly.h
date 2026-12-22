@@ -2,7 +2,8 @@
     Cancels a pending modifier-only shortcut (Plasma's "Meta alone opens the launcher"). License: GPL-3.0-or-later.
 
     KGlobalAccelD fires such a shortcut when the modifier is released and nothing else happened in between. KWin tells it
-    about key presses and pointer buttons, but not about touchpad gestures, so a gesture done while Meta is held let the
+    about key presses and pointer buttons, but not about touchpad gestures, and Kiri's own pointer binds consume their
+    wheel/button events before KWin's shortcut filter sees them, so a Kiri mouse command done while Meta is held let the
     launcher pop up when Meta was released. GlobalShortcutsManager::cancelModiferOnlySequence() (what KWin itself calls for
     tablet buttons) is not exported, so the member it works on is reached through an explicit instantiation (which is
     exempt from access checks) and the same call is made here.

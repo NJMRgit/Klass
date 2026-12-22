@@ -43,6 +43,7 @@
 #include <QScopedValueRollback>
 #include "KiriDBus.h"
 #include "MixRole.h"
+#include "../common/ModifierOnly.h"
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -60,6 +61,7 @@
 #include <QVector3D>
 #include <QVector4D>
 
+#include <cmath>
 #include <epoxy/gl.h>
 
 // xdg_toplevel's tiled states: KWin sets them only for a window in one of its own tiles, which Kiri does not use. They live in a private
@@ -399,7 +401,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
         m_frameTime = clock();
     }
     // asked once per frame, not once per window
-    m_blurLoaded = KWin::effects->isEffectLoaded(QStringLiteral("blur")) || KWin::effects->isEffectLoaded(QStringLiteral("better_blur_dx"));
+    m_blurLoaded = KWin::effects->isEffectLoaded(QStringLiteral("blur")) || KWin::effects->isEffectLoaded(QStringLiteral("better_blur_dx")) || KWin::effects->isEffectLoaded(QStringLiteral("glass")) || KWin::effects->isEffectLoaded(QStringLiteral("glassfix")) || KWin::effects->isEffectLoaded(QStringLiteral("glasspatched"));
     KWin::OffscreenEffect::prePaintScreen(data KIRI_PT_ARG);
 }
 
@@ -717,6 +719,91 @@ private:
     int m_tabSum = 0;
 };
 
+// pointerBinds' wheel shortcuts. KWin's own axis shortcuts are matched before any an effect registers, and its
+// VirtualDesktopManager binds Meta+Alt+wheel to the neighbouring desktop; a Kiri bind on that combination would never
+// run. This filter sits before KWin's global shortcut filter and runs the configured bind itself.
+class PointerAxisBindFilter : public KWin::InputEventFilter
+{
+public:
+    explicit PointerAxisBindFilter(Effect *effect)
+        : KWin::InputEventFilter(KWin::InputFilterOrder::TabBox)
+        , m_effect(effect)
+    {
+    }
+
+    bool pointerAxis(KWin::PointerAxisEvent *event) override
+    {
+        const double raw = event->delta != 0 ? event->delta : double(event->deltaV120);
+        KWin::PointerAxisDirection direction = KWin::PointerAxisDirection::PointerAxisUp;
+        if (event->orientation == Qt::Horizontal) {
+            if (raw > 0) {
+                direction = KWin::PointerAxisRight;
+            } else if (raw < 0) {
+                direction = KWin::PointerAxisLeft;
+            }
+        } else {
+            if (raw > 0) {
+                direction = KWin::PointerAxisDown;
+            } else if (raw < 0) {
+                direction = KWin::PointerAxisUp;
+            }
+        }
+        const Qt::KeyboardModifiers modifiers = event->modifiers & (Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
+        double &sum = event->orientation == Qt::Horizontal ? m_sumH : m_sumV;
+        if (!m_effect->hasAxisBind(modifiers, direction)) {
+            sum = 0;
+            return false;
+        }
+        // one step per notch, like KWin's MouseWheelAccumulator: high-resolution wheels send parts of one
+        const double delta = event->deltaV120 != 0 ? event->deltaV120 / 120.0 : event->delta / 15.0;
+        if (std::signbit(sum) != std::signbit(delta)) {
+            sum = 0;
+        }
+        sum += delta;
+        if (std::abs(sum) >= 1.0) {
+            const double whole = std::trunc(sum);
+            sum -= whole;
+            for (int i = 0; i < int(std::abs(whole)); ++i) {
+                m_effect->runAxisBind(modifiers, direction);
+            }
+        }
+        return true;
+    }
+
+private:
+    Effect *m_effect;
+    double m_sumV = 0;
+    double m_sumH = 0;
+};
+
+// focus-follows-mouse assigned to a held key: KWin scripts see no key events, so this filter watches the modifiers and
+// asks the script to focus the window under the pointer the moment the key goes down
+class FocusModifierFilter : public KWin::InputEventFilter
+{
+public:
+    explicit FocusModifierFilter(Effect *effect)
+        : KWin::InputEventFilter(KWin::InputFilterOrder::WindowSelector)
+        , m_effect(effect)
+        , m_previous(KWin::input() ? KWin::input()->keyboardModifiers() : Qt::KeyboardModifiers())
+    {
+    }
+
+    bool keyboardKey(KWin::KeyboardKeyEvent *event) override
+    {
+        const Qt::KeyboardModifiers mask = Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+        const Qt::KeyboardModifiers now = event->modifiers & mask;
+        if (event->state == KWin::KeyboardKeyState::Pressed) {
+            m_effect->focusModifierKey(now, m_previous);
+        }
+        m_previous = now;
+        return false;
+    }
+
+private:
+    Effect *m_effect;
+    Qt::KeyboardModifiers m_previous;
+};
+
 // The tab bar (tabIndicatorStyle "tabs") takes the presses on its tabs, so they do not reach what is under the bar (a click
 // on Plasma's desktop, a middle click that pastes a note there): left switches tabs and drags them, middle closes the
 // window. A drag that leaves the bar becomes KWin's move of the window, whose filter comes before this one and takes
@@ -969,6 +1056,10 @@ Effect::Effect()
     KWin::input()->installInputEventFilter(m_overhangFilter.get());
     m_tabBarFilter = std::make_unique<TabBarFilter>(this);
     KWin::input()->installInputEventFilter(m_tabBarFilter.get());
+    m_axisBindFilter = std::make_unique<PointerAxisBindFilter>(this);
+    KWin::input()->installInputEventFilter(m_axisBindFilter.get());
+    m_focusModifierFilter = std::make_unique<FocusModifierFilter>(this);
+    KWin::input()->installInputEventFilter(m_focusModifierFilter.get());
 }
 
 bool Effect::blurredBehind(KWin::EffectWindow *w)
@@ -1071,23 +1162,41 @@ Effect::~Effect()
     if (m_tabBarFilter) {
         KWin::input()->uninstallInputEventFilter(m_tabBarFilter.get());
     }
+    if (m_axisBindFilter) {
+        KWin::input()->uninstallInputEventFilter(m_axisBindFilter.get());
+    }
+    if (m_focusModifierFilter) {
+        KWin::input()->uninstallInputEventFilter(m_focusModifierFilter.get());
+    }
     KWin::effects->makeOpenGLContextCurrent();
     m_tabLabels.clear();
     KiriDBus::unregisterObject(QStringLiteral("/KiriDecorations"), this);
 }
 
-void Effect::invokeShortcut(const QString &shortcut)
+void Effect::invokeShortcut(const QString &shortcut, bool pointer)
 {
-    QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
-                                                          QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
-    message << shortcut;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [shortcut](QDBusPendingCallWatcher *w) {
-        if (w->isError()) {
-            qCWarning(KIRI_DECO) << "invoking" << shortcut << "failed:" << w->error().message();
-        }
-        w->deleteLater();
-    });
+    if (pointer) {
+        // a pointer bind consumes its wheel/button before KWin's global shortcut filter sees it, so KWin cannot cancel a
+        // pending Meta-only shortcut (Plasma's launcher) on its own: a Kiri mouse command counts as "something else happened"
+        KiriModifierOnly::cancel();
+    }
+    const auto send = [this](const QString &name) {
+        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
+                                                              QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+        message << name;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [name](QDBusPendingCallWatcher *w) {
+            if (w->isError()) {
+                qCWarning(KIRI_DECO) << "invoking" << name << "failed:" << w->error().message();
+            }
+            w->deleteLater();
+        });
+    };
+    if (pointer) {
+        // the script tags this invocation as a mouse command, so focus-follows-mouse does not treat it as a keyboard shortcut
+        send(QStringLiteral("pointer-shortcut"));
+    }
+    send(shortcut);
     qCDebug(KIRI_DECO) << "invoked" << shortcut;
 }
 
@@ -1110,13 +1219,13 @@ static const QHash<QString, Qt::MouseButton> &bindButtons()
     return buttons;
 }
 
-void Effect::bind(Qt::KeyboardModifiers modifiers, const QString &trigger, const QString &shortcut, int cooldownMs)
+QAction *Effect::bind(Qt::KeyboardModifiers modifiers, const QString &trigger, const QString &shortcut, int cooldownMs)
 {
     const auto &axes = bindAxes();
     const auto &buttons = bindButtons();
     if (!axes.contains(trigger) && !buttons.contains(trigger)) {
         qCWarning(KIRI_DECO) << "pointerBinds: unknown trigger" << trigger;
-        return;
+        return nullptr;
     }
     auto action = std::make_unique<QAction>();
     auto cooldown = std::make_shared<QElapsedTimer>();
@@ -1126,14 +1235,15 @@ void Effect::bind(Qt::KeyboardModifiers modifiers, const QString &trigger, const
             return;
         }
         cooldown->start();
-        invokeShortcut(shortcut);
+        invokeShortcut(shortcut, true);
     });
-    if (axes.contains(trigger)) {
-        KWin::effects->registerAxisShortcut(modifiers, axes.value(trigger), action.get());
-    } else {
+    // wheel binds run through PointerAxisBindFilter, pointer buttons through KWin's global shortcut manager
+    if (!axes.contains(trigger)) {
         KWin::effects->registerPointerShortcut(modifiers, buttons.value(trigger), action.get());
     }
+    QAction *raw = action.get();
     m_wheelActions.push_back(std::move(action));
+    return raw;
 }
 
 void Effect::debugWheel(int i)
@@ -1149,6 +1259,7 @@ void Effect::registerPointerBinds()
 {
     m_wheelActions.clear();
     m_chords.clear();
+    m_axisBinds.clear();
     m_pointerBindsRegistered = true;
     if (!m_settings.kiriEnabled) {
         return;
@@ -1199,7 +1310,10 @@ void Effect::registerPointerBinds()
             chord.cooldownMs = cooldown;
             m_chords.push_back(std::move(chord));
         } else if (valid) {
-            bind(modifiers, trigger, shortcut, cooldown);
+            QAction *action = bind(modifiers, trigger, shortcut, cooldown);
+            if (action != nullptr && bindAxes().contains(trigger)) {
+                m_axisBinds.push_back(PointerAxisBind{modifiers, bindAxes().value(trigger), action});
+            }
         } else {
             qCWarning(KIRI_DECO) << "pointerBinds: cannot read" << entry;
         }
@@ -1228,8 +1342,54 @@ void Effect::runChord(Qt::MouseButton button, Qt::KeyboardModifiers modifiers, K
         }
         chord.cooldown.start();
         qCDebug(KIRI_DECO) << "pointer chord" << chord.shortcut;
-        invokeShortcut(chord.shortcut);
+        invokeShortcut(chord.shortcut, true);
         return;
+    }
+}
+
+bool Effect::hasAxisBind(Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction) const
+{
+    modifiers &= Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+    return std::any_of(m_axisBinds.begin(), m_axisBinds.end(), [modifiers, direction](const PointerAxisBind &bind) {
+        return bind.modifiers == modifiers && bind.direction == direction;
+    });
+}
+
+void Effect::runAxisBind(Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction)
+{
+    modifiers &= Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+    for (const PointerAxisBind &bind : m_axisBinds) {
+        if (bind.action != nullptr && bind.modifiers == modifiers && bind.direction == direction) {
+            qCDebug(KIRI_DECO) << "pointer axis bind";
+            bind.action->trigger();
+            return;
+        }
+    }
+}
+
+Qt::KeyboardModifiers Effect::focusModifier() const
+{
+    if (!m_settings.kiriEnabled || !m_settings.focusFollowsMouse) {
+        return Qt::KeyboardModifiers();
+    }
+    const QString &name = m_settings.focusFollowsMouseModifier;
+    if (name == QLatin1String("Meta")) {
+        return Qt::MetaModifier;
+    } else if (name == QLatin1String("Alt")) {
+        return Qt::AltModifier;
+    } else if (name == QLatin1String("Ctrl")) {
+        return Qt::ControlModifier;
+    } else if (name == QLatin1String("Shift")) {
+        return Qt::ShiftModifier;
+    }
+    return Qt::KeyboardModifiers();
+}
+
+void Effect::focusModifierKey(Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers previous)
+{
+    const Qt::KeyboardModifiers bit = focusModifier();
+    if (bit != Qt::KeyboardModifiers() && (modifiers & bit) == bit && (previous & bit) != bit) {
+        invokeShortcut(QStringLiteral("focus-under-pointer"));
     }
 }
 
@@ -1415,6 +1575,8 @@ Settings Effect::parseSettings(const QVariantMap &m, bool kiriEnabled) const
         "Meta+Shift+WheelScrollUp=focus-left\n"
         "Meta+Ctrl+Shift+WheelScrollDown=column-move-right\n"
         "Meta+Ctrl+Shift+WheelScrollUp=column-move-left"));
+    s.focusFollowsMouse = flag(m, "focusFollowsMouse", false);
+    s.focusFollowsMouseModifier = str(m, "focusFollowsMouseModifier", QStringLiteral("off"));
     return s;
 }
 
@@ -2225,6 +2387,22 @@ static bool isPlasmaShell(KWin::EffectWindow *w)
         (name == QLatin1String("plasmashell") && (w->window()->skipTaskbar() || !(w->isNormalWindow() || w->isDialog())));
 }
 
+// KRunner keeps its blur while Kiri's window animations scale it (BlurEffect skips transformed windows unless
+// WindowForceBlurRole is set); it is a normal layer-shell window that Kiri paints itself (Plasma's own windows).
+static bool isKRunner(KWin::EffectWindow *w)
+{
+    const KWin::Window *window = w->window();
+    if (!window) {
+        return false;
+    }
+    QString resourceClass = window->resourceClass();
+    QStringView name(resourceClass);
+    if (name.startsWith(QLatin1String("org.kde."))) {
+        name = name.sliced(8);
+    }
+    return name == QLatin1String("krunner") && (w->isNormalWindow() || w->isDialog()) && !w->isSpecialWindow();
+}
+
 // a window with no application id that hides from the task bar or has no title is not an app window but a helper surface
 // (an input method's or portal's placeholder, an empty transparent toplevel): nothing to frame, and a ring around it
 // would show up as an empty box (issue 109)
@@ -2414,7 +2592,7 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
         // forced for the expanded (maximized, full-screen) window too, not only while it is decorated: the first frame of the
         // way back is painted transformed (shrinking from its old size) while it still counts as expanded, and blur, not
         // being forced then, skipped the window for that frame
-        const bool still = !fullScreen && decoratable(w);
+        const bool still = !fullScreen && (decoratable(w) || isKRunner(w));
         if (still) {
             // setData tells every listener, so only when it is not set yet
             if (!w->data(KWin::WindowForceBlurRole).toBool()) {
@@ -3237,7 +3415,7 @@ bool Effect::dragOnTabBar(const QPointF &pos)
         }
         if (to != from && hit->windows != m_tabDrag->sentOrder) {
             m_tabDrag->sentOrder = hit->windows;
-            invokeShortcut(to < from ? QStringLiteral("window-move-up") : QStringLiteral("window-move-down"));
+            invokeShortcut(to < from ? QStringLiteral("window-move-up") : QStringLiteral("window-move-down"), true);
         }
         return true;
     }

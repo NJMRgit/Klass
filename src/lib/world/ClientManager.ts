@@ -1710,6 +1710,23 @@ class ClientManager {
         return best;
     }
 
+    // a tiled window on all activities lives in the grid of the current activity; when the activity changes it follows
+    public onActivityChanged() {
+        for (const [kwinClient, client] of this.clientMap) {
+            if (kwinClient.activities.length !== 0 || !(client.stateManager.getState() instanceof ClientState.Tiled)) {
+                continue;
+            }
+            const window = this.findTiledWindow(kwinClient);
+            if (window === null) {
+                continue;
+            }
+            const desktop = this.desktopManager.getDesktopForClient(kwinClient, window.column.grid.desktop.outputName);
+            if (desktop !== undefined) {
+                ClientState.Tiled.moveWindowToGrid(window, desktop.grid);
+            }
+        }
+    }
+
     public isDesktopOccupied(kwinDesktop: KwinDesktop) {
         for (const kwinClient of this.clientMap.keys()) {
             if (kwinClient.normalWindow && kwinClient.desktops.includes(kwinDesktop)) {

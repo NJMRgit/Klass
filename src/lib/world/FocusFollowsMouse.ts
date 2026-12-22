@@ -3,11 +3,13 @@
 class FocusFollowsMouse {
     // where the pointer was at the previous event; the window "left" is looked up with the layout as it is now, like niri
     private prevPos: { x: number, y: number } | null = null;
+    private holdUntil = 0;
     private readonly signalManager = new SignalManager();
 
     // `busy`: a swipe is on or settling; `maxScroll` is niri's max-scroll-amount in percent of the screen width;
-    // `modifier`: "Meta", "Alt", "Ctrl" or "Shift" = focus follows the mouse only while that key is held ("off": always)
-    constructor(private readonly busy: () => boolean, private readonly maxScroll: number, private readonly modifier = "off", private readonly onEmptyOutput: (from: { x: number, y: number }) => void = () => {}) {
+    // `modifier`: "Meta", "Alt", "Ctrl" or "Shift" = focus follows the mouse only while that key is held ("off": always);
+    // `shortcutDelay`: keep the focus on the window a Kiri shortcut manipulated for this many ms after the last command
+    constructor(private readonly busy: () => boolean, private readonly maxScroll: number, private readonly modifier = "off", private readonly onEmptyOutput: (from: { x: number, y: number } | null) => void = () => {}, private readonly shortcutDelay = 450) {
         const pos = Workspace.cursorPos;
         this.prevPos = { x: pos.x, y: pos.y };
         this.signalManager.connect(Workspace.cursorPosChanged, () => this.onPointerMoved());
@@ -17,26 +19,59 @@ class FocusFollowsMouse {
         this.signalManager.destroy();
     }
 
+    // a Kiri keyboard shortcut ran: focus-follows-mouse waits for a moment before taking the focus back
+    public holdFocus() {
+        if (this.shortcutDelay > 0) {
+            this.holdUntil = Date.now() + this.shortcutDelay;
+        }
+    }
+
+    private holding() {
+        return Date.now() < this.holdUntil;
+    }
+
     private onPointerMoved() {
+        if (this.holding()) {
+            // the pointer moved while the keyboard commands hold the focus: leave prevPos where it was, so a window the
+            // pointer entered during the hold still counts as entered once the hold is over
+            return;
+        }
         const pos = Workspace.cursorPos;
         const prev = this.prevPos;
         this.prevPos = { x: pos.x, y: pos.y };
+        this.focusAt(pos, prev, false);
+    }
+
+    // the held key went down: focus what is under the pointer now, even though the pointer did not move onto it
+    public focusNow() {
+        this.focusAt(Workspace.cursorPos, this.prevPos, true);
+    }
+
+    private focusAt(pos: Readonly<QmlPoint>, prev: { x: number, y: number } | null, modifierPressed: boolean) {
         if (overviewActive() || plasmaEditMode() || FocusFollowsMouse.shellHoldsFocus()) {
             return;
         }
-        if (recentlyWarped(pos) || FocusFollowsMouse.windowDragged()) {
+        if (!modifierPressed && this.holding()) {
+            return;
+        }
+        if ((!modifierPressed && recentlyWarped(pos)) || FocusFollowsMouse.windowDragged()) {
             return;
         }
         const window = FocusFollowsMouse.topWindowAt(pos);
-        if (prev !== null && (window === null || window.dock || window.desktopWindow)) {
-            // niri focuses the output the pointer enters, whether there is a window or not
-            this.onEmptyOutput(prev);
+        if (window === null || window.dock || window.desktopWindow) {
+            if (modifierPressed) {
+                // niri focuses the output the pointer is over, whether there is a window or not
+                this.onEmptyOutput(null);
+            } else if (prev !== null) {
+                // niri focuses the output the pointer enters, whether there is a window or not
+                this.onEmptyOutput(prev);
+            }
             return;
         }
-        if (window === null || !(window.normalWindow || window.dialog) || Clients.isPhantom(window) || window === Workspace.activeWindow) {
+        if (!(window.normalWindow || window.dialog) || Clients.isPhantom(window) || window === Workspace.activeWindow) {
             return;
         }
-        if (prev !== null && FocusFollowsMouse.topWindowAt(prev) === window) {
+        if (!modifierPressed && prev !== null && FocusFollowsMouse.topWindowAt(prev) === window) {
             return;
         }
         if (FocusFollowsMouse.popupOpen() || this.busy() || isOverTabIndicator(pos.x, pos.y)) {
@@ -49,9 +84,9 @@ class FocusFollowsMouse {
         const activeAtEvent = Workspace.activeWindow;
         queryPointerButtons((buttons, modifiers) => queryShowingDesktop(showing => {
             // the answer comes later: it must not take away a focus given since the pointer event.
-            // The key has to be down while the pointer moves onto the window; holding it later does not refocus the
-            // window the pointer already rests on.
-            if (!showing && buttons === 0 && !FocusFollowsMouse.windowDragged() && this.modifierHeld(modifiers) && !overviewActive() && window !== Workspace.activeWindow && Workspace.activeWindow === activeAtEvent &&
+            // The key has to be down when the pointer moves onto the window or is pressed (a held key pressed again
+            // does not refocus a window it already rests on); holding it later does not refocus either.
+            if (!showing && buttons === 0 && !FocusFollowsMouse.windowDragged() && this.modifierHeld(modifiers) && !overviewActive() && !this.holding() && window !== Workspace.activeWindow && Workspace.activeWindow === activeAtEvent &&
                 FocusFollowsMouse.topWindowAt(Workspace.cursorPos) === window) {
                 activateWindow(window, "focus-follows-mouse");
             }

@@ -105,6 +105,13 @@ function getShortcuts(world: World, actions: Actions): Shortcut[] {
     return shortcuts;
 }
 
+// actions the effects run themselves (pointer clicks, gestures, the held focus-follows-mouse key): not keyboard commands
+const INTERNAL_SHORTCUTS = new Set([
+    "gesture-hint-consume-left", "gesture-hint-consume-right", "gesture-hint-move-up", "gesture-hint-move-down", "gesture-hint-clear",
+    "window-drag-toggle-floating", "focus-output-at-pointer", "focus-under-pointer", "pointer-shortcut", "view-scroll-pointer",
+]);
+const POINTER_SHORTCUT_ACTION = "pointer-shortcut";
+
 // holding a key repeats its action like in niri, except close, overview and the toggles
 const NO_REPEAT = new Set([
     "window-close", "overview", "window-toggle-floating", "window-toggle-fullscreen", "window-toggle-windowed-fullscreen", "window-move-to-floating",
@@ -184,6 +191,7 @@ class KeyBindings {
     private readonly kiriKeys = new Map<string, number[]>();
     // actions kglobalacceld said have no keys: nothing to let go of when Kiri stops
     private readonly keyless = new Set<string>();
+    private world: World | null = null;
     private readonly priorityDelayer: Delayer;
     private destroyed = false;
     private registerDelayer: Delayer | null = null;
@@ -266,15 +274,30 @@ class KeyBindings {
 
     // points the shortcuts at a new world, keeping the registrations
     public setActions(world: World, config: Actions.Config) {
+        this.world = world;
         const shortcuts = getShortcuts(world, new Actions(config));
         this.actions.clear();
         for (const shortcut of shortcuts) {
             this.actions.set(shortcut.name, catchWrap(shortcut.action));
         }
-        kglobalaccel.onPressed = (name: string) => runShortcutEvent(name, "press", () => this.actions.get(name)?.());
+        const run = (name: string, kind: string) => runShortcutEvent(name, kind, () => {
+            try {
+                this.actions.get(name)?.();
+            } finally {
+                if (name !== POINTER_SHORTCUT_ACTION) {
+                    // mouse commands (the effects invoke pointer-shortcut just before them) do not hold the focus; only
+                    // keyboard shortcuts do
+                    const fromPointer = this.world?.consumePointerShortcut() ?? false;
+                    if (!fromPointer && !INTERNAL_SHORTCUTS.has(name)) {
+                        this.world?.noteKeyboardShortcut();
+                    }
+                }
+            }
+        });
+        kglobalaccel.onPressed = (name: string) => run(name, "press");
         kglobalaccel.onRepeated = (name: string) => {
             if (!NO_REPEAT.has(name)) {
-                runShortcutEvent(name, "repeat", () => this.actions.get(name)?.());
+                run(name, "repeat");
             }
         };
         kglobalaccel.onReleased = (name: string) => {

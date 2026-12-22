@@ -8,6 +8,8 @@
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
+#include <window.h>
+#include <scene/scene.h>
 #include <scene/surfaceitem.h>
 #include <scene/windowitem.h>
 #include <effect/effectwindow.h>
@@ -34,9 +36,6 @@ namespace
 {
 constexpr int CaptureRole = 0x4B495249;
 constexpr double ResizeThreshold = 10;
-constexpr double StreamGap = 0.030;
-constexpr int StreamLength = 2;
-constexpr double StreamMinDuration = 0.060;
 constexpr double SettleAfterUserResize = 0.3;
 constexpr double SettleAfterOpen = 0.05;
 // the picture saved at a request (the old buffer is still attached then) is kept this long for the rest of the same relayout, and this long for a client that is slow to commit the new size
@@ -60,6 +59,19 @@ static bool overviewUp()
     return e && QByteArrayView(e->metaObject()->className()) == QByteArrayView("KWin::OverviewEffect");
 }
 
+// The overview is open/opening and its tiles animate layout changes. Once it starts closing the real windows must animate
+// again: a change during the close is shown by the scene and then carried on by kiri_motion at the hand-over (or the
+// overview waits for it, see motionBusy() in OverviewEffect).
+static bool overviewOpen()
+{
+    const KWin::Effect *e = KWin::effects->activeFullScreenEffect();
+    if (!e || QByteArrayView(e->metaObject()->className()) != QByteArrayView("KWin::OverviewEffect")) {
+        return false;
+    }
+    const QVariant expanded = e->property("expanded");
+    return !expanded.isValid() || expanded.toBool();
+}
+
 // the desktop switch slides the desktops; windows animate on top of it, as in niri where the workspace switch and the window animations run together
 static bool switchUp()
 {
@@ -80,6 +92,29 @@ Effect::Effect()
     KWin::effects->setProperty("kiriMotionObject", QVariant::fromValue<QObject *>(this));
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::onAdded);
     connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this, &Effect::onClosed);
+    // an overlay that opened under the overview is held until the overview hands the screen back, then its own fade runs
+    connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, [this]() {
+        if (KWin::effects->activeFullScreenEffect() && !switchUp()) {
+            return;
+        }
+        bool any = false;
+        for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+            WindowState &s = it.value();
+            if (!s.openDeferred) {
+                continue;
+            }
+            s.openDeferred = false;
+            if (!s.openHold) {
+                continue;
+            }
+            releaseOpen(it.key(), s);
+            s.lateCommit = false;
+            any = true;
+        }
+        if (any) {
+            KWin::effects->addRepaintFull();
+        }
+    });
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *w) {
         m_windows.remove(w);
         if (w == m_preview.window) {
@@ -262,9 +297,38 @@ static bool parked(const KWin::RectF &frame)
     return frame.top() >= screens.y() + screens.height();
 }
 
+// Layer-shell surfaces (scope dialog/utility/normal, e.g. GPU Screen Recorder's full-screen UI) are overlay windows. KWin
+// gives them their scope's window type, so the meta object is the reliable sign that they are layer-shell rather than a
+// regular app dialog.
+static bool layerShellWindow(const KWin::EffectWindow *w)
+{
+    if (!w) {
+        return false;
+    }
+    const KWin::Window *window = w->window();
+    return window && QByteArrayView(window->metaObject()->className()) == QByteArrayView("KWin::LayerShellV1Window");
+}
+
+// overlays are layer-shell surfaces and borderless full-screen keep-above windows (GPU Screen Recorder's UI can also run
+// through XWayland) that are not Plasma shell UI: panels, wallpapers, KRunner, notifications and OSDs keep their own
+// animations
+static bool overlayWindow(const KWin::EffectWindow *w)
+{
+    if (!w || w->isDock() || w->isDesktop() || w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay()
+        || w->isPopupWindow() || w->isSpecialWindow()) {
+        return false;
+    }
+    const QString windowClass = w->windowClass();
+    static const QRegularExpression shell(QStringLiteral("^(ksmserver|ksmserver-logout-greeter|ksplashqml|org\\.kde\\.ksplashqml|krunner|org\\.kde\\.krunner|plasmashell|org\\.kde\\.plasmashell|kscreenlocker_greet|org\\.kde\\.kscreenlocker_greet)\\b"));
+    if (shell.match(windowClass).hasMatch()) {
+        return false;
+    }
+    return layerShellWindow(w) || (w->isFullScreen() && w->keepAbove() && !w->hasDecoration());
+}
+
 bool Effect::animatable(KWin::EffectWindow *w) const
 {
-    if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline() || w->isSpecialWindow()) {
+    if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline()) {
         return false;
     }
     if (w->caption().startsWith(QLatin1String("kiri-ring-"))) {
@@ -286,6 +350,12 @@ bool Effect::animatable(KWin::EffectWindow *w) const
     if (windowClass == QLatin1String("plasmashell plasmashell") || windowClass == QLatin1String("plasmashell org.kde.plasmashell")) {
         return w->hasDecoration();
     }
+    if (overlayWindow(w)) {
+        return !w->isSpecialWindow();
+    }
+    if (w->isSpecialWindow()) {
+        return false;
+    }
     return w->isNormalWindow() || w->isDialog();
 }
 
@@ -296,7 +366,6 @@ void Effect::manage(KWin::EffectWindow *w)
     }
     WindowState &s = m_windows[w];
     s.created = now();
-    s.lastSize = w->frameGeometry().size();
     connect(w, &KWin::EffectWindow::windowFrameGeometryAboutToChange, this, &Effect::onAboutToChange);
     connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, &Effect::onGeometryChanged);
     connect(w, &KWin::EffectWindow::windowStartUserMovedResized, this, [this](KWin::EffectWindow *w) {
@@ -349,6 +418,7 @@ void Effect::stopWindow(KWin::EffectWindow *w, WindowState &s)
     }
     s.moving = false;
     s.resizing = false;
+    s.resizeFadeFrom = 0.0;
     if (s.snapshot) {
         unredirect(w);
         s.snapshot = false;
@@ -369,40 +439,18 @@ void Effect::takeSnapshot(KWin::EffectWindow *w, WindowState &s)
     s.snapshotSince = now();
 }
 
-// Kiri asked for a new geometry: the old contents are saved now, while the old buffer is still there
+// Kiri asked for a new geometry. Resizes no longer snapshot the old picture for a cross-fade: the old and new contents
+// blended into double images ("ghosting") on every resize, most visibly with underdamped springs. The live window is
+// scaled with the resize spring instead (the same path layer-shell windows always took), so only the current contents show.
 void Effect::onAboutToChange(KWin::EffectWindow *w)
 {
     if (KWin::effects->property("kiriSwipeVisual").toBool() && !KWin::effects->property("kiriSwipeSettling").toBool()) {
         return;
     }
     auto it = m_windows.find(w);
-    if (it == m_windows.end()) {
-        return;
+    if (it != m_windows.end() && it->openHold) {
+        it->openAsked = true;
     }
-    WindowState &s = *it;
-    if (s.openHold) {
-        s.openAsked = true;
-        return;
-    }
-    const double t = now();
-    const bool fast = s.lastRequest >= 0 && t - s.lastRequest < StreamGap;
-    s.lastRequest = t;
-    s.requestStreak = fast ? s.requestStreak + 1 : 0;
-    if ((m_speed <= 0 && !gestureRelayout()) || s.closeStart >= 0 || t - s.created < SettleAfterOpen
-        || anyUserResize() || resizeSettling(t)
-        || (w->isX11Client() && w->isFullScreen() && coversScreen(w))
-        || !animatable(w) || !w->isVisible() || !onShownDesktop(w) || w->isMinimized() || w->isUserMove() || w->isUserResize()
-        || (!s.moving && !s.resizing && offScreen(w->frameGeometry()))) {
-        return;
-    }
-    // the picture a running animation fades from, and the one saved a moment ago for this same relayout, stay; an older one is of an earlier request and is replaced
-    if (s.snapshot && (s.resizing || t - s.snapshotSince < SnapshotFresh)) {
-        return;
-    }
-    if (s.requestStreak >= StreamLength) {
-        return;
-    }
-    takeSnapshot(w, s);
 }
 
 void Effect::onAdded(KWin::EffectWindow *w)
@@ -427,7 +475,20 @@ void Effect::onAdded(KWin::EffectWindow *w)
         return;
     }
     // with the animations off the window is still held until Kiri has placed it, so that it is never painted at its own size and place; it just appears then
-    if (!animatable(w) || !w->isVisible() || (KWin::effects->activeFullScreenEffect() && !switchUp())) {
+    if (!animatable(w) || !w->isVisible()) {
+        return;
+    }
+    if (KWin::effects->activeFullScreenEffect() && !switchUp()) {
+        // an overlay opened under the overview (for instance gsr-ui right after leaving it): it is not part of the overview's
+        // desktops (the script leaves it out of the layout), so keep it held and start its own open animation when the overview ends
+        if (overlayWindow(w) && !w->data(KWin::WindowAddedGrabRole).value<void *>()) {
+            WindowState &s = m_windows[w];
+            s.openHold = true;
+            s.openAsked = false;
+            s.openDeferred = true;
+            s.itemEffect = std::make_shared<KWin::ItemEffect>(w->windowItem());
+            w->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+        }
         return;
     }
     if (w->data(KWin::WindowAddedGrabRole).value<void *>()) {
@@ -465,7 +526,8 @@ void Effect::releaseOpen(KWin::EffectWindow *w, WindowState &s)
     if (openTrace) {
         qCWarning(KIRI_MOTION).nospace() << "TRACE open-release " << w->windowClass() << " frame=" << w->frameGeometry();
     }
-    if (m_speed <= 0 || NiriAnim::openAnim().isOff()) {
+    const bool overlay = overlayWindow(w);
+    if (m_speed <= 0 || (overlay ? NiriAnim::overlayOpenAnim() : NiriAnim::openAnim()).isOff()) {
         if (s.closeStart < 0) {
             s.itemEffect.reset();
         }
@@ -473,7 +535,8 @@ void Effect::releaseOpen(KWin::EffectWindow *w, WindowState &s)
         KWin::effects->addRepaintFull();
         return;
     }
-    s.openAnim = NiriAnim::openAnim();
+    s.openAnim = overlay ? NiriAnim::overlayOpenAnim() : NiriAnim::openAnim();
+    s.openFadeOnly = overlay && NiriAnim::config().overlayFadeOnly;
     s.openStart = now();
     KWin::effects->addRepaintFull();
 }
@@ -487,8 +550,20 @@ void Effect::onClosed(KWin::EffectWindow *w)
     WindowState &s = *it;
     s.openStart = -1;
     s.openHold = false;
+    if (s.openDeferred) {
+        s.openDeferred = false;
+        s.openAsked = false;
+        if (s.itemEffect) {
+            s.itemEffect.reset();
+        }
+        w->setData(KWin::WindowAddedGrabRole, QVariant());
+        stopWindow(w, s);
+        KWin::effects->addRepaintFull();
+        return;
+    }
+    const bool overlay = overlayWindow(w);
     // under the overview the window is held as well: its tile plays the close animation and still needs the window's picture
-    if ((m_speed <= 0 && !(inFamily(w) && m_preview.state == PreviewState::Commit)) || NiriAnim::closeAnim().isOff() || !animatable(w) || !w->isVisible() || w->skipsCloseAnimation() || (KWin::effects->activeFullScreenEffect() && !overviewUp() && !switchUp())
+    if ((m_speed <= 0 && !(inFamily(w) && m_preview.state == PreviewState::Commit)) || (overlay ? NiriAnim::overlayCloseAnim() : NiriAnim::closeAnim()).isOff() || !animatable(w) || !w->isVisible() || w->skipsCloseAnimation() || (KWin::effects->activeFullScreenEffect() && !overviewUp() && !switchUp())
         || w->data(KWin::WindowClosedGrabRole).value<void *>()) {
         stopWindow(w, s);
         s.itemEffect.reset();
@@ -496,7 +571,8 @@ void Effect::onClosed(KWin::EffectWindow *w)
         return;
     }
     s.deletedRef.emplace(w);
-    s.closeAnim = NiriAnim::closeAnim();
+    s.closeAnim = overlay ? NiriAnim::overlayCloseAnim() : NiriAnim::closeAnim();
+    s.closeFadeOnly = overlay && NiriAnim::config().overlayFadeOnly;
     s.closeStart = now();
     if (inFamily(w)) {
         // the window (or a dialog of it) closes after a gesture's preview: the close goes on from where the preview is (value
@@ -507,7 +583,7 @@ void Effect::onClosed(KWin::EffectWindow *w)
             s.closeStart = m_preview.since;
         } else {
             const double v = previewValue(t), velocity = m_preview.state == PreviewState::Cancel ? previewVelocity(t) : 0.0;
-            s.closeSpring = NiriAnim::gestureSpring(NiriAnim::config().windowClose, v, 1.0, std::max(velocity, 0.0));
+            s.closeSpring = NiriAnim::gestureSpring(overlay ? NiriAnim::config().overlayClose : NiriAnim::config().windowClose, v, 1.0, std::max(velocity, 0.0));
             s.closeStart = t;
         }
         if (w != m_preview.window) {
@@ -577,41 +653,34 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
         s.lateCommit = false;
         if (t - s.created < LateCommitMax) {
             stopWindow(w, s);
-            s.lastSize = frame.size();
             return;
         }
     }
     if (s.openHold) {
         // the placement of a new window: it opens there, it does not move there
+        if (s.openDeferred) {
+            s.openAsked = false;
+            return;
+        }
         releaseOpen(w, s);
         s.lateCommit = false;
-        s.lastSize = frame.size();
         return;
     }
-    // kiri_swipe paints the scrolling view. Once it only settles, a change of size or height (a neighbour in a stacked
-    // column closed, a width changed) is still animated here, with the sideways part left to the swipe
+    // kiri_swipe paints the scrolling view. A change of size or height (a neighbour in a stacked column closed, a width
+    // changed) is still animated here, with the sideways part left to the swipe; a window that only moves with the view
+    // keeps its animation.
     bool swipeOwnsX = false;
     if (KWin::effects->property("kiriSwipeVisual").toBool()) {
         // parking and unparking is the swipe's too (parkLift)
         const bool sizeOrHeight = frame.size() != old.size() || (std::fabs(old.y() - frame.y()) >= 0.5 && !parked(old) && !parked(frame));
-        if (sizeOrHeight && KWin::effects->property("kiriSwipeSettling").toBool()) {
+        if (sizeOrHeight) {
             swipeOwnsX = true;
         } else {
-            // a window that only moves with the view keeps its animation
             if (frame.size() != old.size() || !(s.moving || s.resizing)) {
                 stopWindow(w, s);
             }
-            s.lastChange = t;
-            s.lastSize = frame.size();
             return;
         }
-    }
-
-    const bool fast = s.lastChange >= 0 && t - s.lastChange < StreamGap;
-    s.lastChange = t;
-    s.streak = fast ? s.streak + 1 : 0;
-    if (!fast) {
-        s.streamStart = t;
     }
 
     // what a gesture has just changed (the window it moved or closed, the columns closing up) moves on the gestures' clock: the same with the animations on or off
@@ -619,8 +688,8 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     if ((m_speed <= 0 && !gestureMove) || !animatable(w) || !w->isVisible() || !onShownDesktop(w) || w->isMinimized() || w->isUserMove() || w->isUserResize()
         || (w->isX11Client() && w->isFullScreen() && coversScreen(w))
         || (!s.moving && !s.resizing && offScreen(old) && offScreen(frame))
-        || overviewUp() || anyUserResize()
-        || s.closeStart >= 0 || t - s.created < SettleAfterOpen || (s.streak >= StreamLength && t - s.streamStart >= StreamMinDuration) || old.isEmpty() || frame.isEmpty()) {
+        || overviewOpen() || anyUserResize()
+        || s.closeStart >= 0 || t - s.created < SettleAfterOpen || old.isEmpty() || frame.isEmpty()) {
         stopWindow(w, s);
         return;
     }
@@ -658,10 +727,12 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     }
     // a move that is only horizontal and keeps the size is the view moving: horizontal-view-movement; any other is window-movement
     const bool horizontalOnly = parkMove || (std::fabs(old.y() - frame.y()) < 0.5 && old.size() == frame.size());
+    const bool overlay = overlayWindow(w);
     // (the offset shrinks from newOffset to 0 as a multiplier 1 -> 0: the speed handed on is the part of the old one along it)
     const double along = newOffset.x() * newOffset.x() + newOffset.y() * newOffset.y();
     const double moveV = along > 0 ? (moveSpeed.x() * newOffset.x() + moveSpeed.y() * newOffset.y()) / along : 0.0;
-    const NiriAnim::Spec &moveSpec = horizontalOnly ? NiriAnim::config().horizontalViewMovement : NiriAnim::config().windowMovement;
+    const NiriAnim::Spec &moveSpec = horizontalOnly ? NiriAnim::config().horizontalViewMovement
+        : (overlay ? NiriAnim::config().overlayMovement : NiriAnim::config().windowMovement);
     const NiriAnim::Anim moveAnim = moveSpec.makeOnClock(1.0, 0.0, moveV, gestureMove ? NiriAnim::gestureTimeFactor() : NiriAnim::timeFactor());
     if ((std::fabs(newOffset.x()) >= 0.5 || std::fabs(newOffset.y()) >= 0.5) && !moveAnim.isOff()) {
         s.moving = true;
@@ -677,19 +748,22 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     }
 
     const double change = std::max(std::fabs(frame.width() - visualSize.width()), std::fabs(frame.height() - visualSize.height()));
+    const NiriAnim::Spec &resizeSpec = overlay ? NiriAnim::config().overlayResize : NiriAnim::config().windowResize;
+    // The resize animates the live window scaled from its current painted size to the new one: no old-picture snapshot and
+    // no cross-fade (that double image was the ghosting). Every window resizes this way now, not only layer-shell ones.
     if (resizeSettling(t)) {
         s.resizing = false;
+        s.resizeFadeFrom = 0.0;
         if (s.snapshot) {
             unredirect(w);
             s.snapshot = false;
         }
-    } else if (change > ResizeThreshold && !NiriAnim::resizeSpring().isOff() && s.snapshot && (s.resizing || t - s.snapshotSince < SnapshotWait)) {
-        // the picture was saved when the size was requested, with the old buffer attached: the buffer of the new size is not taken as the old picture (a client that
-        // commits it before it has painted it, like Firefox, would show as a squashed black frame)
+    } else if (change > ResizeThreshold && !(overlay ? NiriAnim::overlayResizeSpring() : NiriAnim::resizeSpring()).isOff()) {
+        s.resizeFadeFrom = 0.0;
         const double dw = frame.width() - visualSize.width(), dh = frame.height() - visualSize.height();
         const double span = dw * dw + dh * dh;
         const double resizeV = span > 0 ? (sizeSpeed.width() * dw + sizeSpeed.height() * dh) / span : 0.0;
-        s.resizeAnim = NiriAnim::config().windowResize.makeOnClock(0.0, 1.0, resizeV, gestureMove ? NiriAnim::gestureTimeFactor() : NiriAnim::timeFactor());
+        s.resizeAnim = resizeSpec.makeOnClock(0.0, 1.0, resizeV, gestureMove ? NiriAnim::gestureTimeFactor() : NiriAnim::timeFactor());
         s.resizing = true;
         s.speed = gestureMove ? gestureSpeed() : m_speed;
         s.gestureAnim = gestureMove;
@@ -698,6 +772,7 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     } else if (change > ResizeThreshold) {
         // no picture of the old size: the new contents appear at once at the new size
         s.resizing = false;
+        s.resizeFadeFrom = 0.0;
         if (s.snapshot) {
             unredirect(w);
             s.snapshot = false;
@@ -705,27 +780,34 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     } else if (!s.resizing && s.snapshot && t - s.snapshotSince >= SnapshotFresh) {
         unredirect(w);
         s.snapshot = false;
+        s.resizeFadeFrom = 0.0;
     }
-    s.lastSize = frame.size();
     KWin::effects->addRepaintFull();
 }
 
 void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
 {
-    m_frameTime = now();
-    if (m_preview.state == PreviewState::Drag && KWin::effects->activeFullScreenEffect()) {
-        stopPreview();
-    }
-    if (m_preview.state == PreviewState::Commit && !m_preview.closing && m_frameTime - m_preview.since > CommitWait) {
-        // the window did not close (an unsaved-changes dialog, say): it comes back
-        startSpring(PreviewState::Cancel, 0.0, previewVelocity(m_frameTime), m_frameTime);
-    }
-    if (m_preview.state == PreviewState::Cancel && (m_frameTime - m_preview.since) * gestureSpeed() >= m_preview.spring.duration()) {
-        stopPreview();
+    // A screencast paints the scene again with a view of its own, on its own timer: the animations belong to the output's
+    // frames, the screencast shows the time of the last of them (like kiri_decorations does)
+    m_screencastPass = data.view && !data.view->backendOutput();
+    if (!m_screencastPass) {
+        m_frameTime = now();
+        if (m_preview.state == PreviewState::Drag && KWin::effects->activeFullScreenEffect()) {
+            stopPreview();
+        }
+        if (m_preview.state == PreviewState::Commit && !m_preview.closing && m_frameTime - m_preview.since > CommitWait) {
+            // the window did not close (an unsaved-changes dialog, say): it comes back
+            startSpring(PreviewState::Cancel, 0.0, previewVelocity(m_frameTime), m_frameTime);
+        }
+        if (m_preview.state == PreviewState::Cancel && (m_frameTime - m_preview.since) * gestureSpeed() >= m_preview.spring.duration()) {
+            stopPreview();
+        }
     }
     if (m_preview.state != PreviewState::Off) {
         data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
-        KWin::effects->addRepaintFull();
+        if (!m_screencastPass) {
+            KWin::effects->addRepaintFull();
+        }
     }
     if (!m_windows.isEmpty()) {
         for (const WindowState &s : std::as_const(m_windows)) {
@@ -779,12 +861,15 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
     std::optional<QPointF> center; // a dialog of the window in a preview or close zooms about the window's centre
 
     // window-open: scale (progress / 2 + 0.5) and fade in, 150 ms ease-out-expo; window-close: scale ((1 - progress) / 5 + 0.8) and fade out, 150 ms ease-out-quad
+    // overlays with overlayFadeOnly fade over the whole animation and never scale
     double zoom = 1;
     if (s.closeStart >= 0) {
         const double passed = (t - s.closeStart) * (s.closeSpring ? gestureSpeed() : m_speed);
         const double p = std::clamp(s.closeSpring ? s.closeSpring->value(passed) : s.closeAnim.clampedValue(passed), 0.0, 1.0);
         opacity = 1 - p;
-        zoom = std::max((1 - p) / 5 + 0.8, 0.0);
+        if (!s.closeFadeOnly) {
+            zoom = std::max((1 - p) / 5 + 0.8, 0.0);
+        }
         if (s.zoomCenter) {
             center = *s.zoomCenter;
         }
@@ -803,10 +888,14 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
         }
     } else if (s.openStart >= 0) {
         const double passed = (t - s.openStart) * m_speed;
-        // niri fades in over the whole open animation, so a dark window over a bright wallpaper shows the wallpaper
-        // through it for ~4 frames (a flash of its colour); the fade here is done after about one frame, the scale stays niri's
-        opacity = std::clamp(s.openAnim.clampedValue(passed) * 2, 0.0, 1.0);
-        zoom = std::max(s.openAnim.value(passed) / 2 + 0.5, 0.0);
+        if (s.openFadeOnly) {
+            opacity = std::clamp(s.openAnim.clampedValue(passed), 0.0, 1.0);
+        } else {
+            // niri fades in over the whole open animation, so a dark window over a bright wallpaper shows the wallpaper
+            // through it for ~4 frames (a flash of its colour); the fade here is done after about one frame, the scale stays niri's
+            opacity = std::clamp(s.openAnim.clampedValue(passed) * 2, 0.0, 1.0);
+            zoom = std::max(s.openAnim.value(passed) / 2 + 0.5, 0.0);
+        }
     }
     if (zoom != 1) {
         if (center) {
@@ -833,9 +922,12 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
     data.setXTranslation(data.xTranslation() + x - frame.x());
     data.setYTranslation(data.yTranslation() + y - frame.y());
     data.multiplyOpacity(opacity);
-    if (s.snapshot) {
-        data.setCrossFadeProgress(s.resizing ? s.resizeAnim.clampedValue((t - s.resizeStart) * s.speed) : 1.0);
+    double fade = 1.0;
+    if (s.snapshot && s.resizing) {
+        const double v = s.resizeAnim.clampedValue((t - s.resizeStart) * s.speed);
+        fade = s.resizeFadeFrom + (1.0 - s.resizeFadeFrom) * v;
     }
+    data.setCrossFadeProgress(fade);
     return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
@@ -917,6 +1009,11 @@ KIRI_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const 
 
 void Effect::postPaintScreen()
 {
+    if (m_screencastPass) {
+        // the animations are advanced (and their repaints asked for) by the output's frames only
+        KWin::CrossFadeEffect::postPaintScreen();
+        return;
+    }
     const double t = m_frameTime;
     bool again = false;
     for (auto it = m_windows.begin(); it != m_windows.end();) {
@@ -928,6 +1025,7 @@ void Effect::postPaintScreen()
         }
         if (s.resizing && (t - s.resizeStart) * s.speed >= s.resizeAnim.duration()) {
             s.resizing = false;
+            s.resizeFadeFrom = 0.0;
             again = true;
             if (s.snapshot) {
                 unredirect(w);
@@ -973,7 +1071,7 @@ void Effect::postPaintScreen()
 bool Effect::previewBegin()
 {
     KWin::EffectWindow *w = KWin::effects->activeWindow();
-    if (NiriAnim::closeAnim().isOff() || !w || !animatable(w) || !w->isVisible() || w->isFullScreen() || !m_windows.contains(w)) {
+    if (!w || (overlayWindow(w) ? NiriAnim::overlayCloseAnim() : NiriAnim::closeAnim()).isOff() || !animatable(w) || !w->isVisible() || w->isFullScreen() || !m_windows.contains(w)) {
         return false;
     }
     stopPreview();
@@ -1011,7 +1109,10 @@ void Effect::startSpring(PreviewState state, double to, double velocity, double 
 {
     const double from = previewValue(t);
     // the commit is the close animation, the way back is the window movement, both as the user has set them
-    const NiriAnim::Spec &spec = state == PreviewState::Commit ? NiriAnim::config().windowClose : NiriAnim::config().windowMovement;
+    const bool overlay = overlayWindow(m_preview.window);
+    const NiriAnim::Spec &spec = state == PreviewState::Commit
+        ? (overlay ? NiriAnim::config().overlayClose : NiriAnim::config().windowClose)
+        : (overlay ? NiriAnim::config().overlayMovement : NiriAnim::config().windowMovement);
     m_preview.spring = NiriAnim::gestureSpring(spec, from, to, velocity);
     m_preview.since = t;
     m_preview.state = state;

@@ -153,12 +153,14 @@ tests.register("Window height presets", 5, () => {
     // client1 is focused
     qtMock.fireShortcut("window-height-cycle-presets");
     assertSplit(presetHeight(0.75));
-    qtMock.fireShortcut("window-height-cycle-presets"); // wraps around
-    assertSplit(presetHeight(0.25));
-    qtMock.fireShortcut("window-height-cycle-presets");
+    qtMock.fireShortcut("window-height-cycle-presets"); // the last preset: stays, does not loop
     assertSplit(presetHeight(0.75));
     qtMock.fireShortcut("window-height-cycle-presets-reverse");
     assertSplit(presetHeight(0.25));
+    qtMock.fireShortcut("window-height-cycle-presets-reverse"); // the first preset: stays, does not loop
+    assertSplit(presetHeight(0.25));
+    qtMock.fireShortcut("window-height-cycle-presets");
+    assertSplit(presetHeight(0.75));
     qtMock.fireShortcut("window-height-reset");
     Assert.equal(client0.getActualFrameGeometry().height, equalHeight);
     Assert.equal(client1.getActualFrameGeometry().height, equalHeight);

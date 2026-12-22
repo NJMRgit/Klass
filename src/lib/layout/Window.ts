@@ -7,6 +7,13 @@ class Window {
     public fixedHeight: number|null = null;
     public presetHeightIndex: number|null = null;
     public readonly focusedState: Window.State;
+    // a window that fills the screen while it shares a column lives in a column of its own until it is back to normal:
+    // where it came from, so that it returns there (and where in the column it was)
+    private returnColumn: Column | null = null;
+    private returnAbove: Window | null = null;
+    private returnBelow: Window | null = null;
+    // an internal move to or from that temporary column must not forget where the window came from
+    private movingForExpansion = false;
     private skipArrange: boolean;
     // the user set keepAbove on this tiled window (an exemption from Dim Inactive, say): it stays until the user clears it
     private userKeepAbove = false;
@@ -37,9 +44,49 @@ class Window {
         if (targetColumn === this.column) {
             return;
         }
+        if (!this.movingForExpansion) {
+            this.clearReturnColumn();
+        }
         this.column.onWindowRemoved(this, passFocus);
         this.column = targetColumn;
         targetColumn.onWindowAdded(this, bottom, after);
+    }
+
+    private clearReturnColumn() {
+        this.returnColumn = null;
+        this.returnAbove = null;
+        this.returnBelow = null;
+    }
+
+    private moveToColumnKeepingReturn(targetColumn: Column, after?: Window|null) {
+        this.movingForExpansion = true;
+        try {
+            this.moveToColumn(targetColumn, true, FocusPassing.Type.None, after);
+        } finally {
+            this.movingForExpansion = false;
+        }
+    }
+
+    // a window back to its normal tile size: if it only had a column of its own while it filled the screen, it goes back
+    // to the column it shared, at the place it had there
+    private returnToColumnIfExpanded() {
+        const origin = this.returnColumn;
+        if (origin === null) {
+            return;
+        }
+        if (origin.grid !== this.column.grid || !origin.grid.hasColumn(origin) || this.column.getWindowCount() !== 1
+            || origin.getWindows().includes(this)) {
+            this.clearReturnColumn();
+            return;
+        }
+        let after: Window | null | undefined;
+        if (this.returnAbove !== null && origin.getWindows().includes(this.returnAbove)) {
+            after = this.returnAbove;
+        } else if (this.returnBelow !== null && origin.getWindows().includes(this.returnBelow)) {
+            after = origin.getAboveWindow(this.returnBelow);
+        }
+        this.clearReturnColumn();
+        this.moveToColumnKeepingReturn(origin, after);
     }
 
     public setAutoHeight(weight = 1) {
@@ -168,6 +215,7 @@ class Window {
         } finally {
             this.leavingMode = false;
         }
+        this.clearReturnColumn(); // it shares a column now: that is where it stays
     }
 
     private leavingMode = false;
@@ -231,9 +279,18 @@ class Window {
         const scrollBefore = this.column.grid.desktop.getScrollX();
         this.skipArrange = this.isMaximizedOutsideGrid();
         this.updateLayering();
-        if (!this.leavingMode && (this.fillsWidth() || this.fillsHeight()) && this.column.getWindowCount() > 1 && !this.column.isTabbed()) {
-            const newColumn = new Column(this.column.grid, this.column);
-            this.moveToColumn(newColumn, true, FocusPassing.Type.None);
+        const fills = this.fillsWidth() || this.fillsHeight();
+        if (!this.leavingMode && fills && this.returnColumn === null && this.column.getWindowCount() > 1 && !this.column.isTabbed()) {
+            const origin = this.column;
+            const above = origin.getAboveWindow(this);
+            const below = origin.getBelowWindow(this);
+            const newColumn = new Column(origin.grid, origin);
+            this.moveToColumnKeepingReturn(newColumn);
+            this.returnColumn = origin;
+            this.returnAbove = above;
+            this.returnBelow = below;
+        } else if (!this.leavingMode && !fills) {
+            this.returnToColumnIfExpanded();
         }
         const backToNormal = this.column.updateSizingMode(scrollBefore);
         this.column.grid.onColumnWidthChanged(this.column);

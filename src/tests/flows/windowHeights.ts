@@ -48,16 +48,18 @@ tests.register("Window heights (niri auto and fixed)", 10, () => {
     Assert.between(b.getActualFrameGeometry().height, Math.floor(free / 3 - 1), Math.ceil(third + 1));
 });
 
-tests.register("A single window can have a preset height (niri)", 5, () => {
+tests.register("A single window in a column keeps its height", 5, () => {
     const config = getDefaultConfig();
     config.presetHeights = "50%";
+    config.windowHeightSet = "25%";
     const { qtMock, workspaceMock, world } = init(config);
     const [a] = workspaceMock.createClientsWithWidths(300);
-    qtMock.fireShortcut("window-height-cycle-presets");
-    Assert.equal(a.getActualFrameGeometry().height, Math.floor((tilingArea.height + gapV) * 0.5 - gapV));
-    Assert.equal(a.getActualFrameGeometry().y, tilingArea.y);
-    qtMock.fireShortcut("window-height-reset");
-    Assert.equal(a.getActualFrameGeometry().height, tilingArea.height);
+    const before = a.getActualFrameGeometry().height;
+    for (const key of ["window-height-cycle-presets", "window-height-cycle-presets-reverse", "window-height-reset",
+        "window-height-increase", "window-height-decrease", "window-height-set-1", "window-height-increase-up", "window-height-increase-down"]) {
+        qtMock.fireShortcut(key);
+        Assert.equal(a.getActualFrameGeometry().height, before, { message: key + " leaves the height alone" });
+    }
 });
 
 // niri updates the tile sizes when a window commits new limits: a minimum height that grows after the window joined

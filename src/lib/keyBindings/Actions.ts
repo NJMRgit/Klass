@@ -427,6 +427,9 @@ class Actions {
     };
 
     public readonly windowHeightIncreaseUp = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         window.column.tradeWindowHeight(
             window,
             this.config.verticalResizeStep,
@@ -435,6 +438,9 @@ class Actions {
     };
 
     public readonly windowHeightIncreaseDown = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         window.column.tradeWindowHeight(
             window,
             this.config.verticalResizeStep,
@@ -498,6 +504,9 @@ class Actions {
     };
 
     public readonly windowHeightSet = (change: SizeChange, cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         const gap = grid.config.gapsInnerVertical;
         const full = grid.desktop.tilingArea.height + gap;
         column.setFixedHeight(window, change.resolve(window.height, full, gap), null);
@@ -520,6 +529,9 @@ class Actions {
     };
 
     public readonly windowHeightStep = (percent: number, cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         const full = grid.desktop.tilingArea.height + grid.config.gapsInnerVertical;
         column.setFixedHeight(window, window.height + Math.round(full * percent / 100), null);
     };
@@ -694,32 +706,38 @@ class Actions {
 
     // niri's switch-preset-window-height
     private cycleHeight(window: Window, column: Column, grid: Grid, reverse: boolean) {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         this.leaveMaximized(window, column, grid, true);
         const presets = grid.desktop.profile.presetHeights.getOrdered(grid.desktop.tilingArea.height);
         const len = presets.length;
         if (len === 0) {
             return;
         }
-        let index: number;
-        if (window.presetHeightIndex !== null && window.presetHeightIndex < len) {
-            index = (window.presetHeightIndex + (reverse ? len - 1 : 1)) % len;
+        let index: number | undefined;
+        if (window.presetHeightIndex !== null && window.presetHeightIndex >= 0 && window.presetHeightIndex < len) {
+            index = window.presetHeightIndex + (reverse ? -1 : 1);
+            if (index < 0 || index >= len) {
+                return; // at the first or last preset: stay, don't loop around
+            }
         } else {
             const current = window.height;
             if (reverse) {
                 index = len - 1;
-                for (let i = len - 1; i >= 0; i--) {
-                    if (presets[i] + 1 < current) {
-                        index = i;
-                        break;
-                    }
+                while (index >= 0 && !(presets[index] + 1 < current)) {
+                    index--;
+                }
+                if (index < 0) {
+                    index = len - 1;
                 }
             } else {
                 index = 0;
-                for (let i = 0; i < len; i++) {
-                    if (current + 1 < presets[i]) {
-                        index = i;
-                        break;
-                    }
+                while (index < len && !(current + 1 < presets[index])) {
+                    index++;
+                }
+                if (index >= len) {
+                    index = 0;
                 }
             }
         }
@@ -727,6 +745,9 @@ class Actions {
     }
 
     public readonly windowHeightReset = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        if (!column.canAdjustHeight()) {
+            return;
+        }
         column.resetWindowHeight(window);
     };
 

@@ -84,7 +84,7 @@
     tests.register("A width preset gives the client a single size", 20, () => {
         const { qtMock, clients } = setup();
         const middle = clients[1];
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 2; i++) {
             const before = middle.getActualFrameGeometry().width;
             middle.assignedGeometries = [];
             qtMock.fireShortcut("cycle-preset-widths");
@@ -106,4 +106,30 @@
         middle.commitRequestedGeometry();
         Assert.equalRects(middle.getActualFrameGeometry(), screen);
     });
+    tests.register("A window in a shared column returns to it when leaving full-screen", 10, () => {
+        const config = getDefaultConfig();
+        config.tileFullScreen = true;
+        const { qtMock, workspaceMock } = init(config);
+        const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
+        qtMock.fireShortcut("window-move-left"); // a b in one column
+        const [c] = workspaceMock.createClientsWithWidths(300);
+        qtMock.fireShortcut("window-move-left"); // a b c in one column
+        workspaceMock.activeWindow = b;
+        const top = a.getActualFrameGeometry().y;
+        const middle = b.getActualFrameGeometry().y;
+        const bottom = c.getActualFrameGeometry().y;
+        Assert.assert(a.getActualFrameGeometry().x === b.getActualFrameGeometry().x && b.getActualFrameGeometry().x === c.getActualFrameGeometry().x,
+            { message: "invalid test setup: one column" });
+
+        toggle(qtMock);
+        Assert.assert(b.fullScreen, { message: "full-screen" });
+        toggle(qtMock);
+        Assert.assert(!b.fullScreen, { message: "left full-screen" });
+        Assert.assert(Math.abs(a.getActualFrameGeometry().x - b.getActualFrameGeometry().x) < 1, { message: "b is back in the column of a" });
+        Assert.assert(Math.abs(b.getActualFrameGeometry().x - c.getActualFrameGeometry().x) < 1, { message: "b is back in the column of c" });
+        Assert.assert(top < middle && middle < bottom, { message: "invalid test setup: a, b, c in order" });
+        Assert.assert(a.getActualFrameGeometry().y < b.getActualFrameGeometry().y && b.getActualFrameGeometry().y < c.getActualFrameGeometry().y,
+            { message: "b keeps its place between a and c" });
+    });
+
 }

@@ -134,6 +134,29 @@ tests.register("move-workspace-up and move-workspace-down", 5, () => {
     }
 });
 
+tests.register("move-workspace-up and move-workspace-down without moveDesktop (older KWin)", 2, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock } = init(config);
+    delete (Workspace as any).moveDesktop;
+    const [a] = workspaceMock.createClients(1);
+    const [d1, d2] = workspaceMock.desktops;
+    const [b] = workspaceMock.createClients(1);
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-move-to-next-desktop");
+    workspaceMock.currentDesktop = d1;
+    workspaceMock.activeWindow = a;
+
+    qtMock.fireShortcut("desktop-move-down");
+    Assert.equalArrays(workspaceMock.desktops.map(desktop => desktop.id), [d2.id, d1.id]);
+    Assert.equalArrays(a.desktops, [d1]);
+    Assert.equalArrays(b.desktops, [d2]);
+
+    qtMock.fireShortcut("desktop-move-up");
+    Assert.equalArrays(workspaceMock.desktops.map(desktop => desktop.id), [d1.id, d2.id]);
+    Assert.equalArrays(a.desktops, [d1]);
+    Assert.equalArrays(b.desktops, [d2]);
+});
+
 tests.register("Dynamic desktops: unnamed desktops are named after their place", 3, () => {
     const config = getDefaultConfig();
     config.dynamicDesktops = true;
@@ -159,4 +182,36 @@ tests.register("Dynamic desktops: unnamed desktops are named after their place",
     const names = () => workspaceMock.desktops.map(desktop => desktop.name).join(", ");
     Assert.equal(names(), "web, Desktop 2, Desktop 3", { message: names() });
     Assert.assert(!workspaceMock.desktops.includes(d1) && !workspaceMock.desktops.includes(d2));
+});
+
+
+tests.register("Remove desktop: the action removes the current desktop, the last one stays", 4, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock, world } = init(config);
+    const [a] = workspaceMock.createClients(1);
+    const [desktop0, desktop1] = workspaceMock.desktops;
+
+    // an empty current desktop is removed, the overview marks it too
+    workspaceMock.currentDesktop = desktop1;
+    qtMock.fireShortcut("desktop-remove");
+    Assert.equal(workspaceMock.desktops.length, 1);
+    Assert.assert(!workspaceMock.desktops.includes(desktop1));
+
+    // removing the last desktop does nothing
+    qtMock.fireShortcut("desktop-remove");
+    Assert.equal(workspaceMock.desktops.length, 1);
+    Assert.assert(workspaceMock.desktops.includes(desktop0));
+
+    // a current desktop with a window is evacuated to the neighbour and stays tiled there
+    workspaceMock.createDesktop(1, "Desktop 2");
+    const added = workspaceMock.desktops[1];
+    workspaceMock.activeWindow = a;
+    workspaceMock.currentDesktop = desktop0;
+    const clientManager = getClientManager(world);
+    Assert.tiledClient(clientManager, a);
+    qtMock.fireShortcut("desktop-remove");
+    Assert.equal(workspaceMock.desktops.length, 1);
+    Assert.equal(workspaceMock.desktops[0], added);
+    Assert.equalArrays(a.desktops, [added]);
+    Assert.tiledClient(clientManager, a);
 });

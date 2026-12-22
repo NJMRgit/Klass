@@ -18,11 +18,11 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: JsonEditCommon.h:428 JsonEditCommon.h:611
-#: effect-cpp/config/JsonEditCommon.h:396
+#: effect-cpp/config/JsonEditCommon.h:396 effect-cpp/config/ThemePanel.cpp:181
 msgid "Remove"
 msgstr "Удалить"
 
-#: KiriConfig.cpp:444 effect-cpp/config/KiriConfig.cpp:410
+#: KiriConfig.cpp:461 effect-cpp/config/KiriConfig.cpp:421
 msgid "Error loading the settings page: %1"
 msgstr "Не удалось загрузить страницу настроек: %1"
 
@@ -37,6 +37,21 @@ msgstr " мс"
 #: SimpleRuleEditors.h:254 effect-cpp/config/SimpleRuleEditors.h:100
 msgid "Window class or regular expression"
 msgstr "Класс окна или регулярное выражение"
+
+#: ThemePanel.cpp:49 ThemePanel.cpp:69 effect-cpp/config/ThemePanel.cpp:37
+msgid "No Wallpaper Selected"
+msgstr "Обои не выбраны"
+
+#: ThemePanel.cpp:467 ThemePanel.cpp:472 ThemePanel.cpp:478 ThemePanel.cpp:546
+#: ThemePanel.cpp:598 ThemePanel.cpp:655 ThemePanel.cpp:679 ThemePanel.cpp:681
+#: effect-cpp/config/KiriConfig.cpp:429 effect-cpp/config/ThemePanel.cpp:484
+#: effect-cpp/config/ThemePanel.cpp:661
+msgid "Theme"
+msgstr "Тема"
+
+#: ThemePanel.cpp:484 effect-cpp/config/ThemePanel.cpp:478
+msgid "Could not read colours from the wallpaper."
+msgstr "Не удалось прочитать цвета из обоев."
 
 #: WindowRulesEditor.h:82 effect-cpp/config/WindowRulesEditor.h:70
 msgid "Enabled"
@@ -258,11 +273,11 @@ msgstr "Начать заново (очистит)"
 msgid "kept: "
 msgstr "сохранено: "
 
-#: effect-cpp/config/KiriConfig.cpp:386
+#: effect-cpp/config/KiriConfig.cpp:397
 msgid "Could not locate the Kiri package"
 msgstr "Не удалось найти пакет Kiri"
 
-#: effect-cpp/config/KiriConfig.cpp:393
+#: effect-cpp/config/KiriConfig.cpp:404
 msgid ""
 "Could not read %1\n"
 "\n"
@@ -274,67 +289,67 @@ msgstr ""
 "Так бывает, когда Kiri установлен из исходного кода, а не из выпуска.\n"
 "Установите kiri_<версия>.tar.gz с https://github.com/SeniorMatt/kiri/releases с помощью ./install.sh."
 
-#: effect-cpp/config/KiriConfig.cpp:938
+#: effect-cpp/config/KiriConfig.cpp:955
 msgid "No shortcut matches"
 msgstr "Нет подходящих сочетаний"
 
-#: effect-cpp/config/KiriConfig.cpp:940
+#: effect-cpp/config/KiriConfig.cpp:957
 msgid "%1 more matches, type more to narrow them down"
 msgstr "Ещё совпадений: %1, уточните запрос"
 
-#: effect-cpp/config/KiriConfig.cpp:1123
+#: effect-cpp/config/KiriConfig.cpp:1140
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "Программы с сочетанием клавиш в системных параметрах. В списке горячих клавиш те из них, у которых есть Meta, показаны как «Запустить <имя>»; отметьте или снимите отметку, чтобы это изменить."
 
-#: effect-cpp/config/KiriConfig.cpp:1128
+#: effect-cpp/config/KiriConfig.cpp:1145
 msgid "Program"
 msgstr "Программа"
 
-#: effect-cpp/config/KiriConfig.cpp:1153
+#: effect-cpp/config/KiriConfig.cpp:1170
 msgid "Programs"
 msgstr "Программы"
 
-#: effect-cpp/config/KiriConfig.cpp:1223
+#: effect-cpp/config/KiriConfig.cpp:1240
 msgid "Windows of these classes are never tiled."
 msgstr "Окна этих классов никогда не размещаются в мозаике."
 
-#: effect-cpp/config/KiriConfig.cpp:1226
+#: effect-cpp/config/KiriConfig.cpp:1243
 msgid "Windows of these classes are always tiled."
 msgstr "Окна этих классов всегда размещаются в мозаике."
 
-#: effect-cpp/config/KiriConfig.cpp:1230
+#: effect-cpp/config/KiriConfig.cpp:1247
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "Рабочие столы, которые существуют всегда, сверху, в этом порядке."
 
-#: effect-cpp/config/KiriConfig.cpp:1233
+#: effect-cpp/config/KiriConfig.cpp:1250
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "Первое имя — то, на которое переходит «Рабочий стол: перейти на именованный 1», второе — для 2 и так далее."
 
-#: effect-cpp/config/KiriConfig.cpp:1309
+#: effect-cpp/config/KiriConfig.cpp:1330
 msgid "Import niri config..."
 msgstr "Импорт конфигурации niri…"
 
-#: effect-cpp/config/KiriConfig.cpp:1310
+#: effect-cpp/config/KiriConfig.cpp:1331
 msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Kiri has no use for are listed afterwards."
 msgstr "Один раз преобразует config.kdl из niri в настройки, сочетания клавиш и правила окон этого окна. Ничего не сохраняется, пока вы не нажмёте «Применить». Всё, что Kiri не использует, будет перечислено после."
 
-#: effect-cpp/config/KiriConfig.cpp:1345
+#: effect-cpp/config/KiriConfig.cpp:1366
 msgid "The converter niri2kiri was not found. It is installed by Kiri's install.sh (as ~/.local/bin/niri2kiri); run ./install.sh again from the release, or copy tools/niri2kiri.py to ~/.local/bin/niri2kiri."
 msgstr "Преобразователь niri2kiri не найден. Его устанавливает install.sh из Kiri (как ~/.local/bin/niri2kiri); запустите ./install.sh из выпуска ещё раз или скопируйте tools/niri2kiri.py в ~/.local/bin/niri2kiri."
 
-#: effect-cpp/config/KiriConfig.cpp:1353
+#: effect-cpp/config/KiriConfig.cpp:1374
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "Импортировать конфигурацию, вставленную в поле ниже (Да), или выбрать файл (Нет)?"
 
-#: effect-cpp/config/KiriConfig.cpp:1362
+#: effect-cpp/config/KiriConfig.cpp:1383
 msgid "Choose a niri config"
 msgstr "Выберите конфигурацию niri"
 
-#: effect-cpp/config/KiriConfig.cpp:1363
+#: effect-cpp/config/KiriConfig.cpp:1384
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "Конфигурация niri (*.kdl);;Все файлы (*)"
 
-#: effect-cpp/config/KiriConfig.cpp:1371
+#: effect-cpp/config/KiriConfig.cpp:1392
 msgid ""
 "niri2kiri failed:\n"
 "%1"
@@ -342,15 +357,15 @@ msgstr ""
 "Ошибка niri2kiri:\n"
 "%1"
 
-#: effect-cpp/config/KiriConfig.cpp:1377
+#: effect-cpp/config/KiriConfig.cpp:1398
 msgid "niri2kiri printed something unexpected (%1)."
 msgstr "niri2kiri вернул что-то неожиданное (%1)."
 
-#: effect-cpp/config/KiriConfig.cpp:1454
+#: effect-cpp/config/KiriConfig.cpp:1475
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "В этом окне заполнено настроек: %1, клавиш сочетаний: %2 (из них уже имели это значение: %3). Нажмите «Применить», чтобы сохранить."
 
-#: effect-cpp/config/KiriConfig.cpp:1457
+#: effect-cpp/config/KiriConfig.cpp:1478
 msgid ""
 "\n"
 "\n"
@@ -360,7 +375,7 @@ msgstr ""
 "\n"
 "Программы, запускаемые привязками (%1), не импортированы. Чтобы сделать из них сочетания клавиш Plasma, выполните: niri2kiri --apply <ваш config.kdl>"
 
-#: effect-cpp/config/KiriConfig.cpp:1459
+#: effect-cpp/config/KiriConfig.cpp:1480
 msgid ""
 "\n"
 "\n"
@@ -370,7 +385,7 @@ msgstr ""
 "\n"
 "Пропущено: %1 (Kiri они не нужны), подробности ниже."
 
-#: effect-cpp/config/KiriConfig.cpp:1460
+#: effect-cpp/config/KiriConfig.cpp:1481
 msgid ""
 "\n"
 "\n"
@@ -380,39 +395,39 @@ msgstr ""
 "\n"
 "Параметр «Использовать эту конфигурацию niri» был выключен, поэтому вставленный текст больше не переопределяет ваши настройки."
 
-#: effect-cpp/config/KiriConfig.cpp:1464
+#: effect-cpp/config/KiriConfig.cpp:1485
 msgid "%1: no setting on this page"
 msgstr "%1: на этой странице нет такой настройки"
 
-#: effect-cpp/config/KiriConfig.cpp:1488
+#: effect-cpp/config/KiriConfig.cpp:1509
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false только для номеров до %1"
 
-#: effect-cpp/config/KiriConfig.cpp:1492
+#: effect-cpp/config/KiriConfig.cpp:1513
 msgid "more than %1 different sizes"
 msgstr "больше %1 разных размеров"
 
-#: effect-cpp/config/KiriConfig.cpp:1622
+#: effect-cpp/config/KiriConfig.cpp:1643
 msgid "The key System Settings has for this action"
 msgstr "Клавиша для этого действия в системных параметрах"
 
-#: effect-cpp/config/KiriConfig.cpp:1732
+#: effect-cpp/config/KiriConfig.cpp:1753
 msgid "%1 is also %2"
 msgstr "%1 также используется для «%2»"
 
-#: effect-cpp/config/KiriConfig.cpp:1748
+#: effect-cpp/config/KiriConfig.cpp:1769
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "Эту клавишу используют оба действия; она достанется только одному. Измените одно из них в «Системные параметры» > «Сочетания клавиш»."
 
-#: effect-cpp/config/KiriConfig.cpp:1840
+#: effect-cpp/config/KiriConfig.cpp:1861
 msgid "Reset page"
 msgstr "Сбросить страницу"
 
-#: effect-cpp/config/KiriConfig.cpp:1841
+#: effect-cpp/config/KiriConfig.cpp:1862
 msgid "Reset every setting on this page to its default"
 msgstr "Сбросить все настройки на этой странице к значениям по умолчанию"
 
-#: effect-cpp/config/KiriConfig.cpp:1867
+#: effect-cpp/config/KiriConfig.cpp:1888
 msgid "Reset to default"
 msgstr "Сбросить к значению по умолчанию"
 
@@ -432,59 +447,59 @@ msgstr "Обзор: за пальцами"
 msgid "Window: drag"
 msgstr "Окно: перетаскивание"
 
-#: effect-cpp/config/ListEditorCommon.h:222
+#: effect-cpp/config/ListEditorCommon.h:223
 msgid "Mouse left"
 msgstr "Левая кнопка мыши"
 
-#: effect-cpp/config/ListEditorCommon.h:223
+#: effect-cpp/config/ListEditorCommon.h:224
 msgid "Mouse back"
 msgstr "Кнопка «Назад» мыши"
 
-#: effect-cpp/config/ListEditorCommon.h:223
+#: effect-cpp/config/ListEditorCommon.h:224
 msgid "Mouse forward"
 msgstr "Кнопка «Вперёд» мыши"
 
-#: effect-cpp/config/ListEditorCommon.h:223
+#: effect-cpp/config/ListEditorCommon.h:224
 msgid "Mouse middle"
 msgstr "Средняя кнопка мыши"
 
-#: effect-cpp/config/ListEditorCommon.h:223
+#: effect-cpp/config/ListEditorCommon.h:224
 msgid "Mouse right"
 msgstr "Правая кнопка мыши"
 
-#: effect-cpp/config/ListEditorCommon.h:259
+#: effect-cpp/config/ListEditorCommon.h:260
 msgid "The setting as plain text. A line the editor does not understand is kept and shown with a warning."
 msgstr "Настройка в виде обычного текста. Строка, которую редактор не понимает, сохраняется и показывается с предупреждением."
 
-#: effect-cpp/config/ListEditorCommon.h:352
+#: effect-cpp/config/ListEditorCommon.h:353
 msgid "Not valid JSON: %1"
 msgstr "Некорректный JSON: %1"
 
-#: effect-cpp/config/ListEditorCommon.h:386
+#: effect-cpp/config/ListEditorCommon.h:387
 msgid "Edit as text"
 msgstr "Править как текст"
 
-#: effect-cpp/config/ListEditorCommon.h:386
+#: effect-cpp/config/ListEditorCommon.h:387
 msgid "Edit visually"
 msgstr "Править визуально"
 
-#: effect-cpp/config/ListEditorCommon.h:387
+#: effect-cpp/config/ListEditorCommon.h:388
 msgid "Go back to the visual editor"
 msgstr "Вернуться к визуальному редактору"
 
-#: effect-cpp/config/ListEditorCommon.h:387
+#: effect-cpp/config/ListEditorCommon.h:388
 msgid "Show this setting as plain text: to read it, or to paste a whole list"
 msgstr "Показать эту настройку в виде обычного текста: чтобы прочитать её или вставить весь список"
 
-#: effect-cpp/config/ListEditorCommon.h:597
+#: effect-cpp/config/ListEditorCommon.h:598
 msgid "No entries"
 msgstr "Нет записей"
 
-#: effect-cpp/config/ListEditorCommon.h:612
+#: effect-cpp/config/ListEditorCommon.h:613
 msgid "Reset to defaults"
 msgstr "Сбросить к значениям по умолчанию"
 
-#: effect-cpp/config/ListEditorCommon.h:783
+#: effect-cpp/config/ListEditorCommon.h:784
 msgid "Remove this line"
 msgstr "Удалить эту строку"
 
@@ -687,6 +702,90 @@ msgstr "Имя"
 #: effect-cpp/config/SimpleRuleEditors.h:438
 msgid "Remove this name"
 msgstr "Удалить это имя"
+
+#: effect-cpp/config/ThemePanel.cpp:176
+msgid "Mode"
+msgstr "Режим"
+
+#: effect-cpp/config/ThemePanel.cpp:180
+msgid "Add…"
+msgstr "Добавить…"
+
+#: effect-cpp/config/ThemePanel.cpp:182
+msgid "Auto"
+msgstr "Авто"
+
+#: effect-cpp/config/ThemePanel.cpp:184
+msgid "Set up schedule…"
+msgstr "Настроить расписание…"
+
+#: effect-cpp/config/ThemePanel.cpp:203
+msgid "Browse wallpaper…"
+msgstr "Выбрать обои…"
+
+#: effect-cpp/config/ThemePanel.cpp:204
+msgid "Generate from wallpaper"
+msgstr "Создать из обоев"
+
+#: effect-cpp/config/ThemePanel.cpp:205
+msgid "Pick accent colour…"
+msgstr "Выбрать цвет акцента…"
+
+#: effect-cpp/config/ThemePanel.cpp:212
+msgid "Schedule"
+msgstr "Расписание"
+
+#: effect-cpp/config/ThemePanel.cpp:224
+msgid "Apply theme"
+msgstr "Применить тему"
+
+#: effect-cpp/config/ThemePanel.cpp:245
+msgid "Choose wallpaper"
+msgstr "Выбрать обои"
+
+#: effect-cpp/config/ThemePanel.cpp:467
+msgid "Choose a wallpaper first."
+msgstr "Сначала выберите обои."
+
+#: effect-cpp/config/ThemePanel.cpp:472
+msgid "Kiri's wallpaper colour helper is missing (kiri/theme-palette.py)."
+msgstr "Вспомогательная программа Kiri для цветов обоев отсутствует (kiri/theme-palette.py)."
+
+#: effect-cpp/config/ThemePanel.cpp:498
+msgid "Accent colour"
+msgstr "Цвет акцента"
+
+#: effect-cpp/config/ThemePanel.cpp:514
+msgid "Mode name:"
+msgstr "Название режима:"
+
+#: effect-cpp/config/ThemePanel.cpp:514
+msgid "New mode"
+msgstr "Новый режим"
+
+#: effect-cpp/config/ThemePanel.cpp:546
+msgid "Only custom modes can be removed."
+msgstr "Удалять можно только пользовательские режимы."
+
+#: effect-cpp/config/ThemePanel.cpp:598
+msgid "Install an hourly schedule that switches modes automatically?"
+msgstr "Установить почасовое расписание, автоматически переключающее режимы?"
+
+#: effect-cpp/config/ThemePanel.cpp:655
+msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
+msgstr "Для автоматического режима нужен lingering, чтобы таймер работал после выхода из системы. Включить?"
+
+#: effect-cpp/config/ThemePanel.cpp:661
+msgid "Hourly auto mode installed."
+msgstr "Почасовой автоматический режим установлен."
+
+#: effect-cpp/config/ThemePanel.cpp:679
+msgid "Hourly auto mode installed via cron."
+msgstr "Почасовой автоматический режим установлен через cron."
+
+#: effect-cpp/config/ThemePanel.cpp:681
+msgid "No systemd user session or crontab found; auto mode was not installed."
+msgstr "Не найдены пользовательская сессия systemd или crontab; автоматический режим не установлен."
 
 #: effect-cpp/config/WindowRulesEditor.h:18
 msgid "Regular expression for the whole window class"
@@ -1033,6 +1132,10 @@ msgid "Advanced"
 msgstr "Дополнительно"
 
 #: package/contents/ui/config.ui
+msgid "After a Kiri keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window"
+msgstr "После горячей клавиши Kiri фокус остаётся на окне, которое она сфокусировала или переместила, в течение указанного времени, вместо того чтобы focus-follows-mouse перехватил его, когда указатель находится над другим окном"
+
+#: package/contents/ui/config.ui
 msgid "All animations"
 msgstr "Все анимации"
 
@@ -1253,14 +1356,17 @@ msgid "Column to end, keep the focus in place"
 msgstr "Столбец в конец, фокус остаётся"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}"
 msgstr "Столбец на позицию {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep focus"
 msgstr "Столбец на позицию {}, фокус остаётся"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column to position {}, keep the focus in place"
 msgstr "Столбец на позицию {}, фокус остаётся"
 
@@ -1281,6 +1387,7 @@ msgid "Column width"
 msgstr "Ширина столбца"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Column {}"
 msgstr "Столбец {}"
 
@@ -1453,6 +1560,14 @@ msgid "Expel window from column"
 msgstr "Вынести окно из столбца"
 
 #: package/contents/ui/config.ui
+msgid "Fade overlays in and out without scaling them when they open or close"
+msgstr "Плавно показывать и скрывать оверлеи при открытии и закрытии без масштабирования"
+
+#: package/contents/ui/config.ui
+msgid "Fade overlays without scaling"
+msgstr "Плавно показывать и скрывать оверлеи без масштабирования"
+
+#: package/contents/ui/config.ui
 msgid "Fine key step"
 msgstr "Мелкий шаг клавиш"
 
@@ -1497,8 +1612,8 @@ msgid "Focus follows mouse"
 msgstr "Фокус следует за мышью"
 
 #: package/contents/ui/config.ui
-msgid "Focus follows the mouse only while this key is held, so that crossing a window on the way to a screen-edge bar does not change the focus. Needs the compiled effects (not in the store version): without them focus always follows the mouse. Meta alone, pressed and released, also opens Plasma's launcher"
-msgstr "Фокус следует за мышью, только пока удерживается эта клавиша, чтобы пересечение окна на пути к панели у края экрана не меняло фокус. Нужны скомпилированные эффекты (их нет в версии из магазина): без них фокус всегда следует за мышью. Одиночное нажатие Meta тоже открывает меню запуска Plasma"
+msgid "Focus follows the mouse and scroll at the screen edges only while this key is held, so that crossing a window on the way to a screen-edge bar does not change the focus. Needs the compiled effects (not in the store version): without them focus always follows the mouse and the edges always scroll. Meta alone, pressed and released, also opens Plasma's launcher"
+msgstr "Фокус следует за мышью, а прокрутка у краёв экрана работает только пока удерживается эта клавиша, чтобы фокус не менялся при пересечении окна на пути к панели у края экрана. Требуются скомпилированные эффекты (их нет в версии из магазина): без них фокус всегда следует за мышью, а края всегда прокручивают. Клавиша Meta, нажатая и отпущенная отдельно, также открывает меню запуска Plasma"
 
 #: package/contents/ui/config.ui
 msgid "Focus left"
@@ -1585,6 +1700,7 @@ msgid "Go to last used"
 msgstr "К последнему использованному"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to named desktop {}"
 msgstr "Рабочий стол: перейти на именованный {}"
 
@@ -1597,6 +1713,7 @@ msgid "Go to previous"
 msgstr "Предыдущий"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Go to {}"
 msgstr "Перейти на {}"
 
@@ -1677,6 +1794,14 @@ msgid "How a new window appears"
 msgstr "Как появляется новое окно"
 
 #: package/contents/ui/config.ui
+msgid "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone"
+msgstr "Как появляется оверлей (например, интерфейс GPU Screen Recorder); панели, обои, уведомления и OSD не затрагиваются"
+
+#: package/contents/ui/config.ui
+msgid "How an overlay disappears"
+msgstr "Как исчезает оверлей"
+
+#: package/contents/ui/config.ui
 msgid "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)"
 msgstr "Насколько нужно провести пальцами (или сжать или развести их: 100 единиц — сжатие до 0,7 размера или разведение до 1,4), чтобы при отпускании выполнилось действие (около 100 — намеренный свайп)"
 
@@ -1697,16 +1822,24 @@ msgid "How long the pointer must rest at the edge before the first step"
 msgstr "Как долго указатель должен находиться у края до первого шага"
 
 #: package/contents/ui/config.ui
+msgid "How long the pointer must stay at the top or bottom edge before it snaps to the previous or next desktop"
+msgstr "Сколько указатель должен оставаться у верхнего или нижнего края, прежде чем переключиться на предыдущий или следующий рабочий стол"
+
+#: package/contents/ui/config.ui
 msgid "How long the pointer must stay in the zone before the columns scroll"
 msgstr "Как долго указатель должен находиться в зоне, прежде чем столбцы прокрутятся"
 
 #: package/contents/ui/config.ui
-msgid "How long the pointer must stay in the zone before the desktops scroll"
-msgstr "Как долго указатель должен находиться в зоне, прежде чем рабочие столы прокрутятся"
-
-#: package/contents/ui/config.ui
 msgid "How long the view keeps following the fingers' momentum after release"
 msgstr "Как долго вид продолжает двигаться по инерции пальцев после отпускания"
+
+#: package/contents/ui/config.ui
+msgid "How overlays change size"
+msgstr "Как оверлеи меняют размер"
+
+#: package/contents/ui/config.ui
+msgid "How overlays move to a new place"
+msgstr "Как оверлеи перемещаются в новое место"
 
 #: package/contents/ui/config.ui
 msgid "How strong the wallpaper blur is, 0 to 64 (about that many pixels at a quarter of the screen size, so 48 is a strong blur)"
@@ -1741,8 +1874,8 @@ msgid "Import niri config"
 msgstr "Импорт конфигурации niri"
 
 #: package/contents/ui/config.ui
-msgid "In the overview, dragging this close to the top or bottom edge scrolls the desktops (niri dnd-edge-workspace-switch trigger-height)"
-msgstr "В обзоре перетаскивание так близко к верхнему или нижнему краю прокручивает рабочие столы (dnd-edge-workspace-switch trigger-height в niri)"
+msgid "In the overview, dragging a window this close to the top or bottom edge snaps to the previous or next desktop when one exists (niri dnd-edge-workspace-switch trigger-height)"
+msgstr "В обзоре окно, перетаскиваемое так близко к верхнему или нижнему краю, переключается на предыдущий или следующий рабочий стол, если он существует (niri dnd-edge-workspace-switch trigger-height)"
 
 #: package/contents/ui/config.ui
 msgid "Inactive color"
@@ -1981,6 +2114,7 @@ msgid "Move column right"
 msgstr "Столбец на экран справа"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to named desktop {}"
 msgstr "Рабочий стол: столбец на именованный {}"
 
@@ -2025,14 +2159,17 @@ msgid "Move column to previous, stay on this one"
 msgstr "Столбец на предыдущий, остаться на этом"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}"
 msgstr "Столбец на {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay here"
 msgstr "Столбец на {}, остаться здесь"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move column to {}, stay on this one"
 msgstr "Столбец на {}, остаться на этом"
 
@@ -2045,6 +2182,7 @@ msgid "Move down"
 msgstr "Переместить вниз"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move the current desktop to position {}"
 msgstr "Рабочий стол: переместить текущий на позицию {}"
 
@@ -2065,6 +2203,7 @@ msgid "Move this and later columns to previous"
 msgstr "Этот и следующие столбцы на предыдущий"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later columns to {}"
 msgstr "Этот и следующие столбцы на {}"
 
@@ -2077,6 +2216,7 @@ msgid "Move this and later to previous"
 msgstr "Этот и следующие столбцы на предыдущий"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move this and later to {}"
 msgstr "Этот и следующие столбцы на {}"
 
@@ -2113,6 +2253,7 @@ msgid "Move window right"
 msgstr "Окно на экран справа"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to named desktop {}"
 msgstr "Рабочий стол: окно на именованный {}"
 
@@ -2157,14 +2298,17 @@ msgid "Move window to previous, stay on this one"
 msgstr "Окно на предыдущий, остаться на этом"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}"
 msgstr "Окно на {}"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay here"
 msgstr "Окно на {}, остаться здесь"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Move window to {}, stay on this one"
 msgstr "Окно на {}, остаться на этом"
 
@@ -2173,6 +2317,7 @@ msgid "Move window up"
 msgstr "Окно на экран выше"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Name this desktop with name {}"
 msgstr "Рабочий стол: дать этому имя {}"
 
@@ -2213,8 +2358,12 @@ msgid "None"
 msgstr "Нет"
 
 #: package/contents/ui/config.ui
-msgid "Not in niri. Pushing the pointer against the left or right edge of the screen focuses the neighbouring column, so the view scrolls to windows that are off screen. Only at an edge no other monitor continues past, and not while a button is held, in the overview or with a full-screen window focused"
-msgstr "Нет в niri. Прижатие указателя к левому или правому краю экрана переводит фокус на соседний столбец, так что вид прокручивается к окнам за пределами экрана. Только у края, за которым нет другого монитора, и не при удерживаемой кнопке, не в обзоре и не при полноэкранном окне в фокусе"
+msgid "Not in niri. Pushing the pointer against the left or right edge of the screen focuses the neighbouring column, so the view scrolls to windows that are off screen. Only at an edge no other monitor continues past, not while a button is held, in the overview or with a full-screen window focused; with Only while holding set, only while that key is held"
+msgstr "Не в niri. При упоре указателя в левый или правый край экрана фокусируется соседняя колонка, чтобы вид прокручивался к окнам за пределами экрана. Только у края, за которым не продолжается другой монитор, не при зажатой кнопке, не в обзоре и не при фокусе на полноэкранном окне; с параметром «Только при удержании» — только пока удерживается эта клавиша"
+
+#: package/contents/ui/config.ui
+msgid "Not used: the overview snaps to the neighbouring desktop with the same animation as wheel scrolling"
+msgstr "Не используется: обзор переключается на соседний рабочий стол с той же анимацией, что и при прокрутке колесом"
 
 #: package/contents/ui/config.ui
 msgid "Off-screen opacity"
@@ -2269,6 +2418,26 @@ msgid "Overlay"
 msgstr "В списке"
 
 #: package/contents/ui/config.ui
+msgid "Overlay closes"
+msgstr "Оверлей закрывается"
+
+#: package/contents/ui/config.ui
+msgid "Overlay opens"
+msgstr "Оверлей открывается"
+
+#: package/contents/ui/config.ui
+msgid "Overlays"
+msgstr "Оверлеи"
+
+#: package/contents/ui/config.ui
+msgid "Overlays move"
+msgstr "Оверлеи перемещаются"
+
+#: package/contents/ui/config.ui
+msgid "Overlays resize"
+msgstr "Оверлеи меняют размер"
+
+#: package/contents/ui/config.ui
 msgid "Overrides the active color with a gradient"
 msgstr "Заменяет активный цвет градиентом"
 
@@ -2317,6 +2486,7 @@ msgid "Preset widths"
 msgstr "Предустановленные ширины"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Preset {}"
 msgstr "Вариант {}"
 
@@ -2359,6 +2529,10 @@ msgstr "Снова распахивать и разворачивать на в�
 #: package/contents/ui/config.ui
 msgid "Regular expression matched against the virtual desktop names. Only matching desktops are tiled"
 msgstr "Регулярное выражение, сопоставляемое с именами виртуальных рабочих столов. В мозаике размещаются только подходящие рабочие столы"
+
+#: package/contents/ui/config.ui
+msgid "Remove the current desktop"
+msgstr "Удалить текущий рабочий стол"
 
 #: package/contents/ui/config.ui
 msgid "Remove the name of the current desktop"
@@ -2511,6 +2685,10 @@ msgstr "Shift"
 #: package/contents/ui/config.ui
 msgid "Shortcut"
 msgstr "Сочетание"
+
+#: package/contents/ui/config.ui
+msgid "Shortcut hold"
+msgstr "Удержание фокуса"
 
 #: package/contents/ui/config.ui
 msgid "Shortcuts"
@@ -3033,6 +3211,7 @@ msgid "Window rules like niri's window-rule"
 msgstr "Правила окон, как window-rule в niri"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window to column {}"
 msgstr "Окно в столбец {}"
 
@@ -3081,6 +3260,7 @@ msgid "Window up, keep the focus in place"
 msgstr "Окно вверх, фокус остаётся"
 
 #: package/contents/ui/config.ui
+#, c++-format
 msgid "Window {} in column"
 msgstr "Окно {} в столбце"
 
@@ -3281,686 +3461,698 @@ msgid "Kiri internal: a click on an output focuses it (don't bind)"
 msgstr "Kiri (служебное): щелчок по монитору даёт ему фокус (не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:48
+msgid "Kiri internal: focus the window under the pointer (don't bind)"
+msgstr "Kiri внутреннее: сфокусировать окно под указателем (не привязывать)"
+
+#: src/lib/keyBindings/definition.ts:53
+msgid "Kiri internal: a shortcut invoked by the mouse (don't bind)"
+msgstr "Kiri внутреннее: команда ярлыка, вызванная мышью (не привязывать)"
+
+#: src/lib/keyBindings/definition.ts:58
 msgid "Kiri internal: pointer drag of the view (don't bind)"
 msgstr "Kiri (служебное): прокрутка вида указателем (не назначать клавиши)"
 
-#: src/lib/keyBindings/definition.ts:53
+#: src/lib/keyBindings/definition.ts:63
 msgid "Focus: switch between floating and tiled"
 msgstr "Фокус: между плавающими и мозаичными"
 
-#: src/lib/keyBindings/definition.ts:59
+#: src/lib/keyBindings/definition.ts:69
 msgid "Focus: column left"
 msgstr "Фокус: столбец слева"
 
-#: src/lib/keyBindings/definition.ts:65
+#: src/lib/keyBindings/definition.ts:75
 msgid "Focus: column right"
 msgstr "Фокус: столбец справа"
 
-#: src/lib/keyBindings/definition.ts:71
+#: src/lib/keyBindings/definition.ts:81
 msgid "Focus: window up"
 msgstr "Фокус: окно выше"
 
-#: src/lib/keyBindings/definition.ts:77
+#: src/lib/keyBindings/definition.ts:87
 msgid "Focus: window down"
 msgstr "Фокус: окно ниже"
 
-#: src/lib/keyBindings/definition.ts:83
+#: src/lib/keyBindings/definition.ts:93
 msgid "Focus: next window"
 msgstr "Фокус: следующее окно"
 
-#: src/lib/keyBindings/definition.ts:88
+#: src/lib/keyBindings/definition.ts:98
 msgid "Focus: previous window"
 msgstr "Фокус: предыдущее окно"
 
-#: src/lib/keyBindings/definition.ts:93
+#: src/lib/keyBindings/definition.ts:103
 msgid "Focus: first column"
 msgstr "Фокус: первый столбец"
 
-#: src/lib/keyBindings/definition.ts:99
+#: src/lib/keyBindings/definition.ts:109
 msgid "Focus: last column"
 msgstr "Фокус: последний столбец"
 
-#: src/lib/keyBindings/definition.ts:105
+#: src/lib/keyBindings/definition.ts:115
 msgid "Focus: column right or first"
 msgstr "Фокус: столбец справа или первый"
 
-#: src/lib/keyBindings/definition.ts:110
+#: src/lib/keyBindings/definition.ts:120
 msgid "Focus: column left or last"
 msgstr "Фокус: столбец слева или последний"
 
-#: src/lib/keyBindings/definition.ts:115
+#: src/lib/keyBindings/definition.ts:125
 msgid "Focus: window down or column left"
 msgstr "Фокус: окно ниже или столбец слева"
 
-#: src/lib/keyBindings/definition.ts:120
+#: src/lib/keyBindings/definition.ts:130
 msgid "Focus: window down or column right"
 msgstr "Фокус: окно ниже или столбец справа"
 
-#: src/lib/keyBindings/definition.ts:125
+#: src/lib/keyBindings/definition.ts:135
 msgid "Focus: window up or column left"
 msgstr "Фокус: окно выше или столбец слева"
 
-#: src/lib/keyBindings/definition.ts:130
+#: src/lib/keyBindings/definition.ts:140
 msgid "Focus: window up or column right"
 msgstr "Фокус: окно выше или столбец справа"
 
-#: src/lib/keyBindings/definition.ts:135
+#: src/lib/keyBindings/definition.ts:145
 msgid "Focus: top window"
 msgstr "Фокус: верхнее окно"
 
-#: src/lib/keyBindings/definition.ts:140
+#: src/lib/keyBindings/definition.ts:150
 msgid "Focus: bottom window"
 msgstr "Фокус: нижнее окно"
 
-#: src/lib/keyBindings/definition.ts:145
+#: src/lib/keyBindings/definition.ts:155
 msgid "Focus: window down or top"
 msgstr "Фокус: окно ниже или верхнее"
 
-#: src/lib/keyBindings/definition.ts:150
+#: src/lib/keyBindings/definition.ts:160
 msgid "Focus: window up or bottom"
 msgstr "Фокус: окно выше или нижнее"
 
-#: src/lib/keyBindings/definition.ts:155
+#: src/lib/keyBindings/definition.ts:165
 msgid "Focus: window or desktop down"
 msgstr "Фокус: окно или рабочий стол ниже"
 
-#: src/lib/keyBindings/definition.ts:160
+#: src/lib/keyBindings/definition.ts:170
 msgid "Focus: window or desktop up"
 msgstr "Фокус: окно или рабочий стол выше"
 
-#: src/lib/keyBindings/definition.ts:165
+#: src/lib/keyBindings/definition.ts:175
 msgid "Focus: previous-used window"
 msgstr "Фокус: недавнее окно"
 
-#: src/lib/keyBindings/definition.ts:170
+#: src/lib/keyBindings/definition.ts:180
 msgid "Focus: previous-used window on this desktop"
 msgstr "Фокус: недавнее окно на этом рабочем столе"
 
-#: src/lib/keyBindings/definition.ts:175
+#: src/lib/keyBindings/definition.ts:185
 msgid "Focus: previous-used window on this screen"
 msgstr "Фокус: недавнее окно на этом экране"
 
-#: src/lib/keyBindings/definition.ts:180
+#: src/lib/keyBindings/definition.ts:190
 msgid "Focus: previous-used window of the same app"
 msgstr "Фокус: недавнее окно этого приложения"
 
-#: src/lib/keyBindings/definition.ts:185
+#: src/lib/keyBindings/definition.ts:195
 msgid "Focus: previous-used window of the same app on this desktop"
 msgstr "Фокус: недавнее окно этого приложения на этом рабочем столе"
 
-#: src/lib/keyBindings/definition.ts:190
+#: src/lib/keyBindings/definition.ts:200
 msgid "Focus: previous-used window of the same app on this screen"
 msgstr "Фокус: недавнее окно этого приложения на этом экране"
 
-#: src/lib/keyBindings/definition.ts:195
+#: src/lib/keyBindings/definition.ts:205
 msgid "Focus: floating windows"
 msgstr "Фокус: плавающие окна"
 
-#: src/lib/keyBindings/definition.ts:200
+#: src/lib/keyBindings/definition.ts:210
 msgid "Focus: tiled windows"
 msgstr "Фокус: окна в мозаике"
 
-#: src/lib/keyBindings/definition.ts:205
+#: src/lib/keyBindings/definition.ts:215
 msgid "Move: window left"
 msgstr "Перемещение: окно влево"
 
-#: src/lib/keyBindings/definition.ts:210
+#: src/lib/keyBindings/definition.ts:220
 msgid "Move: window right"
 msgstr "Перемещение: окно вправо"
 
-#: src/lib/keyBindings/definition.ts:215
+#: src/lib/keyBindings/definition.ts:225
 msgid "Move: consume or expel window left"
 msgstr "Перемещение: втянуть или вынести окно влево"
 
-#: src/lib/keyBindings/definition.ts:221
+#: src/lib/keyBindings/definition.ts:231
 msgid "Move: consume or expel window right"
 msgstr "Перемещение: втянуть или вынести окно вправо"
 
-#: src/lib/keyBindings/definition.ts:227
+#: src/lib/keyBindings/definition.ts:237
 msgid "Move: consume window into column"
 msgstr "Перемещение: втянуть окно в столбец"
 
-#: src/lib/keyBindings/definition.ts:233
+#: src/lib/keyBindings/definition.ts:243
 msgid "Move: expel window from column"
 msgstr "Перемещение: вынести окно из столбца"
 
-#: src/lib/keyBindings/definition.ts:239
+#: src/lib/keyBindings/definition.ts:249
 msgid "Move: window up"
 msgstr "Перемещение: окно вверх"
 
-#: src/lib/keyBindings/definition.ts:245
+#: src/lib/keyBindings/definition.ts:255
 msgid "Move: window down"
 msgstr "Перемещение: окно вниз"
 
-#: src/lib/keyBindings/definition.ts:251
+#: src/lib/keyBindings/definition.ts:261
 msgid "Move: window up, keep the focus in place"
 msgstr "Перемещение: окно вверх, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:256
+#: src/lib/keyBindings/definition.ts:266
 msgid "Move: window down, keep the focus in place"
 msgstr "Перемещение: окно вниз, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:261
+#: src/lib/keyBindings/definition.ts:271
 msgid "Move: window down or to desktop below"
 msgstr "Перемещение: окно вниз или на рабочий стол ниже"
 
-#: src/lib/keyBindings/definition.ts:266
+#: src/lib/keyBindings/definition.ts:276
 msgid "Move: window up or to desktop above"
 msgstr "Перемещение: окно вверх или на рабочий стол выше"
 
-#: src/lib/keyBindings/definition.ts:271
+#: src/lib/keyBindings/definition.ts:281
 msgid "Move: swap window left"
 msgstr "Перемещение: поменять окно с левым"
 
-#: src/lib/keyBindings/definition.ts:276
+#: src/lib/keyBindings/definition.ts:286
 msgid "Move: swap window right"
 msgstr "Перемещение: поменять окно с правым"
 
-#: src/lib/keyBindings/definition.ts:281
+#: src/lib/keyBindings/definition.ts:291
 msgid "Move: swap window left, keep the focus in place"
 msgstr "Перемещение: поменять окно с левым, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:286
+#: src/lib/keyBindings/definition.ts:296
 msgid "Move: swap window right, keep the focus in place"
 msgstr "Перемещение: поменять окно с правым, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:291
+#: src/lib/keyBindings/definition.ts:301
 msgid "Window: move to floating layer"
 msgstr "Окно: сделать плавающим"
 
-#: src/lib/keyBindings/definition.ts:296
+#: src/lib/keyBindings/definition.ts:306
 msgid "Window: move to tiled layer"
 msgstr "Окно: вернуть в мозаику"
 
-#: src/lib/keyBindings/definition.ts:301
+#: src/lib/keyBindings/definition.ts:311
 msgid "Column: display normal"
 msgstr "Столбец: обычный вид"
 
-#: src/lib/keyBindings/definition.ts:306
+#: src/lib/keyBindings/definition.ts:316
 msgid "Column: display tabbed"
 msgstr "Столбец: вид вкладками"
 
-#: src/lib/keyBindings/definition.ts:311
+#: src/lib/keyBindings/definition.ts:321
 msgid "Scroll: center visible columns"
 msgstr "Прокрутка: по центру видимых столбцов"
 
-#: src/lib/keyBindings/definition.ts:317
+#: src/lib/keyBindings/definition.ts:327
 msgid "Height: increase"
 msgstr "Высота: увеличить"
 
-#: src/lib/keyBindings/definition.ts:323
+#: src/lib/keyBindings/definition.ts:333
 msgid "Height: decrease"
 msgstr "Высота: уменьшить"
 
-#: src/lib/keyBindings/definition.ts:329
+#: src/lib/keyBindings/definition.ts:339
 msgid "Desktop: go to last used"
 msgstr "Рабочий стол: к последнему использованному"
 
-#: src/lib/keyBindings/definition.ts:334
+#: src/lib/keyBindings/definition.ts:344
 msgid "Move: window to next position"
 msgstr "Перемещение: окно на следующую позицию"
 
-#: src/lib/keyBindings/definition.ts:339
+#: src/lib/keyBindings/definition.ts:349
 msgid "Move: window to previous position"
 msgstr "Перемещение: окно на предыдущую позицию"
 
-#: src/lib/keyBindings/definition.ts:344
+#: src/lib/keyBindings/definition.ts:354
 msgid "Move: window to start"
 msgstr "Перемещение: окно в начало"
 
-#: src/lib/keyBindings/definition.ts:349
+#: src/lib/keyBindings/definition.ts:359
 msgid "Move: window to end"
 msgstr "Перемещение: окно в конец"
 
-#: src/lib/keyBindings/definition.ts:354
+#: src/lib/keyBindings/definition.ts:364
 msgid "Height: increase upwards"
 msgstr "Высота: увеличить вверх"
 
-#: src/lib/keyBindings/definition.ts:359
+#: src/lib/keyBindings/definition.ts:369
 msgid "Height: increase downwards"
 msgstr "Высота: увеличить вниз"
 
-#: src/lib/keyBindings/definition.ts:364
+#: src/lib/keyBindings/definition.ts:374
 msgid "Column: toggle tabbed"
 msgstr "Столбец: вкладки вкл. и выкл."
 
-#: src/lib/keyBindings/definition.ts:370
+#: src/lib/keyBindings/definition.ts:380
 msgid "Move: column left"
 msgstr "Перемещение: столбец влево"
 
-#: src/lib/keyBindings/definition.ts:376
+#: src/lib/keyBindings/definition.ts:386
 msgid "Move: column right"
 msgstr "Перемещение: столбец вправо"
 
-#: src/lib/keyBindings/definition.ts:382
+#: src/lib/keyBindings/definition.ts:392
 msgid "Move: column to start"
 msgstr "Перемещение: столбец в начало"
 
-#: src/lib/keyBindings/definition.ts:388
+#: src/lib/keyBindings/definition.ts:398
 msgid "Move: column to end"
 msgstr "Перемещение: столбец в конец"
 
-#: src/lib/keyBindings/definition.ts:394
+#: src/lib/keyBindings/definition.ts:404
 msgid "Move: column left, keep the focus in place"
 msgstr "Перемещение: столбец влево, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:399
+#: src/lib/keyBindings/definition.ts:409
 msgid "Move: column right, keep the focus in place"
 msgstr "Перемещение: столбец вправо, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:404
+#: src/lib/keyBindings/definition.ts:414
 msgid "Move: column to start, keep the focus in place"
 msgstr "Перемещение: столбец в начало, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:409
+#: src/lib/keyBindings/definition.ts:419
 msgid "Move: column to end, keep the focus in place"
 msgstr "Перемещение: столбец в конец, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:414
+#: src/lib/keyBindings/definition.ts:424
 msgid "Desktop: move column to next"
 msgstr "Рабочий стол: столбец на следующий"
 
-#: src/lib/keyBindings/definition.ts:420
+#: src/lib/keyBindings/definition.ts:430
 msgid "Desktop: move column to previous"
 msgstr "Рабочий стол: столбец на предыдущий"
 
-#: src/lib/keyBindings/definition.ts:426
+#: src/lib/keyBindings/definition.ts:436
 msgid "Desktop: move column to next, stay on this one"
 msgstr "Рабочий стол: столбец на следующий, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:431
+#: src/lib/keyBindings/definition.ts:441
 msgid "Desktop: move column to previous, stay on this one"
 msgstr "Рабочий стол: столбец на предыдущий, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:436
+#: src/lib/keyBindings/definition.ts:446
 msgid "Desktop: move window to next"
 msgstr "Рабочий стол: окно на следующий"
 
-#: src/lib/keyBindings/definition.ts:442
+#: src/lib/keyBindings/definition.ts:452
 msgid "Desktop: move window to previous"
 msgstr "Рабочий стол: окно на предыдущий"
 
-#: src/lib/keyBindings/definition.ts:448
+#: src/lib/keyBindings/definition.ts:458
 msgid "Desktop: move window to next, stay on this one"
 msgstr "Рабочий стол: окно на следующий, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:453
+#: src/lib/keyBindings/definition.ts:463
 msgid "Desktop: move window to previous, stay on this one"
 msgstr "Рабочий стол: окно на предыдущий, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:458
+#: src/lib/keyBindings/definition.ts:468
 msgid "Width: increase"
 msgstr "Ширина: увеличить"
 
-#: src/lib/keyBindings/definition.ts:464
+#: src/lib/keyBindings/definition.ts:474
 msgid "Width: decrease"
 msgstr "Ширина: уменьшить"
 
-#: src/lib/keyBindings/definition.ts:470
+#: src/lib/keyBindings/definition.ts:480
 msgid "Width: increase to fit visible columns"
 msgstr "Ширина: увеличить, чтобы столбцы поместились"
 
-#: src/lib/keyBindings/definition.ts:475
+#: src/lib/keyBindings/definition.ts:485
 msgid "Width: decrease to fit visible columns"
 msgstr "Ширина: уменьшить, чтобы столбцы поместились"
 
-#: src/lib/keyBindings/definition.ts:480
+#: src/lib/keyBindings/definition.ts:490
 msgid "Width: toggle maximized"
 msgstr "Ширина: распахнуть или вернуть"
 
-#: src/lib/keyBindings/definition.ts:486
+#: src/lib/keyBindings/definition.ts:496
 msgid "Window: tile to the left half"
 msgstr "Окно: распахнуть на левую половину"
 
-#: src/lib/keyBindings/definition.ts:491
+#: src/lib/keyBindings/definition.ts:501
 msgid "Window: tile to the right half"
 msgstr "Окно: распахнуть на правую половину"
 
-#: src/lib/keyBindings/definition.ts:496
+#: src/lib/keyBindings/definition.ts:506
 msgid "Window: tile to the full width"
 msgstr "Окно: распахнуть на всю ширину"
 
-#: src/lib/keyBindings/definition.ts:501
+#: src/lib/keyBindings/definition.ts:511
 msgid "Window: untile"
 msgstr "Окно: снять с половины экрана"
 
-#: src/lib/keyBindings/definition.ts:506
+#: src/lib/keyBindings/definition.ts:516
 msgid "Window: toggle maximized to edges"
 msgstr "Окно: распахнуть до краёв или вернуть"
 
-#: src/lib/keyBindings/definition.ts:512
+#: src/lib/keyBindings/definition.ts:522
 msgid "Width: minimize"
 msgstr "Ширина: минимальная"
 
-#: src/lib/keyBindings/definition.ts:517
+#: src/lib/keyBindings/definition.ts:527
 msgid "Width: next preset"
 msgstr "Ширина: следующая из списка"
 
-#: src/lib/keyBindings/definition.ts:523
+#: src/lib/keyBindings/definition.ts:533
 msgid "Width: previous preset"
 msgstr "Ширина: предыдущая из списка"
 
-#: src/lib/keyBindings/definition.ts:529
+#: src/lib/keyBindings/definition.ts:539
 msgid "Width: expand to available space"
 msgstr "Ширина: занять свободное место"
 
-#: src/lib/keyBindings/definition.ts:535
+#: src/lib/keyBindings/definition.ts:545
 msgid "Height: next preset"
 msgstr "Высота: следующая из списка"
 
-#: src/lib/keyBindings/definition.ts:541
+#: src/lib/keyBindings/definition.ts:551
 msgid "Height: previous preset"
 msgstr "Высота: предыдущая из списка"
 
-#: src/lib/keyBindings/definition.ts:546
+#: src/lib/keyBindings/definition.ts:556
 msgid "Height: reset"
 msgstr "Высота: сбросить"
 
-#: src/lib/keyBindings/definition.ts:552
+#: src/lib/keyBindings/definition.ts:562
 msgid "Width: equalize visible columns"
 msgstr "Ширина: выровнять видимые столбцы"
 
-#: src/lib/keyBindings/definition.ts:557
+#: src/lib/keyBindings/definition.ts:567
 msgid "Scroll: squeeze left column onto screen"
 msgstr "Прокрутка: уместить левый столбец на экране"
 
-#: src/lib/keyBindings/definition.ts:562
+#: src/lib/keyBindings/definition.ts:572
 msgid "Scroll: squeeze right column onto screen"
 msgstr "Прокрутка: уместить правый столбец на экране"
 
-#: src/lib/keyBindings/definition.ts:567
+#: src/lib/keyBindings/definition.ts:577
 msgid "Scroll: center focused window"
 msgstr "Прокрутка: по центру активного окна"
 
-#: src/lib/keyBindings/definition.ts:573
+#: src/lib/keyBindings/definition.ts:583
 msgid "Scroll: one column left"
 msgstr "Прокрутка: на столбец влево"
 
-#: src/lib/keyBindings/definition.ts:578
+#: src/lib/keyBindings/definition.ts:588
 msgid "Scroll: one column right"
 msgstr "Прокрутка: на столбец вправо"
 
-#: src/lib/keyBindings/definition.ts:583
+#: src/lib/keyBindings/definition.ts:593
 msgid "Scroll: left"
 msgstr "Прокрутка: влево"
 
-#: src/lib/keyBindings/definition.ts:588
+#: src/lib/keyBindings/definition.ts:598
 msgid "Scroll: right"
 msgstr "Прокрутка: вправо"
 
-#: src/lib/keyBindings/definition.ts:593
+#: src/lib/keyBindings/definition.ts:603
 msgid "Scroll: to start"
 msgstr "Прокрутка: в начало"
 
-#: src/lib/keyBindings/definition.ts:598
+#: src/lib/keyBindings/definition.ts:608
 msgid "Scroll: to end"
 msgstr "Прокрутка: в конец"
 
-#: src/lib/keyBindings/definition.ts:603
+#: src/lib/keyBindings/definition.ts:613
 msgid "Screen: gather all columns on this screen"
 msgstr "Экран: собрать все столбцы на этом экране"
 
-#: src/lib/keyBindings/definition.ts:608
+#: src/lib/keyBindings/definition.ts:618
 msgid "Screen: focus left"
 msgstr "Экран: фокус на экран слева"
 
-#: src/lib/keyBindings/definition.ts:614
+#: src/lib/keyBindings/definition.ts:624
 msgid "Screen: move column left"
 msgstr "Экран: столбец на экран слева"
 
-#: src/lib/keyBindings/definition.ts:620
+#: src/lib/keyBindings/definition.ts:630
 msgid "Screen: move window left"
 msgstr "Экран: окно на экран слева"
 
-#: src/lib/keyBindings/definition.ts:628
+#: src/lib/keyBindings/definition.ts:638
 msgid "Screen: focus right"
 msgstr "Экран: фокус на экран справа"
 
-#: src/lib/keyBindings/definition.ts:634
+#: src/lib/keyBindings/definition.ts:644
 msgid "Screen: move column right"
 msgstr "Экран: столбец на экран справа"
 
-#: src/lib/keyBindings/definition.ts:640
+#: src/lib/keyBindings/definition.ts:650
 msgid "Screen: move window right"
 msgstr "Экран: окно на экран справа"
 
-#: src/lib/keyBindings/definition.ts:648
+#: src/lib/keyBindings/definition.ts:658
 msgid "Screen: focus up"
 msgstr "Экран: фокус на экран выше"
 
-#: src/lib/keyBindings/definition.ts:654
+#: src/lib/keyBindings/definition.ts:664
 msgid "Screen: move column up"
 msgstr "Экран: столбец на экран выше"
 
-#: src/lib/keyBindings/definition.ts:660
+#: src/lib/keyBindings/definition.ts:670
 msgid "Screen: move window up"
 msgstr "Экран: окно на экран выше"
 
-#: src/lib/keyBindings/definition.ts:668
+#: src/lib/keyBindings/definition.ts:678
 msgid "Screen: focus down"
 msgstr "Экран: фокус на экран ниже"
 
-#: src/lib/keyBindings/definition.ts:674
+#: src/lib/keyBindings/definition.ts:684
 msgid "Screen: move column down"
 msgstr "Экран: столбец на экран ниже"
 
-#: src/lib/keyBindings/definition.ts:680
+#: src/lib/keyBindings/definition.ts:690
 msgid "Screen: move window down"
 msgstr "Экран: окно на экран ниже"
 
-#: src/lib/keyBindings/definition.ts:688
+#: src/lib/keyBindings/definition.ts:698
 msgid "Screen: focus next"
 msgstr "Экран: фокус на следующий экран"
 
-#: src/lib/keyBindings/definition.ts:693
+#: src/lib/keyBindings/definition.ts:703
 msgid "Screen: move column next"
 msgstr "Экран: столбец на следующий экран"
 
-#: src/lib/keyBindings/definition.ts:698
+#: src/lib/keyBindings/definition.ts:708
 msgid "Screen: move window next"
 msgstr "Экран: окно на следующий экран"
 
-#: src/lib/keyBindings/definition.ts:706
+#: src/lib/keyBindings/definition.ts:716
 msgid "Screen: focus previous"
 msgstr "Экран: фокус на предыдущий экран"
 
-#: src/lib/keyBindings/definition.ts:711
+#: src/lib/keyBindings/definition.ts:721
 msgid "Screen: move column previous"
 msgstr "Экран: столбец на предыдущий экран"
 
-#: src/lib/keyBindings/definition.ts:716
+#: src/lib/keyBindings/definition.ts:726
 msgid "Screen: move window previous"
 msgstr "Экран: окно на предыдущий экран"
 
-#: src/lib/keyBindings/definition.ts:724
+#: src/lib/keyBindings/definition.ts:734
 msgid "Desktop: move this and later columns to next"
 msgstr "Рабочий стол: этот и следующие столбцы на следующий"
 
-#: src/lib/keyBindings/definition.ts:729
+#: src/lib/keyBindings/definition.ts:739
 msgid "Desktop: move this and later columns to previous"
 msgstr "Рабочий стол: этот и следующие столбцы на предыдущий"
 
-#: src/lib/keyBindings/definition.ts:734
+#: src/lib/keyBindings/definition.ts:744
 msgid "Desktop: go to next"
 msgstr "Рабочий стол: следующий"
 
-#: src/lib/keyBindings/definition.ts:740
+#: src/lib/keyBindings/definition.ts:750
 msgid "Desktop: go to previous"
 msgstr "Рабочий стол: предыдущий"
 
-#: src/lib/keyBindings/definition.ts:746
+#: src/lib/keyBindings/definition.ts:756
 msgid "Desktop: move down"
 msgstr "Рабочий стол: переместить вниз"
 
-#: src/lib/keyBindings/definition.ts:752
+#: src/lib/keyBindings/definition.ts:762
 msgid "Desktop: move up"
 msgstr "Рабочий стол: переместить вверх"
 
-#: src/lib/keyBindings/definition.ts:758
+#: src/lib/keyBindings/definition.ts:768
+msgid "Desktop: remove the current desktop"
+msgstr "Рабочий стол: удалить текущий рабочий стол"
+
+#: src/lib/keyBindings/definition.ts:773
 msgid "Move column to a new desktop below this one"
 msgstr "Столбец на новый рабочий стол ниже этого"
 
-#: src/lib/keyBindings/definition.ts:764
+#: src/lib/keyBindings/definition.ts:779
 msgid "Move column to a new desktop above this one"
 msgstr "Столбец на новый рабочий стол выше этого"
 
-#: src/lib/keyBindings/definition.ts:770
+#: src/lib/keyBindings/definition.ts:785
 msgid "Move window to a new desktop below this one"
 msgstr "Окно на новый рабочий стол ниже этого"
 
-#: src/lib/keyBindings/definition.ts:775
+#: src/lib/keyBindings/definition.ts:790
 msgid "Move window to a new desktop above this one"
 msgstr "Окно на новый рабочий стол выше этого"
 
-#: src/lib/keyBindings/definition.ts:780
+#: src/lib/keyBindings/definition.ts:795
 msgid "Desktop: move column to new below, stay on this one"
 msgstr "Рабочий стол: столбец на новый ниже, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:785
+#: src/lib/keyBindings/definition.ts:800
 msgid "Desktop: move column to new above, stay on this one"
 msgstr "Рабочий стол: столбец на новый выше, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:790
+#: src/lib/keyBindings/definition.ts:805
 msgid "Desktop: move window to new below, stay on this one"
 msgstr "Рабочий стол: окно на новый ниже, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:795
+#: src/lib/keyBindings/definition.ts:810
 msgid "Desktop: move window to new above, stay on this one"
 msgstr "Рабочий стол: окно на новый выше, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:800
+#: src/lib/keyBindings/definition.ts:815
 msgid "Remove the name of the current desktop (niri's unset-workspace-name)"
 msgstr "Убрать имя текущего рабочего стола (unset-workspace-name в niri)"
 
-#: src/lib/keyBindings/definition.ts:805
+#: src/lib/keyBindings/definition.ts:820
 msgid "Window: close"
 msgstr "Окно: закрыть"
 
-#: src/lib/keyBindings/definition.ts:811
+#: src/lib/keyBindings/definition.ts:826
 msgid "Window: toggle rule opacity"
 msgstr "Окно: прозрачность по правилу вкл. и выкл."
 
-#: src/lib/keyBindings/definition.ts:820
+#: src/lib/keyBindings/definition.ts:835
 msgid "Window: toggle full-screen"
 msgstr "Окно: полноэкранный режим вкл. и выкл."
 
-#: src/lib/keyBindings/definition.ts:840
+#: src/lib/keyBindings/definition.ts:855
 msgid "Window: toggle windowed full-screen"
 msgstr "Окно: оконный полноэкранный режим вкл. и выкл."
 
-#: src/lib/keyBindings/definition.ts:846
+#: src/lib/keyBindings/definition.ts:861
 msgid "Window: set full-screen"
 msgstr "Окно: включить полноэкранный режим"
 
-#: src/lib/keyBindings/definition.ts:851
+#: src/lib/keyBindings/definition.ts:866
 msgid "Window: unset full-screen (also windowed full-screen)"
 msgstr "Окно: выключить полноэкранный режим (и оконный)"
 
-#: src/lib/keyBindings/definition.ts:856
+#: src/lib/keyBindings/definition.ts:871
 msgid "Window: set windowed full-screen"
 msgstr "Окно: включить оконный полноэкранный режим"
 
-#: src/lib/keyBindings/definition.ts:861
+#: src/lib/keyBindings/definition.ts:876
 msgid "Window: unset windowed full-screen"
 msgstr "Окно: выключить оконный полноэкранный режим"
 
-#: src/lib/keyBindings/definition.ts:866
+#: src/lib/keyBindings/definition.ts:881
 msgid "Window: set maximized to edges"
 msgstr "Окно: распахнуть до краёв"
 
-#: src/lib/keyBindings/definition.ts:871
+#: src/lib/keyBindings/definition.ts:886
 msgid "Window: unset maximized to edges"
 msgstr "Окно: вернуть из распахнутого до краёв"
 
-#: src/lib/keyBindings/definition.ts:876
+#: src/lib/keyBindings/definition.ts:891
 msgid "Overview: toggle"
 msgstr "Обзор: открыть или закрыть"
 
-#: src/lib/keyBindings/definition.ts:882
+#: src/lib/keyBindings/definition.ts:897
 msgid "Kiri: Toggle settings"
 msgstr "Kiri: открыть или закрыть настройки"
 
-#: src/lib/keyBindings/definition.ts:888
+#: src/lib/keyBindings/definition.ts:903
 msgid "Kiri: Show hotkey overlay"
 msgstr "Kiri: показать список горячих клавиш"
 
-#: src/lib/keyBindings/definition.ts:894
+#: src/lib/keyBindings/definition.ts:909
 msgid "Overview: open"
 msgstr "Обзор: открыть"
 
-#: src/lib/keyBindings/definition.ts:899
+#: src/lib/keyBindings/definition.ts:914
 msgid "Overview: close"
 msgstr "Обзор: закрыть"
 
-#: src/lib/keyBindings/definition.ts:976
+#: src/lib/keyBindings/definition.ts:991
 msgid "Desktop: go to {}"
 msgstr "Рабочий стол: перейти на {}"
 
-#: src/lib/keyBindings/definition.ts:982
+#: src/lib/keyBindings/definition.ts:997
 msgid "Focus: column {}"
 msgstr "Фокус: столбец {}"
 
-#: src/lib/keyBindings/definition.ts:987
+#: src/lib/keyBindings/definition.ts:1002
 msgid "Focus: window {} in column"
 msgstr "Фокус: окно {} в столбце"
 
-#: src/lib/keyBindings/definition.ts:992
+#: src/lib/keyBindings/definition.ts:1007
 msgid "Move: window to column {}"
 msgstr "Перемещение: окно в столбец {}"
 
-#: src/lib/keyBindings/definition.ts:997
+#: src/lib/keyBindings/definition.ts:1012
 msgid "Move: column to position {}"
 msgstr "Перемещение: столбец на позицию {}"
 
-#: src/lib/keyBindings/definition.ts:1003
+#: src/lib/keyBindings/definition.ts:1018
 msgid "Desktop: move column to {}"
 msgstr "Рабочий стол: столбец на {}"
 
-#: src/lib/keyBindings/definition.ts:1008
+#: src/lib/keyBindings/definition.ts:1023
 msgid "Desktop: move window to {}"
 msgstr "Рабочий стол: окно на {}"
 
-#: src/lib/keyBindings/definition.ts:1013
+#: src/lib/keyBindings/definition.ts:1028
 msgid "Width: preset {} (the \"Widths to set\" list in Kiri's Layout settings)"
 msgstr "Ширина: вариант {} (список «Ширины для установки» в настройках раскладки Kiri)"
 
-#: src/lib/keyBindings/definition.ts:1023
+#: src/lib/keyBindings/definition.ts:1038
 msgid "Height: preset {} (the \"Heights to set\" list in Kiri's Layout settings)"
 msgstr "Высота: вариант {} (список «Высоты для установки» в настройках раскладки Kiri)"
 
-#: src/lib/keyBindings/definition.ts:1033
+#: src/lib/keyBindings/definition.ts:1048
 msgid "Move: column to position {}, keep the focus in place"
 msgstr "Перемещение: столбец на позицию {}, фокус остаётся"
 
-#: src/lib/keyBindings/definition.ts:1038
+#: src/lib/keyBindings/definition.ts:1053
 msgid "Desktop: move column to {}, stay on this one"
 msgstr "Рабочий стол: столбец на {}, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:1043
+#: src/lib/keyBindings/definition.ts:1058
 msgid "Desktop: move window to {}, stay on this one"
 msgstr "Рабочий стол: окно на {}, остаться на этом"
 
-#: src/lib/keyBindings/definition.ts:1048
+#: src/lib/keyBindings/definition.ts:1063
 msgid "Desktop: move this and later columns to {}"
 msgstr "Рабочий стол: этот и следующие столбцы на {}"
 
-#: src/lib/keyBindings/definition.ts:1053
+#: src/lib/keyBindings/definition.ts:1068
 msgid "Move the current desktop to position {} (niri's move-workspace-to-index)"
 msgstr "Рабочий стол: переместить текущий на позицию {} (move-workspace-to-index в niri)"
 
-#: src/lib/keyBindings/definition.ts:1058
+#: src/lib/keyBindings/definition.ts:1073
 msgid "Go to named desktop {} (niri's focus-workspace \"name\")"
 msgstr "Рабочий стол: перейти на именованный {} (focus-workspace \"name\" в niri)"
 
-#: src/lib/keyBindings/definition.ts:1068
+#: src/lib/keyBindings/definition.ts:1083
 msgid "Move column to named desktop {} (niri's move-column-to-workspace \"name\")"
 msgstr "Рабочий стол: столбец на именованный {} (move-column-to-workspace \"name\" в niri)"
 
-#: src/lib/keyBindings/definition.ts:1078
+#: src/lib/keyBindings/definition.ts:1093
 msgid "Move window to named desktop {} (niri's move-window-to-workspace \"name\")"
 msgstr "Рабочий стол: окно на именованный {} (move-window-to-workspace \"name\" в niri)"
 
-#: src/lib/keyBindings/definition.ts:1088
+#: src/lib/keyBindings/definition.ts:1103
 msgid "Name this desktop with name {} (niri's set-workspace-name)"
 msgstr "Рабочий стол: дать этому имя {} (set-workspace-name в niri)"
 

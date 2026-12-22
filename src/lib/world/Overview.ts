@@ -92,9 +92,10 @@ class Overview {
             if (kwinDesktop === shown) {
                 current = index;
             }
+            const empty = this.world.dynamicDesktops.hasNoWindows(kwinDesktop);
             const desktop = this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, output.name);
             if (desktop === undefined) {
-                desktops.push({ id: kwinDesktop.id, scroll: 0, gapH: 0, gapV: 0, area: [0, 0, 0, 0], cols: [], floats: [] });
+                desktops.push({ id: kwinDesktop.id, scroll: 0, gapH: 0, gapV: 0, area: [0, 0, 0, 0], cols: [], floats: [], empty: empty });
                 return;
             }
             const full = desktop.fullScreenArea;
@@ -128,7 +129,7 @@ class Overview {
                 cols[dragged.col].wins.splice(dragged.index, 0, dragged.win);
             }
             // like Plasma's overview, a floating window hidden from the window switcher (picture-in-picture) is left out
-            const floats = this.clientManager.getFloatingOnDesktop(kwinDesktop, onlyThisOutput ? output : undefined).filter(kwinClient => !Clients.isInvisible(kwinClient) && !kwinClient.skipSwitcher && (dragged === null || String(kwinClient.internalId) !== dragged.id)).map(kwinClient => {
+            const floats = this.clientManager.getFloatingOnDesktop(kwinDesktop, onlyThisOutput ? output : undefined).filter(kwinClient => !Clients.isInvisible(kwinClient) && !kwinClient.skipSwitcher && !Clients.isOverlay(kwinClient) && (dragged === null || String(kwinClient.internalId) !== dragged.id)).map(kwinClient => {
                 const g = kwinClient.frameGeometry;
                 return Overview.windowJson(kwinClient, [g.x, g.y, g.width, g.height]);
             });
@@ -140,6 +141,7 @@ class Overview {
                 area: [area.x, area.y, area.width, area.height],
                 cols: cols,
                 floats: floats,
+                empty: empty,
             });
         });
         return { screen: screen, current: current, active: activeId, desktops: desktops };
@@ -243,6 +245,14 @@ class Overview {
             }
             return true;
         }
+        case "remove": {
+            const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
+            if (kwinDesktop === undefined || !this.world.dynamicDesktops.hasNoWindows(kwinDesktop)) {
+                return false;
+            }
+            this.world.do(() => this.world.dynamicDesktops.removeDesktop(kwinDesktop));
+            return true;
+        }
         case "scroll": {
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             const desktop = kwinDesktop === undefined ? undefined : this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, output.name);
@@ -327,6 +337,48 @@ class Overview {
             }
             this.lastLayout = "";
             this.world.do(clientManager => clientManager.overviewDropFloating(kwinClient, kwinDesktop, event.x, event.y, output));
+            return true;
+        }
+        case "dropnew": {
+            const kwinClient = this.clientManager.findClientById(event.w);
+            if (kwinClient === undefined) {
+                return false;
+            }
+            this.endDrag();
+            if (this.clientManager.findTiledWindow(kwinClient) === null) {
+                return false;
+            }
+            this.lastLayout = "";
+            this.world.do(clientManager => {
+                const kwinDesktop = this.world.dynamicDesktops.createDesktopAtEdge(event.e < 0);
+                if (kwinDesktop === null) {
+                    return;
+                }
+                try {
+                    clientManager.overviewDrop(kwinClient, kwinDesktop, 0, -1, output.name);
+                } finally {
+                    this.world.dynamicDesktops.releaseReserved();
+                }
+            });
+            return true;
+        }
+        case "dropfnew": {
+            const kwinClient = this.clientManager.findClientById(event.w);
+            if (kwinClient === undefined || !this.clientManager.isFloating(kwinClient)) {
+                return false;
+            }
+            this.lastLayout = "";
+            this.world.do(clientManager => {
+                const kwinDesktop = this.world.dynamicDesktops.createDesktopAtEdge(event.e < 0);
+                if (kwinDesktop === null) {
+                    return;
+                }
+                try {
+                    clientManager.overviewDropFloating(kwinClient, kwinDesktop, event.x, event.y, output);
+                } finally {
+                    this.world.dynamicDesktops.releaseReserved();
+                }
+            });
             return true;
         }
         }

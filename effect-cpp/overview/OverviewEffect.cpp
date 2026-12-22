@@ -9,6 +9,8 @@
 #include "window.h"
 
 #include "core/output.h"
+#include "scene/item.h"
+#include "scene/surfaceitem.h"
 #include "scene/workspacescene.h"
 #include "wayland/seat.h"
 #include "wayland_server.h"
@@ -20,7 +22,9 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <QDir>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QStandardPaths>
@@ -41,6 +45,13 @@
 #include <algorithm>
 #include <cmath>
 #include <QTimer>
+#include <QGuiApplication>
+#include <QMatrix4x4>
+#include <QVector3D>
+#include <QVector4D>
+#include <core/colorspace.h>
+#include <QPalette>
+#include <functional>
 #include <QUrl>
 
 Q_LOGGING_CATEGORY(KIRI_OVERVIEW, "kiri.overview", QtInfoMsg)
@@ -68,6 +79,71 @@ NiriAnim::Anim makeView(double from, double to, double velocity, double factor)
 QString jsonString(const QJsonObject &object)
 {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+// kiri_motion still has a window animation (move, resize, open or close) running: the scene must stay up until the real
+// windows are at rest too, so the hand-over from the tiles cannot pop if a layout change happened during the close.
+bool motionBusy()
+{
+    QObject *motion = KWin::effects->property("kiriMotionObject").value<QObject *>();
+    if (!motion) {
+        return false;
+    }
+    int busy = 0;
+    return QMetaObject::invokeMethod(motion, "debugBusy", Qt::DirectConnection, Q_RETURN_ARG(int, busy)) && busy > 0;
+}
+
+// QuickSceneView's private QuickViewItem is created as a direct SurfaceItem child of the scene's overlay item and normally
+// keeps Item's default sRGB color description. The overview paints its pixels directly in the output blending color space
+// (tiles via their shader, everything else through the DstConvert layer), so declare its surface as that space too: KWin
+// then composites the HDR / wide-gamut colors without clipping them through sRGB.
+struct ItemColorExposer : KWin::Item
+{
+    static void setDescription(KWin::Item *item, const std::shared_ptr<KWin::ColorDescription> &description)
+    {
+        static_cast<ItemColorExposer *>(item)->setColorDescription(description);
+    }
+    static void setIntent(KWin::Item *item, KWin::RenderingIntent intent)
+    {
+        static_cast<ItemColorExposer *>(item)->setRenderingIntent(intent);
+    }
+};
+
+void syncViewSpace(KWin::QuickSceneView *view, KWin::LogicalOutput *output, bool srgbTarget)
+{
+    if (!view || !output || !KWin::effects || !KWin::effects->scene()) {
+        return;
+    }
+    const std::shared_ptr<KWin::ColorDescription> &target = srgbTarget ? KWin::ColorDescription::sRGB : output->blendingColor();
+    if (!target) {
+        return;
+    }
+    const KWin::Rect geometry = view->geometry();
+    const QPointF pos(geometry.x(), geometry.y());
+    const QSizeF size(geometry.width(), geometry.height());
+    for (KWin::Item *item : KWin::effects->scene()->overlayItem()->childItems()) {
+        if (!item || !item->isVisible()) {
+            continue;
+        }
+        auto *surface = dynamic_cast<KWin::SurfaceItem *>(item);
+        if (!surface) {
+            continue;
+        }
+        if (surface->position() != pos || surface->size() != size) {
+            continue;
+        }
+        // RelativeColorimetricWithBPC has the same black-point-compensated conversion matrix as Perceptual, but KWin
+        // only runs the HDR tone mapper for RenderingIntent::Perceptual. Without that, rendering the view into an SDR
+        // render target (KWin screencast / screenshots, which use sRGB) would tone-map every overview pixel from the
+        // output's 409 nit peak down to 80 nits and darken the whole overview on hand-over to the desktop.
+        if (surface->colorDescription() != target) {
+            ItemColorExposer::setDescription(surface, target);
+        }
+        if (surface->renderingIntent() != KWin::RenderingIntent::RelativeColorimetricWithBPC) {
+            ItemColorExposer::setIntent(surface, KWin::RenderingIntent::RelativeColorimetricWithBPC);
+        }
+        return;
+    }
 }
 } // namespace
 
@@ -167,6 +243,7 @@ public:
 
     bool keyboardKey(KeyboardKeyEvent *event) override
     {
+        m_effect->noteKeyboardModifiers(event->modifiers);
         // a key that went down before the overview opened (or whose press was let through) goes up the way it did before
         if (event->state == KeyboardKeyState::Released && (m_passed.remove(event->nativeScanCode) || !m_gated.remove(event->nativeScanCode))) {
             return false;
@@ -363,6 +440,340 @@ struct FtScope
 }
 #define FT_SCOPE(n) FtScope ftScope_(n)
 
+// kwinrc's mtime+size, to notice theme settings written by kwriteconfig6 (blsw/ThemePanel) which send no KConfigWatcher
+// notification: the overview reloads the Glass/ShapeCorners colours when it opens instead of showing the previous mode.
+// blsw also records the active mode in ~/.blur-schedule at the end of every switch; include it so a mode change is
+// noticed even when only the wallpaper or another shared setting changed (and while the overview is already open).
+static qint64 themeStamp()
+{
+    qint64 stamp = 0;
+    const QFileInfo info(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kwinrc"));
+    if (info.exists()) {
+        stamp = info.lastModified().toMSecsSinceEpoch() * 4099 + info.size();
+    }
+    const QFileInfo schedule(QDir::homePath() + QStringLiteral("/.blur-schedule"));
+    if (schedule.exists()) {
+        stamp = stamp * 31 + schedule.lastModified().toMSecsSinceEpoch() * 17 + schedule.size();
+    }
+    return stamp;
+}
+
+// KConfig stores a Colour as "r,g,b" (or "#rrggbb"), while Kiri's colours may also be named scheme roles
+static QColor shapeConfigColor(const QString &value, const QColor &fallback)
+{
+    const QString text = value.trimmed();
+    const QStringList parts = text.split(QLatin1Char(','));
+    if (parts.size() >= 3) {
+        bool okR = false, okG = false, okB = false;
+        const int r = parts[0].trimmed().toInt(&okR);
+        const int g = parts[1].trimmed().toInt(&okG);
+        const int b = parts[2].trimmed().toInt(&okB);
+        if (okR && okG && okB) {
+            int a = 255;
+            if (parts.size() > 3) {
+                bool okA = false;
+                const int parsed = parts[3].trimmed().toInt(&okA);
+                if (okA) {
+                    a = std::clamp(parsed, 0, 255);
+                }
+            }
+            return QColor(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255), a);
+        }
+    }
+    const QColor color = KiriColor::parseOr(text, fallback);
+    return color.isValid() ? color : fallback;
+}
+
+static QColor shapePaletteColor(bool active, int role, int alpha)
+{
+    const QPalette palette = QGuiApplication::palette();
+    const int count = static_cast<int>(QPalette::NColorRoles);
+    if (role < 0 || role >= count) {
+        role = static_cast<int>(QPalette::Highlight);
+    }
+    QColor color = palette.color(active ? QPalette::Active : QPalette::Inactive, static_cast<QPalette::ColorRole>(role));
+    if (!color.isValid()) {
+        color = KiriColor::accent();
+    }
+    color.setAlpha(std::clamp(alpha, 0, 255));
+    return color;
+}
+
+void OverviewEffect::reconfigure(ReconfigureFlags)
+{
+    KiriColor::reload();
+    loadShapeCorners();
+    refreshBlurPasses();
+    m_themeStamp = themeStamp();
+    loadHotCorner();
+    NiriAnim::reload();
+    Q_EMIT optionsChanged();
+    effects->addRepaintFull();
+}
+
+void OverviewEffect::refreshBlurPasses()
+{
+    const BlurMatch::Passes passes = BlurMatch::passes();
+    const QColor tint = passes.tint;
+    const double tintGray = tint.alpha() > 0 ? 0.299 * tint.redF() + 0.587 * tint.greenF() + 0.114 * tint.blueF() : 0.0;
+    QVariantMap next = {
+        {QStringLiteral("iterations"), passes.iterations},
+        {QStringLiteral("offset"), passes.offset},
+        {QStringLiteral("radiusScale"), passes.radiusScale},
+        {QStringLiteral("saturation"), passes.saturation},
+        {QStringLiteral("noise"), passes.noise},
+        {QStringLiteral("glassKernel"), passes.glassKernel},
+        {QStringLiteral("brightness"), passes.brightness},
+        {QStringLiteral("contrast"), passes.contrast},
+        {QStringLiteral("oklabSaturation"), passes.oklabSaturation},
+        {QStringLiteral("saturationCompensation"), passes.saturationCompensation},
+        {QStringLiteral("tintR"), tint.redF()},
+        {QStringLiteral("tintG"), tint.greenF()},
+        {QStringLiteral("tintB"), tint.blueF()},
+        {QStringLiteral("tintStrength"), tint.alphaF()},
+        {QStringLiteral("tintGray"), tintGray},
+        {QStringLiteral("autoTintAlpha"), passes.autoTintAlpha},
+        {QStringLiteral("autoTintAlphaMin"), passes.autoTintAlphaMin},
+        {QStringLiteral("autoTintAlphaMax"), passes.autoTintAlphaMax},
+        {QStringLiteral("edgeLighting"), passes.edgeLighting},
+        {QStringLiteral("edgeSize"), passes.edgeSize},
+        {QStringLiteral("refractionNormalPow"), passes.refractionNormalPow}};
+    if (m_blurPasses == next) {
+        return;
+    }
+    m_blurPasses = std::move(next);
+    m_blurRevision++;
+    Q_EMIT blurChanged();
+    if (isRunning()) {
+        effects->addRepaintFull();
+    }
+}
+
+void OverviewEffect::syncThemeIfChanged()
+{
+    const qint64 stamp = themeStamp();
+    if (stamp == m_themeStamp) {
+        return;
+    }
+    m_themeStamp = stamp;
+    loadShapeCorners();
+    refreshBlurPasses();
+    Q_EMIT optionsChanged();
+}
+
+void OverviewEffect::loadShapeCorners()
+{
+    ShapeStyle next;
+    next.loaded = effects->isEffectLoaded(QStringLiteral("kwin4_effect_shapecorners"));
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    const KConfigGroup group = config->group(QStringLiteral("Round-Corners"));
+    next.activeRadius = std::max(0.0, group.readEntry("Size", 20.0));
+    next.inactiveRadius = std::max(0.0, group.readEntry("InactiveCornerRadius", 20.0));
+    next.useSquircle = group.readEntry("UseSquircleShape", true);
+    next.squircleBlend = std::clamp(group.readEntry("Squircleness", 0.55), 0.0, 1.0);
+    next.includeNormal = group.readEntry("IncludeNormalWindows", true);
+    next.includeDialogs = group.readEntry("IncludeDialogs", true);
+    next.inclusions = group.readEntry("Inclusions", QStringList());
+    next.exclusions = group.readEntry("Exclusions", QStringList());
+    next.disableRoundTile = group.readEntry("DisableRoundTile", true);
+    next.disableOutlineTile = group.readEntry("DisableOutlineTile", true);
+    next.disableRoundMaximize = group.readEntry("DisableRoundMaximize", true);
+    next.disableOutlineMaximize = group.readEntry("DisableOutlineMaximize", true);
+    next.disableRoundFullScreen = group.readEntry("DisableRoundFullScreen", true);
+    next.disableOutlineFullScreen = group.readEntry("DisableOutlineFullScreen", true);
+
+    const auto readOutline = [&](bool active, const char *thicknessKey, const char *usePaletteKey, const char *paletteKey,
+                                 const char *colorKey, const char *alphaKey, const char *gradientKey, const char *color2Key,
+                                 const char *angleKey, double thicknessDefault, int paletteDefault, int alphaDefault,
+                                 const QString &colorDefault, const QString &color2Default, double angleDefault) {
+        ShapeOutline out;
+        out.thickness = std::max(0.0, group.readEntry(thicknessKey, thicknessDefault));
+        const int alpha = std::clamp(group.readEntry(alphaKey, alphaDefault), 0, 255);
+        if (group.readEntry(usePaletteKey, false)) {
+            out.color1 = shapePaletteColor(active, group.readEntry(paletteKey, paletteDefault), alpha);
+        } else {
+            out.color1 = shapeConfigColor(group.readEntry(colorKey, colorDefault), QColor(Qt::black));
+            out.color1.setAlpha(alpha);
+        }
+        if (group.readEntry(gradientKey, false)) {
+            out.color2 = shapeConfigColor(group.readEntry(color2Key, color2Default), QColor(Qt::white));
+            out.angle = group.readEntry(angleKey, angleDefault);
+        } else {
+            out.color2 = out.color1;
+            out.angle = 0;
+        }
+        return out;
+    };
+
+    next.active[0] = readOutline(true, "OutlineThickness", "ActiveOutlineUsePalette", "ActiveOutlinePalette", "OutlineColor",
+                                 "ActiveOutlineAlpha", "OutlineIsGradient", "OutlineColor2", "OutlineGradientAngle", 1.0, 12, 255,
+                                 QStringLiteral("#000000"), QStringLiteral("#000000"), 45.0);
+    next.active[1] = readOutline(true, "SecondOutlineThickness", "ActiveSecondOutlineUsePalette", "ActiveSecondOutlinePalette",
+                                 "SecondOutlineColor", "ActiveSecondOutlineAlpha", "SecondOutlineIsGradient", "SecondOutlineColor2",
+                                 "SecondOutlineGradientAngle", 1.0, 12, 85, QStringLiteral("#ffffff"), QStringLiteral("#ffffff"), 45.0);
+    next.active[2] = readOutline(true, "OuterOutlineThickness", "ActiveOuterOutlineUsePalette", "ActiveOuterOutlinePalette",
+                                 "OuterOutlineColor", "ActiveOuterOutlineAlpha", "OuterOutlineIsGradient", "OuterOutlineColor2",
+                                 "OuterOutlineGradientAngle", 0.0, 12, 255, QStringLiteral("#000000"), QStringLiteral("#000000"), 45.0);
+    next.inactive[0] = readOutline(false, "InactiveOutlineThickness", "InactiveOutlineUsePalette", "InactiveOutlinePalette",
+                                   "InactiveOutlineColor", "InactiveOutlineAlpha", "InactiveOutlineIsGradient", "InactiveOutlineColor2",
+                                   "InactiveOutlineGradientAngle", 1.0, 12, 255, QStringLiteral("#000000"), QStringLiteral("#000000"), 45.0);
+    next.inactive[1] = readOutline(false, "InactiveSecondOutlineThickness", "InactiveSecondOutlineUsePalette", "InactiveSecondOutlinePalette",
+                                   "InactiveSecondOutlineColor", "InactiveSecondOutlineAlpha", "InactiveSecondOutlineIsGradient",
+                                   "InactiveSecondOutlineColor2", "InactiveSecondOutlineGradientAngle", 1.0, 12, 85,
+                                   QStringLiteral("#ffffff"), QStringLiteral("#ffffff"), 45.0);
+    next.inactive[2] = readOutline(false, "InactiveOuterOutlineThickness", "InactiveOuterOutlineUsePalette", "InactiveOuterOutlinePalette",
+                                   "InactiveOuterOutlineColor", "InactiveOuterOutlineAlpha", "InactiveOuterOutlineIsGradient",
+                                   "InactiveOuterOutlineColor2", "InactiveOuterOutlineGradientAngle", 0.0, 12, 255,
+                                   QStringLiteral("#000000"), QStringLiteral("#000000"), 45.0);
+
+    m_shape = next;
+    m_shapeActive = shapeMap(true);
+    m_shapeInactive = shapeMap(false);
+}
+
+QVariantMap OverviewEffect::shapeMap(bool active) const
+{
+    QVariantMap out;
+    const ShapeOutline *outlines = active ? m_shape.active : m_shape.inactive;
+    out.insert(QStringLiteral("radius"), active ? m_shape.activeRadius : m_shape.inactiveRadius);
+    out.insert(QStringLiteral("squircle"), m_shape.useSquircle);
+    out.insert(QStringLiteral("blend"), m_shape.squircleBlend);
+    out.insert(QStringLiteral("o1t"), outlines[0].thickness);
+    out.insert(QStringLiteral("o1c1"), outlines[0].color1);
+    out.insert(QStringLiteral("o1c2"), outlines[0].color2);
+    out.insert(QStringLiteral("o1a"), outlines[0].angle);
+    out.insert(QStringLiteral("o2t"), outlines[1].thickness);
+    out.insert(QStringLiteral("o2c1"), outlines[1].color1);
+    out.insert(QStringLiteral("o2c2"), outlines[1].color2);
+    out.insert(QStringLiteral("o2a"), outlines[1].angle);
+    out.insert(QStringLiteral("o3t"), outlines[2].thickness);
+    out.insert(QStringLiteral("o3c1"), outlines[2].color1);
+    out.insert(QStringLiteral("o3c2"), outlines[2].color2);
+    out.insert(QStringLiteral("o3a"), outlines[2].angle);
+    return out;
+}
+
+static QString shapeCaptionAfterDash(const QString &caption)
+{
+    static const QString sep = QStringLiteral(" — ");
+    const qsizetype index = caption.indexOf(sep);
+    return index < 0 ? caption : caption.mid(index + sep.size());
+}
+
+bool OverviewEffect::shapeExcluded(const EffectWindow *w, bool &included) const
+{
+    const QString cls = w->windowClass();
+    const QString caption = shapeCaptionAfterDash(w->caption());
+    const auto matches = [&](const QStringList &patterns) {
+        for (const QString &pattern : patterns) {
+            if (!pattern.isEmpty() && (cls.contains(pattern, Qt::CaseInsensitive) || caption.contains(pattern, Qt::CaseInsensitive))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    included = matches(m_shape.inclusions);
+    return matches(m_shape.exclusions);
+}
+
+bool OverviewEffect::shapeHasOutline(const ShapeOutline outlines[3])
+{
+    for (int i = 0; i < 3; i++) {
+        if (outlines[i].thickness > 0.0 && outlines[i].color1.alpha() > 0 && outlines[i].color2.alpha() > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool OverviewEffect::shapeIsMaximized(const EffectWindow *w) const
+{
+    const KWin::Window *window = w->window();
+    if (window && window->maximizeMode() == MaximizeFull) {
+        return true;
+    }
+    const RectF frame = w->frameGeometry();
+    const RectF area = effects->clientArea(MaximizeArea, w);
+    const qreal scale = w->screen() ? std::max<qreal>(0.1, w->screen()->scale()) : 1.0;
+    const qreal tolerance = std::max<qreal>(1.0, 0.5 + 1.0 / scale);
+    return std::abs(frame.x() - area.x()) <= tolerance && std::abs(frame.y() - area.y()) <= tolerance
+        && std::abs(frame.width() - area.width()) <= tolerance && std::abs(frame.height() - area.height()) <= tolerance;
+}
+
+bool OverviewEffect::shapeIsTiled(const EffectWindow *w) const
+{
+    if (!m_shape.disableRoundTile && !m_shape.disableOutlineTile) {
+        return false;
+    }
+    const RectF area = effects->clientArea(MaximizeArea, w);
+    if (area.width() <= 0 || area.height() <= 0) {
+        return false;
+    }
+    struct Frame
+    {
+        RectF geometry;
+        bool target = false;
+    };
+    QList<Frame> frames;
+    const auto windows = effects->stackingOrder();
+    for (EffectWindow *other : windows) {
+        if (!other) {
+            continue;
+        }
+        if (other != w) {
+            if (!(other->isNormalWindow() || other->isDialog()) || other->isSpecialWindow() || other->isMinimized() || other->isHidden()
+                || other->screen() != w->screen()) {
+                continue;
+            }
+        }
+        frames.append(Frame{other->frameGeometry(), other == w});
+    }
+    const auto checkOrientation = [&](bool vertical) {
+        const double start = vertical ? area.y() : area.x();
+        const double end = vertical ? area.y() + area.height() : area.x() + area.width();
+        QList<bool> used(frames.size(), false);
+        std::function<bool(double, double, int, bool)> walk = [&](double cursor, double gap, int depth, bool seen) {
+            if (std::abs(cursor - end) <= 1.0) {
+                return depth >= 2 && seen;
+            }
+            if (cursor > end || depth > 5) {
+                return false;
+            }
+            for (int i = 0; i < frames.size(); i++) {
+                const Frame &f = frames[i];
+                const double fstart = vertical ? f.geometry.y() : f.geometry.x();
+                const double fsize = vertical ? f.geometry.height() : f.geometry.width();
+                if (fsize <= 0 || used[i] || std::abs(fstart - cursor) > 1.0) {
+                    continue;
+                }
+                used[i] = true;
+                if (walk(cursor + fsize + gap, gap, depth + 1, seen || f.target)) {
+                    return true;
+                }
+                used[i] = false;
+            }
+            return false;
+        };
+        for (int i = 0; i < frames.size(); i++) {
+            const Frame &f = frames[i];
+            const double fstart = vertical ? f.geometry.y() : f.geometry.x();
+            const double fsize = vertical ? f.geometry.height() : f.geometry.width();
+            const double gap = fstart - start;
+            if (fsize <= 0 || gap < -1.0 || gap > 40.0) {
+                continue;
+            }
+            std::fill(used.begin(), used.end(), false);
+            used[i] = true;
+            if (walk(fstart + fsize + gap, gap, 1, f.target)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return checkOrientation(false) || checkOrientation(true);
+}
+
 OverviewEffect::OverviewEffect()
 {
     if (qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES")) {
@@ -396,6 +807,20 @@ OverviewEffect::OverviewEffect()
     }
     connect(effects, &EffectsHandler::screenAdded, this, watchOutput);
 #endif
+    const auto watchColor = [this](LogicalOutput *output) {
+        connect(output, &LogicalOutput::blendingColorChanged, this, [this]() {
+            m_colorRevision++;
+            for (LogicalOutput *o : effects->screens()) {
+                syncViewSpace(viewForScreen(o), o, m_targetSrgb);
+            }
+            Q_EMIT optionsChanged();
+            effects->addRepaintFull();
+        });
+    };
+    for (LogicalOutput *output : effects->screens()) {
+        watchColor(output);
+    }
+    connect(effects, &EffectsHandler::screenAdded, this, watchColor);
     m_clock.start();
     KiriDBus::registerObject(QStringLiteral("/KiriOverview"), this);
     setSource(QUrl(QStringLiteral("qrc:/kiri/overview/qml/Main.qml")));
@@ -409,6 +834,30 @@ OverviewEffect::OverviewEffect()
         };
         connect(w, &EffectWindow::windowFrameGeometryChanged, this, changed);
         connect(w, &EffectWindow::windowExpandedGeometryChanged, this, changed);
+        // The overview draws window thumbnails. KWin renders them offscreen during preFrameRender, before the frame's
+        // prePaintScreen, but Qt Quick only learns of the new texture in the event loop, after that frame: the view is
+        // repainted a frame late, and the thumbnail source then still waits for its fence, so every second frame would be
+        // skipped and a video would show at half its rate unless the pointer moved (each move repainted the scene again).
+        // Marking the view dirty here, before prepainting, lets QuickSceneEffect draw the fresh thumbnail in the same frame.
+        connect(w, &EffectWindow::windowDamaged, this, [this](EffectWindow *window) {
+            if (!isRunning()) {
+                return;
+            }
+            if (LogicalOutput *screen = window ? window->screen() : nullptr) {
+                if (QuickSceneView *view = viewForScreen(screen)) {
+                    view->markDirty();
+                }
+            } else {
+                for (LogicalOutput *output : effects->screens()) {
+                    if (QuickSceneView *view = viewForScreen(output)) {
+                        view->markDirty();
+                    }
+                }
+            }
+            // A repaint is asked for here too: the scene of the real desktop underneath the overview can hold the
+            // damage, and the overview shows the window only through its thumbnail, which is drawn in preFrameRender
+            effects->addRepaintFull();
+        });
     };
     for (EffectWindow *w : effects->stackingOrder()) {
         watchLook(w);
@@ -435,6 +884,9 @@ OverviewEffect::OverviewEffect()
         connect(&m_dndHoldTimer, &QTimer::timeout, this, &OverviewEffect::dndHoldTick);
     }
     KiriColor::reload();
+    loadShapeCorners();
+    refreshBlurPasses();
+    m_themeStamp = themeStamp();
     loadHotCorner();
     m_animWatch = NiriAnim::watch(this);
     // the Plasma accent and the colour scheme can change at any time
@@ -443,20 +895,64 @@ OverviewEffect::OverviewEffect()
     m_colorReload.setSingleShot(true);
     connect(&m_colorReload, &QTimer::timeout, this, [this]() {
         KiriColor::reload();
+        loadShapeCorners();
         loadHotCorner();
+        Q_EMIT optionsChanged();
     });
     connect(m_colorWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
         if (PlasmaAccent::isAccentGroup(group.name())) {
             m_colorReload.start(0);
         }
     });
+    // ~/.blur-schedule records the active blsw mode at the end of every theme switch; watch it so a running
+    // overview (and its cached blur textures) refreshes immediately, even when kwinrc itself is unchanged.
+    m_themeWatcher = new QFileSystemWatcher(this);
+    const QString schedulePath = QDir::homePath() + QStringLiteral("/.blur-schedule");
+    auto watchSchedule = [this, schedulePath]() {
+        if (QFileInfo::exists(schedulePath) && !m_themeWatcher->files().contains(schedulePath)) {
+            m_themeWatcher->addPath(schedulePath);
+        }
+    };
+    watchSchedule();
+    connect(m_themeWatcher, &QFileSystemWatcher::fileChanged, this, [this, schedulePath, watchSchedule](const QString &path) {
+        if (path != schedulePath) {
+            return;
+        }
+        QTimer::singleShot(0, this, [this, watchSchedule]() {
+            watchSchedule();
+            syncThemeIfChanged();
+            if (isRunning()) {
+                effects->addRepaintFull();
+            }
+        });
+        QTimer::singleShot(250, this, watchSchedule);
+    });
+
     m_watcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
-        if (group.name() == QLatin1String("Script-kiri") || group.name() == QLatin1String("Plugins")) {
+        const QString name = group.name();
+        bool theme = false;
+        if (name == QLatin1String("Round-Corners") || name == QLatin1String("Plugins")) {
+            loadShapeCorners();
+            Q_EMIT optionsChanged();
+            theme = true;
+        }
+        // Glass's tint, colour grading, blur passes and force-blur match live in [Effect-blurplus]; a morning/noon theme
+        // switch changes TintColor there while ShapeCorners' outline colours change in [Round-Corners].
+        if (name == QLatin1String("Effect-blurplus") || name == QLatin1String("Plugins")) {
+            refreshBlurPasses();
+            theme = true;
+        }
+        if (theme) {
+            m_themeStamp = themeStamp();
+        }
+        if (name == QLatin1String("Script-kiri") || name == QLatin1String("Plugins")) {
             loadHotCorner();
         }
     });
     if (input()) {
+        m_pointerPos = input()->globalPointer();
+        m_metaHeld = input()->keyboardModifiers().testFlag(Qt::MetaModifier);
         m_keyFilter = std::make_unique<InhibitedKeyFilter>(this);
         input()->installInputEventFilter(m_keyFilter.get());
         m_keyGate = std::make_unique<OverviewKeyGate>(this);
@@ -574,6 +1070,7 @@ void OverviewEffect::loadHotCorner()
     m_borderInactive = gradientFrom(style("borderInactiveGradient", QString()).toString(), m_borderInactive);
     m_cornerRadius = std::max(0, style("cornerRadius", 0).toInt());
     m_hintColor = KiriColor::parseOr(style("insertHintColor", QStringLiteral("#7fc8ff80")).toString(), QColor(127, 200, 255, 128));
+    m_insertHintEnabled = style("insertHintEnabled", true).toBool();
     // the accent gives the colour, the configured colour keeps its transparency; a gradient still wins
     if (style("insertHintUseAccent", false).toBool() && style("insertHintGradient", QString()).toString().isEmpty()) {
         const int alpha = m_hintColor.alpha();
@@ -586,7 +1083,7 @@ void OverviewEffect::loadHotCorner()
         {QStringLiteral("viewDelay"), kiri.readEntry("dndEdgeViewScrollDelay", 100)},
         {QStringLiteral("viewSpeed"), kiri.readEntry("dndEdgeViewScrollMaxSpeed", 1500.0)},
         {QStringLiteral("wsHeight"), kiri.readEntry("dndEdgeWorkspaceSwitchTriggerHeight", 50.0)},
-        {QStringLiteral("wsDelay"), kiri.readEntry("dndEdgeWorkspaceSwitchDelay", 100)},
+        {QStringLiteral("wsDelay"), kiri.readEntry("dndEdgeWorkspaceSwitchDelay", 450)},
         {QStringLiteral("wsSpeed"), kiri.readEntry("dndEdgeWorkspaceSwitchMaxSpeed", 1500.0)},
     };
     m_zoomConfig = zoom;
@@ -647,8 +1144,9 @@ void OverviewEffect::flushPointer()
     }
 }
 
-void OverviewEffect::pointerMoved(const QPointF &pos, const QPointF &, Qt::MouseButtons buttons, Qt::MouseButtons, Qt::KeyboardModifiers, Qt::KeyboardModifiers)
+void OverviewEffect::pointerMoved(const QPointF &pos, const QPointF &, Qt::MouseButtons buttons, Qt::MouseButtons, Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers)
 {
+    noteKeyboardModifiers(modifiers);
     const bool held = buttons.testFlag(Qt::LeftButton);
     if (pos != m_pointerPos) {
         m_pointerPos = pos;
@@ -680,7 +1178,7 @@ void OverviewEffect::pointerMoved(const QPointF &pos, const QPointF &, Qt::Mouse
     if (!inside || was || effects->isScreenLocked()) {
         return;
     }
-    invokeKiriAction(QStringLiteral("overview"));
+    invokeAction(QStringLiteral("overview"), true);
 }
 
 // niri's DnD hold: the pointer held over a window for 750 ms during a drag-and-drop activates it; in the overview qml/Main.qml does the same
@@ -778,16 +1276,27 @@ void OverviewEffect::dndHoldTick()
 
 void OverviewEffect::invokeKiriAction(const QString &action)
 {
-    QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
-                                                          QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
-    message << action;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [action](QDBusPendingCallWatcher *w) {
-        if (w->isError()) {
-            qCWarning(KIRI_OVERVIEW) << "invoking the Kiri shortcut" << action << "failed:" << w->error().message();
-        }
-        w->deleteLater();
-    });
+    invokeAction(action, false);
+}
+
+void OverviewEffect::invokeAction(const QString &action, bool pointer)
+{
+    const auto send = [this](const QString &name) {
+        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
+                                                              QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+        message << name;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [name](QDBusPendingCallWatcher *w) {
+            if (w->isError()) {
+                qCWarning(KIRI_OVERVIEW) << "invoking the Kiri shortcut" << name << "failed:" << w->error().message();
+            }
+            w->deleteLater();
+        });
+    };
+    if (pointer) {
+        send(QStringLiteral("pointer-shortcut"));
+    }
+    send(action);
 }
 
 // KWin hides the windows of other desktops, which freezes their clients: while the overview runs every window stays visible to KWin
@@ -819,10 +1328,21 @@ void OverviewEffect::run(bool on)
             effects->grabKeyboard(this);
         }
     }
+    const bool wasRunning = isRunning();
     setRunning(on);
+    if (wasRunning != isRunning()) {
+        Q_EMIT activeChanged();
+    }
     if (!on) {
+        if (m_targetSrgb) {
+            m_targetSrgb = false;
+            Q_EMIT targetSpaceChanged();
+        }
         m_visibleRefs.clear();
         return;
+    }
+    for (LogicalOutput *output : effects->screens()) {
+        syncViewSpace(viewForScreen(output), output, m_targetSrgb);
     }
     for (EffectWindow *w : effects->stackingOrder()) {
         holdWindow(w);
@@ -1176,6 +1696,9 @@ bool OverviewEffect::tick()
             m_visibleRefs.clear();
             return true;
         }
+        if (motionBusy()) {
+            return true;
+        }
         m_closedZoom = false;
         run(false);
         // repaint all of the screen now and once more after this frame
@@ -1236,6 +1759,21 @@ void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
     }
     if (m_progTraceOn) {
         m_progTrace << QStringLiteral("[%1,%2,%3]").arg(now()).arg(m_progress, 0, 'f', 4).arg(m_scrolls.isEmpty() ? 0.0 : m_scrolls.cbegin()->shown, 0, 'f', 2);
+    }
+    if (isRunning()) {
+        const bool srgbTarget = data.frame == nullptr;
+        if (srgbTarget != m_targetSrgb) {
+            m_targetSrgb = srgbTarget;
+            Q_EMIT targetSpaceChanged();
+            for (LogicalOutput *output : effects->screens()) {
+                if (QuickSceneView *view = viewForScreen(output)) {
+                    view->markDirty();
+                }
+            }
+        }
+        for (LogicalOutput *output : effects->screens()) {
+            syncViewSpace(viewForScreen(output), output, m_targetSrgb);
+        }
     }
     flushPointer();
     static const bool timing = qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES");
@@ -1413,6 +1951,7 @@ bool OverviewEffect::acquire()
         active && active != this && QByteArrayView(active->metaObject()->className()) != QByteArrayView("KWin::DesktopSwitchEffect")) {
         return false;
     }
+    syncThemeIfChanged();
     if (m_zoom != m_zoomConfig) {
         m_zoom = m_zoomConfig;
         Q_EMIT optionsChanged();
@@ -1592,6 +2131,7 @@ bool OverviewEffect::warmedCovers() const
 QString OverviewEffect::open(const QString &layout)
 {
     FT_SCOPE("open");
+    syncThemeIfChanged();
     if (!isRunning()) {
         resetLayoutCurrent();
         // the first opening (before the idle warm-up came) or one with a window the warm-up has not seen: build and draw the
@@ -1746,6 +2286,24 @@ void OverviewEffect::activateDesktop(int desktopIndex, const QString &output)
     close();
 }
 
+void OverviewEffect::removeDesktop(const QString &desktopId, const QString &output)
+{
+    if (now() < m_noCloseUntil || desktopId.isEmpty()) {
+        return;
+    }
+    queue(jsonString({{"t", "remove"}, {"d", desktopId}, {"o", output}}));
+}
+
+void OverviewEffect::noteKeyboardModifiers(Qt::KeyboardModifiers modifiers)
+{
+    const bool held = modifiers.testFlag(Qt::MetaModifier);
+    if (held == m_metaHeld) {
+        return;
+    }
+    m_metaHeld = held;
+    Q_EMIT metaHeldChanged();
+}
+
 void OverviewEffect::goToDesktop(int index, const QString &output)
 {
     Ws &ws = m_ws[output];
@@ -1787,6 +2345,18 @@ void OverviewEffect::dropFloating(const QString &windowId, const QString &deskto
     queue(jsonString({{"t", "dropf"}, {"w", windowId}, {"d", desktopId}, {"x", x}, {"y", y}, {"o", output}}));
 }
 
+void OverviewEffect::dropWindowNew(const QString &windowId, int edge, const QString &output)
+{
+    m_noCloseUntil = now() + 700;
+    queue(jsonString({{"t", "dropnew"}, {"w", windowId}, {"e", edge < 0 ? -1 : 1}, {"o", output}}));
+}
+
+void OverviewEffect::dropFloatingNew(const QString &windowId, int edge, qreal x, qreal y, const QString &output)
+{
+    m_noCloseUntil = now() + 700;
+    queue(jsonString({{"t", "dropfnew"}, {"w", windowId}, {"e", edge < 0 ? -1 : 1}, {"x", x}, {"y", y}, {"o", output}}));
+}
+
 void OverviewEffect::scrollView(const QString &desktopId, qreal delta, const QString &output, bool gesture)
 {
     const QString key = output + QLatin1Char('/') + desktopId;
@@ -1810,7 +2380,8 @@ void OverviewEffect::scrollView(const QString &desktopId, qreal delta, const QSt
 QVariantMap OverviewEffect::tileLook(const QString &windowId)
 {
     FT_SCOPE("tileLook");
-    QVariantMap look{{QStringLiteral("blur"), false}, {QStringLiteral("round"), m_cornerRadius > 0}};
+    QVariantMap look{{QStringLiteral("blur"), false}, {QStringLiteral("round"), m_cornerRadius > 0},
+                     {QStringLiteral("outline"), false}, {QStringLiteral("shape"), false}};
     EffectWindow *w = effects->findWindow(QUuid::fromString(windowId));
     if (!w) {
         return look;
@@ -1842,7 +2413,37 @@ QVariantMap OverviewEffect::tileLook(const QString &windowId)
     look[QStringLiteral("bare")] = bare;
     // the normal view draws the shadow under normal windows and dialogs, not under expanded (maximized, full-screen) ones
     look[QStringLiteral("shadow")] = m_winShadowOn && !bare && !w->isSpecialWindow() && (w->isNormalWindow() || w->isDialog());
-    if (m_cornerRadius > 0) {
+    bool shapeApplied = false;
+    if (m_shape.loaded && w->window() && !(w->windowClass().trimmed().isEmpty() && w->caption().trimmed().isEmpty())) {
+        bool included = false;
+        const bool excluded = shapeExcluded(w, included);
+        const QString firstClass = w->windowClass().split(QLatin1Char(' ')).constFirst();
+        static const QSet<QString> hardExceptions{
+            QStringLiteral("kwin"), QStringLiteral("kwin_x11"), QStringLiteral("kwin_wayland"), QStringLiteral("kscreenlocker_greet"),
+            QStringLiteral("ksmserver"), QStringLiteral("krunner"), QStringLiteral("ksplashqml"), QStringLiteral("ksmserver-logout-greeter"),
+        };
+        const bool hardExcluded = hardExceptions.contains(firstClass);
+        const bool kind = (w->isNormalWindow() && m_shape.includeNormal) || (w->isDialog() && m_shape.includeDialogs) || included;
+        if (!excluded && !hardExcluded && kind) {
+            const bool fullScreen = w->isFullScreen();
+            const bool maximized = shapeIsMaximized(w);
+            const bool tiled = shapeIsTiled(w);
+            const bool anyRadius = m_shape.activeRadius > 0 || m_shape.inactiveRadius > 0;
+            const bool round = anyRadius && !(fullScreen && m_shape.disableRoundFullScreen) && !(maximized && m_shape.disableRoundMaximize)
+                && !(tiled && m_shape.disableRoundTile);
+            const bool outlineAllowed = !(fullScreen && m_shape.disableOutlineFullScreen) && !(maximized && m_shape.disableOutlineMaximize)
+                && !(tiled && m_shape.disableOutlineTile);
+            const bool anyOutline = shapeHasOutline(m_shape.active) || shapeHasOutline(m_shape.inactive);
+            const bool outline = outlineAllowed && anyOutline;
+            if (round || outline) {
+                look[QStringLiteral("shape")] = true;
+                look[QStringLiteral("round")] = round;
+                look[QStringLiteral("outline")] = outline;
+                shapeApplied = true;
+            }
+        }
+    }
+    if (!shapeApplied && m_cornerRadius > 0) {
         look[QStringLiteral("round")] = !w->isSpecialWindow() && (w->isNormalWindow() || w->isDialog()) && !bare;
     }
     return look;
@@ -1864,6 +2465,12 @@ double OverviewEffect::closeDuration() const
     return NiriAnim::closeAnim().duration() * NiriAnim::timeFactor() * 1000.0;
 }
 
+double OverviewEffect::workspaceDuration() const
+{
+    const double factor = NiriAnim::timeFactor();
+    return factor > 0 ? NiriAnim::config().workspaceSwitch.make(0.0, 1.0).duration() * factor * 1000.0 : 0.0;
+}
+
 bool OverviewEffect::windowGone(const QString &windowId) const
 {
     const EffectWindow *w = effects->findWindow(QUuid(windowId));
@@ -1877,7 +2484,7 @@ int OverviewEffect::glideStart(int kind, double from, double to)
         return -1;
     }
     const NiriAnim::Config &config = NiriAnim::config();
-    const NiriAnim::Spec &spec = kind == 3 ? config.windowClose : kind == 2 ? config.windowOpen : kind == 1 ? config.windowResize : config.windowMovement;
+    const NiriAnim::Spec &spec = kind == 4 ? config.workspaceSwitch : kind == 3 ? config.windowClose : kind == 2 ? config.windowOpen : kind == 1 ? config.windowResize : config.windowMovement;
     const NiriAnim::Anim anim = spec.make(from, to, 0.0, factor);
     if (anim.isOff() || anim.duration() <= 0) {
         return -1;
@@ -1913,13 +2520,62 @@ double OverviewEffect::animMs(double ms) const
     return ms * NiriAnim::timeFactor();
 }
 
+QVariantMap OverviewEffect::screenColor(const QString &outputName) const
+{
+    QVariantMap out;
+    QMatrix4x4 toBlend;
+    QMatrix4x4 toScreen;
+    double srcOffset = 0.2, srcScale = 79.8, dstOffset = 0.0, dstScale = 409.0, maxWhite = 300.0;
+    LogicalOutput *output = nullptr;
+    for (LogicalOutput *o : effects->screens()) {
+        if (o && o->name() == outputName) {
+            output = o;
+            break;
+        }
+    }
+    if (output && output->blendingColor()) {
+        const auto &src = ColorDescription::sRGB;
+        const auto &dst = output->blendingColor();
+        toBlend = src->toOther(*dst, RenderingIntent::Perceptual);
+        bool invertible = false;
+        const QMatrix4x4 inverse = toBlend.inverted(&invertible);
+        if (invertible) {
+            toScreen = inverse;
+        }
+        const auto srcTf = src->transferFunction();
+        const auto dstTf = dst->transferFunction();
+        srcOffset = srcTf.minLuminance;
+        srcScale = srcTf.maxLuminance - srcTf.minLuminance;
+        dstOffset = dstTf.minLuminance;
+        dstScale = dstTf.maxLuminance - dstTf.minLuminance;
+        const double maxLuminance = src->maxHdrLuminance().value_or(src->referenceLuminance());
+        const auto &fromXYZ = src->containerColorimetry().fromXYZ();
+        const QVector3D masteringWhite = fromXYZ * (src->masteringColorimetry().white() * maxLuminance).asVector();
+        const QVector3D white = toBlend.map(masteringWhite);
+        maxWhite = std::max({double(white.x()), double(white.y()), double(white.z()), 1e-3});
+    }
+    const auto rows = [](const QMatrix4x4 &m) {
+        QVariantList list;
+        list.reserve(16);
+        for (int r = 0; r < 4; r++) {
+            const QVector4D row = m.row(r);
+            list << row.x() << row.y() << row.z() << row.w();
+        }
+        return list;
+    };
+    out.insert(QStringLiteral("toBlend"), rows(toBlend));
+    out.insert(QStringLiteral("toScreen"), rows(toScreen));
+    out.insert(QStringLiteral("srcOffset"), srcOffset);
+    out.insert(QStringLiteral("srcScale"), srcScale);
+    out.insert(QStringLiteral("dstOffset"), dstOffset);
+    out.insert(QStringLiteral("dstScale"), dstScale);
+    out.insert(QStringLiteral("maxWhite"), maxWhite);
+    return out;
+}
+
 QVariantMap OverviewEffect::blurPasses() const
 {
-    const BlurMatch::Passes passes = BlurMatch::passes();
-    return {{QStringLiteral("iterations"), passes.iterations},
-            {QStringLiteral("offset"), passes.offset},
-            {QStringLiteral("saturation"), passes.saturation},
-            {QStringLiteral("noise"), passes.noise}};
+    return m_blurPasses;
 }
 
 QString OverviewEffect::storeState(const QString &json)

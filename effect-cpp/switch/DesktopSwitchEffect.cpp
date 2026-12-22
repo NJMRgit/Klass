@@ -85,9 +85,16 @@ DesktopSwitchEffect::DesktopSwitchEffect()
             this, &DesktopSwitchEffect::windowDeleted);
     effects->installEventFilter(this);
     connect(effects, &EffectsHandler::desktopAdded,
-            this, &DesktopSwitchEffect::finishedSwitching);
+            this, [this]() { finishedSwitching(); });
     connect(effects, &EffectsHandler::desktopRemoved,
-            this, &DesktopSwitchEffect::finishedSwitching);
+            this, &DesktopSwitchEffect::desktopRemoved);
+    connect(effects, &EffectsHandler::desktopGridSizeChanged, this, [this](const QSize &) {
+        for (auto it = m_slideEffectScreens.begin(); it != m_slideEffectScreens.end(); ++it) {
+            if (it.value().isActive()) {
+                it.value().desktopLayoutChanged(kiriCurrentDesktop(it.key()));
+            }
+        }
+    });
     connect(effects, &EffectsHandler::screenAdded,
             this, &DesktopSwitchEffect::finishedSwitching);
     connect(effects, &EffectsHandler::screenRemoved, this, [this](LogicalOutput *screen) {
@@ -526,6 +533,7 @@ void DesktopSwitchEffect::finishedSwitching(bool releaseFullScreen)
         slideScreen.finishedSwitching();
     }
     m_slideEffectScreens.clear();
+    m_pendingRemovals.clear();
     const QList<EffectWindow *> windows = effects->stackingOrder();
     for (EffectWindow *w : windows) {
         w->setData(WindowForceBackgroundContrastRole, QVariant());
@@ -563,6 +571,18 @@ void DesktopSwitchEffect::desktopChanged(VirtualDesktop *old, VirtualDesktop *cu
     if (m_switchingActivity || (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this)) {
         return;
     }
+    // KWin takes a removed desktop out of its list before it changes the current desktop and lays the grid out again.
+    // Remember this change and start the animation in desktopRemoved(), once the grid has its new coordinates.
+    if (old && current && !effects->desktops().contains(old) && effects->desktops().contains(current)) {
+        PendingRemoval pending;
+        pending.old = old;
+        pending.current = current;
+        pending.oldPos = effects->desktopGridCoords(old);
+        pending.oldCurrentPos = effects->desktopGridCoords(current);
+        pending.with = with;
+        m_pendingRemovals.insert(screen, pending);
+        return;
+    }
     if (!isActive()) {
         const QList<EffectWindow *> windows = effects->stackingOrder();
         for (EffectWindow *w : windows) {
@@ -574,6 +594,58 @@ void DesktopSwitchEffect::desktopChanged(VirtualDesktop *old, VirtualDesktop *cu
     auto slideScreenResult = m_slideEffectScreens.tryEmplace(screen, this, screen);
     slideScreenResult.iterator->desktopChanged(old, current, with);
     effects->setActiveFullScreenEffect(this);
+}
+
+void DesktopSwitchEffect::desktopRemoved(VirtualDesktop *desktop)
+{
+    bool started = false;
+    for (auto it = m_pendingRemovals.begin(); it != m_pendingRemovals.end();) {
+        if (it->old != desktop) {
+            ++it;
+            continue;
+        }
+        const PendingRemoval pending = it.value();
+        LogicalOutput *output = it.key();
+        it = m_pendingRemovals.erase(it);
+        if (!pending.current || !effects->desktops().contains(pending.current)
+            || (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this)) {
+            continue;
+        }
+        if (!isActive()) {
+            const QList<EffectWindow *> windows = effects->stackingOrder();
+            for (EffectWindow *w : windows) {
+                w->setData(WindowForceBackgroundContrastRole, QVariant(true));
+                w->setData(WindowForceBlurRole, QVariant(true));
+            }
+        }
+        const QPointF newPos = effects->desktopGridCoords(pending.current);
+        const QPointF moved = pending.oldCurrentPos - newPos;
+        // the desktop that takes the removed one's place moved up/down the grid: it slides from its old place. When the
+        // previous desktop stays in its row (the last desktop was removed), the view slides from the old desktop's row.
+        const QPointF fromPos = moved != QPointF(0, 0) ? newPos - moved : pending.oldPos;
+        auto slideScreenResult = m_slideEffectScreens.tryEmplace(output, this, output);
+        slideScreenResult.iterator->startRemovalAnimation(fromPos, pending.current, pending.with);
+        effects->setActiveFullScreenEffect(this);
+        started = true;
+    }
+    if (!started && m_pendingRemovals.isEmpty()) {
+        finishedSwitching();
+    }
+}
+
+void DesktopSwitchScreen::startRemovalAnimation(const QPointF &fromPos, VirtualDesktop *current, EffectWindow *with)
+{
+    startAnimation(fromPos, QPointF(), current, with, false);
+}
+
+void DesktopSwitchScreen::desktopLayoutChanged(VirtualDesktop *current)
+{
+    if (m_state != State::ActiveAnimation) {
+        return;
+    }
+    // a new desktop changes the grid's shape (its rows are set to the desktop count after the switch begins): keep the
+    // animation going from where it is now to the current desktop's place in the new grid
+    startAnimation(visualPosition(), animVelocity(), current, m_movingWindow, m_animGesture);
 }
 
 void DesktopSwitchScreen::desktopChanged(VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with)

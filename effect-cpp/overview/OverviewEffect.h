@@ -30,6 +30,7 @@
 #include <unordered_map>
 #include <QStringList>
 #include <QTimer>
+#include <QFileSystemWatcher>
 #include <QVariantMap>
 
 namespace KWin
@@ -60,6 +61,17 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(int backdropBlurRadius READ backdropBlurRadius NOTIFY optionsChanged)
     // the corner radius of the normal view (the Kiri setting), in layout px
     Q_PROPERTY(qreal cornerRadius READ cornerRadius NOTIFY optionsChanged)
+    // KDE-Rounded-Corners (ShapeCorners) effect settings, emulated by the tiles when it is loaded
+    Q_PROPERTY(bool shapeLoaded READ shapeLoaded NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap shapeActive READ shapeActive NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap shapeInactive READ shapeInactive NOTIFY optionsChanged)
+    // bumped when the Glass blur/tint settings (Effect-blurplus) changed: blurPasses() depends on it
+    Q_PROPERTY(int blurRevision READ blurRevision NOTIFY blurChanged)
+    // bumped when an output's blending color space changes: screenColor() depends on it
+    Q_PROPERTY(int colorRevision READ colorRevision NOTIFY optionsChanged)
+    // true while KWin renders the scene into an SDR/sRGB offscreen target (screencast, screenshot): the overview then
+    // mirrors the desktop's Glass grading in that sRGB encoding instead of the output's HDR blending space
+    Q_PROPERTY(bool targetSrgb READ targetSrgb NOTIFY targetSpaceChanged)
     // overviewDesktopCornerRadius: the desktops' corners, in pixels of the normal view (0: square)
     Q_PROPERTY(qreal desktopCornerRadius READ desktopCornerRadius NOTIFY optionsChanged)
     Q_PROPERTY(qreal shadowSoftness READ shadowSoftness NOTIFY optionsChanged)
@@ -84,7 +96,13 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(QColor borderActiveColor READ borderActiveColor NOTIFY optionsChanged)
     Q_PROPERTY(QColor borderInactiveColor READ borderInactiveColor NOTIFY optionsChanged)
     Q_PROPERTY(QColor hintColor READ hintColor NOTIFY optionsChanged)
+    Q_PROPERTY(bool insertHintEnabled READ insertHintEnabled NOTIFY optionsChanged)
+    Q_PROPERTY(bool metaHeld READ metaHeld NOTIFY metaHeldChanged)
     Q_PROPERTY(bool closing READ isClosing NOTIFY closingChanged)
+    // true while the scene is running (opening, open, the closing animation, or held for the hand-over); false once closed
+    Q_PROPERTY(bool running READ isRunning NOTIFY activeChanged)
+    // true while the overview is open or opening (including a gesture); false as soon as closing starts
+    Q_PROPERTY(bool expanded READ isExpanded NOTIFY closingChanged)
     // window id -> rect where kiri_motion paints it at the moment the overview opens (see acquire())
     Q_PROPERTY(QVariantMap startRects READ startRects NOTIFY startRectsChanged)
     // KWin's seat has a drag-and-drop going on (a file, text, ... dragged between clients)
@@ -116,23 +134,35 @@ public:
     bool backdropBlur() const { return m_backdropBlur; }
     int backdropBlurRadius() const { return m_backdropBlurRadius; }
     qreal cornerRadius() const { return m_cornerRadius; }
+    bool shapeLoaded() const { return m_shape.loaded; }
+    QVariantMap shapeActive() const { return m_shapeActive; }
+    QVariantMap shapeInactive() const { return m_shapeInactive; }
+    int blurRevision() const { return m_blurRevision; }
+    int colorRevision() const { return m_colorRevision; }
+    bool targetSrgb() const { return m_targetSrgb; }
     qreal desktopCornerRadius() const { return m_desktopCornerRadius; }
     // How the normal view draws one window: {blur: a blur effect blurs what is behind it, round: it has rounded corners
-    // (not full screen or maximized)}
+    // (not full screen or maximized), outline: the rounded-corners effect draws an outline, shape: ShapeCorners applies}
     Q_INVOKABLE QVariantMap tileLook(const QString &windowId);
     // the passes of the blur effect's blur behind windows: {iterations, offset, saturation, noise} (see BlurMatch::passes)
     Q_INVOKABLE QVariantMap blurPasses() const;
+    // the color space conversion between the QML scene (sRGB, as KWin's ColorDescription::sRGB encodes it) and the
+    // output's blending space, where KWin's effects (Glass, ShapeCorners) do their color math. The tiles convert to it
+    // before applying the glass color matrix/tint and back afterwards, so HDR output looks like the real desktop.
+    Q_INVOKABLE QVariantMap screenColor(const QString &outputName) const;
     // niri's window-movement spring, with which the normal view fades a dragged window: its value (1 to 0) `ms` after the
     // start, and how long it lasts in ms (0 when animations are off)
     Q_INVOKABLE double moveCurve(double ms) const;
     Q_INVOKABLE double moveDuration() const;
     // the length in ms of niri's window-close animation: a tile fades out and shrinks while it runs
     Q_INVOKABLE double closeDuration() const;
+    // the length in ms of niri's workspace-switch spring
+    Q_INVOKABLE double workspaceDuration() const;
     // the window is closed (or gone): its tile plays the close animation instead of just vanishing
     Q_INVOKABLE bool windowGone(const QString &windowId) const;
     // Animations for the tiles: window-movement (kind 0) or window-resize (kind 1) springs from `from` to `to`; a retarget restarts
     // from the current value at rest, exactly like niri's animate_move_*_from and kiri_motion do. Kind 2 is window-open and kind 3
-    // window-close (their curves and lengths, from `from` to `to`).
+    // window-close (their curves and lengths, from `from` to `to`); kind 4 is the workspace-switch spring.
     // The handle is -1 when the animation is off (jump), and must be freed when done.
     Q_INVOKABLE int glideStart(int kind, double from, double to);
     // the value and whether it is at rest, on the effect's animation clock (the one the view's scroll spring runs on, so a tile
@@ -163,22 +193,26 @@ public:
     QColor borderActiveColor() const { return m_borderActive; }
     QColor borderInactiveColor() const { return m_borderInactive; }
     QColor hintColor() const { return m_hintColor; }
+    bool insertHintEnabled() const { return m_insertHintEnabled; }
+    bool metaHeld() const { return m_metaHeld; }
     bool isClosing() const { return !m_open; }
+    bool isExpanded() const { return m_open || m_gesture; }
     QVariantMap startRects() const { return m_startRects; }
     void setSearchText(const QString &text);
     bool seatDrag() const { return m_seatDrag; }
     QVariantMap drag() const { return m_drag; }
 
     void prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL) override;
-    // the settings page sends no kconfig change notification (see ReconfigureEffects.h): this is how a new animation setting arrives
-    void reconfigure(ReconfigureFlags) override
-    {
-        loadHotCorner();
-        NiriAnim::reload();
-    }
+    // the settings page sends no kconfig change notification (see ReconfigureEffects.h): this is how a new animation or
+    // theme setting arrives; reload everything read from kwinrc and tell the scene (glass tint, ShapeCorners outlines)
+    void reconfigure(ReconfigureFlags) override;
     void postPaintScreen() override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL) override;
     int requestedEffectChainPosition() const override { return 70; }
+    // The overview covers the whole screen, so leave direct scanout to the real desktop: scanout of the overview view
+    // itself did not keep its thumbnails updating while nothing else changed (a playing video stayed frozen until the
+    // pointer moved). Compositing the scene each frame while the overview runs keeps them in step with the windows.
+    bool blocksDirectScanout() const override { return isRunning(); }
     // QuickSceneEffect takes every touch while it holds views, and the cached views of a closed overview stay (see warm()):
     // only a running overview, or a finger that went down while it was open, may take touches (issue 134)
     bool touchDown(qint32 id, const QPointF &pos, std::chrono::microseconds time) override;
@@ -239,10 +273,15 @@ public Q_SLOTS:
     // `output` is the name of the screen the overview scene belongs to; the events sent to the script carry it as "o"
     void activateWindow(const QString &windowId, const QString &desktopId, int desktopIndex, const QString &output);
     void activateDesktop(int desktopIndex, const QString &output);
+    void removeDesktop(const QString &desktopId, const QString &output);
+    void noteKeyboardModifiers(Qt::KeyboardModifiers modifiers);
     void dragStarted(const QString &windowId, const QString &output);
     void dragCancelled(const QString &windowId, const QString &output);
     void dropWindow(const QString &windowId, const QString &desktopId, int column, int tile, const QString &output);
     void dropFloating(const QString &windowId, const QString &desktopId, qreal x, qreal y, const QString &output);
+    // dropped past the first/last desktop: `edge` -1 creates a desktop above, 1 below the last
+    void dropWindowNew(const QString &windowId, int edge, const QString &output);
+    void dropFloatingNew(const QString &windowId, int edge, qreal x, qreal y, const QString &output);
     void goToDesktop(int index, const QString &output);
     void stepDesktop(int direction, const QString &output);
     void scrollView(const QString &desktopId, qreal delta, const QString &output, bool gesture = false);
@@ -274,10 +313,13 @@ public Q_SLOTS:
     QVariantMap dropTarget() const { return m_dropTarget; }
 
 Q_SIGNALS:
+    void activeChanged();
+    void targetSpaceChanged();
     void touchBegan();
     void touchMoved();
     void touchEnded(bool cancelled);
     void pointerChanged();
+    void metaHeldChanged();
     void leftHeldChanged();
     void seatDragChanged();
     void dragChanged();
@@ -289,6 +331,7 @@ Q_SIGNALS:
     void startRectsChanged();
     void searchTextChanged();
     void optionsChanged();
+    void blurChanged();
     // a window's frame or shadow changed: its tile's crop needs another look
     void windowLookChanged(const QString &windowId);
     // a window was closed: its tile plays the close animation at once
@@ -297,6 +340,7 @@ Q_SIGNALS:
     void glideTick();
 
 private:
+    void invokeAction(const QString &action, bool pointer);
     int m_generation = KiriDBus::newGeneration();
     struct Scroll
     {
@@ -361,6 +405,42 @@ private:
     qreal m_cornerRadius = 0;
     qreal m_desktopCornerRadius = 0;
     BlurMatch m_blur;
+    struct ShapeOutline
+    {
+        double thickness = 0;
+        QColor color1 = QColor(Qt::transparent);
+        QColor color2 = QColor(Qt::transparent);
+        double angle = 0;
+    };
+    struct ShapeStyle
+    {
+        bool loaded = false;
+        double activeRadius = 20, inactiveRadius = 20;
+        bool useSquircle = true;
+        double squircleBlend = 0.55;
+        bool includeNormal = true, includeDialogs = true;
+        QStringList inclusions, exclusions;
+        bool disableRoundTile = true, disableOutlineTile = true;
+        bool disableRoundMaximize = true, disableOutlineMaximize = true;
+        bool disableRoundFullScreen = true, disableOutlineFullScreen = true;
+        ShapeOutline active[3]; // primary, second, outer
+        ShapeOutline inactive[3];
+    };
+    ShapeStyle m_shape;
+    QVariantMap m_shapeActive, m_shapeInactive;
+    QVariantMap m_blurPasses;
+    int m_blurRevision = 0;
+    int m_colorRevision = 0;
+    bool m_targetSrgb = false;
+    void loadShapeCorners();
+    void refreshBlurPasses();
+    void syncThemeIfChanged();
+    qint64 m_themeStamp = -1;
+    QVariantMap shapeMap(bool active) const;
+    bool shapeExcluded(const EffectWindow *w, bool &included) const;
+    bool shapeIsMaximized(const EffectWindow *w) const;
+    bool shapeIsTiled(const EffectWindow *w) const;
+    static bool shapeHasOutline(const ShapeOutline outlines[3]);
     qreal m_shadowSoftness = 40, m_shadowSpread = 10, m_shadowOffsetX = 0, m_shadowOffsetY = 10;
     QColor m_shadowColor = QColor(0, 0, 0, 0x50);
     bool m_winShadowOn = false, m_winShadowBehind = false;
@@ -375,6 +455,8 @@ private:
     QColor m_borderActive = QColor(0xff, 0xc8, 0x7f);
     QColor m_borderInactive = QColor(0x50, 0x50, 0x50);
     QColor m_hintColor = QColor(127, 200, 255, 128);
+    bool m_insertHintEnabled = true;
+    bool m_metaHeld = false;
     // niri's hot-corners: top-left, top-right, bottom-left, bottom-right
     bool m_corners[4] = {true, false, false, false};
     bool m_cornersOn = true; // the global hot-corners are not off
@@ -390,8 +472,9 @@ private:
     std::vector<OutputOptions> m_outputs;
     const OutputOptions *optionsOf(const QString &outputName) const;
     void flushPointer();
-    void pointerMoved(const QPointF &pos, const QPointF &, Qt::MouseButtons buttons, Qt::MouseButtons, Qt::KeyboardModifiers, Qt::KeyboardModifiers);
+    void pointerMoved(const QPointF &pos, const QPointF &, Qt::MouseButtons buttons, Qt::MouseButtons, Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers);
     KConfigWatcher::Ptr m_watcher;
+    QFileSystemWatcher *m_themeWatcher = nullptr;
     KConfigWatcher::Ptr m_animWatch;
     KConfigWatcher::Ptr m_colorWatcher;
     QTimer m_colorReload;

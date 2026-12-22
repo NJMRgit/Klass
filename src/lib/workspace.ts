@@ -116,7 +116,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     });
 
     manager.connect(Workspace.currentActivityChanged, () => {
-        world.do(() => {}); // re-arrange desktop
+        world.do(clientManager => clientManager.onActivityChanged()); // move all-activity windows, re-arrange desktop
     });
 
     manager.connect(Workspace.screensChanged, () => {

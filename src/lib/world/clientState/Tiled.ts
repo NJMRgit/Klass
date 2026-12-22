@@ -319,7 +319,7 @@ namespace ClientState {
                                 resizeNeighbor,
                             );
                         }
-                        if (!resizeStepped && newGeometry.height !== oldGeometry.height) {
+                        if (!resizeStepped && newGeometry.height !== oldGeometry.height && window.column.canAdjustHeight()) {
                             // like niri: the dragged window gets the height under the pointer, the rest shares what is left
                             const top = newGeometry.y !== oldGeometry.y;
                             if (!(top && window.column.isTopWindow(window))) {
@@ -457,7 +457,7 @@ namespace ClientState {
             }
         }
 
-        private static moveWindowToGrid(window: Window, grid: Grid) {
+        public static moveWindowToGrid(window: Window, grid: Grid) {
             if (grid === window.column.grid) {
                 // window already on the given grid
                 return;

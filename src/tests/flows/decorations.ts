@@ -41,6 +41,14 @@ tests.register("Decorations: settings, tab indicator geometry, window overrides"
     Assert.equal(json.focusRingActiveColor, "#7fc8ff");
     Assert.equal(json.tabIndicatorGapsBetweenTabs, 0);
     Assert.equal(json.niriConfig, undefined);
+    Assert.equal(json.insertHintEnabled, true);
+    // the effects read the held focus/edge-scroll key and focus-follows-mouse from here too
+    setRingConfig(Object.assign({}, config, { focusFollowsMouse: true, focusFollowsMouseModifier: "Meta", insertHintEnabled: false }));
+    const focusJson = JSON.parse(lastDecorationsConfigJson);
+    Assert.equal(focusJson.focusFollowsMouse, true);
+    Assert.equal(focusJson.focusFollowsMouseModifier, "Meta");
+    Assert.equal(focusJson.insertHintEnabled, false);
+    setRingConfig(config);
 
     const { workspaceMock } = init(getDefaultConfig());
     const [a] = workspaceMock.createClients(1);

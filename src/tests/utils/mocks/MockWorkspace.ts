@@ -127,6 +127,16 @@ class MockWorkspace {
         this.desktopsChanged.fire();
     }
 
+    public moveDesktop(desktop: KwinDesktop, position: number) {
+        const index = this.desktops.indexOf(desktop);
+        if (index < 0 || position < 0 || position >= this.desktops.length || index === position) {
+            return;
+        }
+        this.desktops.splice(index, 1);
+        this.desktops.splice(position, 0, desktop);
+        this.desktopsChanged.fire();
+    }
+
     private readonly removedDesktops = new Set<KwinDesktop>();
 
     public removeDesktop(desktop: KwinDesktop) {
@@ -138,7 +148,8 @@ class MockWorkspace {
         // KWin deletes the desktop before it says so: its properties are gone when the signal handlers run
         (desktop as any).id = undefined;
         this.removedDesktops.add(desktop);
-        const fallback = this.desktops[Math.max(0, index - 1)];
+        // like KWin: the desktop below takes its place, or the last one above if there is none below
+        const fallback = this.desktops[Math.min(index, this.desktops.length - 1)];
         const moveWindows = () => {
             for (const window of this.windows) {
                 if (window.desktops.includes(desktop)) {

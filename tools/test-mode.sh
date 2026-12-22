@@ -1882,7 +1882,7 @@ time_is() { # factor: every effect has this time factor
 if [ "$GON" = 1 ]; then
 for _eff in kiri_decorations kiri_motion kiri_swipe kiri_overview kiri_desktop_switch; do wait_effect $_eff; done
 anim_texts="off|linear 300|ease-out-quad 120|ease-out-cubic 250|ease-out-expo 150|cubic-bezier 400 0.25 0.1 0.25 1|spring 0.4 600 0.0001|spring 1 800 0.0001|spring 3 1000 0.0001"
-for _key in animWindowOpen animWindowClose animWindowMovement animWindowResize animHorizontalViewMovement animWorkspaceSwitch animOverviewOpenClose; do
+for _key in animWindowOpen animWindowClose animWindowMovement animWindowResize animOverlayOpen animOverlayClose animOverlayMovement animOverlayResize animHorizontalViewMovement animWorkspaceSwitch animOverviewOpenClose; do
     _lazy_bad=0 _reconf_bad=0
     _IFS=$IFS; IFS='|'
     for _text in $anim_texts; do

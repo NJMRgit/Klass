@@ -12,6 +12,7 @@
 #include <KGlobalShortcutInfo>
 #include <KKeySequenceWidget>
 #include "KeyNone.h"
+#include "ThemePanel.h"
 #include <KPluginFactory>
 #include <KSharedConfig>
 
@@ -284,12 +285,18 @@ public:
     void load() override
     {
         KCModule::load();
+        if (m_themePanel) {
+            m_themePanel->load();
+        }
         refreshAll();
         refreshKeyHints();
     }
 
     void save() override
     {
+        if (m_themePanel) {
+            m_themePanel->save();
+        }
         const auto unbound = KeyNone::unboundBeforeSave(emptyKeyItems());
         KCModule::save();
         KeyNone::restoreNone(unbound, m_loader);
@@ -298,6 +305,10 @@ public:
         // a reset to the defaults can leave the group empty: that is deliberate, so install.sh must not bring the old settings back
         auto rc = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
         rc->reparseConfiguration();
+        // Shared theme colours (Glass tint, Round-Corners outline/shadow) live in other kwinrc
+        // groups. Refresh those effects now that the file has been reparsed, so their colours
+        // change in the same Apply as Kiri's own effects.
+        ReconfigureEffects::sendExternal();
         if (rc->group(QStringLiteral("Script-") + m_id).keyList().isEmpty()) {
             SettingsBackup::clear();
         } else {
@@ -411,6 +422,12 @@ private:
         }
         layout->addWidget(form);
         m_form = form;
+        // sttm's mode editor, folded in as the Theme tab. Add it before the page arrays are sized
+        // below so the reset-button and page bookkeeping cover it too.
+        if (auto *themeTabs = form->findChild<QTabWidget *>()) {
+            m_themePanel = new ThemePanel(this);
+            themeTabs->addTab(m_themePanel->widget(), tr("Theme"));
+        }
         qApp->installEventFilter(this); // the wheel guard (see eventFilter); one filter covers the widgets the editors create later too
         for (QWidget *w : form->findChildren<QWidget *>()) {
             if (isWheelGuarded(w)) {
@@ -1236,6 +1253,10 @@ private:
         swapInLineEditor(form, "animWindowClose", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); });
         swapInLineEditor(form, "animWindowMovement", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
         swapInLineEditor(form, "animWindowResize", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
+        swapInLineEditor(form, "animOverlayOpen", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("ease-out-expo 150")); });
+        swapInLineEditor(form, "animOverlayClose", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); });
+        swapInLineEditor(form, "animOverlayMovement", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
+        swapInLineEditor(form, "animOverlayResize", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
         swapInLineEditor(form, "animHorizontalViewMovement", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
         swapInLineEditor(form, "animWorkspaceSwitch", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 1000 0.0001")); });
         swapInLineEditor(form, "animOverviewOpenClose", [](QLineEdit *text) { return new KiriAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
@@ -2113,6 +2134,7 @@ private:
     bool m_workScheduled = false;
     QWidget *m_form = nullptr;
     QUiLoader *m_uiLoader = nullptr;
+    ThemePanel *m_themePanel = nullptr;
     // the Shortcuts tab is loaded after the others (see createUi); this is its file until then
     QByteArray m_shortcutsUi;
     QWidget *m_shortcutsHolder = nullptr;

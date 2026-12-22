@@ -59,14 +59,40 @@ class DynamicDesktops {
         return this.named.has(kwinDesktop.id);
     }
 
-    // niri's has_windows_or_name, negated; windows Kiri does not manage count too
-    private isEmpty(kwinDesktop: KwinDesktop) {
-        if (this.named.has(kwinDesktop.id) || this.isOccupied(kwinDesktop)) {
-            return false;
+    private hasWindows(kwinDesktop: KwinDesktop) {
+        if (this.isOccupied(kwinDesktop)) {
+            return true;
         }
-        return !Workspace.windows.some(kwinClient => !this.gone.has(kwinClient) &&
+        return Workspace.windows.some(kwinClient => !this.gone.has(kwinClient) &&
             (kwinClient.normalWindow || kwinClient.dialog) && !kwinClient.desktopWindow && !kwinClient.dock &&
             kwinClient.desktops.length > 0 && kwinClient.desktops.includes(kwinDesktop));
+    }
+
+    // niri's has_windows_or_name, negated; windows Kiri does not manage count too
+    private isEmpty(kwinDesktop: KwinDesktop) {
+        return !this.named.has(kwinDesktop.id) && !this.hasWindows(kwinDesktop);
+    }
+
+    // a desktop with no windows, whatever its name (the overview offers to remove these)
+    public hasNoWindows(kwinDesktop: KwinDesktop) {
+        return !this.hasWindows(kwinDesktop);
+    }
+
+    // removes an existing desktop; the last one stays, KWin refuses to remove it too. A desktop with windows is
+    // evacuated by KWin to the neighbouring one, like KWin's own Remove Desktop action.
+    public removeDesktop(kwinDesktop: KwinDesktop) {
+        const desktops = Workspace.desktops;
+        if (desktops.length <= 1 || !desktops.includes(kwinDesktop)) {
+            return false;
+        }
+        this.named.delete(kwinDesktop.id);
+        if (this.reserved !== null && this.reserved.id === kwinDesktop.id) {
+            this.reserved = null;
+        }
+        this.touched = true;
+        Workspace.removeDesktop(kwinDesktop);
+        this.renumber();
+        return true;
     }
 
     public onWindowRemoved(kwinClient: KwinClient) {
@@ -317,14 +343,19 @@ class DynamicDesktops {
     }
 
 
-    // niri's move-workspace-up/down, emulated: KWin cannot reorder desktops, so the neighbour is replaced by a new
-    // desktop with its name on the other side
+    // niri's move-workspace-up/down: KWin 6.8 moves the desktop itself; older KWin cannot reorder desktops, so there the
+    // neighbour is replaced by a new desktop with its name on the other side
     public moveCurrent(desktopManager: DesktopManager, step: 1 | -1) {
         const desktops = Workspace.desktops;
         const index = desktops.indexOf(Workspace.currentDesktop);
         const neighborIndex = index + step;
         if (index < 0 || neighborIndex < 0 || neighborIndex >= desktops.length) {
             return false;
+        }
+        if (typeof Workspace.moveDesktop === "function") {
+            Workspace.moveDesktop(Workspace.currentDesktop, neighborIndex);
+            this.renumber();
+            return true;
         }
         const neighbor = desktops[neighborIndex];
         const before = new Set(desktops);
@@ -397,6 +428,28 @@ class DynamicDesktops {
         const made = desktops[Math.min(index, desktops.length - 1)];
         this.reserved = { id: made.id, until: Date.now() + 3000 };
         return Math.min(index, desktops.length - 1);
+    }
+
+    // a window dropped past the first/last desktop in the overview: a real desktop at that end, reserved so that the
+    // dynamic cleanup cannot remove it before the window is moved onto it
+    public createDesktopAtEdge(above: boolean): KwinDesktop | null {
+        const index = above ? 0 : Workspace.desktops.length;
+        const wasSuspended = this.suspended;
+        this.suspended = true;
+        let made: KwinDesktop | undefined;
+        try {
+            Workspace.createDesktop(index, DynamicDesktops.freeName());
+            this.touched = true;
+            made = Workspace.desktops[index];
+            this.renumber();
+        } finally {
+            this.suspended = wasSuspended;
+        }
+        if (made === undefined) {
+            return null;
+        }
+        this.reserved = { id: made.id, until: Date.now() + 3000 };
+        return made;
     }
 }
 

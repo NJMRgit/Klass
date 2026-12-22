@@ -1,8 +1,9 @@
 /*
     Kiri motion: niri's window animations for KWin. Windows that Kiri moves and resizes follow niri's
     window-movement / window-resize springs, new windows open and closing windows close with niri's
-    window-open / window-close animations, and a resized window shows its old contents cross-faded into the new
-    ones like niri does. License: GPL-3.0-or-later; the maths is niri's (see NiriAnim.h).
+    window-open / window-close animations, and a resized window's live contents scale with it on the
+    resize spring (no old-picture cross-fade snapshot, which showed double-image ghosting).
+    License: GPL-3.0-or-later; the maths is niri's (see NiriAnim.h).
 */
 
 #pragma once
@@ -48,17 +49,21 @@ struct WindowState
     QSizeF sizeFrom;
     double resizeStart = 0;
     bool resizing = false;
+    // where the cross-fade already was when a running resize was retargeted (0 on a fresh resize): the new
+    // resize animation continues the fade from there instead of jumping back to the old picture
+    double resizeFadeFrom = 0;
     bool snapshot = false;
     double snapshotSince = 0; // when it was taken; a snapshot nobody used for a while is dropped
-    double lastRequest = -1;
-    int requestStreak = 0;
 
     // open (150 ms ease-out-expo) and close (150 ms ease-out-quad)
     double openStart = -1;
     bool openHold = false; // a new window is not painted until Kiri has placed it
     bool openAsked = false; // Kiri asked for a geometry while it was held
     bool lateCommit = false; // the hold ran out before the client committed that geometry: its arrival is the placement, not a move
+    bool openFadeOnly = false; // an overlay set to fade only: open with opacity, no scale
+    bool openDeferred = false; // an overlay added under the overview: held until the overview hands the screen back
     double closeStart = -1;
+    bool closeFadeOnly = false; // an overlay set to fade only: close with opacity, no scale
     std::optional<QPointF> zoomCenter; // a transient of a closing window zooms about the parent's centre, not its own
     std::optional<NiriAnim::Spring> closeSpring; // a close that continues a gesture preview (previewRelease): the spring that drove it, started at closeStart
     std::optional<KWin::EffectWindowDeletedRef> deletedRef;
@@ -68,10 +73,6 @@ struct WindowState
     QString windowClass;
 
     double created = 0;
-    double lastChange = -1;
-    double streamStart = 0; // when the current chain of closely spaced changes began
-    int streak = 0;
-    QSizeF lastSize;
 };
 
 class Effect final : public KWin::CrossFadeEffect
@@ -149,6 +150,7 @@ private:
     QHash<KWin::EffectWindow *, WindowState> m_windows;
     std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now();
     double m_frameTime = 0;
+    bool m_screencastPass = false; // the pass being painted is a screencast's, not the output's
     bool m_capturing = false;
     double m_speed = 1;
     KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-kiri])

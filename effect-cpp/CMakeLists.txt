@@ -67,6 +67,10 @@ add_subdirectory(motion)
 add_subdirectory(swipe)
 add_subdirectory(mirror)
 add_subdirectory(overview)
+# Glass (blur, plugin id glassfix) and Rounded Corners (ShapeCorners, plugin id kwin4_effect_shapecorners)
+# are built and installed by Kiri; their kwinrc groups stay [Effect-blurplus] and [Round-Corners].
+add_subdirectory(glass)
+add_subdirectory(rounded)
 add_subdirectory(config)
 add_subdirectory(shaders)
 

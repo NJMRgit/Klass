@@ -14,6 +14,8 @@ class Column {
     public tiledFromFloating = false; // the window-tile-* actions tiled it from floating: window-tile-down floats it again
     private width: number; // TODO: increase column width to contain transients
     private presetIndex: number|undefined;
+    // the index into the configured (ordered) preset list, while presetIndex is an index into the sorted resizer list
+    private presetOrderIndex: number|undefined;
     private presetWidth: number|undefined;
     private readonly windows: LinkedList<Window>;
     private tabbed: boolean;
@@ -70,6 +72,7 @@ class Column {
             const width = fixed ? fromWidth : Math.round((fromWidth + gap) / (fromAreaWidth + gap) * (area.width + gap) - gap);
             this.setWidth(width, true, true);
             this.presetIndex = undefined;
+            this.presetOrderIndex = undefined;
             this.presetWidth = undefined;
             this.fixedWidth = fixed;
         }
@@ -229,6 +232,7 @@ class Column {
         }
         if (!keepPreset) {
             this.presetIndex = undefined;
+            this.presetOrderIndex = undefined;
             this.presetWidth = undefined;
         }
         if (width === this.width) {
@@ -249,11 +253,22 @@ class Column {
 
     public setPresetIndex(index: number, widths: number[]) {
         this.presetIndex = index >= 0 && index < widths.length ? index : undefined;
+        this.presetOrderIndex = undefined;
         this.presetWidth = this.presetIndex === undefined ? undefined : widths[this.presetIndex];
+    }
+
+    // like setPresetIndex, but also remembers the index in the configured preset order (which can differ from the sorted one)
+    public setPresetCycleIndex(index: number, widths: number[]) {
+        this.setPresetIndex(index, widths);
+        this.presetOrderIndex = this.presetIndex === undefined ? undefined : index;
     }
 
     public getPresetIndex() {
         return this.fillsWidth() ? undefined : this.presetIndex;
+    }
+
+    public getPresetOrderIndex() {
+        return this.fillsWidth() ? undefined : this.presetOrderIndex;
     }
 
     // the width of the last preset; the client may have snapped to a smaller one
@@ -275,10 +290,11 @@ class Column {
             gap: this.grid.config.gapsInnerHorizontal,
             beforeMaximize: this.widthBeforeMaximize,
             presetIndex: this.getPresetIndex(),
+            presetOrderIndex: this.getPresetOrderIndex(),
         };
     }
 
-    public restoreWidth(saved: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number }, keepPreset: boolean) {
+    public restoreWidth(saved: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number, presetOrderIndex?: number }, keepPreset: boolean) {
         const area = this.grid.desktop.tilingArea.width;
         const gap = this.grid.config.gapsInnerHorizontal;
         // a share of the area stays a share (the same formula as when a column goes to an output of another size)
@@ -292,6 +308,7 @@ class Column {
         this.widthBeforeMaximize = saved.beforeMaximize === undefined ? undefined : resolve(saved.beforeMaximize);
         if (keepPreset && saved.presetIndex !== undefined) {
             this.presetIndex = saved.presetIndex;
+            this.presetOrderIndex = saved.presetOrderIndex;
             this.presetWidth = this.width;
         }
     }
@@ -303,6 +320,7 @@ class Column {
 
     public updateWidth() {
         this.presetIndex = undefined;
+        this.presetOrderIndex = undefined;
         this.presetWidth = undefined;
         let minErr = Infinity;
         let closestPreferredWidth = this.width;
@@ -353,7 +371,7 @@ class Column {
     public onUserResizeRequested(window: Window, requested: QmlRect, previous: QmlRect, leftEdge: boolean) {
         const width = clamp(requested.width, this.getMinWidth(), this.getMaxWidth());
         this.userResizeTarget = { window: window, width: width, leftEdge: leftEdge };
-        if (requested.height !== previous.height) {
+        if (requested.height !== previous.height && this.canAdjustHeight()) {
             // like niri: the dragged window gets the height under the pointer, the rest shares what is left
             const top = requested.y !== previous.y;
             if (!(top && this.isTopWindow(window))) {
@@ -364,10 +382,16 @@ class Column {
         if (this.tabbed || window.height <= 0) {
             return requested;
         }
-        const height = Math.min(requested.height, window.height);
         const clampedWidth = width; // never below the minimum either: a client that is told less keeps the smaller frame until release
-        const y = requested.y !== previous.y ? requested.y + requested.height - height : requested.y;
         const x = leftEdge ? requested.x + requested.width - clampedWidth : requested.x;
+        if (!this.canAdjustHeight()) {
+            // the height of a lone window (or a tab) is the column's: only the width follows the pointer
+            const height = window.height;
+            const y = requested.y !== previous.y ? requested.y + requested.height - height : requested.y;
+            return Qt.rect(x, y, clampedWidth, height);
+        }
+        const height = Math.min(requested.height, window.height);
+        const y = requested.y !== previous.y ? requested.y + requested.height - height : requested.y;
         return Qt.rect(x, y, clampedWidth, height);
     }
 
@@ -380,6 +404,9 @@ class Column {
     }
 
     public tradeWindowHeight(window: Window, heightDelta: number, top: boolean) {
+        if (!this.canAdjustHeight()) {
+            return;
+        }
         const otherWindow = top ? this.windows.getPrev(window) : this.windows.getNext(window);
         if (otherWindow === null) {
             return;
@@ -468,6 +495,12 @@ class Column {
 
     public isTabbed() {
         return this.tabbed;
+    }
+
+    // height is split between the windows of a column: there is nothing to adjust in a column that shows one window
+    // (or in a tabbed column, where the shown tab always fills the column)
+    public canAdjustHeight() {
+        return !this.tabbed && this.getWindowCount() > 1;
     }
 
     public setTabbed(tabbed: boolean) {

@@ -37,6 +37,8 @@ interface Workspace {
     setCurrentDesktopForScreen?(desktop: KwinDesktop, output: Output): void;
     createDesktop(position: number, name: string): void;
     removeDesktop(desktop: KwinDesktop): void;
+    // KWin 6.8 and later
+    moveDesktop?(desktop: KwinDesktop, position: number): void;
 }
 
 const enum ClientAreaOption {

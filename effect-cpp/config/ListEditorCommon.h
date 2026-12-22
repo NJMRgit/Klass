@@ -188,6 +188,7 @@ inline const QList<Named> &actionTable()
         {"desktop-previous", QT_TR_NOOP("Desktop: go to previous")},
         {"desktop-move-down", QT_TR_NOOP("Desktop: move down")},
         {"desktop-move-up", QT_TR_NOOP("Desktop: move up")},
+        {"desktop-remove", QT_TR_NOOP("Desktop: remove the current desktop")},
         {"column-move-to-new-desktop-below", QT_TR_NOOP("Move column to a new desktop below this one")},
         {"column-move-to-new-desktop-above", QT_TR_NOOP("Move column to a new desktop above this one")},
         {"window-move-to-new-desktop-below", QT_TR_NOOP("Move window to a new desktop below this one")},

@@ -16,7 +16,7 @@ function loadConfig(): Config {
 function decorationsConfig(config: Config) {
     const out: Record<string, any> = {};
     for (const [name, value] of Object.entries(resolveTabIndicator(config))) {
-        if (/^(cornerRadius|tiledState|focusRing|border|shadow|insertHint|tabIndicator|fullscreenBackdropColor|backgroundColor|pointerBinds|overview(Zoom|Backdrop|Shadow|Desktop))/.test(name)) {
+        if (/^(cornerRadius|tiledState|focusRing|focusFollowsMouse|border|shadow|insertHint|tabIndicator|fullscreenBackdropColor|backgroundColor|pointerBinds|overview(Zoom|Backdrop|Shadow|Desktop))/.test(name)) {
             out[name] = value;
         }
     }
@@ -719,12 +719,19 @@ class Kiri {
         setRingConfig(config);
         this.configJson = JSON.stringify(config);
         this.world = world;
-        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from)) : null;
+        this.focusFollowsMouse = null;
+        this.setFocusFollowsMouse(config);
         this.edgeScroll = this.makeEdgeScroll(config);
     }
 
+    private setFocusFollowsMouse(config: Config) {
+        this.focusFollowsMouse?.destroy();
+        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.focusFollowsMouseShortcutDelay) : null;
+        this.world.focusFollowsMouse = this.focusFollowsMouse;
+    }
+
     private makeEdgeScroll(config: Config) {
-        return config.edgeScroll ? new EdgeScroll(dx => this.world.edgeScrollStep(dx), () => this.world.isScrollBusy(), config.edgeScrollDelay, config.edgeScrollRepeat, config.edgeScrollInner) : null;
+        return config.edgeScroll ? new EdgeScroll(dx => this.world.edgeScrollStep(dx), () => this.world.isScrollBusy(), config.edgeScrollDelay, config.edgeScrollRepeat, config.edgeScrollInner, config.focusFollowsMouseModifier) : null;
     }
 
     public gestureScroll(amount: number) {
@@ -782,14 +789,14 @@ class Kiri {
             this.world = new World(config, keyBindings, layout);
             this.config = config;
             this.configJson = configJson;
-            this.focusFollowsMouse?.destroy();
-            this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from)) : null;
+            this.setFocusFollowsMouse(config);
             this.edgeScroll?.destroy();
             this.edgeScroll = this.makeEdgeScroll(config);
             setRingConfig(config);
         } catch (error: any) {
             log("failed to apply the new settings, going back to the old ones:", error, error.stack);
             this.world = new World(this.config, keyBindings, layout);
+            this.world.focusFollowsMouse = this.focusFollowsMouse;
         }
         return true;
     }
@@ -837,6 +844,7 @@ class Kiri {
     public destroy() {
         this.focusFollowsMouse?.destroy();
         this.focusFollowsMouse = null;
+        this.world.focusFollowsMouse = null;
         this.edgeScroll?.destroy();
         this.edgeScroll = null;
         this.world.destroy();

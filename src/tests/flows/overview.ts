@@ -65,6 +65,53 @@ tests.register("Overview: stacked windows and the other desktop", 1, () => {
     Assert.equal(layout.desktops[1].cols.length, 0);
 });
 
+tests.register("Overview: removing a focused empty desktop hands over below, else above", 2, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = false;
+    const { qtMock, workspaceMock, world } = init(config);
+    workspaceMock.createDesktop(2, "Desktop 3");
+    const [d0, d1, d2] = workspaceMock.desktops;
+    workspaceMock.currentDesktop = d1;
+    qtMock.fireShortcut("overview");
+
+    // d1 is removed: d2, below it, takes its place and focus
+    overviewPoll(world, [{ t: "remove", d: d1.id }]);
+    Assert.assert(!workspaceMock.desktops.includes(d1), { message: "d1 was removed" });
+    Assert.equal(workspaceMock.currentDesktop, d2);
+
+    // d2 is now the last desktop: the one above takes its place
+    overviewPoll(world, [{ t: "remove", d: d2.id }]);
+    Assert.assert(!workspaceMock.desktops.includes(d2), { message: "d2 was removed" });
+    Assert.equal(workspaceMock.currentDesktop, d0);
+});
+
+tests.register("Overview: empty desktops are marked and can be removed", 3, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock, world } = init(config);
+    overviewCalls.length = 0;
+
+    const [a] = workspaceMock.createClientsWithWidths(300);
+    const [desktop0, desktop1] = workspaceMock.desktops;
+    const desktop1Id = desktop1.id;
+    qtMock.fireShortcut("overview");
+    let layout = overviewLastLayout();
+    Assert.equal(layout.desktops[0].empty, false, { message: "a desktop with a window is not empty" });
+    Assert.equal(layout.desktops[1].empty, true, { message: "the empty desktop is marked" });
+
+    // a non-empty desktop is not removed
+    overviewPoll(world, [{ t: "remove", d: desktop0.id }]);
+    Assert.equal(workspaceMock.desktops.length, 2);
+
+    // the empty one goes away while the overview stays open, and the new layout follows
+    overviewPoll(world, [{ t: "remove", d: desktop1Id }]);
+    Assert.equal(workspaceMock.desktops.length, 1);
+    Assert.assert(!workspaceMock.desktops.includes(desktop1) && workspaceMock.desktops.includes(desktop0));
+    layout = overviewLastLayout();
+    Assert.equal(layout.desktops.length, 1);
+    Assert.equal(layout.desktops[0].id, desktop0.id);
+    Assert.equal(a.desktops[0], desktop0);
+});
+
 tests.register("Overview: drop a window onto another desktop", 1, () => {
     const config = getDefaultConfig();
     const { qtMock, workspaceMock, world } = init(config);
@@ -165,6 +212,29 @@ tests.register("Overview: a lone focused window can be dropped at the end, front
     Assert.equal(layout.desktops[0].cols.length, 2);
     Assert.equal(layout.desktops[1].cols.length, 1);
     Assert.tiledClient(clientManager, a);
+});
+
+tests.register("Overview: overlay windows stay out of the overview layout", 1, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock, world } = init(config);
+    overviewCalls.length = 0;
+
+    const [a] = workspaceMock.createClientsWithWidths(300);
+    // a full-screen keep-above borderless dialog like GPU Screen Recorder's UI
+    const b = new MockKwinClient(new MockQmlRect(screen.x, screen.y, screen.width, screen.height));
+    b.normalWindow = false;
+    b.dialog = true;
+    b.fullScreen = true;
+    b.keepAbove = true;
+    b.resourceClass = "gsr-ui";
+    b.caption = "gsr ui";
+    workspaceMock.createWindows(b);
+    workspaceMock.activeWindow = a;
+    qtMock.fireShortcut("overview");
+    const layout = overviewLastLayout();
+    Assert.equal(layout.desktops[0].cols.length, 1);
+    Assert.equal(layout.desktops[0].cols[0].wins[0].id, String(a.internalId));
+    Assert.equal(layout.desktops[0].floats.length, 0, { message: "the overlay is not an overview tile" });
 });
 
 tests.register("Overview: a dropped floating window stays floating under the pointer", 1, () => {
@@ -776,4 +846,149 @@ tests.register("Overview: a window that appears or a desktop switch asks the eff
     } finally {
         qmlBase = originalQmlBase;
     }
+});
+
+tests.register("Overview: dropping a window past the first/last desktop creates a new one there", 4, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = false;
+    config.centerGridWhenFits = false;
+    const { qtMock, workspaceMock, world } = init(config);
+    overviewCalls.length = 0;
+
+    const [a, b, c] = workspaceMock.createClientsWithWidths(200, 200, 200);
+    const [d0, d1] = workspaceMock.desktops;
+    const clientManager = getClientManager(world);
+    // b joins a's column, so dragging b out leaves a alone and no empty column behind
+    qtMock.fireShortcut("overview");
+    overviewPoll(world, [{ t: "drop", w: String(b.internalId), d: d0.id, c: 0, i: 1 }]);
+    const column = overviewLastLayout().desktops[0].cols[0];
+    Assert.equal(column.wins.length, 2);
+
+    // dragged above the first desktop: a new desktop at the top, the window tiled there
+    overviewPoll(world, [{ t: "dragstart", w: String(b.internalId) }, { t: "dropnew", w: String(b.internalId), e: -1 }]);
+    Assert.equal(workspaceMock.desktops.length, 3);
+    const top = workspaceMock.desktops[0];
+    Assert.assert(top !== d0 && top !== d1, { message: "a new desktop was created at the top" });
+    Assert.equalArrays(b.desktops, [top]);
+    Assert.tiledClient(clientManager, b);
+    Assert.equal(workspaceMock.activeWindow, b);
+    Assert.equal(overviewLastLayout().desktops[0].id, top.id);
+    Assert.equal(overviewLastLayout().desktops[0].cols.length, 1);
+    Assert.equal(overviewLastLayout().desktops[0].cols[0].wins[0].id, String(b.internalId));
+    // the source column closed up around a, next to c
+    Assert.equal(overviewLastLayout().desktops[1].cols.length, 2);
+    Assert.equal(overviewLastLayout().desktops[1].cols[0].wins.length, 1);
+    Assert.equal(overviewLastLayout().desktops[1].cols[0].wins[0].id, String(a.internalId));
+
+    // c dropped below the last desktop: a new desktop at the end
+    overviewPoll(world, [{ t: "dragstart", w: String(c.internalId) }, { t: "dropnew", w: String(c.internalId), e: 1 }]);
+    Assert.equal(workspaceMock.desktops.length, 4);
+    const bottom = workspaceMock.desktops[3];
+    Assert.assert(bottom !== d0 && bottom !== d1 && bottom !== top, { message: "a new desktop was created at the bottom" });
+    Assert.equalArrays(c.desktops, [bottom]);
+    Assert.tiledClient(clientManager, c);
+    const layout = overviewLastLayout();
+    Assert.equal(layout.desktops[3].id, bottom.id);
+    Assert.equal(layout.desktops[3].cols[0].wins[0].id, String(c.internalId));
+    // unnamed desktops are renumbered after the insertion
+    Assert.equalArrays(workspaceMock.desktops.map(desktop => desktop.name), ["Desktop 1", "Desktop 2", "Desktop 3", "Desktop 4"]);
+});
+
+tests.register("Overview: dropping a floating window past an end creates a desktop and keeps it floating", 2, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = false;
+    const { qtMock, workspaceMock, world } = init(config);
+
+    const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
+    const clientManager = getClientManager(world);
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-move-to-floating");
+    Assert.assert(!clientManager.findTiledWindow(b), { message: "b floats" });
+    qtMock.fireShortcut("overview");
+
+    overviewPoll(world, [{ t: "dropfnew", w: String(b.internalId), e: -1, x: 40, y: 50 }]);
+    Assert.equal(workspaceMock.desktops.length, 3);
+    const top = workspaceMock.desktops[0];
+    Assert.equalArrays(b.desktops, [top]);
+    Assert.equalArrays(a.desktops, [workspaceMock.desktops[1]]);
+    Assert.assert(!clientManager.findTiledWindow(b), { message: "still floating on the new desktop" });
+    Assert.equal(b.getActualFrameGeometry().x, 40);
+    Assert.equal(b.getActualFrameGeometry().y, 50);
+    Assert.equal(workspaceMock.activeWindow, b);
+    const layout = overviewLastLayout();
+    Assert.equal(layout.desktops[0].id, top.id);
+    Assert.equal(layout.desktops[0].floats.length, 1);
+    Assert.equal(layout.desktops[0].floats[0].id, String(b.internalId));
+    Assert.equal(layout.desktops[0].cols.length, 0);
+});
+
+tests.register("Overview: cancelling a drag past an end creates no desktop", 2, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = false;
+    const { qtMock, workspaceMock, world } = init(config);
+
+    const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
+    const before = workspaceMock.desktops.slice();
+    qtMock.fireShortcut("overview");
+
+    // the provisional desktop lives only in the QML until the drop; a cancelled drag only ends the drag
+    overviewPoll(world, [{ t: "dragstart", w: String(b.internalId) }, { t: "dragend", w: String(b.internalId) }]);
+    Assert.equal(workspaceMock.desktops.length, before.length);
+    Assert.equalArrays(workspaceMock.desktops, before);
+    Assert.equalArrays(b.desktops, [before[0]]);
+    Assert.equalArrays(a.desktops, [before[0]]);
+
+    // dropping back on an existing desktop does not create one either
+    overviewPoll(world, [{ t: "dragstart", w: String(b.internalId) }, { t: "drop", w: String(b.internalId), d: before[1].id, c: 0, i: -1 }]);
+    Assert.equal(workspaceMock.desktops.length, before.length);
+    Assert.equalArrays(b.desktops, [before[1]]);
+});
+
+tests.register("Overview: a new desktop dropped past the end keeps dynamic desktop invariants", 3, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = true;
+    const { qtMock, workspaceMock, world } = init(config);
+    const [a, b] = workspaceMock.createClients(2);
+    const clientManager = getClientManager(world);
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("overview");
+
+    // above the first desktop
+    overviewPoll(world, [{ t: "dropnew", w: String(b.internalId), e: -1 }]);
+    const top = workspaceMock.desktops[0];
+    Assert.equalArrays(b.desktops, [top]);
+    Assert.assert(!clientManager.isDesktopOccupied(workspaceMock.desktops[workspaceMock.desktops.length - 1]),
+        { message: "the empty trailing desktop is still there" });
+
+    // below the last desktop: the new one takes the window and a fresh empty one appears at the bottom
+    overviewPoll(world, [{ t: "dragstart", w: String(a.internalId) }, { t: "dropnew", w: String(a.internalId), e: 1 }]);
+    const desktops = workspaceMock.desktops;
+    const last = desktops[desktops.length - 1];
+    const beforeLast = desktops[desktops.length - 2];
+    Assert.assert(!clientManager.isDesktopOccupied(last), { message: "still one empty desktop at the bottom" });
+    Assert.equalArrays(a.desktops, [beforeLast]);
+    Assert.tiledClient(clientManager, a);
+    Assert.equalArrays(b.desktops, [top]);
+    Assert.equal(new Set(desktops.map(desktop => desktop.name)).size, desktops.length,
+        { message: "renumbered desktops have unique names" });
+    Assert.equal(desktops[desktops.length - 1].name, "Desktop " + desktops.length);
+});
+
+tests.register("Overview: new-desktop drops reject the wrong window kind", 2, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = false;
+    const { qtMock, workspaceMock, world } = init(config);
+
+    const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-move-to-floating");
+    qtMock.fireShortcut("overview");
+    const count = workspaceMock.desktops.length;
+
+    // a floating window cannot be dropped with the tiled event, nor a tiled one with the floating event
+    overviewPoll(world, [{ t: "dropnew", w: String(b.internalId), e: -1 }]);
+    Assert.equal(workspaceMock.desktops.length, count);
+    overviewPoll(world, [{ t: "dropfnew", w: String(a.internalId), e: -1, x: 10, y: 10 }]);
+    Assert.equal(workspaceMock.desktops.length, count);
+    Assert.equalArrays(a.desktops, [workspaceMock.desktops[0]]);
 });

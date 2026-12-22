@@ -162,7 +162,7 @@ private:
     } m_tile;
     void slideOffsets(EffectWindow *active, bool right, bool moveColumn);
     void placeOffsets(EffectWindow *active, const QString &action);
-    void invokeShortcut(const QString &name);
+    void invokeShortcut(const QString &name, bool pointer = false);
     QString m_hintShown; // the insert hint the script shows for a directional preview (its internal action's name)
     // ---- window-drag: the focused window follows the fingers (the script moves the insert hint and drops it on release)
     struct DragVis

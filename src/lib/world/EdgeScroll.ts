@@ -15,6 +15,7 @@ class EdgeScroll {
         private readonly delay: number,
         private readonly repeat: number,
         private readonly inner = false, // also the edges another output continues past
+        private readonly modifier = "off", // "Meta", "Alt", "Ctrl" or "Shift": edge scroll only while that key is held
     ) {
         this.timer = initQmlTimer();
         this.timer?.triggered.connect(() => this.onTimer());
@@ -61,12 +62,24 @@ class EdgeScroll {
             return;
         }
         const dx = side;
-        queryPointerButtons(buttons => {
-            if (buttons === 0 && side === this.side && !overviewActive() && this.edgeAt(Workspace.cursorPos) === side) {
+        queryPointerButtons((buttons, modifiers) => {
+            if (buttons === 0 && this.modifierHeld(modifiers) && side === this.side && !overviewActive() && this.edgeAt(Workspace.cursorPos) === side) {
                 this.step(dx);
             }
         });
     }
+
+    // without the effect the keys are unknown (undefined or -1) and the option acts as if it were off
+    private modifierHeld(modifiers: number | undefined) {
+        const bit = EdgeScroll.MODIFIER_BITS[this.modifier];
+        if (bit === undefined || modifiers === undefined || modifiers < 0) {
+            return true;
+        }
+        return (modifiers & bit) !== 0;
+    }
+
+    // Qt::KeyboardModifier values
+    private static readonly MODIFIER_BITS: Record<string, number> = { Shift: 0x02000000, Ctrl: 0x04000000, Alt: 0x08000000, Meta: 0x10000000 };
 
     // -1 / 1 when the pointer is at the left / right edge of an output; unless `inner`, one that no other output continues past
     private edgeAt(pos: { x: number, y: number }) {

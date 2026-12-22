@@ -80,7 +80,9 @@ public:
         if (t >= m_clampedDuration) {
             return m_to;
         }
-        return value(t);
+        // a negative initial velocity or an overshoot can leave the segment before the first reach: a clamped value
+        // never does (the cross-fade of a resize and the open fade use it as a fraction)
+        return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
     }
     bool isDone(double t) const { return t >= m_duration; }
 
@@ -274,7 +276,13 @@ public:
         }
         return m_curve.y(t / m_duration) * (m_to - m_from) + m_from;
     }
-    double clampedValue(double t) const { return m_isSpring ? m_spring.clampedValue(t) : value(t); }
+    double clampedValue(double t) const
+    {
+        if (m_isSpring) {
+            return m_spring.clampedValue(t);
+        }
+        return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
+    }
     // the speed at t (value units per second of this animation's own time), by a central difference; 0 before the start,
     // after the end, and for `off`. For handing an interrupted animation's speed to the next one.
     double velocity(double t) const
@@ -439,6 +447,12 @@ struct Config
     bool desktopSwitchSlideWallpaper = true; // off: only the windows slide when the desktops switch
     Spec windowOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
     Spec windowClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
+    // layer-shell overlays (gsr-ui and the like): Kiri's own animation category
+    Spec overlayOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
+    Spec overlayClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
+    Spec overlayMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
+    Spec overlayResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
+    bool overlayFadeOnly = true; // overlays open and close by fading only, without the open/close scale
     Spec horizontalViewMovement = Spec::springSpec(1.0, 800, 0.0001);
     Spec windowMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
     Spec windowResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
@@ -450,6 +464,10 @@ struct Config
     {
         const Spec *spec = key == "animWindowOpen" ? &windowOpen
             : key == "animWindowClose" ? &windowClose
+            : key == "animOverlayOpen" ? &overlayOpen
+            : key == "animOverlayClose" ? &overlayClose
+            : key == "animOverlayMovement" ? &overlayMovement
+            : key == "animOverlayResize" ? &overlayResize
             : key == "animHorizontalViewMovement" ? &horizontalViewMovement
             : key == "animWindowMovement" ? &windowMovement
             : key == "animWindowResize" ? &windowResize
@@ -471,6 +489,10 @@ struct Config
     Anim resize;    // window-resize, 0 -> 1
     Anim open;      // window-open, 0 -> 1
     Anim close;     // window-close, 0 -> 1
+    Anim overlayOpenAnim;   // overlay-open, 0 -> 1
+    Anim overlayCloseAnim;  // overlay-close, 0 -> 1
+    Anim overlayMove;       // overlay-movement, 1 -> 0
+    Anim overlayResizeAnim; // overlay-resize, 0 -> 1
     void rebuild()
     {
         open = windowOpen.make(0.0, 1.0);
@@ -478,6 +500,10 @@ struct Config
         move = windowMovement.make(1.0, 0.0);
         viewMove = horizontalViewMovement.make(1.0, 0.0);
         resize = windowResize.make(0.0, 1.0);
+        overlayOpenAnim = overlayOpen.make(0.0, 1.0);
+        overlayCloseAnim = overlayClose.make(0.0, 1.0);
+        overlayMove = overlayMovement.make(1.0, 0.0);
+        overlayResizeAnim = overlayResize.make(0.0, 1.0);
     }
     Config() { rebuild(); }
 };
@@ -512,5 +538,10 @@ inline const Anim &viewMoveSpring() { return config().viewMove; }
 inline const Anim &resizeSpring() { return config().resize; }
 inline const Anim &openAnim() { return config().open; }
 inline const Anim &closeAnim() { return config().close; }
+// the same for layer-shell overlays (Kiri's own category): open, close, move, resize
+inline const Anim &overlayOpenAnim() { return config().overlayOpenAnim; }
+inline const Anim &overlayCloseAnim() { return config().overlayCloseAnim; }
+inline const Anim &overlayMoveSpring() { return config().overlayMove; }
+inline const Anim &overlayResizeSpring() { return config().overlayResizeAnim; }
 
 } // namespace NiriAnim
