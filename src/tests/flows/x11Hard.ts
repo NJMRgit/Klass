@@ -3,7 +3,7 @@
 function checkSane(label: string, clients: MockKwinClient[]) {
     for (const c of clients) {
         const f = c.frameGeometry;
-        const ok = [f.x, f.y, f.width, f.height].every(v => isFinite(v)) && f.width >= 1 && f.height >= 1;
+        const ok = [f.x, f.y, f.width, f.height].every(v => isFinite(v)) && f.width >= 0.75 && f.height >= 0.75; // the mock jitters frames by up to 0.25
         Assert.assert(ok, { message: `${label}: frame ${f.x},${f.y} ${f.width}x${f.height}` });
     }
 }

@@ -6,6 +6,7 @@
 #include <utility>
 #include "MotionEffect.h"
 #include "KiriPark.h"
+#include "FullScreenGame.h"
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
@@ -267,6 +268,10 @@ static bool parked(const KWin::RectF &frame)
 bool Effect::animatable(KWin::EffectWindow *w) const
 {
     if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline() || w->isSpecialWindow()) {
+        return false;
+    }
+    // a full-screen window (a game) is never animated or redirected, so it stays on the direct scanout path
+    if (KiriFullScreen::active(w)) {
         return false;
     }
     if (w->caption().startsWith(QLatin1String("kiri-ring-"))) {
@@ -737,8 +742,10 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
         KWin::effects->addRepaintFull();
     }
     if (!m_windows.isEmpty()) {
-        for (const WindowState &s : std::as_const(m_windows)) {
-            if (s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) {
+        for (auto it = m_windows.constBegin(); it != m_windows.constEnd(); ++it) {
+            const WindowState &s = it.value();
+            // a window that is full screen now is painted as it is (see paintWindow), whatever it was doing before
+            if ((s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) && !(s.closeStart < 0 && KiriFullScreen::active(it.key()))) {
                 data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
                 break;
             }
@@ -750,6 +757,10 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KIRI_PT_DECL)
 {
     const auto it = m_windows.constFind(w);
+    if (KiriFullScreen::active(w) && (it == m_windows.constEnd() || it->closeStart < 0)) {
+        KWin::effects->prePaintWindow(view, w, data KIRI_PT_ARG);
+        return;
+    }
     if (inFamily(w)) {
         data.setTransformed();
         data.setTranslucent();
@@ -766,6 +777,15 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
 {
     auto it = m_windows.find(w);
     if (m_capturing || it == m_windows.end()) {
+        return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    }
+    if (KiriFullScreen::active(w) && it->closeStart < 0) {
+        // went full screen in the middle of an animation: drop it, the window is painted as it is
+        if (it->snapshot || it->moving || it->resizing || it->openStart >= 0 || it->openHold) {
+            stopWindow(w, *it);
+            it->openStart = -1;
+            it->openHold = false;
+        }
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
     const WindowState &s = *it;

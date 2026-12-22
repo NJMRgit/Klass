@@ -13,6 +13,7 @@
 
 // own
 #include "DesktopSwitchEffect.h"
+#include "FullScreenGame.h"
 #include "PerScreen.h"
 #include "../common/PointerGrab.h"
 #include <QCoreApplication>
@@ -282,7 +283,11 @@ bool DesktopSwitchScreen::willBePainted(const EffectWindow *w) const
 
 void DesktopSwitchEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL)
 {
-    data.setTransformed();
+    // a full-screen window (a game) on a screen that is not switching stays untouched
+    const DesktopSwitchScreen *slideScreen = getDesktopSwitchScreen(w->screen());
+    if (!KiriFullScreen::active(w) || (slideScreen && slideScreen->isActive())) {
+        data.setTransformed();
+    }
     effects->prePaintWindow(view, w, data KIRI_PT_ARG);
 }
 

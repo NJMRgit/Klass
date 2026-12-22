@@ -50,7 +50,7 @@ public:
     void postPaintScreen() override;
     int requestedEffectChainPosition() const override { return 0; }
     // only a recording needs the composited frame; otherwise fullscreen windows may go straight to the plane
-    bool blocksDirectScanout() const override { return !m_casts.isEmpty(); }
+    bool blocksDirectScanout() const override;
 
 private:
     struct Mirror

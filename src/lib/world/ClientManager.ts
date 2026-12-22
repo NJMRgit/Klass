@@ -549,7 +549,9 @@ class ClientManager {
     }
 
     private rememberClosed(kwinClient: KwinClient, client: ClientWrapper, kwinPicked: boolean) {
-        const window = this.findTiledWindow(kwinClient);
+        // the window's own tile: for a dialog, findTiledWindow hands back the parent, which stays
+        const state = client.stateManager.getState();
+        const window = state instanceof ClientState.Tiled ? state.window : null;
         const now = Date.now();
         if (window === null || !client.x11 || kwinClient.pid <= 0 || kwinClient.resourceClass === "" ||
             !(kwinClient.fullScreen || client.fullScreenSeen || (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Unmaximized ||
@@ -2103,8 +2105,21 @@ class ClientManager {
             return;
         }
         this.overviewDragSlot = null;
-        if (slot.client.stateManager.getState() instanceof ClientState.Floating) {
+        if (!(slot.client.stateManager.getState() instanceof ClientState.Floating)) {
+            return;
+        }
+        // the window may have changed desktops while it was held, or its desktop may be gone
+        const kwinClient = slot.client.kwinClient;
+        const desktop = this.desktopManager.getDesktopForClient(kwinClient, slot.grid.desktop.outputName);
+        if (desktop === undefined) {
+            // on several desktops or activities now: like any tiled window, it is tiled again once that settles
+            slot.client.stateManager.setState(() => new ClientState.Floating(this.world, slot.client, this.config, false, false, true), FocusPassing.Type.None);
+            return;
+        }
+        if (desktop.grid === slot.grid) {
             this.tileClient(slot.client, slot.grid, slot.placement);
+        } else {
+            this.tileClient(slot.client, desktop.grid);
         }
     }
 
@@ -2164,6 +2179,8 @@ class ClientManager {
         const nx = Math.max(area.x, Math.min(x, area.x + area.width - g.width));
         const ny = Math.max(area.y, Math.min(y, area.y + area.height - g.height));
         if (kwinClient.desktops.length !== 1 || kwinClient.desktops[0] !== kwinDesktop) {
+            // dropped as floating: one that only floated because it was on all desktops is not tiled again
+            client.stateManager.setState(() => new ClientState.Floating(this.world, client, this.config, false), FocusPassing.Type.None);
             kwinClient.desktops = [kwinDesktop];
         }
         client.place(Math.round(nx), Math.round(ny), g.width, g.height);

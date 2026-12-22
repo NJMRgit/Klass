@@ -600,7 +600,8 @@ class ClientWrapper {
         manager.connect(client.kwinClient.frameGeometryChanged, () => {
             client.answeredSizeRequest = client.awaitingCommit;
             // KWin may show the asked size for a moment: only another size right after the ask counts
-            if (client.askedSize !== null && Date.now() - client.lastPlacementTime < ClientWrapper.maxAnswerDelayMs) {
+            // (while the user moves the window, its frame changes for each pointer motion: those are not answers either)
+            if (client.askedSize !== null && !client.kwinClient.move && Date.now() - client.lastPlacementTime < ClientWrapper.maxAnswerDelayMs) {
                 const frame = { width: client.kwinClient.frameGeometry.width.round(), height: client.kwinClient.frameGeometry.height.round() };
                 if (client.awaitingCommit && client.isPartialCommit(frame)) {
                     return; // the position came first and the size follows

@@ -18,10 +18,17 @@ namespace ClientState {
                 Floating.limitHeight(client);
             }
             const kwinClient = client.kwinClient;
-            if (recoverTiling) {
-                // debounced: a window that is on two desktops for a moment (Pager drag) or on none (lock, sleep)
+            if (recoverTiling || tileAfterFullScreen) {
+                // debounced: a window that is on two desktops for a moment (Pager drag) or on none (lock, sleep).
+                // A window Kiri floated by itself (on all desktops, not resizable yet) is tiled once it is on one
+                // desktop; one the user floated by hand stays floating
                 this.recoverDelayer = new Delayer(1000, () => {
-                    world.do((clientManager, desktopManager) => clientManager.tileClientIfPossible(kwinClient));
+                    world.do((clientManager, desktopManager) => {
+                        // still on several desktops (or none): leave it there rather than pull it onto one
+                        if (Clients.canTileNow(kwinClient) && (recoverTiling || !clientManager.wasToggledManually(kwinClient))) {
+                            clientManager.tileClientIfPossible(kwinClient);
+                        }
+                    });
                 });
             }
             this.signalManager = Floating.initSignalManager(world, this.client, kwinClient, tileAfterFullScreen, this.recoverDelayer);
@@ -84,6 +91,9 @@ namespace ClientState {
             manager.connect(kwinClient.minimizedChanged, () => {
                 if (kwinClient.minimized) {
                     world.do((clientManager, desktopManager) => clientManager.floatingMinimized(kwinClient));
+                } else {
+                    // it may have been put on one desktop while minimized
+                    recoverDelayer?.run();
                 }
             });
 

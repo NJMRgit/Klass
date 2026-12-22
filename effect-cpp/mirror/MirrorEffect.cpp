@@ -2,6 +2,7 @@
     Kiri screencast mirror. License: GPL-3.0-or-later. See MirrorEffect.h.
 */
 #include "MirrorEffect.h"
+#include "FullScreenGame.h"
 
 #include "core/outputlayer.h"
 #include "core/rendertarget.h"
@@ -43,6 +44,12 @@ MirrorEffect::MirrorEffect()
         effects->makeOpenGLContextCurrent();
         m_mirrors.erase(screen);
     });
+}
+
+// a full-screen window (a game) keeps direct scanout while recording too: the screencast is then painted as usual
+bool MirrorEffect::blocksDirectScanout() const
+{
+    return !m_casts.isEmpty() && !KiriFullScreen::active(effects->activeWindow());
 }
 
 void MirrorEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
@@ -162,6 +169,10 @@ bool MirrorEffect::mayMirror(const Mirror &mirror, SceneView *cast, const Render
     }
     const auto windows = effects->stackingOrder();
     for (EffectWindow *w : windows) {
+        // the output may be scanning a full-screen window out, so the copy would be a stale one
+        if (KiriFullScreen::active(w) && w->screen() == screen && w->isOnCurrentDesktop() && !w->isMinimized() && screen->geometryF().intersects(w->frameGeometry())) {
+            return no("full-screen window");
+        }
         Window *window = w->window();
         if (window && primary->shouldHideWindow(window) != cast->shouldHideWindow(window)) {
             return no("window hidden in one view");

@@ -3,6 +3,7 @@
 */
 #include <chrono>
 #include "OverviewEffect.h"
+#include "FullScreenGame.h"
 
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
@@ -1528,7 +1529,8 @@ QString OverviewEffect::warm(const QString &layout)
             return QStringLiteral("done");
         }
     }
-    if (isRunning() || effects->isScreenLocked() || effects->hasActiveFullScreenEffect()) {
+    // (and not under a full-screen game: building the scene would cost it frames)
+    if (isRunning() || effects->isScreenLocked() || effects->hasActiveFullScreenEffect() || KiriFullScreen::active(effects->activeWindow())) {
         // something else is on screen: the compositor must not stall now, so try again later
         if (m_warmRetries++ < 5) {
             QTimer::singleShot(10000, this, [this, layout]() {

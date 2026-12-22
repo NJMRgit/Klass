@@ -111,3 +111,78 @@ tests.register("Fixed-size window opens floating and the toggle tiles it", 1, ()
     qtMock.fireShortcut("focus-left");
     Assert.equal(workspaceMock.activeWindow, a, { message: "still tiled after full-screen" });
 });
+
+tests.register("A window that opened on all desktops is tiled once it is on one desktop, and floats again on all", 6, () => {
+    const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+    const [a] = workspaceMock.createClients(1);
+    const desktop = workspaceMock.desktops[0];
+    const sticky = new MockKwinClient(new MockQmlRect(100, 100, 400, 300));
+    sticky.desktops = [];
+    workspaceMock.createWindows(sticky);
+    MockQmlTimer.deferred = true;
+    try {
+        world.do(clientManager => Assert.notTiledClient(clientManager, sticky));
+        sticky.desktops = [desktop];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.tiledClient(clientManager, sticky));
+        sticky.desktops = [];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.notTiledClient(clientManager, sticky));
+        // still on all desktops: nothing pulls it onto one
+        sticky.activitiesChanged.fire();
+        MockQmlTimer.flush();
+        Assert.equal(sticky.desktops.length, 0);
+        world.do(clientManager => Assert.notTiledClient(clientManager, sticky));
+        sticky.desktops = [desktop];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.tiledClient(clientManager, sticky));
+        sticky.desktops = [];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.notTiledClient(clientManager, sticky));
+        sticky.desktops = [desktop];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.tiledClient(clientManager, sticky));
+    } finally {
+        MockQmlTimer.deferred = false;
+    }
+});
+
+tests.register("A window floated by hand and then put on all desktops stays floating on one desktop", 2, () => {
+    const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+    const [a, b] = workspaceMock.createClients(2);
+    const desktop = workspaceMock.desktops[0];
+    workspaceMock.activeWindow = b;
+    qtMock.fireShortcut("window-toggle-floating");
+    MockQmlTimer.deferred = true;
+    try {
+        world.do(clientManager => Assert.notTiledClient(clientManager, b));
+        b.desktops = [];
+        MockQmlTimer.flush();
+        b.desktops = [desktop];
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.notTiledClient(clientManager, b));
+    } finally {
+        MockQmlTimer.deferred = false;
+    }
+});
+
+tests.register("A window put on one desktop while minimized is tiled when it comes back", 3, () => {
+    const { workspaceMock, world } = init(getDefaultConfig());
+    workspaceMock.createClients(1);
+    const sticky = new MockKwinClient(new MockQmlRect(100, 100, 400, 300));
+    sticky.desktops = [];
+    workspaceMock.createWindows(sticky);
+    MockQmlTimer.deferred = true;
+    try {
+        sticky.minimized = true;
+        sticky.desktops = [workspaceMock.desktops[0]];
+        MockQmlTimer.flush();
+        Assert.equal(sticky.minimized, true);
+        world.do(clientManager => Assert.notTiledClient(clientManager, sticky));
+        sticky.minimized = false;
+        MockQmlTimer.flush();
+        world.do(clientManager => Assert.tiledClient(clientManager, sticky));
+    } finally {
+        MockQmlTimer.deferred = false;
+    }
+});
