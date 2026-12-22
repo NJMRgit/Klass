@@ -933,6 +933,10 @@ msgid "Not now"
 msgstr "暂不"
 
 #: package/contents/ui/config.ui
+msgid "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it"
+msgstr "概览右侧边缘的一列桌面，在拖动窗口或指针到达边缘时显示。将窗口放到其中某个桌面上即可将其移到该桌面，点击某个桌面则滚动到该桌面"
+
+#: package/contents/ui/config.ui
 msgid "Don't ask again"
 msgstr "不再询问"
 
@@ -2475,6 +2479,10 @@ msgstr "快捷键"
 #: package/contents/ui/config.ui
 msgid "Show a border around every window"
 msgstr "在每个窗口周围显示边框"
+
+#: package/contents/ui/config.ui
+msgid "Show a desktop minimap at the right edge"
+msgstr "在右侧边缘显示桌面小地图"
 
 #: package/contents/ui/config.ui
 msgid "Show a focus ring around the focused window"

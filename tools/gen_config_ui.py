@@ -80,6 +80,7 @@ EFFECT_ONLY = {
     "gestureOverview", "gestureBinds", "gestureDiscreteThreshold", "hotCorner", "hotCornerTopLeft", "hotCornerTopRight", "hotCornerBottomLeft", "hotCornerBottomRight",
     "overviewZoom", "overviewBackdropColor", "overviewBackdropBlur", "overviewBackdropBlurRadius", "overviewDesktopCornerRadius",
     "overviewWindowIcons", "overviewWindowTitles",
+    "overviewMinimap",
     "overviewShadowEnabled", "overviewShadowSoftness", "overviewShadowSpread", "overviewShadowOffsetX", "overviewShadowOffsetY", "overviewShadowColor",
 }
 # a dynamic property on the widgets (and labels) of such a row
@@ -239,6 +240,7 @@ FIELDS = [
     F("overviewDesktopCornerRadius", "Gestures & Overview", "Overview", "Desktop corner radius", "Rounds the corners of each desktop in the overview: its wallpaper and its shadow, and a full-screen window on it. In pixels of the normal view, so it shrinks with the zoom like the windows' corners; 0 keeps them square", suffix="px", hi=256),
     F("overviewWindowIcons", "Gestures & Overview", "Overview", "", "The app's icon at the bottom of every window in the overview", label_text="Show app icons on windows"),
     F("overviewWindowTitles", "Gestures & Overview", "Overview", "Window titles", "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window", labels=["Never", "On hover", "Always"]),
+    F("overviewMinimap", "Gestures & Overview", "Overview", "", "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it", label_text="Show a desktop minimap at the right edge"),
     F("overviewShadowEnabled", "Gestures & Overview", "Desktop shadow", "", "A shadow under every desktop in the overview (niri's workspace-shadow)", label_text="Draw desktop shadows in the overview"),
     F("overviewShadowSoftness", "Gestures & Overview", "Desktop shadow", "Softness", "Blur radius of the shadow", suffix="px", hi=1024),
     F("overviewShadowSpread", "Gestures & Overview", "Desktop shadow", "Spread", "How far the shadow grows past the desktop", suffix="px", lo=-1024, hi=1024),

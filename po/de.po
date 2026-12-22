@@ -1012,6 +1012,10 @@ msgid "A strip next to a tabbed column showing its windows"
 msgstr "Ein Streifen neben einer Spalte mit Reitern, der ihre Fenster zeigt"
 
 #: package/contents/ui/config.ui
+msgid "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it"
+msgstr "Eine Leiste mit den Arbeitsflächen am rechten Rand der Übersicht, sichtbar während ein Fenster gezogen wird oder wenn der Zeiger den Rand erreicht. Ein dort auf einer Arbeitsfläche abgelegtes Fenster wird auf diese Arbeitsfläche verschoben, ein Klick auf eine scrollt zu ihr"
+
+#: package/contents/ui/config.ui
 msgid "A thin strip beside the column, or a bar on top of it with a tab per window showing its icon and title: separate tiles in the tab indicator colors, or attached to the window like a browser's tabs, in the window's colors with the focus ring around bar and window. On the bar a click shows the window, a middle click closes it, the wheel switches tabs, and dragging a tab moves it along the bar or, dragged away, takes the window out of the column. The tab bar always sits inside the column, on top or on the left (Tab bar position), so position, length and placement below do not apply to it"
 msgstr "Ein schmaler Streifen neben der Spalte oder eine Leiste darüber mit einem Reiter pro Fenster, der dessen Symbol und Titel zeigt: einzelne Kacheln in den Farben der Reiteranzeige oder wie die Reiter eines Browsers am Fenster angesetzt, in den Farben des Fensters, mit dem Fokusring um Leiste und Fenster. Auf der Leiste zeigt ein Klick das Fenster, ein Mittelklick schließt es, das Mausrad wechselt die Reiter, und ein gezogener Reiter wandert entlang der Leiste oder nimmt, weggezogen, das Fenster aus der Spalte. Die Reiterleiste sitzt immer in der Spalte, oben oder links (Position der Reiterleiste), daher gelten Position, Länge und Platzierung unten nicht für sie"
 
@@ -2526,6 +2530,10 @@ msgstr "Tastenkürzel"
 #: package/contents/ui/config.ui
 msgid "Show a border around every window"
 msgstr "Einen Rahmen um jedes Fenster zeigen"
+
+#: package/contents/ui/config.ui
+msgid "Show a desktop minimap at the right edge"
+msgstr "Eine Minikarte der Arbeitsflächen am rechten Rand zeigen"
 
 #: package/contents/ui/config.ui
 msgid "Show a focus ring around the focused window"

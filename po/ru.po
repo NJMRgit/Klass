@@ -1013,6 +1013,10 @@ msgid "A strip next to a tabbed column showing its windows"
 msgstr "Полоса рядом со столбцом с вкладками, показывающая его окна"
 
 #: package/contents/ui/config.ui
+msgid "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it"
+msgstr "Полоса рабочих столов у правого края обзора, видна, пока перетаскивается окно или когда указатель доходит до края. Отпустите окно на рабочем столе в ней, чтобы перенести его туда, или щёлкните по столу, чтобы прокрутить к нему"
+
+#: package/contents/ui/config.ui
 msgid "A thin strip beside the column, or a bar on top of it with a tab per window showing its icon and title: separate tiles in the tab indicator colors, or attached to the window like a browser's tabs, in the window's colors with the focus ring around bar and window. On the bar a click shows the window, a middle click closes it, the wheel switches tabs, and dragging a tab moves it along the bar or, dragged away, takes the window out of the column. The tab bar always sits inside the column, on top or on the left (Tab bar position), so position, length and placement below do not apply to it"
 msgstr "Тонкая полоска рядом со столбцом или панель над ней с вкладкой для каждого окна, показывающей его значок и заголовок: отдельные плитки в цветах индикатора вкладок или, как вкладки браузера, примыкающая к окну панель в цветах окна, с кольцом фокуса вокруг панели и окна. На панели щелчок показывает окно, щелчок средней кнопкой закрывает его, колесо переключает вкладки, а перетаскивание вкладки перемещает её по панели или, если унести её в сторону, вынимает окно из столбца. Панель вкладок всегда находится внутри столбца, сверху или слева (положение панели вкладок), поэтому положение, длина и размещение ниже к ней не применяются"
 
@@ -2527,6 +2531,10 @@ msgstr "Сочетания клавиш"
 #: package/contents/ui/config.ui
 msgid "Show a border around every window"
 msgstr "Показывать границу вокруг каждого окна"
+
+#: package/contents/ui/config.ui
+msgid "Show a desktop minimap at the right edge"
+msgstr "Показывать мини-карту рабочих столов у правого края"
 
 #: package/contents/ui/config.ui
 msgid "Show a focus ring around the focused window"

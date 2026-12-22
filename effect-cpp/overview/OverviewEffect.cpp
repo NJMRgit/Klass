@@ -537,6 +537,7 @@ void OverviewEffect::loadHotCorner()
     m_backdropBlur = style("overviewBackdropBlur", false).toBool();
     m_backdropBlurRadius = std::clamp(style("overviewBackdropBlurRadius", 48).toInt(), 0, 64);
     m_desktopCornerRadius = std::max(0, style("overviewDesktopCornerRadius", 0).toInt());
+    m_minimap = style("overviewMinimap", false).toBool();
     m_shadowOn = style("overviewShadowEnabled", true).toBool();
     m_shadowSoftness = style("overviewShadowSoftness", 40.0).toDouble();
     m_shadowSpread = style("overviewShadowSpread", 10.0).toDouble();

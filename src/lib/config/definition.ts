@@ -251,6 +251,11 @@ const configDef = [
         choices: ["off", "hover", "always"],
     },
     {
+        name: "overviewMinimap",
+        type: "Bool",
+        default: false,
+    },
+    {
         name: "overviewShadowEnabled",
         type: "Bool",
         default: true,

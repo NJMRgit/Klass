@@ -354,3 +354,12 @@ tests.register("Overview: window icons and titles options", 1, () => {
     Assert.equal(json.overviewWindowTitles, "always");
     setRingConfig(config);
 });
+
+tests.register("Overview: desktop minimap option", 1, () => {
+    // off by default; it goes to the overview effect with the rest of its look
+    const config = getDefaultConfig();
+    Assert.equal(getConfigDef().find(entry => entry.name === "overviewMinimap")!.default, false);
+    setRingConfig(Object.assign({}, config, { overviewMinimap: true }));
+    Assert.equal(JSON.parse(lastDecorationsConfigJson).overviewMinimap, true);
+    setRingConfig(config);
+});

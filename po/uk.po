@@ -1013,6 +1013,10 @@ msgid "A strip next to a tabbed column showing its windows"
 msgstr "Смуга поруч зі стовпцем із вкладками, що показує його вікна"
 
 #: package/contents/ui/config.ui
+msgid "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it"
+msgstr "Смуга стільниць біля правого краю огляду, видима, поки перетягується вікно або коли вказівник доходить до краю. Відпустіть вікно на стільниці в ній, щоб перенести його туди, або клацніть стільницю, щоб прокрутити до неї"
+
+#: package/contents/ui/config.ui
 msgid "A thin strip beside the column, or a bar on top of it with a tab per window showing its icon and title: separate tiles in the tab indicator colors, or attached to the window like a browser's tabs, in the window's colors with the focus ring around bar and window. On the bar a click shows the window, a middle click closes it, the wheel switches tabs, and dragging a tab moves it along the bar or, dragged away, takes the window out of the column. The tab bar always sits inside the column, on top or on the left (Tab bar position), so position, length and placement below do not apply to it"
 msgstr "Тонка смужка поряд зі стовпцем або панель над ним із вкладкою для кожного вікна, що показує його піктограму й заголовок: окремі плитки в кольорах індикатора вкладок або, як вкладки браузера, панель, прилегла до вікна, у кольорах вікна, з кільцем фокуса навколо панелі й вікна. На панелі клацання показує вікно, клацання середньою кнопкою закриває його, коліщатко перемикає вкладки, а перетягування вкладки пересуває її вздовж панелі або, якщо відтягнути її вбік, виймає вікно зі стовпця. Панель вкладок завжди розташована всередині стовпця, вгорі або ліворуч (положення панелі вкладок), тож положення, довжина й розміщення нижче до неї не застосовуються"
 
@@ -2527,6 +2531,10 @@ msgstr "Скорочення"
 #: package/contents/ui/config.ui
 msgid "Show a border around every window"
 msgstr "Показувати межу навколо кожного вікна"
+
+#: package/contents/ui/config.ui
+msgid "Show a desktop minimap at the right edge"
+msgstr "Показувати мінікарту стільниць біля правого краю"
 
 #: package/contents/ui/config.ui
 msgid "Show a focus ring around the focused window"
