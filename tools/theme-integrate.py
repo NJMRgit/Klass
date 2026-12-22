@@ -16,12 +16,15 @@ parts the KDE colour scheme does not cover:
     OpaqueApps, then asks running DarklyFork applications to reload their configuration.
   * kitty: adds an overridden background_opacity/background block to kitty.conf and the
     quick-access terminal configuration, and removes it again when Glass is enabled.
-  * Zen Browser: turns the Transparent Zen mod's transparency options off (and the
-    Better Find Bar transparency option) in the profile(s). While Zen is running
-    the mod preferences dialog is driven through the accessibility bus, in the
-    background, so the change applies live without focusing or switching tabs;
+  * Zen Browser: keeps the Transparent Zen mod's two master transparency switches
+    enabled while Glass is on (both are required for transparency to survive a
+    restart). While Glass is off the Linux-specific switch is turned off, which
+    disables transparency immediately without restarting Zen, and the extra
+    transparent sidebar/glance/find-bar options are turned off too. While Zen is
+    running the mod preferences dialog is driven through the accessibility bus, in
+    the background, so the change applies live without focusing or switching tabs;
     user.js keeps a managed block for the next start. The Zen Internet extension's
-    global page styling is turned off too (restoring both when Glass returns).
+    global page styling is turned off too (restoring when Glass returns).
   * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
     "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
     is enabled. If Yapfast is running it is restarted when its layout changes so the
@@ -63,13 +66,23 @@ DARKLY_OPAQUE_KEYS = {
     "TransparentDolphinView": "false",
 }
 
-ZEN_TRANSPARENCY_PREFS = [
+# Both master switches are required by Zen: if either is off, transparency stops
+# working after a restart. The Linux-specific switch also takes effect live, so it
+# is what Glass-off toggles to make the running browser opaque without a restart.
+ZEN_REQUIRED_PREFS = [
     "browser.tabs.allow_transparent_browser",
     "zen.widget.linux.transparency",
+]
+ZEN_OPTIONAL_PREFS = [
     "mod.sameerasw.zen_transparent_sidebar_enabled",
     "mod.sameerasw.zen_transparent_glance_enabled",
     "theme.better_find_bar.transparent_background",
 ]
+ZEN_TRANSPARENCY_PREFS = ZEN_REQUIRED_PREFS + ZEN_OPTIONAL_PREFS
+# Glass-off leaves the general "allow transparent browser" switch alone and only
+# disables the Linux-specific option plus the extra opacity options.
+ZEN_OFF_PREFS = [key for key in ZEN_TRANSPARENCY_PREFS
+                 if key != "browser.tabs.allow_transparent_browser"]
 
 # Only used to create a Glass'd theme when the user does not have one yet.
 DEFAULT_GLASS_TEMPLATE = {
@@ -1272,13 +1285,14 @@ def apply_zen(glass, state):
     live_before = None
     if active is not None:
         if glass == "off":
-            live_before = zen_live_sync(active, {key: False for key in ZEN_TRANSPARENCY_PREFS})
+            live_before = zen_live_sync(active, {key: False for key in ZEN_OFF_PREFS})
         else:
-            active_orig = saved.get(str(active))
-            if active_orig:
-                live_before = zen_live_sync(active, {
-                    key: zen_pref_bool(active_orig.get(key)) for key in ZEN_TRANSPARENCY_PREFS
-                })
+            active_orig = saved.get(str(active)) or {}
+            desired = {key: True for key in ZEN_REQUIRED_PREFS}
+            for key in ZEN_OPTIONAL_PREFS:
+                if key in active_orig:
+                    desired[key] = zen_pref_bool(active_orig[key])
+            live_before = zen_live_sync(active, desired)
 
     if glass == "off":
         for profile in profiles:
@@ -1286,7 +1300,7 @@ def apply_zen(glass, state):
             orig = saved.setdefault(keypath, {})
             prefs = profile / "prefs.js"
             if profile == active and live_before is not None:
-                for key in ZEN_TRANSPARENCY_PREFS:
+                for key in ZEN_OFF_PREFS:
                     if key not in orig:
                         value = live_before.get(key)
                         if isinstance(value, dict):
@@ -1299,43 +1313,43 @@ def apply_zen(glass, state):
                 # written here so the setting survives a restart.
             else:
                 lines = read_lines(prefs)
-                for key in ZEN_TRANSPARENCY_PREFS:
+                for key in ZEN_OFF_PREFS:
                     if key not in orig:
                         orig[key] = zen_read_original(prefs, key)
                     lines = zen_set_pref_lines(lines, key, "false")
                 write_if_changed(prefs, lines)
-            desired = "false"
-            user_lines = ['user_pref("%s", %s);' % (key, desired) for key in ZEN_TRANSPARENCY_PREFS]
+            user_lines = ['user_pref("%s", false);' % key for key in ZEN_OFF_PREFS]
             set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
     else:
         for profile in profiles:
             keypath = str(profile)
             prefs = profile / "prefs.js"
-            orig = saved.get(keypath)
-            if orig:
-                if profile == active and live_before is not None:
-                    user_lines = []
-                    for key in ZEN_TRANSPARENCY_PREFS:
-                        meta = orig.get(key) or {"present": False}
-                        if meta.get("present"):
-                            user_lines.append('user_pref("%s", %s);' % (
-                                key, "true" if zen_pref_bool(meta) else "false"))
-                    set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-                else:
-                    lines = read_lines(prefs)
-                    user_lines = []
-                    for key in ZEN_TRANSPARENCY_PREFS:
-                        meta = orig.get(key) or {"present": False}
-                        lines = zen_restore_pref_lines(lines, key, meta)
-                        if meta.get("present"):
-                            user_lines.append('user_pref("%s", %s);' % (key, meta.get("value", "false")))
-                    write_if_changed(prefs, lines)
-                    if user_lines:
-                        set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-                    else:
-                        set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
+            orig = saved.get(keypath) or {}
+            # Both master switches are forced on while Glass is active; otherwise
+            # transparency breaks as soon as Zen is restarted. Extra mod options
+            # return to the values they had before Glass was turned off.
+            desired = {key: True for key in ZEN_REQUIRED_PREFS}
+            for key in ZEN_OPTIONAL_PREFS:
+                if key in orig:
+                    desired[key] = zen_pref_bool(orig[key])
+            user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
+            for key in ZEN_OPTIONAL_PREFS:
+                meta = orig.get(key) or {"present": False}
+                if meta.get("present"):
+                    user_lines.append('user_pref("%s", %s);' % (
+                        key, "true" if zen_pref_bool(meta) else "false"))
+            if profile == active and live_before is not None:
+                set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
             else:
-                set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
+                lines = read_lines(prefs)
+                for key in ZEN_REQUIRED_PREFS:
+                    lines = zen_set_pref_lines(lines, key, "true")
+                for key in ZEN_OPTIONAL_PREFS:
+                    meta = orig.get(key)
+                    if meta is not None:
+                        lines = zen_restore_pref_lines(lines, key, meta)
+                write_if_changed(prefs, lines)
+                set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
         state.pop("zen", None)
 
 
