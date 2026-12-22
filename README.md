@@ -36,8 +36,11 @@ Then run the installer from the repository or the unpacked release:
     ./install.sh
 
 `./install.sh` explains each change and asks before applying it. It also builds and installs the bundled
-DarklyFork style and Glass'd colour scheme when the Qt6/KF6 development packages are available. The effects are
-built against the installed KWin. `./uninstall.sh` removes Klass again.
+DarklyFork style and Glass'd colour scheme when the Qt6/KF6 development packages are available. Interactive
+installs also offer the optional additions that STTM's installer provided: Pillow for wallpaper colour
+generation, OpenRGB RGB profiles, the Iridescent-round Plasma theme, the We10X GTK theme, and Matugen for
+Material You colour generation. The effects are built against the installed KWin. `./uninstall.sh` removes Klass
+again.
 
 ## Theme script
 

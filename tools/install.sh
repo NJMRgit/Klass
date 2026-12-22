@@ -86,6 +86,11 @@ yes=false
 nosudo=false
 effects_only=false
 updates=
+want_pillow=false
+want_openrgb=false
+want_iridescent=false
+want_we10x=false
+want_matugen=false
 for arg in "$@"; do
     case $arg in
         --no-build) build=false ;;
@@ -439,10 +444,43 @@ if ! $yes && $tty; then
     case $answer in [nN]*) echo "Nothing changed."; exit 0 ;; esac
     if [ -z "$updates" ] && ! $effects_only; then
         echo "Automatic updates: once a day klass-update looks for a new Klass release and asks before installing it,"
-        echo "and after a KWin update it rebuilds Klass's effects so they keep working. klass-update off/on changes it later."
+        echo "and after a KWin update it rebuilds Klass's effects so they keep working. klass-update off/on changes them later."
         printf 'Turn on automatic updates? [Y/n] '
         read -r answer </dev/tty || answer=
         case $answer in [nN]*) updates=off ;; *) updates=on ;; esac
+    fi
+    if ! $effects_only && ! $nixos; then
+        echo
+        echo "Optional additions (most of these were installed by STTM, which Klass replaces):"
+        if ! $nosudo && ! python3 -c 'import PIL' >/dev/null 2>&1; then
+            printf 'Install Pillow for wallpaper colour generation? [Y/n] '
+            read -r answer </dev/tty || answer=
+            case $answer in [nN]*) ;; *) want_pillow=true ;; esac
+        fi
+        if ! $nosudo && ! command -v openrgb >/dev/null 2>&1; then
+            printf 'Install OpenRGB for per-theme RGB lighting profiles? [Y/n] '
+            read -r answer </dev/tty || answer=
+            case $answer in [nN]*) ;; *) want_openrgb=true ;; esac
+        fi
+        if ! { [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; }; then
+            printf 'Install the Iridescent-round Plasma theme from GitHub? [Y/n] '
+            read -r answer </dev/tty || answer=
+            case $answer in [nN]*) ;; *) want_iridescent=true ;; esac
+        fi
+        have_we10x=false
+        for d in "$HOME/.themes" "$data/themes" /usr/share/themes; do
+            [ -d "$d" ] && ls "$d" 2>/dev/null | grep -qi we10x && have_we10x=true
+        done
+        if ! $have_we10x; then
+            printf 'Install the We10X GTK theme from GitHub? [Y/n] '
+            read -r answer </dev/tty || answer=
+            case $answer in [nN]*) ;; *) want_we10x=true ;; esac
+        fi
+        if ! $nosudo && ! command -v matugen >/dev/null 2>&1; then
+            printf 'Install Matugen for Material You wallpaper colour generation? [Y/n] '
+            read -r answer </dev/tty || answer=
+            case $answer in [nN]*) ;; *) want_matugen=true ;; esac
+        fi
     fi
 fi
 echo
@@ -695,6 +733,97 @@ if [ -d "$darkly" ]; then
         fi
         bar_clear
         echo "Installed the DarklyFork application style and Glass'd colour scheme."
+    fi
+fi
+
+# ---- optional additions (offered interactively, replacing STTM's installer options) --------------------------------
+if ! $effects_only && ! $nixos && { $want_pillow || $want_openrgb || $want_iridescent || $want_we10x || $want_matugen; }; then
+    cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
+    step 91 "Installing optional themes and tools"
+    pkg_install() {
+        for pkg in "$@"; do
+            if command -v pacman >/dev/null 2>&1; then
+                $SUDO pacman -S --needed --noconfirm "$pkg" >>"$log" 2>&1 && return 0
+            elif command -v apt-get >/dev/null 2>&1; then
+                $SUDO apt-get install -y "$pkg" >>"$log" 2>&1 && return 0
+            elif command -v dnf >/dev/null 2>&1; then
+                $SUDO dnf install -y "$pkg" >>"$log" 2>&1 && return 0
+            elif command -v zypper >/dev/null 2>&1; then
+                $SUDO zypper --non-interactive install "$pkg" >>"$log" 2>&1 && return 0
+            else
+                return 1
+            fi
+        done
+        return 1
+    }
+    if $want_pillow; then
+        if pkg_install python-pillow python3-pil python3-pillow; then
+            bar_clear; echo "Installed Pillow for wallpaper colour generation."
+        else
+            bar_clear; echo "Could not install Pillow automatically; install python3-pil/python-pillow for wallpaper colour generation." >&2
+        fi
+    fi
+    if $want_openrgb; then
+        if pkg_install openrgb; then
+            bar_clear; echo "Installed OpenRGB."
+        else
+            bar_clear; echo "Could not install OpenRGB automatically." >&2
+        fi
+    fi
+    if $want_matugen; then
+        matugen_ok=false
+        if pkg_install matugen && command -v matugen >/dev/null 2>&1; then
+            matugen_ok=true
+        elif command -v cargo >/dev/null 2>&1 && cargo install matugen >>"$log" 2>&1; then
+            if [ -x "$HOME/.cargo/bin/matugen" ] && [ ! -e "$HOME/.local/bin/matugen" ]; then
+                mkdir -p "$HOME/.local/bin"
+                ln -s "$HOME/.cargo/bin/matugen" "$HOME/.local/bin/matugen"
+            fi
+            command -v matugen >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/matugen" ] && matugen_ok=true
+        fi
+        if $matugen_ok; then
+            bar_clear; echo "Installed Matugen."
+        else
+            bar_clear; echo "Could not install Matugen automatically; install it with your package manager or cargo install matugen." >&2
+        fi
+    fi
+    if $want_iridescent; then
+        if [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; then
+            bar_clear; echo "Iridescent-round Plasma theme is already installed."
+        elif command -v git >/dev/null 2>&1 && git clone --depth=1 https://github.com/ddh4r4m/Iridescent.git "$builddir/Iridescent" >>"$log" 2>&1 && [ -d "$builddir/Iridescent/plasma" ]; then
+            mkdir -p "$data/plasma"
+            cp -r "$builddir/Iridescent/plasma/." "$data/plasma/" 2>/dev/null || true
+            if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+                plasma-apply-desktoptheme Iridescent-round >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name Iridescent-round >/dev/null 2>&1 || true
+            elif command -v kwriteconfig6 >/dev/null 2>&1; then
+                kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name Iridescent-round >/dev/null 2>&1 || true
+            fi
+            bar_clear; echo "Installed and applied the Iridescent-round Plasma theme."
+        else
+            bar_clear; echo "Could not install the Iridescent-round Plasma theme (git/network missing)." >&2
+        fi
+    fi
+    if $want_we10x; then
+        have_we10x=false
+        for d in "$HOME/.themes" "$data/themes" /usr/share/themes; do
+            [ -d "$d" ] && ls "$d" 2>/dev/null | grep -qi we10x && have_we10x=true
+        done
+        if $have_we10x; then
+            bar_clear; echo "We10X GTK theme is already installed."
+        elif command -v git >/dev/null 2>&1 && git clone --depth=1 https://github.com/yeyushengfan258/We10X-gtk-theme.git "$builddir/We10X-gtk-theme" >>"$log" 2>&1 && [ -x "$builddir/We10X-gtk-theme/install.sh" ]; then
+            if ( cd "$builddir/We10X-gtk-theme" && ./install.sh -t grey -c dark -s compact -i arch --tweaks float round blur noborder ) >>"$log" 2>&1; then
+                for v in 3.0 4.0; do
+                    mkdir -p "$cfgdir/gtk-$v.0"
+                    kwriteconfig6 --file "$cfgdir/gtk-$v.0/settings.ini" --group Settings --key gtk-theme-name "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
+                done
+                command -v gsettings >/dev/null 2>&1 && gsettings set org.gnome.desktop.interface gtk-theme "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
+                bar_clear; echo "Installed the We10X GTK theme (We10X-round-grey-Dark-compact)."
+            else
+                bar_clear; echo "Could not build the We10X GTK theme (is sassc installed?)." >&2
+            fi
+        else
+            bar_clear; echo "Could not install the We10X GTK theme (git/network missing)." >&2
+        fi
     fi
 fi
 
