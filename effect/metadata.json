@@ -18,7 +18,7 @@
         "Category": "Window Management",
         "EnabledByDefault": false,
         "Id": "kiri_animations",
-        "Version": "1.5",
+        "Version": "1.6",
         "License": "GPLv3",
         "Website": "https://github.com/SeniorMatt/kiri"
     },
