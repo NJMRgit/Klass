@@ -12,6 +12,7 @@
 #include <QDBusReply>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 
 namespace ReconfigureEffects
 {
@@ -47,6 +48,20 @@ inline QStringList activeEffects()
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         return {};
+    }
+    // activeEffects is a D-Bus property on current KWin; older builds exposed it as a method.
+    QDBusMessage propertyCall = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    propertyCall << QStringLiteral("org.kde.kwin.Effects") << QStringLiteral("activeEffects");
+    const QDBusMessage propertyReply = bus.call(propertyCall, QDBus::Block);
+    if (propertyReply.type() == QDBusMessage::ReplyMessage && !propertyReply.arguments().isEmpty()) {
+        const QVariant value = propertyReply.arguments().constFirst();
+        const QVariant inner = value.canConvert<QDBusVariant>() ? value.value<QDBusVariant>().variant() : value;
+        const QStringList effects = inner.toStringList();
+        if (!effects.isEmpty()) {
+            return effects;
+        }
     }
     QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"), QStringLiteral("org.kde.kwin.Effects"),
                                                           QStringLiteral("activeEffects"));
