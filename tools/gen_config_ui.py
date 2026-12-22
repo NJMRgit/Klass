@@ -262,6 +262,24 @@ NOTES = {
     ("Advanced", "Import niri config"): "Klass applies the pasted config on top of the other tabs.",
 }
 
+# The Credits page in Advanced. It has no settings, only links; the names and addresses stay as they are.
+CREDITS_INTRO = "Thank you to the people and projects that make Klass possible."
+CREDITS_SECTIONS = [
+    (None, [
+        ("Klass", '<a href="https://github.com/NJMRgit">Stoned</a> — <a href="https://ko-fi.com/s7oned">Ko-fi</a> · <a href="https://github.com/NJMRgit/Klass">GitHub</a>'),
+    ]),
+    ("Based on", [
+        ("Kiri", '<a href="https://github.com/SeniorMatt">Senior Matthew</a> — <a href="https://ko-fi.com/seniormatthew">Ko-fi</a> · <a href="https://github.com/SeniorMatt/kiri">GitHub</a>'),
+        ("Karousel", '<a href="https://github.com/peterfajdiga">Peter Fajdiga</a> — <a href="https://github.com/peterfajdiga/karousel">GitHub</a>'),
+        ("niri", '<a href="https://github.com/YaLTeR">YaLTeR</a> — <a href="https://github.com/YaLTeR/niri">GitHub</a>'),
+    ]),
+    ("Effects and theme", [
+        ("Glass", '<a href="https://github.com/4v3ngR">4v3ngR</a> — <a href="https://github.com/4v3ngR/kwin-effects-glass">GitHub</a>'),
+        ("Rounded Corners", '<a href="https://github.com/matinlotfali">Matin Lotfaliei</a> — <a href="https://github.com/matinlotfali/KDE-Rounded-Corners">GitHub</a>'),
+        ("Darkly", '<a href="https://github.com/Bali10050">Bali10050</a> — <a href="https://github.com/Bali10050/Darkly">GitHub</a>'),
+    ]),
+]
+
 # ---------------------------------------------------------------- reading the definition files
 
 def read_config_def():
@@ -318,8 +336,8 @@ def read_key_bindings():
 def prop(name, inner):
     return f'<property name="{name}">{inner}</property>'
 
-def sprop(name, text):
-    return prop(name, f"<string>{escape(text)}</string>")
+def sprop(name, text, notr=False):
+    return prop(name, f'<string{" notr=\"true\"" if notr else ""}>{escape(text)}</string>')
 
 def tip(t):
     return sprop("toolTip", t) if t else ""
@@ -473,9 +491,47 @@ def build_settings():
         auto.append(f'{e["name"]} -> {tab}/{group}')
     return layout, auto, unknown
 
+def credits_group_xml():
+    out = ['<item><widget class="QGroupBox" name="group_Credits">', sprop("title", "Credits"),
+           '<layout class="QVBoxLayout" name="layout_Credits">',
+           '<item><widget class="QLabel" name="label_CreditsIntro">' + sprop("text", CREDITS_INTRO) + '</widget></item>',
+           '<item><layout class="QGridLayout" name="grid_Credits">'
+           '<property name="horizontalSpacing"><number>18</number></property>'
+           '<property name="verticalSpacing"><number>8</number></property>']
+    row = 0
+    for index, (section, entries) in enumerate(CREDITS_SECTIONS):
+        if index:
+            out.append(f'<item row="{row}" column="0" colspan="2"><widget class="QFrame" name="line_Credits{index}">'
+                       '<property name="frameShape"><enum>QFrame::HLine</enum></property>'
+                       '<property name="frameShadow"><enum>QFrame::Sunken</enum></property></widget></item>')
+            row += 1
+        if section:
+            out.append(f'<item row="{row}" column="0" colspan="2"><widget class="QLabel">'
+                       + sprop("text", f"<b>{section}</b>")
+                       + '<property name="textFormat"><enum>Qt::RichText</enum></property></widget></item>')
+            row += 1
+        for name, links in entries:
+            label = ('<widget class="QLabel">' + sprop("text", f"<b>{name}</b>", notr=True)
+                     + '<property name="textFormat"><enum>Qt::RichText</enum></property>'
+                     + prop("minimumSize", "<size><width>130</width><height>0</height></size>")
+                     + '<property name="alignment"><set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set></property></widget>')
+            link = ('<widget class="QLabel">' + sprop("text", links, notr=True)
+                    + '<property name="textFormat"><enum>Qt::RichText</enum></property>'
+                    + '<property name="openExternalLinks"><bool>true</bool></property>'
+                    + '<property name="alignment"><set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set></property>'
+                    + '<property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property></widget>')
+            out.append(f'<item row="{row}" column="0">{label}</item>')
+            out.append(f'<item row="{row}" column="1">{link}</item>')
+            row += 1
+    out.append('</layout></item></layout></widget></item>')
+    return "".join(out)
+
 def settings_page(tab, groups):
     name = re.sub(r"\W+", "", tab)
-    return scroll_page(name, tab, [group_xml(g, ([(None, NOTES[(tab, g)], "", False)] if (tab, g) in NOTES else []) + rows) for g, rows in groups.items()])
+    groups_xml = [group_xml(g, ([(None, NOTES[(tab, g)], "", False)] if (tab, g) in NOTES else []) + rows) for g, rows in groups.items()]
+    if tab == "Advanced":
+        groups_xml.append(credits_group_xml())
+    return scroll_page(name, tab, groups_xml)
 
 # ---------------------------------------------------------------- shortcuts tab
 

@@ -17,21 +17,25 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: EffectPanels.cpp:185 effect-cpp/config/EffectPanels.cpp:184
+msgid "Reset to the Appearance default"
+msgstr "Auf den Standard des Erscheinungsbilds zurücksetzen"
+
 #: JsonEditCommon.h:428 JsonEditCommon.h:611
 #: effect-cpp/config/JsonEditCommon.h:396
 msgid "Remove"
 msgstr "Entfernen"
 
-#: KlassConfig.cpp:905 ThemePanel.cpp:761 effect-cpp/config/KlassConfig.cpp:591
+#: KlassConfig.cpp:936 ThemePanel.cpp:818 effect-cpp/config/KlassConfig.cpp:621
 msgid "Search settings by name, description or key"
 msgstr "Einstellungen nach Name, Beschreibung oder Schlüssel durchsuchen"
 
-#: KlassConfig.cpp:915 ThemePanel.cpp:959
-#: effect-cpp/config/EffectPanels.cpp:191 effect-cpp/config/ThemePanel.cpp:1062
+#: KlassConfig.cpp:946 ThemePanel.cpp:1016
+#: effect-cpp/config/EffectPanels.cpp:328 effect-cpp/config/ThemePanel.cpp:1119
 msgid "Glass"
 msgstr "Glas"
 
-#: KlassConfig.cpp:984 effect-cpp/config/KlassConfig.cpp:849
+#: KlassConfig.cpp:1032 effect-cpp/config/KlassConfig.cpp:879
 msgid "Error loading the settings page: %1"
 msgstr "Die Einstellungsseite konnte nicht geladen werden: %1"
 
@@ -43,7 +47,7 @@ msgstr "Diese Zeile ließ sich nicht als gültige Zeile schreiben (%1), daher ig
 msgid " ms"
 msgstr " ms"
 
-#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:800
+#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:830
 msgid "No settings match"
 msgstr "Keine Einstellungen passen"
 
@@ -51,71 +55,78 @@ msgstr "Keine Einstellungen passen"
 msgid "Window class or regular expression"
 msgstr "Fensterklasse oder regulärer Ausdruck"
 
-#: ThemePanel.cpp:402 ThemePanel.cpp:422 effect-cpp/config/ThemePanel.cpp:390
+#: ThemePanel.cpp:419 ThemePanel.cpp:439 effect-cpp/config/ThemePanel.cpp:407
 msgid "No Wallpaper Selected"
 msgstr "Kein Hintergrundbild ausgewählt"
 
-#: ThemePanel.cpp:534 effect-cpp/config/ThemePanel.cpp:487
+#: ThemePanel.cpp:569 effect-cpp/config/ThemePanel.cpp:504
 msgid "Click to edit this mode"
 msgstr "Zum Bearbeiten dieses Modus klicken"
 
-#: ThemePanel.cpp:786 effect-cpp/config/ThemePanel.cpp:785
+#: ThemePanel.cpp:843 effect-cpp/config/ThemePanel.cpp:842
 msgid "Edit modes"
 msgstr "Modi bearbeiten"
 
-#: ThemePanel.cpp:813 ThemePanel.cpp:1265 effect-cpp/config/ThemePanel.cpp:769
+#: ThemePanel.cpp:870 ThemePanel.cpp:1370 effect-cpp/config/ThemePanel.cpp:826
 msgid "Mode"
 msgstr "Modus"
 
-#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:890
+#: ThemePanel.cpp:948 effect-cpp/config/ThemePanel.cpp:947
 msgid "Pick accent colour…"
 msgstr "Akzentfarbe wählen…"
 
-#: ThemePanel.cpp:931 effect-cpp/config/ThemePanel.cpp:903
+#: ThemePanel.cpp:988 effect-cpp/config/ThemePanel.cpp:960
 msgid "Vibrant"
 msgstr "Kräftig"
 
-#: ThemePanel.cpp:932 effect-cpp/config/ThemePanel.cpp:920
+#: ThemePanel.cpp:989 effect-cpp/config/ThemePanel.cpp:977
 msgid "Smart"
 msgstr "Intelligent"
 
-#: ThemePanel.cpp:935 effect-cpp/config/ThemePanel.cpp:901
+#: ThemePanel.cpp:992 effect-cpp/config/ThemePanel.cpp:958
 msgid "Dominant"
 msgstr "Dominant"
 
-#: ThemePanel.cpp:960 ThemePanel.cpp:1098 effect-cpp/config/KlassConfig.cpp:916
+#: ThemePanel.cpp:1017 ThemePanel.cpp:1155
+#: effect-cpp/config/KlassConfig.cpp:947
 msgid "Outlines"
 msgstr "Konturen"
 
-#: ThemePanel.cpp:982 ThemePanel.cpp:2345 effect-cpp/config/ThemePanel.cpp:981
+#: ThemePanel.cpp:1039 ThemePanel.cpp:2680
+#: effect-cpp/config/ThemePanel.cpp:1038
 msgid "Pick a colour"
 msgstr "Farbe wählen"
 
-#: ThemePanel.cpp:1006 effect-cpp/config/KlassConfig.cpp:612
+#: ThemePanel.cpp:1063 effect-cpp/config/KlassConfig.cpp:642
 msgid "General"
 msgstr "Allgemein"
 
-#: ThemePanel.cpp:1160 effect-cpp/config/ThemePanel.cpp:961
+#: ThemePanel.cpp:1205 ThemePanel.cpp:1233
+#: effect-cpp/config/ThemePanel.cpp:1204 effect-cpp/config/ThemePanel.cpp:1234
+msgid "Reset to the default"
+msgstr "Auf Standardwert zurücksetzen"
+
+#: ThemePanel.cpp:1265 effect-cpp/config/ThemePanel.cpp:1018
 msgid "Shadows"
 msgstr "Schatten"
 
-#: ThemePanel.cpp:1267 effect-cpp/config/ThemePanel.cpp:1180
+#: ThemePanel.cpp:1372 effect-cpp/config/ThemePanel.cpp:1285
 msgid "Schedule"
 msgstr "Zeitplan"
 
-#: ThemePanel.cpp:1866 effect-cpp/config/ThemePanel.cpp:1865
+#: ThemePanel.cpp:2062 effect-cpp/config/ThemePanel.cpp:2061
 msgid "Add a new mode"
 msgstr "Neuen Modus hinzufügen"
 
-#: ThemePanel.cpp:2324 effect-cpp/config/ThemePanel.cpp:2317
+#: ThemePanel.cpp:2659 effect-cpp/config/ThemePanel.cpp:2652
 msgid "Could not read colours from the wallpaper."
 msgstr "Die Farben konnten nicht aus dem Hintergrundbild gelesen werden."
 
-#: ThemePanel.cpp:2908 effect-cpp/config/ThemePanel.cpp:1421
+#: ThemePanel.cpp:3257 effect-cpp/config/ThemePanel.cpp:1554
 msgid "Location set: %1"
 msgstr "Ort festgelegt: %1"
 
-#: ThemePanel.cpp:3045 effect-cpp/config/ThemePanel.cpp:3044
+#: ThemePanel.cpp:3394 effect-cpp/config/ThemePanel.cpp:3393
 msgid "Remove time"
 msgstr "Zeit entfernen"
 
@@ -199,55 +210,55 @@ msgstr "Dauer"
 msgid "This is not an animation in niri's format, so the default is used. Edit it here (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) or use Reset."
 msgstr "Das ist keine Animation im Format von niri, daher gilt der Standardwert. Bearbeiten Sie sie hier (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) oder wählen Sie „Zurücksetzen“."
 
-#: effect-cpp/config/EffectPanels.cpp:150
+#: effect-cpp/config/EffectPanels.cpp:276
 msgid "Enable the Glass effect"
 msgstr "Glaseffekt aktivieren"
 
-#: effect-cpp/config/EffectPanels.cpp:184
+#: effect-cpp/config/EffectPanels.cpp:321
 msgid "<p>Specify one window class per line.</p><p>Use <code>$blank</code> to match empty window classes.<br/>Use <code>$$</code> for literal dollar sign.</p>"
 msgstr "<p>Geben Sie pro Zeile eine Fensterklasse an.</p><p>Verwenden Sie <code>$blank</code> für leere Fensterklassen.<br/>Verwenden Sie <code>$$</code> für ein wörtliches Dollarzeichen.</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:196
+#: effect-cpp/config/EffectPanels.cpp:333
 msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
 msgstr "<p>Glas-Unschärfe, Brechung und Tönung (gepatchter Glaseffekt).</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:311
+#: effect-cpp/config/EffectPanels.cpp:634
 msgid "Enable the Rounded Corners effect"
 msgstr "Effekt „Abgerundete Ecken“ aktivieren"
 
-#: effect-cpp/config/EffectPanels.cpp:352
+#: effect-cpp/config/EffectPanels.cpp:685
 msgid "Urgent window outline"
 msgstr "Umriss dringender Fenster"
 
-#: effect-cpp/config/EffectPanels.cpp:354
+#: effect-cpp/config/EffectPanels.cpp:687
 msgid "Use the urgent colour for windows that demand attention"
 msgstr "Dringende Farbe für Fenster verwenden, die Aufmerksamkeit verlangen"
 
-#: effect-cpp/config/EffectPanels.cpp:373
+#: effect-cpp/config/EffectPanels.cpp:706
 msgid "Urgent colour"
 msgstr "Dringende Farbe"
 
-#: effect-cpp/config/EffectPanels.cpp:374
+#: effect-cpp/config/EffectPanels.cpp:707
 msgid "Urgent transparency"
 msgstr "Dringende Transparenz"
 
-#: effect-cpp/config/EffectPanels.cpp:376
+#: effect-cpp/config/EffectPanels.cpp:709
 msgid "Second colour"
 msgstr "Zweite Farbe"
 
-#: effect-cpp/config/EffectPanels.cpp:377
+#: effect-cpp/config/EffectPanels.cpp:710
 msgid "Gradient angle"
 msgstr "Verlaufswinkel"
 
-#: effect-cpp/config/EffectPanels.cpp:682
+#: effect-cpp/config/EffectPanels.cpp:1274
 msgid "Caption"
 msgstr "Titel"
 
-#: effect-cpp/config/EffectPanels.cpp:682
+#: effect-cpp/config/EffectPanels.cpp:1274
 msgid "Class 1"
 msgstr "Klasse 1"
 
-#: effect-cpp/config/EffectPanels.cpp:682
+#: effect-cpp/config/EffectPanels.cpp:1274
 msgid "Class 2"
 msgstr "Klasse 2"
 
@@ -391,11 +402,19 @@ msgstr "Neu beginnen (löscht ihn)"
 msgid "kept: "
 msgstr "beibehalten: "
 
-#: effect-cpp/config/KlassConfig.cpp:825
+#: effect-cpp/config/KlassConfig.cpp:479
+msgid "Glass disabled"
+msgstr "Glas deaktiviert"
+
+#: effect-cpp/config/KlassConfig.cpp:480
+msgid "Glass is now disabled for every theme. Some open applications may need to be restarted for all changes to take full effect."
+msgstr "Glas ist jetzt für alle Designs deaktiviert. Einige geöffnete Anwendungen müssen möglicherweise neu gestartet werden, damit alle Änderungen voll wirksam werden."
+
+#: effect-cpp/config/KlassConfig.cpp:855
 msgid "Could not locate the Klass package"
 msgstr "Das Klass-Paket wurde nicht gefunden"
 
-#: effect-cpp/config/KlassConfig.cpp:832
+#: effect-cpp/config/KlassConfig.cpp:862
 msgid ""
 "Could not read %1\n"
 "\n"
@@ -407,67 +426,67 @@ msgstr ""
 "Das passiert, wenn Klass aus dem Quellcode statt aus einem Release installiert wurde.\n"
 "Installieren Sie klass_<Version>.tar.gz von https://github.com/NJMRgit/klass/releases mit ./install.sh."
 
-#: effect-cpp/config/KlassConfig.cpp:1483
+#: effect-cpp/config/KlassConfig.cpp:1531
 msgid "No shortcut matches"
 msgstr "Kein Tastenkürzel passt"
 
-#: effect-cpp/config/KlassConfig.cpp:1485
+#: effect-cpp/config/KlassConfig.cpp:1533
 msgid "%1 more matches, type more to narrow them down"
 msgstr "Weitere Treffer: %1, verfeinern Sie die Suche"
 
-#: effect-cpp/config/KlassConfig.cpp:1668
+#: effect-cpp/config/KlassConfig.cpp:1716
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "Programme mit einem Tastenkürzel in den Systemeinstellungen. Die Tastenkürzel-Übersicht listet die mit einer Meta-Taste als „Spawn <Name>“; setzen oder entfernen Sie das Häkchen, um das zu ändern."
 
-#: effect-cpp/config/KlassConfig.cpp:1673
+#: effect-cpp/config/KlassConfig.cpp:1721
 msgid "Program"
 msgstr "Programm"
 
-#: effect-cpp/config/KlassConfig.cpp:1698
+#: effect-cpp/config/KlassConfig.cpp:1746
 msgid "Programs"
 msgstr "Programme"
 
-#: effect-cpp/config/KlassConfig.cpp:1768
+#: effect-cpp/config/KlassConfig.cpp:1816
 msgid "Windows of these classes are never tiled."
 msgstr "Fenster dieser Klassen werden nie gekachelt."
 
-#: effect-cpp/config/KlassConfig.cpp:1771
+#: effect-cpp/config/KlassConfig.cpp:1819
 msgid "Windows of these classes are always tiled."
 msgstr "Fenster dieser Klassen werden immer gekachelt."
 
-#: effect-cpp/config/KlassConfig.cpp:1775
+#: effect-cpp/config/KlassConfig.cpp:1823
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "Arbeitsflächen, die immer existieren, oben, in dieser Reihenfolge."
 
-#: effect-cpp/config/KlassConfig.cpp:1778
+#: effect-cpp/config/KlassConfig.cpp:1826
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "Der erste Name ist das Ziel von „Arbeitsfläche: zur benannten 1 wechseln“, der zweite gehört zu 2 und so weiter."
 
-#: effect-cpp/config/KlassConfig.cpp:1858
+#: effect-cpp/config/KlassConfig.cpp:1906
 msgid "Import niri config..."
 msgstr "niri-Konfiguration importieren …"
 
-#: effect-cpp/config/KlassConfig.cpp:1859
+#: effect-cpp/config/KlassConfig.cpp:1907
 msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
 msgstr "Wandelt einmalig eine config.kdl von niri in Einstellungen, Tastenkürzel und Fensterregeln dieses Dialogs um. Nichts wird gespeichert, bis Sie „Anwenden“ drücken. Was Klass nicht braucht, wird anschließend aufgelistet."
 
-#: effect-cpp/config/KlassConfig.cpp:1894
+#: effect-cpp/config/KlassConfig.cpp:1942
 msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
 msgstr "Der Konverter niri2klass wurde nicht gefunden. Er wird von Klass's install.sh installiert (als ~/.local/bin/niri2klass); führen Sie ./install.sh aus dem Release erneut aus oder kopieren Sie tools/niri2klass.py nach ~/.local/bin/niri2klass."
 
-#: effect-cpp/config/KlassConfig.cpp:1902
+#: effect-cpp/config/KlassConfig.cpp:1950
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "Die Konfiguration aus dem Feld unten importieren (Ja) oder eine Datei wählen (Nein)?"
 
-#: effect-cpp/config/KlassConfig.cpp:1911
+#: effect-cpp/config/KlassConfig.cpp:1959
 msgid "Choose a niri config"
 msgstr "niri-Konfiguration wählen"
 
-#: effect-cpp/config/KlassConfig.cpp:1912
+#: effect-cpp/config/KlassConfig.cpp:1960
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "niri-Konfiguration (*.kdl);;Alle Dateien (*)"
 
-#: effect-cpp/config/KlassConfig.cpp:1920
+#: effect-cpp/config/KlassConfig.cpp:1968
 msgid ""
 "niri2klass failed:\n"
 "%1"
@@ -475,15 +494,15 @@ msgstr ""
 "niri2klass ist fehlgeschlagen:\n"
 "%1"
 
-#: effect-cpp/config/KlassConfig.cpp:1926
+#: effect-cpp/config/KlassConfig.cpp:1974
 msgid "niri2klass printed something unexpected (%1)."
 msgstr "niri2klass hat etwas Unerwartetes ausgegeben (%1)."
 
-#: effect-cpp/config/KlassConfig.cpp:2003
+#: effect-cpp/config/KlassConfig.cpp:2051
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "In diesem Dialog wurden %1 Einstellungen und %2 Tastenkürzel eingetragen (davon hatten %3 bereits diesen Wert). Drücken Sie „Anwenden“, um sie zu speichern."
 
-#: effect-cpp/config/KlassConfig.cpp:2006
+#: effect-cpp/config/KlassConfig.cpp:2054
 msgid ""
 "\n"
 "\n"
@@ -493,7 +512,7 @@ msgstr ""
 "\n"
 "%1 Belegungen, die Programme starten, wurden nicht importiert. Um daraus Plasma-Tastenkürzel zu machen, führen Sie aus: niri2klass --apply <Ihre config.kdl>"
 
-#: effect-cpp/config/KlassConfig.cpp:2008
+#: effect-cpp/config/KlassConfig.cpp:2056
 msgid ""
 "\n"
 "\n"
@@ -503,7 +522,7 @@ msgstr ""
 "\n"
 "Übersprungen: %1 Dinge, die Klass nicht braucht (Einzelheiten unten)."
 
-#: effect-cpp/config/KlassConfig.cpp:2009
+#: effect-cpp/config/KlassConfig.cpp:2057
 msgid ""
 "\n"
 "\n"
@@ -513,39 +532,39 @@ msgstr ""
 "\n"
 "„Diese niri-Konfiguration verwenden“ wurde ausgeschaltet, daher überschreibt der eingefügte Text Ihre Einstellungen nicht mehr."
 
-#: effect-cpp/config/KlassConfig.cpp:2013
+#: effect-cpp/config/KlassConfig.cpp:2061
 msgid "%1: no setting on this page"
 msgstr "%1: keine Einstellung auf dieser Seite"
 
-#: effect-cpp/config/KlassConfig.cpp:2037
+#: effect-cpp/config/KlassConfig.cpp:2085
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false nur für Nummern bis %1"
 
-#: effect-cpp/config/KlassConfig.cpp:2041
+#: effect-cpp/config/KlassConfig.cpp:2089
 msgid "more than %1 different sizes"
 msgstr "mehr als %1 verschiedene Größen"
 
-#: effect-cpp/config/KlassConfig.cpp:2171
+#: effect-cpp/config/KlassConfig.cpp:2219
 msgid "The key System Settings has for this action"
 msgstr "Das Tastenkürzel, das die Systemeinstellungen für diese Aktion haben"
 
-#: effect-cpp/config/KlassConfig.cpp:2281
+#: effect-cpp/config/KlassConfig.cpp:2329
 msgid "%1 is also %2"
 msgstr "%1 ist auch %2"
 
-#: effect-cpp/config/KlassConfig.cpp:2297
+#: effect-cpp/config/KlassConfig.cpp:2345
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "Beide Aktionen verwenden diese Taste; nur eine bekommt sie. Ändern Sie eine davon unter Systemeinstellungen > Tastenkürzel."
 
-#: effect-cpp/config/KlassConfig.cpp:2389
+#: effect-cpp/config/KlassConfig.cpp:2437
 msgid "Reset page"
 msgstr "Seite zurücksetzen"
 
-#: effect-cpp/config/KlassConfig.cpp:2390
+#: effect-cpp/config/KlassConfig.cpp:2438
 msgid "Reset every setting on this page to its default"
 msgstr "Alle Einstellungen dieser Seite auf die Standardwerte zurücksetzen"
 
-#: effect-cpp/config/KlassConfig.cpp:2420
+#: effect-cpp/config/KlassConfig.cpp:2468
 msgid "Reset to default"
 msgstr "Auf Standardwert zurücksetzen"
 
@@ -821,295 +840,295 @@ msgstr "Name"
 msgid "Remove this name"
 msgstr "Diesen Namen entfernen"
 
-#: effect-cpp/config/ThemePanel.cpp:534
+#: effect-cpp/config/ThemePanel.cpp:569
 msgid "Click the red cross to remove this mode"
 msgstr "Rotes Kreuz anklicken, um diesen Modus zu entfernen"
 
-#: effect-cpp/config/ThemePanel.cpp:776
+#: effect-cpp/config/ThemePanel.cpp:833
 msgid "Auto"
 msgstr "Automatisch"
 
-#: effect-cpp/config/ThemePanel.cpp:790
+#: effect-cpp/config/ThemePanel.cpp:847
 msgid "Set up schedule…"
 msgstr "Zeitplan einrichten…"
 
-#: effect-cpp/config/ThemePanel.cpp:869
+#: effect-cpp/config/ThemePanel.cpp:926
 msgid "Select wallpaper"
 msgstr "Hintergrundbild auswählen"
 
-#: effect-cpp/config/ThemePanel.cpp:875
+#: effect-cpp/config/ThemePanel.cpp:932
 msgid "Generate"
 msgstr "Erzeugen"
 
-#: effect-cpp/config/ThemePanel.cpp:897
+#: effect-cpp/config/ThemePanel.cpp:954
 msgid "Colour method"
 msgstr "Farbmethode"
 
-#: effect-cpp/config/ThemePanel.cpp:900
+#: effect-cpp/config/ThemePanel.cpp:957
 msgid "Method used when generating colours from the wallpaper"
 msgstr "Methode zum Erzeugen von Farben aus dem Hintergrundbild"
 
-#: effect-cpp/config/ThemePanel.cpp:902
+#: effect-cpp/config/ThemePanel.cpp:959
 msgid "Average"
 msgstr "Durchschnitt"
 
-#: effect-cpp/config/ThemePanel.cpp:904
+#: effect-cpp/config/ThemePanel.cpp:961
 msgid "Muted"
 msgstr "Gedeckt"
 
-#: effect-cpp/config/ThemePanel.cpp:905
+#: effect-cpp/config/ThemePanel.cpp:962
 msgid "Matugen"
 msgstr "Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:918
+#: effect-cpp/config/ThemePanel.cpp:975
 msgid "Dark"
 msgstr "Dunkel"
 
-#: effect-cpp/config/ThemePanel.cpp:919
+#: effect-cpp/config/ThemePanel.cpp:976
 msgid "Light"
 msgstr "Hell"
 
-#: effect-cpp/config/ThemePanel.cpp:923
+#: effect-cpp/config/ThemePanel.cpp:980
 msgid "Tonal Spot"
 msgstr "Tonaler Akzent"
 
-#: effect-cpp/config/ThemePanel.cpp:924
+#: effect-cpp/config/ThemePanel.cpp:981
 msgid "Content"
 msgstr "Inhalt"
 
-#: effect-cpp/config/ThemePanel.cpp:925
+#: effect-cpp/config/ThemePanel.cpp:982
 msgid "Expressive"
 msgstr "Ausdrucksstark"
 
-#: effect-cpp/config/ThemePanel.cpp:926
+#: effect-cpp/config/ThemePanel.cpp:983
 msgid "Fidelity"
 msgstr "Originalgetreu"
 
-#: effect-cpp/config/ThemePanel.cpp:927
+#: effect-cpp/config/ThemePanel.cpp:984
 msgid "Fruit Salad"
 msgstr "Fruchtsalat"
 
-#: effect-cpp/config/ThemePanel.cpp:928
+#: effect-cpp/config/ThemePanel.cpp:985
 msgid "Monochrome"
 msgstr "Monochrom"
 
-#: effect-cpp/config/ThemePanel.cpp:929
+#: effect-cpp/config/ThemePanel.cpp:986
 msgid "Neutral"
 msgstr "Neutral"
 
-#: effect-cpp/config/ThemePanel.cpp:930
+#: effect-cpp/config/ThemePanel.cpp:987
 msgid "Rainbow"
 msgstr "Regenbogen"
 
-#: effect-cpp/config/ThemePanel.cpp:936
+#: effect-cpp/config/ThemePanel.cpp:993
 msgid "Saturation"
 msgstr "Sättigung"
 
-#: effect-cpp/config/ThemePanel.cpp:937
+#: effect-cpp/config/ThemePanel.cpp:994
 msgid "Lightness"
 msgstr "Helligkeit"
 
-#: effect-cpp/config/ThemePanel.cpp:938
+#: effect-cpp/config/ThemePanel.cpp:995
 msgid "Darkness"
 msgstr "Dunkelheit"
 
-#: effect-cpp/config/ThemePanel.cpp:939
+#: effect-cpp/config/ThemePanel.cpp:996
 msgid "Less saturation"
 msgstr "Geringere Sättigung"
 
-#: effect-cpp/config/ThemePanel.cpp:940
+#: effect-cpp/config/ThemePanel.cpp:997
 msgid "Value"
 msgstr "Wert"
 
-#: effect-cpp/config/ThemePanel.cpp:947
+#: effect-cpp/config/ThemePanel.cpp:1004
 msgid "Matugen mode"
 msgstr "Matugen-Modus"
 
-#: effect-cpp/config/ThemePanel.cpp:948
+#: effect-cpp/config/ThemePanel.cpp:1005
 msgid "Matugen scheme"
 msgstr "Matugen-Schema"
 
-#: effect-cpp/config/ThemePanel.cpp:949
+#: effect-cpp/config/ThemePanel.cpp:1006
 msgid "Matugen source"
 msgstr "Matugen-Quelle"
 
-#: effect-cpp/config/ThemePanel.cpp:950
+#: effect-cpp/config/ThemePanel.cpp:1007
 msgid "Matugen contrast"
 msgstr "Matugen-Kontrast"
 
-#: effect-cpp/config/ThemePanel.cpp:970
+#: effect-cpp/config/ThemePanel.cpp:1027
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "Glass-Tönung dieses Modus anwenden und den Glass-Effekt aktivieren"
 
-#: effect-cpp/config/ThemePanel.cpp:971
+#: effect-cpp/config/ThemePanel.cpp:1028
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "Konturfarben dieses Modus anwenden und den Kontur-Effekt aktivieren"
 
-#: effect-cpp/config/ThemePanel.cpp:972
+#: effect-cpp/config/ThemePanel.cpp:1029
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "Schattenfarben und -einstellungen dieses Modus auf Klass-Fensterschatten anwenden"
 
-#: effect-cpp/config/ThemePanel.cpp:973
+#: effect-cpp/config/ThemePanel.cpp:1030
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "Alle Optionen für die Effekte Glass, Konturen und Schatten anzeigen"
 
-#: effect-cpp/config/ThemePanel.cpp:1022
+#: effect-cpp/config/ThemePanel.cpp:1079
 msgid "Fastfetch logo"
 msgstr "Fastfetch-Logo"
 
-#: effect-cpp/config/ThemePanel.cpp:1023
+#: effect-cpp/config/ThemePanel.cpp:1080
 msgid "Fastfetch colour"
 msgstr "Fastfetch-Farbe"
 
-#: effect-cpp/config/ThemePanel.cpp:1024
+#: effect-cpp/config/ThemePanel.cpp:1081
 msgid "OpenRGB profile"
 msgstr "OpenRGB-Profil"
 
-#: effect-cpp/config/ThemePanel.cpp:1123
+#: effect-cpp/config/ThemePanel.cpp:1180
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "Schattengeometrie und globale Optionen werden auf Klass's Fensterschatten angewendet. Schattenfarben pro Modus stehen im Tab Allgemein."
 
-#: effect-cpp/config/ThemePanel.cpp:1144
+#: effect-cpp/config/ThemePanel.cpp:1249
 msgid "Draw shadows behind windows"
 msgstr "Schatten hinter Fenstern zeichnen"
 
-#: effect-cpp/config/ThemePanel.cpp:1146
+#: effect-cpp/config/ThemePanel.cpp:1251
 msgid "Show shadows under tiled windows"
 msgstr "Schatten unter gekachelten Fenstern anzeigen"
 
-#: effect-cpp/config/ThemePanel.cpp:1183
+#: effect-cpp/config/ThemePanel.cpp:1288
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "Modi wechseln zu den eingestellten Zeiten. Sonnenaufgang, Sonnenuntergang und Mittag richten sich nach der Sonne für den unten angegebenen Ort; andere geplante Modi behalten ihren relativen Abstand dazwischen."
 
-#: effect-cpp/config/ThemePanel.cpp:1201
+#: effect-cpp/config/ThemePanel.cpp:1306
 msgid "Search for a city or place…"
 msgstr "Stadt oder Ort suchen…"
 
-#: effect-cpp/config/ThemePanel.cpp:1203
+#: effect-cpp/config/ThemePanel.cpp:1308
 msgid "Search"
 msgstr "Suchen"
 
-#: effect-cpp/config/ThemePanel.cpp:1207
+#: effect-cpp/config/ThemePanel.cpp:1312
 msgid "Search location"
 msgstr "Ort suchen"
 
-#: effect-cpp/config/ThemePanel.cpp:1217
+#: effect-cpp/config/ThemePanel.cpp:1322
 msgid "Latitude"
 msgstr "Breitengrad"
 
-#: effect-cpp/config/ThemePanel.cpp:1218
+#: effect-cpp/config/ThemePanel.cpp:1323
 msgid "Longitude"
 msgstr "Längengrad"
 
-#: effect-cpp/config/ThemePanel.cpp:1224
+#: effect-cpp/config/ThemePanel.cpp:1329
 msgid "Sun times"
 msgstr "Sonnenzeiten"
 
-#: effect-cpp/config/ThemePanel.cpp:1233
+#: effect-cpp/config/ThemePanel.cpp:1338
 msgid "Add time"
 msgstr "Zeit hinzufügen"
 
-#: effect-cpp/config/ThemePanel.cpp:1397
+#: effect-cpp/config/ThemePanel.cpp:1530
 msgid "Choose wallpaper"
 msgstr "Hintergrundbild wählen"
 
-#: effect-cpp/config/ThemePanel.cpp:2208
+#: effect-cpp/config/ThemePanel.cpp:2543
 msgid "Choose a wallpaper first."
 msgstr "Wählen Sie zuerst ein Hintergrundbild."
 
-#: effect-cpp/config/ThemePanel.cpp:2216
+#: effect-cpp/config/ThemePanel.cpp:2551
 msgid "Matugen is not installed."
 msgstr "Matugen ist nicht installiert."
 
-#: effect-cpp/config/ThemePanel.cpp:2311
+#: effect-cpp/config/ThemePanel.cpp:2646
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Der Hintergrundbild-Farbhelfer von Klass fehlt (klass/theme-palette.py)."
 
-#: effect-cpp/config/ThemePanel.cpp:2332
+#: effect-cpp/config/ThemePanel.cpp:2667
 msgid "Accent colour"
 msgstr "Akzentfarbe"
 
-#: effect-cpp/config/ThemePanel.cpp:2364
+#: effect-cpp/config/ThemePanel.cpp:2699
 msgid "Mode name:"
 msgstr "Modusname:"
 
-#: effect-cpp/config/ThemePanel.cpp:2364
+#: effect-cpp/config/ThemePanel.cpp:2699
 msgid "New mode"
 msgstr "Neuer Modus"
 
-#: effect-cpp/config/ThemePanel.cpp:2477
+#: effect-cpp/config/ThemePanel.cpp:2816
 msgid "The current theme script could not be found."
 msgstr "Das aktuelle Design-Skript konnte nicht gefunden werden."
 
-#: effect-cpp/config/ThemePanel.cpp:2546
+#: effect-cpp/config/ThemePanel.cpp:2892
 msgid "Schedule Off"
 msgstr "Zeitplan aus"
 
-#: effect-cpp/config/ThemePanel.cpp:2547
+#: effect-cpp/config/ThemePanel.cpp:2893
 msgid "Schedule On"
 msgstr "Zeitplan an"
 
-#: effect-cpp/config/ThemePanel.cpp:2556
+#: effect-cpp/config/ThemePanel.cpp:2902
 msgid "Automatic mode is off"
 msgstr "Automatikmodus ist aus"
 
-#: effect-cpp/config/ThemePanel.cpp:2556
+#: effect-cpp/config/ThemePanel.cpp:2902
 msgid "Automatic mode is on"
 msgstr "Automatikmodus ist an"
 
-#: effect-cpp/config/ThemePanel.cpp:2661
+#: effect-cpp/config/ThemePanel.cpp:3007
 msgid "Install a schedule that switches modes automatically?"
 msgstr "Einen Zeitplan installieren, der Modi automatisch wechselt?"
 
-#: effect-cpp/config/ThemePanel.cpp:2719
+#: effect-cpp/config/ThemePanel.cpp:3065
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "Der Automatikmodus benötigt Lingering, damit der Timer nach dem Abmelden weiterläuft. Aktivieren?"
 
-#: effect-cpp/config/ThemePanel.cpp:2728
+#: effect-cpp/config/ThemePanel.cpp:3074
 msgid "Theme schedule installed."
 msgstr "Design-Zeitplan installiert."
 
-#: effect-cpp/config/ThemePanel.cpp:2750
+#: effect-cpp/config/ThemePanel.cpp:3096
 msgid "Theme schedule installed via cron."
 msgstr "Design-Zeitplan über cron installiert."
 
-#: effect-cpp/config/ThemePanel.cpp:2752
+#: effect-cpp/config/ThemePanel.cpp:3098
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "Keine systemd-Benutzersitzung und kein crontab gefunden; der Zeitplan wurde nicht installiert."
 
-#: effect-cpp/config/ThemePanel.cpp:2865
+#: effect-cpp/config/ThemePanel.cpp:3214
 msgid "Searching…"
 msgstr "Suche läuft…"
 
-#: effect-cpp/config/ThemePanel.cpp:2876
+#: effect-cpp/config/ThemePanel.cpp:3225
 msgid "Location search failed: %1"
 msgstr "Ortssuche fehlgeschlagen: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:2912
+#: effect-cpp/config/ThemePanel.cpp:3261
 msgid "No locations found"
 msgstr "Keine Orte gefunden"
 
-#: effect-cpp/config/ThemePanel.cpp:3031
+#: effect-cpp/config/ThemePanel.cpp:3380
 msgid "At time"
 msgstr "Zur Zeit"
 
-#: effect-cpp/config/ThemePanel.cpp:3032
+#: effect-cpp/config/ThemePanel.cpp:3381
 msgid "Sunrise"
 msgstr "Sonnenaufgang"
 
-#: effect-cpp/config/ThemePanel.cpp:3033
+#: effect-cpp/config/ThemePanel.cpp:3382
 msgid "Sunset"
 msgstr "Sonnenuntergang"
 
-#: effect-cpp/config/ThemePanel.cpp:3034
+#: effect-cpp/config/ThemePanel.cpp:3383
 msgid "Solar noon"
 msgstr "Sonnenmittag"
 
-#: effect-cpp/config/ThemePanel.cpp:3213
+#: effect-cpp/config/ThemePanel.cpp:3562
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "Sonnenaufgang %1 · Sonnenmittag %2 · Sonnenuntergang %3"
 
-#: effect-cpp/config/ThemePanel.cpp:3221
+#: effect-cpp/config/ThemePanel.cpp:3570
 msgid "Effective: %1"
 msgstr "Wirksam: %1"
 
@@ -1421,6 +1440,14 @@ msgid "#RRGGBBAA, alpha allowed"
 msgstr "#RRGGBBAA, Transparenz erlaubt"
 
 #: package/contents/ui/config.ui
+msgid "<b>Based on</b>"
+msgstr "<b>Basiert auf</b>"
+
+#: package/contents/ui/config.ui
+msgid "<b>Effects and theme</b>"
+msgstr "<b>Effekte und Design</b>"
+
+#: package/contents/ui/config.ui
 msgid "A lone column fills the width of the screen; it goes back to its own width when another column appears. Columns you resized yourself are left alone"
 msgstr "Eine einzelne Spalte füllt die Breite des Bildschirms; sie kehrt zu ihrer eigenen Breite zurück, wenn eine weitere Spalte erscheint. Spalten, deren Größe Sie selbst geändert haben, bleiben unberührt"
 
@@ -1707,6 +1734,10 @@ msgstr "Fenster in Spalte aufnehmen"
 #: package/contents/ui/config.ui
 msgid "Corner radius"
 msgstr "Eckenradius"
+
+#: package/contents/ui/config.ui
+msgid "Credits"
+msgstr "Danksagungen"
 
 #: package/contents/ui/config.ui
 msgid "Ctrl"
@@ -3150,6 +3181,10 @@ msgstr "Reiteranzeige"
 #: package/contents/ui/config.ui
 msgid "Tell tiled windows they are tiled (square corners, no app shadows)"
 msgstr "Gekachelten Fenstern mitteilen, dass sie gekachelt sind (eckige Ecken, keine App-Schatten)"
+
+#: package/contents/ui/config.ui
+msgid "Thank you to the people and projects that make Klass possible."
+msgstr "Danke an die Menschen und Projekte, die Klass möglich machen."
 
 #: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"

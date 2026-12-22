@@ -118,8 +118,9 @@ walk(doc, (n) => {
     }
 });
 
-// a group box with no setting left, then a tab (Shortcuts has none of the marks, its rows are all kept)
-removeWhere(doc, (c) => c.tag === "item" && elements(c).some((w) => w.tag === "widget" && attr(w, "class") === "QGroupBox" && !hasKcfg(w)));
+// a group box with no setting left, then a tab (Shortcuts has none of the marks, its rows are all kept; Credits has no settings)
+const keepGroup = (w) => attr(w, "name") === "group_Credits";
+removeWhere(doc, (c) => c.tag === "item" && elements(c).some((w) => w.tag === "widget" && attr(w, "class") === "QGroupBox" && !hasKcfg(w) && !keepGroup(w)));
 removeWhere(doc, (c) => c.tag === "widget" && (attr(c, "name") ?? "").startsWith("tab_") && !hasKcfg(c));
 
 // connections to widgets that are gone (the insert hint's accent check box greys out its color)
