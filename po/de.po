@@ -2188,6 +2188,10 @@ msgid "Natural scrolling"
 msgstr "Natürliches Scrollen"
 
 #: package/contents/ui/config.ui
+msgid "Never"
+msgstr "Nie"
+
+#: package/contents/ui/config.ui
 msgid "New columns are tabbed"
 msgstr "Neue Spalten mit Reitern"
 
@@ -2226,6 +2230,10 @@ msgstr "Versatz X"
 #: package/contents/ui/config.ui
 msgid "Offset Y"
 msgstr "Versatz Y"
+
+#: package/contents/ui/config.ui
+msgid "On hover"
+msgstr "Beim Überfahren"
 
 #: package/contents/ui/config.ui
 msgid "One class=width per line, like firefox=66.667%"
@@ -2524,6 +2532,10 @@ msgid "Show a focus ring around the focused window"
 msgstr "Einen Fokusring um das Fenster mit Fokus zeigen"
 
 #: package/contents/ui/config.ui
+msgid "Show app icons on windows"
+msgstr "App-Symbole auf den Fenstern zeigen"
+
+#: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
 msgstr "Tastenkürzel-Übersicht anzeigen"
 
@@ -2708,12 +2720,20 @@ msgid "The active color follows the accent color chosen in System Settings. A gr
 msgstr "Die aktive Farbe folgt der Akzentfarbe aus den Systemeinstellungen. Ein Verlauf unten hat trotzdem Vorrang"
 
 #: package/contents/ui/config.ui
+msgid "The app's icon at the bottom of every window in the overview"
+msgstr "Das Symbol der App unten auf jedem Fenster in der Übersicht"
+
+#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr "Die Farbe folgt der Akzentfarbe aus den Systemeinstellungen und behält die unten gesetzte Transparenz. Ein Verlauf unten hat trotzdem Vorrang"
 
 #: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "Die Namen, zu denen die Tastenkürzel „Arbeitsfläche: zur benannten N wechseln“ führen, der N-te Name für N (eine JSON-Liste). Der niri-Import füllt sie"
+
+#: package/contents/ui/config.ui
+msgid "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window"
+msgstr "Der Fenstertitel unten auf jedem Fenster in der Übersicht: nie, nur auf dem Fenster unter dem Zeiger oder auf jedem Fenster"
 
 #: package/contents/ui/config.ui
 msgid "They stay in their column and fill the screen; you can scroll past them"
@@ -3030,6 +3050,10 @@ msgstr "Fenster nach rechts"
 #: package/contents/ui/config.ui
 msgid "Window rules like niri's window-rule"
 msgstr "Fensterregeln wie window-rule in niri"
+
+#: package/contents/ui/config.ui
+msgid "Window titles"
+msgstr "Fenstertitel"
 
 #: package/contents/ui/config.ui
 msgid "Window to column {}"

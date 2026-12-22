@@ -29,6 +29,8 @@ FocusScope {
     readonly property color backdropColor: { effect.backdropColor; return effect.backdropFor(targetScreen ? targetScreen.name : ""); }
     readonly property color hintColor: effect.hintColor
     readonly property color ringColor: effect.ringColor
+    // the colour scheme's warning colour, the task manager's for attention; Breeze's orange when the scheme's is grey
+    readonly property color attentionColor: Kirigami.Theme.neutralTextColor.hslSaturation >= 0.4 ? Kirigami.Theme.neutralTextColor : "#f67400"
     readonly property real moveThreshold: 256 // layout px of pointer travel (scaled by the zoom)
     readonly property real moveAlpha: 1 // the held window stays fully opaque, so it always reads as on top (niri uses 0.75)
     // the screen's scale: KWin's blur works in device pixels
@@ -1501,6 +1503,55 @@ FocusScope {
                 border.color: root.ringColor
             }
 
+            HoverHandler { id: hover }
+            // the app's icon and the window's title; hidden at once on a click or a close instead of shrinking with the zoom
+            Rectangle {
+                id: caption
+                // only with icons or titles turned on: both off draws no pill at all
+                readonly property bool attention: (root.effect.windowIcons || root.effect.windowTitles !== "off")
+                    && root.attentionIds[tile.wid] === true
+                readonly property bool showIcon: root.effect.windowIcons || attention
+                readonly property bool showTitle: root.effect.windowTitles === "always" || attention
+                    || (root.effect.windowTitles === "hover" && hover.hovered && root.dragWid === "")
+                readonly property real maxWidth: tile.width - 2 * Kirigami.Units.smallSpacing
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Kirigami.Units.smallSpacing
+                width: Math.min(captionRow.implicitWidth + 2 * Kirigami.Units.smallSpacing, maxWidth)
+                height: captionRow.implicitHeight + Kirigami.Units.smallSpacing
+                radius: Kirigami.Units.cornerRadius
+                // a muted orange with a bell in place of the app's icon when it asks for attention
+                color: attention ? Qt.alpha(Qt.darker(root.attentionColor, 1.8), 0.85) : Qt.rgba(0, 0, 0, 0.7)
+                opacity: root.pc
+                visible: (showIcon || showTitle) && maxWidth > Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+                    && !root.effect.closing && !tile.closing && !tile.dragging && !tile.held && root.pressWid !== tile.wid
+
+                Row {
+                    id: captionRow
+                    anchors.centerIn: parent
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Kirigami.Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Kirigami.Units.iconSizes.small
+                        height: width
+                        source: caption.attention ? "notifications" : tile.kwinWindow?.icon ?? ""
+                        color: caption.attention ? "white" : "transparent"
+                        isMask: caption.attention
+                        visible: caption.showIcon
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, caption.maxWidth - 2 * Kirigami.Units.smallSpacing
+                            - (caption.showIcon ? Kirigami.Units.iconSizes.small + parent.spacing : 0))
+                        text: tile.title
+                        elide: Text.ElideRight
+                        color: "white"
+                        visible: caption.showTitle
+                    }
+                }
+            }
+
             TapHandler {
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 acceptedButtons: Qt.LeftButton
@@ -1819,6 +1870,21 @@ FocusScope {
             if (o && o.window) {
                 m[String(o.window.internalId)] = o.window;
             }
+        }
+        return m;
+    }
+    // ids of the windows that ask for attention, themselves or through a dialog (also a dialog's dialog)
+    readonly property var attentionIds: {
+        const m = {};
+        for (let i = 0; i < allWindows.count; i++) {
+            let w = allWindows.objectAt(i)?.window;
+            if (!w || !w.demandsAttention) {
+                continue;
+            }
+            for (let n = 0; n < 10 && w.transientFor; n++) {
+                w = w.transientFor;
+            }
+            m[String(w.internalId)] = true;
         }
         return m;
     }

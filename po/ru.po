@@ -2189,6 +2189,10 @@ msgid "Natural scrolling"
 msgstr "Естественная прокрутка"
 
 #: package/contents/ui/config.ui
+msgid "Never"
+msgstr "Никогда"
+
+#: package/contents/ui/config.ui
 msgid "New columns are tabbed"
 msgstr "Новые столбцы с вкладками"
 
@@ -2227,6 +2231,10 @@ msgstr "Смещение X"
 #: package/contents/ui/config.ui
 msgid "Offset Y"
 msgstr "Смещение Y"
+
+#: package/contents/ui/config.ui
+msgid "On hover"
+msgstr "При наведении"
 
 #: package/contents/ui/config.ui
 msgid "One class=width per line, like firefox=66.667%"
@@ -2525,6 +2533,10 @@ msgid "Show a focus ring around the focused window"
 msgstr "Показывать рамку фокуса вокруг окна в фокусе"
 
 #: package/contents/ui/config.ui
+msgid "Show app icons on windows"
+msgstr "Показывать значки приложений на окнах"
+
+#: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
 msgstr "Показать список горячих клавиш"
 
@@ -2709,12 +2721,20 @@ msgid "The active color follows the accent color chosen in System Settings. A gr
 msgstr "Цвет активного следует акцентному цвету из системных параметров. Градиент ниже всё равно важнее"
 
 #: package/contents/ui/config.ui
+msgid "The app's icon at the bottom of every window in the overview"
+msgstr "Значок приложения внизу каждого окна в обзоре"
+
+#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr "Цвет следует акцентному цвету из системных параметров, сохраняя заданную ниже прозрачность. Градиент ниже всё равно важнее"
 
 #: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "Имена, на которые ведут сочетания «Рабочий стол: перейти на именованный N», N-е имя для N (JSON-список). Заполняется при импорте из niri"
+
+#: package/contents/ui/config.ui
+msgid "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window"
+msgstr "Заголовок окна внизу каждого окна в обзоре: никогда, только на окне под указателем или на каждом окне"
 
 #: package/contents/ui/config.ui
 msgid "They stay in their column and fill the screen; you can scroll past them"
@@ -3031,6 +3051,10 @@ msgstr "Окно вправо"
 #: package/contents/ui/config.ui
 msgid "Window rules like niri's window-rule"
 msgstr "Правила окон, как window-rule в niri"
+
+#: package/contents/ui/config.ui
+msgid "Window titles"
+msgstr "Заголовки окон"
 
 #: package/contents/ui/config.ui
 msgid "Window to column {}"

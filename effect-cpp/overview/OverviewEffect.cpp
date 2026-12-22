@@ -580,6 +580,8 @@ void OverviewEffect::loadHotCorner()
         m_hintColor = KiriColor::accent();
         m_hintColor.setAlpha(alpha);
     }
+    m_windowIcons = style("overviewWindowIcons", false).toBool();
+    m_windowTitles = style("overviewWindowTitles", QStringLiteral("off")).toString();
     qCInfo(KIRI_OVERVIEW) << "overview ring" << m_ringOn << m_ringWidth << m_ringColor.name();
     m_dnd = {
         {QStringLiteral("viewWidth"), kiri.readEntry("dndEdgeViewScrollTriggerWidth", 30.0)},

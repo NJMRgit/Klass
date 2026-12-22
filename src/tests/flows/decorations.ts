@@ -341,3 +341,16 @@ tests.register("Overview: rounded desktops option", 1, () => {
     Assert.equal(JSON.parse(lastDecorationsConfigJson).overviewDesktopCornerRadius, 24);
     setRingConfig(config);
 });
+
+tests.register("Overview: window icons and titles options", 1, () => {
+    // both off by default; both go to the overview effect with the rest of its look
+    const config = getDefaultConfig();
+    const defaults = (name: string) => getConfigDef().find(entry => entry.name === name)!.default;
+    Assert.equal(defaults("overviewWindowIcons"), false);
+    Assert.equal(defaults("overviewWindowTitles"), "off");
+    setRingConfig(Object.assign({}, config, { overviewWindowIcons: true, overviewWindowTitles: "always" }));
+    const json = JSON.parse(lastDecorationsConfigJson);
+    Assert.equal(json.overviewWindowIcons, true);
+    Assert.equal(json.overviewWindowTitles, "always");
+    setRingConfig(config);
+});

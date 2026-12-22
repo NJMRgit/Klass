@@ -6,7 +6,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: kiri 1.4\n"
+"Project-Id-Version: kiri 1.5\n"
 "Report-Msgid-Bugs-To: https://github.com/SeniorMatt/kiri/issues\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
@@ -2173,6 +2173,10 @@ msgid "Natural scrolling"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Never"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "New columns are tabbed"
 msgstr ""
 
@@ -2210,6 +2214,10 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "Offset Y"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "On hover"
 msgstr ""
 
 #: package/contents/ui/config.ui
@@ -2509,6 +2517,10 @@ msgid "Show a focus ring around the focused window"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Show app icons on windows"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
 msgstr ""
 
@@ -2693,11 +2705,19 @@ msgid "The active color follows the accent color chosen in System Settings. A gr
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "The app's icon at the bottom of every window in the overview"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window"
 msgstr ""
 
 #: package/contents/ui/config.ui
@@ -3014,6 +3034,10 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "Window rules like niri's window-rule"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Window titles"
 msgstr ""
 
 #: package/contents/ui/config.ui

@@ -4236,3 +4236,27 @@ msgstr "工作区块: open-on-output 未映射 (名称已映射)"
 
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr "无法读取 Kiri 的默认 windowRules，你的配置将替换它们"
+
+#: package/contents/ui/config.ui
+msgid "Never"
+msgstr "从不"
+
+#: package/contents/ui/config.ui
+msgid "On hover"
+msgstr "悬停时"
+
+#: package/contents/ui/config.ui
+msgid "Show app icons on windows"
+msgstr "在窗口上显示应用图标"
+
+#: package/contents/ui/config.ui
+msgid "The app's icon at the bottom of every window in the overview"
+msgstr "在概览中每个窗口底部显示应用图标"
+
+#: package/contents/ui/config.ui
+msgid "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window"
+msgstr "在概览中每个窗口底部显示窗口标题: 从不、仅指针下的窗口，或所有窗口"
+
+#: package/contents/ui/config.ui
+msgid "Window titles"
+msgstr "窗口标题"

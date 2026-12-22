@@ -84,6 +84,9 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(QColor borderActiveColor READ borderActiveColor NOTIFY optionsChanged)
     Q_PROPERTY(QColor borderInactiveColor READ borderInactiveColor NOTIFY optionsChanged)
     Q_PROPERTY(QColor hintColor READ hintColor NOTIFY optionsChanged)
+    Q_PROPERTY(bool windowIcons READ windowIcons NOTIFY optionsChanged)
+    // "off", "hover" or "always"
+    Q_PROPERTY(QString windowTitles READ windowTitles NOTIFY optionsChanged)
     Q_PROPERTY(bool closing READ isClosing NOTIFY closingChanged)
     // window id -> rect where kiri_motion paints it at the moment the overview opens (see acquire())
     Q_PROPERTY(QVariantMap startRects READ startRects NOTIFY startRectsChanged)
@@ -163,6 +166,8 @@ public:
     QColor borderActiveColor() const { return m_borderActive; }
     QColor borderInactiveColor() const { return m_borderInactive; }
     QColor hintColor() const { return m_hintColor; }
+    bool windowIcons() const { return m_windowIcons; }
+    QString windowTitles() const { return m_windowTitles; }
     bool isClosing() const { return !m_open; }
     QVariantMap startRects() const { return m_startRects; }
     void setSearchText(const QString &text);
@@ -375,6 +380,8 @@ private:
     QColor m_borderActive = QColor(0xff, 0xc8, 0x7f);
     QColor m_borderInactive = QColor(0x50, 0x50, 0x50);
     QColor m_hintColor = QColor(127, 200, 255, 128);
+    bool m_windowIcons = false;
+    QString m_windowTitles = QStringLiteral("off");
     // niri's hot-corners: top-left, top-right, bottom-left, bottom-right
     bool m_corners[4] = {true, false, false, false};
     bool m_cornersOn = true; // the global hot-corners are not off
