@@ -4268,3 +4268,15 @@ msgstr "在概览中每个窗口底部显示窗口标题: 从不、仅指针下�
 #: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr "窗口标题"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "按应用记住列宽"
+
+#: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "开启后，应用的列会以关闭时的宽度重新打开，包括用 Meta+F 展开的列。窗口规则中的 width 或 maximized 设置优先。"
+
+#: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "窗口状态"

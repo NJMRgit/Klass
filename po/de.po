@@ -4315,3 +4315,15 @@ msgstr "workspace blocks: open-on-output wird nicht abgebildet (die Namen schon)
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr "Kiris Standard-windowRules konnten nicht gelesen werden, Ihre ersetzen sie"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "Spaltenbreite pro App merken"
+
+#: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "Wenn eingeschaltet, öffnet sich die Spalte einer App wieder mit der Breite, mit der sie geschlossen wurde, auch wenn sie mit Meta+F erweitert war. Die Einstellung „width“ oder „maximized“ einer Fensterregel hat Vorrang."
+
+#: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "Fensterzustand"

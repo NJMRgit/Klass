@@ -135,6 +135,7 @@ class World {
             () => this.getFocusedTileOutput(),
         );
         this.clientManager = new ClientManager(config, this, this.desktopManager, this.pinManager);
+        this.clientManager.setRememberedColumns(layout?.rememberedColumns ?? {});
         warpFrame.provider = kwinClient => this.clientManager.getWarpFrame(kwinClient);
         this.dynamicDesktops = new DynamicDesktops(
             {
@@ -356,6 +357,7 @@ class World {
             columns, views, floating: floating.floating, manual: floating.manual, floatingFrames: floating.floatingFrames, ownFrames,
             namedDesktops: this.dynamicDesktops.captureNamed(),
             previousDesktop: previousDesktop !== null && Workspace.desktops.includes(previousDesktop) ? previousDesktop.id : undefined,
+            rememberedColumns: this.clientManager.captureRememberedColumns(),
         };
     }
 
@@ -1207,5 +1209,6 @@ namespace World {
         namedDesktops?: string[];
         previousDesktop?: string;
         ownFrames?: { id: string, own: number[], tile: number[], at: number }[];
+        rememberedColumns?: Record<string, SavedColumnWidth>;
     }
 }

@@ -43,6 +43,7 @@ class ClientManager {
     private overviewDragSlot: { client: ClientWrapper, grid: Grid, placement: ClientState.Tiled.Placement } | null = null;
     private readonly windowRuleEnforcer: WindowRuleEnforcer;
     private closedSlot: ClosedSlot|null = null;
+    private rememberedColumns: Record<string, SavedColumnWidth> = Object.create(null);
     private readonly remapTimer: Delayer;
     private startupTimer: Delayer|null = null;
     private static readonly kwinPickMs = 150;
@@ -141,6 +142,9 @@ class ClientManager {
             }
         }
         const slot = this.takeClosedSlot(kwinClient);
+        const rememberedKey = !existing && slot === null && this.config.rememberColumnWidth && open.width === undefined && open.maximized === undefined ?
+            ClientManager.rememberedColumnKey(kwinClient) : null;
+        const rememberedColumn = rememberedKey === null ? undefined : this.rememberedColumns[rememberedKey];
         let constructState: (client: ClientWrapper) => ClientState.State;
         let desktop: Desktop | undefined;
         let widthBeforeMaximize: number | undefined;
@@ -177,6 +181,12 @@ class ClientManager {
                 const state = new ClientState.Tiled(this.world, client, desktop!.grid, slot !== null && slot.grid === desktop!.grid ? slot.placement : undefined);
                 if (widthBeforeMaximize !== undefined) {
                     state.window.column.widthBeforeMaximize = widthBeforeMaximize;
+                }
+                if (rememberedColumn !== undefined) {
+                    state.window.column.restoreWidth(rememberedColumn, true);
+                    if (kwinClient.fullScreen) {
+                        client.holdDefaultWidthOnLeave();
+                    }
                 }
                 if (!existing && open.columnDisplay !== undefined && state.window.column.getWindowCount() === 1) {
                     state.window.column.setTabbed(open.columnDisplay === "tabbed");
@@ -592,6 +602,9 @@ class ClientManager {
         if (shellClosed) {
             this.lastShellFocused = null;
         }
+        if (!client.scriptStopping && !client.reloading) {
+            this.rememberColumnWidth(kwinClient);
+        }
         const held = mayReturn && this.rememberClosed(kwinClient, client, kwinPicked);
         Grid.closingWindow = true;
         try {
@@ -739,6 +752,7 @@ class ClientManager {
         if (client.stateManager.getState() instanceof ClientState.Tiled) {
             const passFocus = kwinClient === this.lastFocusedClient ? FocusPassing.Type.Immediate : FocusPassing.Type.None;
             const window = this.findTiledWindow(kwinClient);
+            const savedWidth = window === null ? null : window.column.captureWidth();
             const slot = window === null ? null : {
                 grid: window.column.grid,
                 placement: {
@@ -752,7 +766,7 @@ class ClientManager {
             const mode = client.getMaximizedMode() ?? MaximizedMode.Unmaximized;
             const maximized = this.config.tileMaximized && mode !== MaximizedMode.Unmaximized ? mode : null;
             client.stateManager.setState(
-                () => new ClientState.TiledMinimized(this.world, client, slot, maximized),
+                () => new ClientState.TiledMinimized(this.world, client, slot, maximized, savedWidth),
                 passFocus,
             );
         }
@@ -1518,6 +1532,49 @@ class ClientManager {
     private restoredManual = new Set<string>();
     private restoredFrames = new Map<string, { x: number, y: number, width: number, height: number }>();
 
+    public setRememberedColumns(columns: Record<string, SavedColumnWidth>) {
+        const copy: Record<string, SavedColumnWidth> = Object.create(null);
+        for (const [key, saved] of Object.entries(columns)) {
+            copy[key] = Object.assign({}, saved);
+        }
+        this.rememberedColumns = copy;
+    }
+
+    public captureRememberedColumns(): Record<string, SavedColumnWidth> {
+        const columns: Record<string, SavedColumnWidth> = Object.create(null);
+        for (const [key, saved] of Object.entries(this.rememberedColumns)) {
+            columns[key] = Object.assign({}, saved);
+        }
+        return columns;
+    }
+
+    private static rememberedColumnKey(kwinClient: KwinClient) {
+        const key = kwinClient.resourceClass !== "" ? kwinClient.resourceClass : kwinClient.resourceName;
+        return key === "" ? null : key;
+    }
+
+    private rememberColumnWidth(kwinClient: KwinClient) {
+        if (!this.config.rememberColumnWidth) {
+            return;
+        }
+        const key = ClientManager.rememberedColumnKey(kwinClient);
+        if (key === null) {
+            return;
+        }
+        const client = this.clientMap.get(kwinClient);
+        if (client === undefined) {
+            return;
+        }
+        const state = client.stateManager.getState();
+        const saved = state instanceof ClientState.Tiled ?
+            state.window.column.captureWidth() :
+            state instanceof ClientState.TiledMinimized ? state.savedWidth : null;
+        if (saved === null) {
+            return;
+        }
+        this.rememberedColumns[key] = saved;
+    }
+
     public prepareRestore(floating: string[], manual: string[], frames: { id: string, x: number, y: number, width: number, height: number }[]) {
         this.restoredFloating = new Set(floating);
         this.restoredManual = new Set(manual);
@@ -2144,6 +2201,7 @@ namespace ClientManager {
         dndEdgeViewScrollTriggerWidth: number;
         dndEdgeViewScrollDelay: number;
         dndEdgeViewScrollMaxSpeed: number;
+        rememberColumnWidth: boolean;
     }
 }
 

@@ -104,6 +104,7 @@ interface Config {
     animOverviewOpenClose: string;
     tiledKeepBelow: boolean;
     floatingKeepAbove: boolean;
+    rememberColumnWidth: boolean;
     cornerRadius: number;
     focusRingEnabled: boolean;
     focusRingWidth: number;

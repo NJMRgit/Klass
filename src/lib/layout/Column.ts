@@ -1,3 +1,13 @@
+interface SavedColumnWidth {
+    width: number;
+    fixed: boolean;
+    setByUser: boolean;
+    areaWidth: number;
+    gap: number;
+    beforeMaximize?: number;
+    presetIndex?: number;
+}
+
 interface TabRectsConfig {
     tabIndicatorWidth: number;
     tabIndicatorGap: number;
@@ -266,7 +276,7 @@ class Column {
     }
 
     // the width as it is saved over a reload of the settings (or a restart of the script)
-    public captureWidth() {
+    public captureWidth(): SavedColumnWidth {
         return {
             width: this.width,
             fixed: this.fixedWidth,
@@ -278,7 +288,7 @@ class Column {
         };
     }
 
-    public restoreWidth(saved: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number }, keepPreset: boolean) {
+    public restoreWidth(saved: SavedColumnWidth, keepPreset: boolean) {
         const area = this.grid.desktop.tilingArea.width;
         const gap = this.grid.config.gapsInnerHorizontal;
         // a share of the area stays a share (the same formula as when a column goes to an output of another size)

@@ -827,11 +827,40 @@ class Kiri {
                 namedDesktops: Array.isArray(data.namedDesktops) ? data.namedDesktops.filter((id: unknown) => typeof id === "string") : [],
                 previousDesktop: typeof data.previousDesktop === "string" ? data.previousDesktop : undefined,
                 ownFrames: Array.isArray(data.ownFrames) ? data.ownFrames.filter((f: any) => f !== null && typeof f.id === "string" && Array.isArray(f.own) && Array.isArray(f.tile) && typeof f.at === "number") : [],
+                rememberedColumns: Kiri.parseRememberedColumns(data.rememberedColumns),
             };
         } catch (error: any) {
             log("the saved state is not valid:", error);
             return null;
         }
+    }
+
+    private static parseRememberedColumns(data: unknown): Record<string, SavedColumnWidth> {
+        const columns: Record<string, SavedColumnWidth> = Object.create(null);
+        if (data === null || typeof data !== "object" || Array.isArray(data)) {
+            return columns;
+        }
+        for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+            if (key === "" || value === null || typeof value !== "object") {
+                continue;
+            }
+            const saved = value as any;
+            if (typeof saved.width !== "number" || !isFinite(saved.width) || saved.width <= 0 ||
+                typeof saved.areaWidth !== "number" || !isFinite(saved.areaWidth) || saved.areaWidth <= 0 ||
+                typeof saved.gap !== "number" || !isFinite(saved.gap) || saved.gap < 0) {
+                continue;
+            }
+            columns[key] = {
+                width: saved.width,
+                fixed: saved.fixed === true,
+                setByUser: saved.setByUser === true,
+                areaWidth: saved.areaWidth,
+                gap: saved.gap,
+                beforeMaximize: typeof saved.beforeMaximize === "number" && isFinite(saved.beforeMaximize) && saved.beforeMaximize > 0 ? saved.beforeMaximize : undefined,
+                presetIndex: typeof saved.presetIndex === "number" && Number.isInteger(saved.presetIndex) && saved.presetIndex >= 0 ? saved.presetIndex : undefined,
+            };
+        }
+        return columns;
     }
 
     public destroy() {

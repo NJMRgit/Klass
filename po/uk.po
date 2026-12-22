@@ -4316,3 +4316,15 @@ msgstr "workspace blocks: open-on-output не відображається (на
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr "не вдалося прочитати типові windowRules Kiri, ваші замінюють їх"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "Запам'ятовувати ширину стовпця для застосунку"
+
+#: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "Якщо увімкнено, стовпець застосунку відкривається з тією самою шириною, з якою був закритий, зокрема розгорнутий за допомогою Meta+F. Значення width або maximized правила вікна мають пріоритет."
+
+#: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "Стан вікна"

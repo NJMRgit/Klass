@@ -4300,3 +4300,15 @@ msgstr ""
 #: tools/niri2kiri.py:1500
 msgid "could not read Kiri's default windowRules, yours replace them"
 msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Window state"
+msgstr ""
