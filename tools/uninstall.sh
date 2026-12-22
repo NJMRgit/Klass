@@ -295,7 +295,7 @@ if $purge; then
     delete_group "$config/kwinrc" Klass-install
     delete_group "$config/kwinrc" Script-klass
     d Plugins klassEnabled
-    rm -f "$config/klass-settings-backup" "$config/klassrc"
+    rm -f "$config/klass-settings-backup" "$config/klassrc" "$config/klass-theme-defaults" "$config/klass-theme-overrides.json"
     q org.kde.KWin /KWin org.kde.KWin.reconfigure
     echo "Deleted Klass's settings and shortcuts."
 else

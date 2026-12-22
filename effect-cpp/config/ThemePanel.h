@@ -159,6 +159,7 @@ public:
     void setGlassEnabledFromAppearance(bool enabled);
     void defaults();
     void writeGlobalShadowOptions();
+    void writeEffectiveEffects(bool selectedMode);
 
 signals:
     void modified();
@@ -226,6 +227,9 @@ private:
     void computeSolar(double &sunrise, double &noon, double &sunset) const;
 
     void applyKlassShadowForMode(const QString &mode);
+    void applyModeCoreColorsToKwin(const QString &mode);
+    void syncAdvancedPanelsForMode(const QString &mode);
+    void refreshShadowResetButtons();
     void onApplyFinished(int exitCode, QProcess::ExitStatus status);
     QString scriptPath() const;
     QString scheduleConfigPath() const;
@@ -276,6 +280,7 @@ private:
     bool m_lastAdvancedGlassEnabled = false;
     bool m_lastAdvancedRoundedEnabled = true;
     bool m_shadowGlobalsDirty = false;
+    QHash<QWidget *, QToolButton *> m_shadowResetButtons;
 
     QDoubleSpinBox *m_latitude = nullptr;
     QDoubleSpinBox *m_longitude = nullptr;

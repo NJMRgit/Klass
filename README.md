@@ -16,9 +16,11 @@ manually or on a schedule.
   window rules.
 - Overview, native touchpad gestures, window animations, rounded corners/outlines, shadows and screenshot support
   through the bundled KWin effects.
-- Integrated theme and effects management: Appearance settings for Glass blur and Rounded Corners outlines, plus
-  a Theme tab for creating and managing wallpaper/colour modes with live previews, per-mode Glass/Outlines/Shadows
-  settings, custom modes and a flexible schedule with time, sunrise, sunset and solar-noon anchors.
+- Integrated theme and effects management: Appearance settings for Glass blur and Rounded Corners outlines act
+  as the defaults for every mode. The Theme tab creates and manages wallpaper/colour modes with live previews,
+  per-mode Glass/Outlines/Shadows settings, an Advanced toggle that stores only settings changed from the
+  Appearance defaults (with a reset button beside each changed setting), custom modes and a flexible schedule
+  with time, sunrise, sunset and solar-noon anchors.
 - Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide

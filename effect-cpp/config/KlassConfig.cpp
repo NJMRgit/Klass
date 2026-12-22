@@ -410,16 +410,18 @@ public:
     void save() override
     {
         const bool themeDirty = m_themePanel && m_themePanel->isDirty();
+        const bool glassDirty = m_glassPanel && m_glassPanel->isDirty();
+        const bool roundedDirty = m_roundedPanel && m_roundedPanel->isDirty();
         if (m_themePanel) {
             m_themePanel->save();
         }
         // The same effects can be edited from Klass's Appearance tab and from the Theme tab's
         // Advanced tabs. Save only the copy that was actually changed, so the untouched copy
         // cannot overwrite the edit with its older loaded values.
-        if (m_glassPanel && m_glassPanel->isDirty()) {
+        if (glassDirty) {
             m_glassPanel->save();
         }
-        if (m_roundedPanel && m_roundedPanel->isDirty()) {
+        if (roundedDirty) {
             m_roundedPanel->save();
         }
         const auto unbound = KeyNone::unboundBeforeSave(emptyKeyItems());
@@ -429,6 +431,12 @@ public:
         // write them after the form's own loader save so the two copies agree.
         if (m_themePanel) {
             m_themePanel->writeGlobalShadowOptions();
+            if (themeDirty || glassDirty || roundedDirty) {
+                // Merge the Appearance defaults with the mode's Advanced overrides into kwinrc.
+                // A dirty Theme tab is applied right below, so use its selected mode; otherwise
+                // keep the currently running mode's colours while refreshing the effect defaults.
+                m_themePanel->writeEffectiveEffects(themeDirty);
+            }
         }
         // KConfigLoader sends no change notification: tell the effects, or they keep the old values until KWin restarts
         ReconfigureEffects::send();

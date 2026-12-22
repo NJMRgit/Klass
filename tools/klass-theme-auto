@@ -219,6 +219,23 @@ def parse_klass_vars(text, mode):
     return values
 
 
+def apply_effective_effects(mode):
+    candidates = [
+        os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(os.path.expanduser("~"), ".local", "share")),
+                     "klass", "theme-effective.py"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "theme-effective.py"),
+        "/usr/share/klass/theme-effective.py",
+    ]
+    for helper in candidates:
+        if os.path.isfile(helper):
+            try:
+                subprocess.run([sys.executable, helper, mode], check=False,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+            return
+
+
 def apply_klass_shadow(script_path, mode):
     try:
         with open(script_path, encoding="utf-8") as f:
@@ -339,6 +356,7 @@ def main():
     if not os.path.exists(script):
         print("klass-theme-auto: klass script not found", file=sys.stderr)
         return 1
+    apply_effective_effects(mode)
     try:
         subprocess.run([script, mode.lower()], check=False)
     except Exception as e:

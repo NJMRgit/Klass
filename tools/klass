@@ -224,6 +224,17 @@ if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INAC
     exit 0
 fi
 
+# Merge the Appearance defaults with this mode's Advanced overrides into kwinrc before the
+# mode's own tint/outline/shadow colours below overwrite the colour keys they own.
+klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+effective_helper=""
+for p in "$klass_data/klass/theme-effective.py" "$(dirname "$0")/theme-effective.py" "/usr/share/klass/theme-effective.py"; do
+    if [ -f "$p" ]; then effective_helper="$p"; break; fi
+done
+if [ -n "$effective_helper" ] && command -v python3 >/dev/null 2>&1; then
+    python3 "$effective_helper" "$ACTIVE_MODE" >/dev/null 2>&1 || true
+fi
+
 # update glass variables
 [ -n "$TINT" ] && kwriteconfig6 --notify --file kwinrc --group Effect-blurplus --key TintColor $TINT
 

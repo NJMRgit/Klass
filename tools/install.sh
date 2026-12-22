@@ -1071,6 +1071,7 @@ mkdir -p "$data/klass"
 install -m 755 "$here/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || install -m 755 "$root/tools/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-colorscheme.py)" "$data/klass/theme-colorscheme.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-integrate.py)" "$data/klass/theme-integrate.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-effective.py)" "$data/klass/theme-effective.py" 2>/dev/null || true
 install -m 644 "$(src_file glass-yapfast-theme.json)" "$data/klass/glass-yapfast-theme.json" 2>/dev/null || true
 install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/dev/null || true
 # Klass's bundled theme-switching script
@@ -1169,7 +1170,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py glass-yapfast-theme.json klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py glass-yapfast-theme.json klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"

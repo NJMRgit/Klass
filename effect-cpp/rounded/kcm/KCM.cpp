@@ -2,7 +2,8 @@
 #include "kwineffects_interface.h"
 #include "ui_KCM.h"
 
-ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(parent, args), ui(new Ui::Form)
+ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args)
+    : KCModule(parent, args), ui(new Ui::Form), config(KSharedConfig::openConfig(QStringLiteral("kwinrc")))
 {
     // Set up the UI
     ui->setupUi(KCModule::widget());

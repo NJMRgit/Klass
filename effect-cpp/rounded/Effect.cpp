@@ -89,6 +89,8 @@ void ShapeCorners::Effect::WriteBreezeConfig(bool set_disabled)
 
 ShapeCorners::Effect::Effect()
 {
+    // Bind the generated config singleton to kwinrc before reading it.
+    Config::instance(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
     // Read configuration and initialize the effect.
     reconfigure(ReconfigureAll);
 

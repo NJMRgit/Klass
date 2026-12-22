@@ -2,6 +2,7 @@
 
 #include "ReconfigureEffects.h"
 #include "SettingsSearch.h"
+#include "ThemeStorage.h"
 
 #include <algorithm>
 
@@ -16,6 +17,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QBoxLayout>
+#include <QButtonGroup>
 #include <QIcon>
 #include <QPixmap>
 #include <QHeaderView>
@@ -32,6 +34,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMetaProperty>
 #include <QSizePolicy>
 #include <QPushButton>
 #include <QRadioButton>
@@ -40,6 +43,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace
@@ -134,13 +138,135 @@ void wireGradientDisclosure(QAbstractButton *toggle, const QList<QWidget *> &wid
     QObject::connect(toggle, &QAbstractButton::toggled, toggle, apply);
     apply();
 }
+
+QByteArray widgetPropertyName(QWidget *widget)
+{
+    QByteArray name = widget->property("kcfg_property").toByteArray();
+    if (!name.isEmpty()) {
+        return name;
+    }
+    const auto *map = KConfigDialogManager::propertyMap();
+    for (const QMetaObject *meta = widget->metaObject(); meta && name.isEmpty(); meta = meta->superClass()) {
+        name = map->value(QString::fromLatin1(meta->className()));
+    }
+    if (name.isEmpty()) {
+        const QMetaProperty user = widget->metaObject()->userProperty();
+        if (user.isValid()) {
+            name = user.name();
+        }
+    }
+    if (name.isEmpty() && widget->metaObject()->indexOfProperty("value") >= 0) {
+        name = "value";
+    }
+    return name;
+}
+
+QLayout *layoutContaining(QLayout *root, QWidget *widget)
+{
+    if (!root) {
+        return nullptr;
+    }
+    if (root->indexOf(widget) >= 0) {
+        return root;
+    }
+    for (int i = 0; i < root->count(); ++i) {
+        if (QLayout *found = layoutContaining(root->itemAt(i)->layout(), widget)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+QToolButton *makeResetButton(QWidget *parent)
+{
+    auto *button = new QToolButton(parent);
+    button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+    button->setToolTip(QObject::tr("Reset to the Appearance default"));
+    button->setAccessibleName(QObject::tr("Reset to the Appearance default"));
+    button->setAutoRaise(true);
+    button->setFocusPolicy(Qt::TabFocus);
+    button->setFixedSize(22, 22);
+    button->hide();
+    return button;
+}
+
+QWidget *wrapWidget(QWidget *widget, QToolButton *button, bool horizontalStretch)
+{
+    QWidget *parent = widget->parentWidget();
+    if (!parent) {
+        button->setParent(parent);
+        return nullptr;
+    }
+    QLayout *layout = layoutContaining(parent->layout(), widget);
+    if (auto *form = qobject_cast<QFormLayout *>(layout)) {
+        int row = -1;
+        QFormLayout::ItemRole role = QFormLayout::SpanningRole;
+        form->getWidgetPosition(widget, &row, &role);
+        if (row >= 0) {
+            const QFormLayout::TakeRowResult taken = form->takeRow(row);
+            QWidget *labelWidget = taken.labelItem ? taken.labelItem->widget() : nullptr;
+            QLayout *labelLayout = taken.labelItem ? taken.labelItem->layout() : nullptr;
+            QWidget *fieldWidget = taken.fieldItem ? taken.fieldItem->widget() : nullptr;
+            QLayout *fieldLayout = taken.fieldItem ? taken.fieldItem->layout() : nullptr;
+            delete taken.labelItem;
+            delete taken.fieldItem;
+            auto *wrap = new QWidget(parent);
+            auto *box = new QHBoxLayout(wrap);
+            box->setContentsMargins(0, 0, 0, 0);
+            box->setSpacing(4);
+            box->addWidget(widget, 1);
+            box->addWidget(button);
+            const bool isLabel = widget == labelWidget;
+            if (role == QFormLayout::SpanningRole) {
+                form->insertRow(row, wrap);
+            } else if (isLabel) {
+                if (fieldLayout) {
+                    form->insertRow(row, wrap, fieldLayout);
+                } else {
+                    form->insertRow(row, wrap, fieldWidget);
+                }
+            } else {
+                if (labelLayout) {
+                    form->insertRow(row, QString(), wrap);
+                    form->setLayout(row, QFormLayout::LabelRole, labelLayout);
+                } else {
+                    form->insertRow(row, labelWidget, wrap);
+                }
+            }
+            return wrap;
+        }
+    }
+    if (auto *box = qobject_cast<QBoxLayout *>(layout)) {
+        const int index = box->indexOf(widget);
+        if (index >= 0) {
+            const int stretch = box->stretch(index);
+            const bool horizontal = box->direction() == QBoxLayout::LeftToRight || box->direction() == QBoxLayout::RightToLeft;
+            box->removeWidget(widget);
+            auto *wrap = new QWidget(parent);
+            auto *row = new QHBoxLayout(wrap);
+            row->setContentsMargins(0, 0, 0, 0);
+            row->setSpacing(4);
+            row->addWidget(widget, horizontal && horizontalStretch ? 1 : 0);
+            row->addWidget(button);
+            if (!horizontal && horizontalStretch) {
+                row->addStretch(1);
+            }
+            box->insertWidget(index, wrap, stretch);
+            return wrap;
+        }
+    }
+    button->setParent(parent);
+    return nullptr;
+}
 }
 
 // ---- Glass -----------------------------------------------------------------------------------------------------------------
 
-GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarName)
+GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarName, bool modeOverrides)
     : QObject(parent)
-    , m_config(kwinrc())
+    , m_config(modeOverrides ? ThemeStorage::scratchConfig() : ThemeStorage::defaultsConfig())
+    , m_defaultConfig(ThemeStorage::defaultsConfig())
+    , m_modeOverrides(modeOverrides)
 {
     auto *page = new QWidget;
     m_widget = page;
@@ -197,8 +323,16 @@ GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarNa
         ui.aboutText->setHtml(tr("<p>Glass blur, refraction and tint (patched Glass effect).</p>"));
     }
 
+    connect(this, &GlassSettingsPanel::modified, this, [this] {
+        m_dirty = true;
+        if (m_modeOverrides) {
+            refreshResetControls();
+        }
+    });
+    if (m_modeOverrides) {
+        setupResetControls();
+    }
     m_filter = new SettingsSearch(page, sections, pages, nullptr, this);
-    connect(this, &GlassSettingsPanel::modified, this, [this] { m_dirty = true; });
 }
 
 void GlassSettingsPanel::updateControls()
@@ -280,39 +414,171 @@ void GlassSettingsPanel::setEnabledState(bool enabled)
 
 void GlassSettingsPanel::load()
 {
-    kwinrc()->reparseConfiguration();
+    ThemeStorage::ensureDefaults();
+    auto config = ThemeStorage::defaultsConfig();
+    config->reparseConfiguration();
+    m_defaultConfig.load();
     m_config.load();
     m_manager->updateWidgets();
     const QSignalBlocker blocker(m_enabled);
     m_enabled->setChecked(effectEnabled(QStringLiteral("glassfixEnabled"), false));
     updateControls();
     updateEnabledControls();
+    if (m_modeOverrides) {
+        refreshResetControls();
+    }
     m_dirty = false;
+}
+
+void GlassSettingsPanel::loadForMode(const QString &mode)
+{
+    ThemeStorage::ensureDefaults();
+    auto config = ThemeStorage::defaultsConfig();
+    config->reparseConfiguration();
+    m_defaultConfig.load();
+    for (KConfigSkeletonItem *item : m_config.items()) {
+        if (KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name())) {
+            item->setProperty(def->property());
+        }
+    }
+    applyOverrides(ThemeStorage::modeGroupOverrides(mode, QStringLiteral("Effect-blurplus")));
+    m_manager->updateWidgets();
+    updateControls();
+    updateEnabledControls();
+    refreshResetControls();
+    m_dirty = false;
+}
+
+void GlassSettingsPanel::applyOverrides(const QJsonObject &overrides)
+{
+    for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
+        KConfigSkeletonItem *item = m_config.findItem(it.key());
+        if (!item) {
+            continue;
+        }
+        const QVariant value = ThemeStorage::variantFromJson(it.value(), item->property());
+        if (value.isValid()) {
+            item->setProperty(value);
+        }
+    }
+}
+
+QJsonObject GlassSettingsPanel::collectOverrides() const
+{
+    QJsonObject overrides;
+    for (KConfigSkeletonItem *item : m_config.items()) {
+        KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name());
+        if (!def) {
+            continue;
+        }
+        const QVariant current = item->property();
+        const QVariant defaultValue = def->property();
+        if (!ThemeStorage::variantsEqual(current, defaultValue)) {
+            overrides.insert(item->key(), ThemeStorage::variantToJson(current));
+        }
+    }
+    return overrides;
 }
 
 void GlassSettingsPanel::save()
 {
     m_manager->updateSettings();
     m_config.save();
+    ThemeStorage::sync(ThemeStorage::defaultsConfig());
     writeEffectEnabled(QStringLiteral("glassfixEnabled"), isEnabled());
+    m_dirty = false;
+}
+
+void GlassSettingsPanel::saveForMode(const QString &mode)
+{
+    m_manager->updateSettings();
+    ThemeStorage::setModeGroupOverrides(mode, QStringLiteral("Effect-blurplus"), collectOverrides());
     m_dirty = false;
 }
 
 void GlassSettingsPanel::defaults()
 {
-    m_config.setDefaults();
+    if (m_modeOverrides) {
+        for (KConfigSkeletonItem *item : m_config.items()) {
+            if (KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name())) {
+                item->setProperty(def->property());
+            }
+        }
+    } else {
+        m_config.setDefaults();
+    }
     m_manager->updateWidgets();
     const QSignalBlocker blocker(m_enabled);
     m_enabled->setChecked(false);
     updateControls();
     updateEnabledControls();
+    if (m_modeOverrides) {
+        refreshResetControls();
+    }
     m_dirty = true;
+}
+
+void GlassSettingsPanel::setupResetControls()
+{
+    for (QWidget *widget : m_content->findChildren<QWidget *>()) {
+        const QString objectName = widget->objectName();
+        if (!objectName.startsWith(QLatin1String("kcfg_"))) {
+            continue;
+        }
+        const QString key = objectName.mid(5);
+        if (!m_config.findItem(key)) {
+            continue;
+        }
+        const QByteArray property = widgetPropertyName(widget);
+        if (property.isEmpty()) {
+            continue;
+        }
+        auto *button = makeResetButton(widget->parentWidget());
+        wrapWidget(widget, button, true);
+        const int index = m_resetControls.size();
+        m_resetControls.append({widget, button, property, key});
+        connect(button, &QToolButton::clicked, this, [this, index] { resetControl(index); });
+    }
+}
+
+void GlassSettingsPanel::refreshResetControls()
+{
+    for (const ResetControl &control : std::as_const(m_resetControls)) {
+        KConfigSkeletonItem *def = m_defaultConfig.findItem(control.key);
+        if (!def || !control.widget || !control.button) {
+            continue;
+        }
+        const QVariant value = control.widget->property(control.property.constData());
+        const bool modified = !ThemeStorage::variantsEqual(value, def->property());
+        control.button->setVisible(modified);
+        control.button->setEnabled(modified);
+    }
+}
+
+void GlassSettingsPanel::resetControl(int index)
+{
+    if (index < 0 || index >= m_resetControls.size()) {
+        return;
+    }
+    ResetControl &control = m_resetControls[index];
+    KConfigSkeletonItem *def = m_defaultConfig.findItem(control.key);
+    if (!def || !control.widget) {
+        return;
+    }
+    const QVariant value = def->property();
+    control.widget->setProperty(control.property.constData(), value);
+    updateControls();
+    refreshResetControls();
+    Q_EMIT modified();
 }
 
 // ---- Rounded Corners (ShapeCorners) ----------------------------------------------------------------------------------------
 
-RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const QString &sidebarName)
+RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const QString &sidebarName, bool modeOverrides)
     : QObject(parent)
+    , m_config(modeOverrides ? ThemeStorage::scratchConfig() : ThemeStorage::defaultsConfig())
+    , m_defaultConfig(ThemeStorage::defaultsConfig())
+    , m_modeOverrides(modeOverrides)
 {
     auto *page = new QWidget;
     m_widget = page;
@@ -522,8 +788,16 @@ RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const 
     updateEnabledControls();
     updateWindows();
 
+    connect(this, &RoundedCornersSettingsPanel::modified, this, [this] {
+        m_dirty = true;
+        if (m_modeOverrides) {
+            refreshResetControls();
+        }
+    });
+    if (m_modeOverrides) {
+        setupResetControls();
+    }
     m_filter = new SettingsSearch(page, sections, pages, nullptr, this);
-    connect(this, &RoundedCornersSettingsPanel::modified, this, [this] { m_dirty = true; });
 }
 
 void RoundedCornersSettingsPanel::updateUrgentControls()
@@ -609,9 +883,22 @@ void RoundedCornersSettingsPanel::updateEnabledControls()
     }
 }
 
+void RoundedCornersSettingsPanel::setEnabledState(bool enabled)
+{
+    if (!m_enabled || m_enabled->isChecked() == enabled) {
+        return;
+    }
+    const QSignalBlocker blocker(m_enabled);
+    m_enabled->setChecked(enabled);
+    updateEnabledControls();
+}
+
 void RoundedCornersSettingsPanel::load()
 {
-    kwinrc()->reparseConfiguration();
+    ThemeStorage::ensureDefaults();
+    auto config = ThemeStorage::defaultsConfig();
+    config->reparseConfiguration();
+    m_defaultConfig.load();
     m_config.load();
     m_manager->updateWidgets();
     const QSignalBlocker blocker(m_enabled);
@@ -620,7 +907,62 @@ void RoundedCornersSettingsPanel::load()
     updateColors();
     updateUrgentControls();
     updateEnabledControls();
+    if (m_modeOverrides) {
+        refreshResetControls();
+    }
     m_dirty = false;
+}
+
+void RoundedCornersSettingsPanel::loadForMode(const QString &mode)
+{
+    ThemeStorage::ensureDefaults();
+    auto config = ThemeStorage::defaultsConfig();
+    config->reparseConfiguration();
+    m_defaultConfig.load();
+    for (KConfigSkeletonItem *item : m_config.items()) {
+        if (KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name())) {
+            item->setProperty(def->property());
+        }
+    }
+    applyOverrides(ThemeStorage::modeGroupOverrides(mode, QStringLiteral("Round-Corners")));
+    m_manager->updateWidgets();
+    loadUi();
+    updateColors();
+    updateUrgentControls();
+    updateEnabledControls();
+    refreshResetControls();
+    m_dirty = false;
+}
+
+void RoundedCornersSettingsPanel::applyOverrides(const QJsonObject &overrides)
+{
+    for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
+        KConfigSkeletonItem *item = m_config.findItem(it.key());
+        if (!item) {
+            continue;
+        }
+        const QVariant value = ThemeStorage::variantFromJson(it.value(), item->property());
+        if (value.isValid()) {
+            item->setProperty(value);
+        }
+    }
+}
+
+QJsonObject RoundedCornersSettingsPanel::collectOverrides() const
+{
+    QJsonObject overrides;
+    for (KConfigSkeletonItem *item : m_config.items()) {
+        KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name());
+        if (!def) {
+            continue;
+        }
+        const QVariant current = item->property();
+        const QVariant defaultValue = def->property();
+        if (!ThemeStorage::variantsEqual(current, defaultValue)) {
+            overrides.insert(item->key(), ThemeStorage::variantToJson(current));
+        }
+    }
+    return overrides;
 }
 
 void RoundedCornersSettingsPanel::save()
@@ -643,13 +985,45 @@ void RoundedCornersSettingsPanel::save()
 
     m_manager->updateSettings();
     m_config.save();
+    ThemeStorage::sync(ThemeStorage::defaultsConfig());
     writeEffectEnabled(QStringLiteral("kwin4_effect_shapecornersEnabled"), isEnabled());
+    m_dirty = false;
+}
+
+void RoundedCornersSettingsPanel::saveForMode(const QString &mode)
+{
+    QStringList inclusions;
+    for (int i = 0; i < ui.InclusionList->count(); ++i) {
+        inclusions.push_back(ui.InclusionList->item(i)->text());
+    }
+    m_config.setInclusions(inclusions);
+
+    QStringList exclusions;
+    for (int i = 0; i < ui.ExclusionList->count(); ++i) {
+        exclusions.push_back(ui.ExclusionList->item(i)->text());
+    }
+    m_config.setExclusions(exclusions);
+
+    if (!ui.kcfg_AnimationDuration->isEnabled()) {
+        m_config.setAnimationDuration(0);
+    }
+
+    m_manager->updateSettings();
+    ThemeStorage::setModeGroupOverrides(mode, QStringLiteral("Round-Corners"), collectOverrides());
     m_dirty = false;
 }
 
 void RoundedCornersSettingsPanel::defaults()
 {
-    m_config.setDefaults();
+    if (m_modeOverrides) {
+        for (KConfigSkeletonItem *item : m_config.items()) {
+            if (KConfigSkeletonItem *def = m_defaultConfig.findItem(item->name())) {
+                item->setProperty(def->property());
+            }
+        }
+    } else {
+        m_config.setDefaults();
+    }
     m_manager->updateWidgets();
     const QSignalBlocker blocker(m_enabled);
     m_enabled->setChecked(true);
@@ -657,7 +1031,120 @@ void RoundedCornersSettingsPanel::defaults()
     updateColors();
     updateUrgentControls();
     updateEnabledControls();
+    if (m_modeOverrides) {
+        refreshResetControls();
+    }
     m_dirty = true;
+}
+
+void RoundedCornersSettingsPanel::setupResetControls()
+{
+    QHash<QWidget *, QList<QRadioButton *>> radioGroups;
+    for (QRadioButton *radio : m_content->findChildren<QRadioButton *>()) {
+        if (radio->autoExclusive()) {
+            radioGroups[radio->parentWidget()].append(radio);
+        }
+    }
+    for (const QList<QRadioButton *> &group : std::as_const(radioGroups)) {
+        if (group.size() < 2) {
+            continue;
+        }
+        auto *buttonGroup = new QButtonGroup(this);
+        buttonGroup->setExclusive(true);
+        for (QRadioButton *radio : group) {
+            radio->setAutoExclusive(false);
+            buttonGroup->addButton(radio);
+        }
+    }
+    for (QWidget *widget : m_content->findChildren<QWidget *>()) {
+        const QString objectName = widget->objectName();
+        if (!objectName.startsWith(QLatin1String("kcfg_"))) {
+            continue;
+        }
+        const QString key = objectName.mid(5);
+        if (!m_config.findItem(key)) {
+            continue;
+        }
+        const QByteArray property = widgetPropertyName(widget);
+        if (property.isEmpty()) {
+            continue;
+        }
+        auto *button = makeResetButton(widget->parentWidget());
+        wrapWidget(widget, button, true);
+        const int index = m_resetControls.size();
+        m_resetControls.append({widget, button, property, key, QString()});
+        connect(button, &QToolButton::clicked, this, [this, index] { resetControl(index); });
+    }
+    for (const auto &entry : {std::pair<QListWidget *, const char *>{ui.InclusionList, "inclusions"},
+                              std::pair<QListWidget *, const char *>{ui.ExclusionList, "exclusions"}}) {
+        if (!entry.first) {
+            continue;
+        }
+        auto *button = makeResetButton(entry.first->parentWidget());
+        wrapWidget(entry.first, button, true);
+        const int index = m_resetControls.size();
+        m_resetControls.append({entry.first, button, QByteArray(), QString(), QLatin1String(entry.second)});
+        connect(button, &QToolButton::clicked, this, [this, index] { resetControl(index); });
+    }
+}
+
+void RoundedCornersSettingsPanel::refreshResetControls()
+{
+    for (const ResetControl &control : std::as_const(m_resetControls)) {
+        if (!control.widget || !control.button) {
+            continue;
+        }
+        bool modified = false;
+        if (!control.listKind.isEmpty()) {
+            auto *list = qobject_cast<QListWidget *>(control.widget);
+            QStringList current;
+            if (list) {
+                for (int i = 0; i < list->count(); ++i) {
+                    current << list->item(i)->text();
+                }
+            }
+            const QStringList def = control.listKind == QLatin1String("inclusions") ? m_defaultConfig.inclusions()
+                                                                                   : m_defaultConfig.exclusions();
+            modified = current != def;
+        } else {
+            KConfigSkeletonItem *def = m_defaultConfig.findItem(control.key);
+            if (!def) {
+                continue;
+            }
+            const QVariant value = control.widget->property(control.property.constData());
+            modified = !ThemeStorage::variantsEqual(value, def->property());
+        }
+        control.button->setVisible(modified);
+        control.button->setEnabled(modified);
+    }
+}
+
+void RoundedCornersSettingsPanel::resetControl(int index)
+{
+    if (index < 0 || index >= m_resetControls.size()) {
+        return;
+    }
+    ResetControl &control = m_resetControls[index];
+    if (!control.widget) {
+        return;
+    }
+    if (!control.listKind.isEmpty()) {
+        auto *list = qobject_cast<QListWidget *>(control.widget);
+        if (list) {
+            list->clear();
+            list->addItems(control.listKind == QLatin1String("inclusions") ? m_defaultConfig.inclusions()
+                                                                           : m_defaultConfig.exclusions());
+        }
+    } else {
+        KConfigSkeletonItem *def = m_defaultConfig.findItem(control.key);
+        if (!def) {
+            return;
+        }
+        control.widget->setProperty(control.property.constData(), def->property());
+    }
+    updateColors();
+    refreshResetControls();
+    Q_EMIT modified();
 }
 
 void RoundedCornersSettingsPanel::updateColors()

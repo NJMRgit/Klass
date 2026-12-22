@@ -4,6 +4,7 @@
 #include "ReconfigureEffects.h"
 #include "SharedTheme.h"
 #include "SettingsSearch.h"
+#include "ThemeStorage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1068,7 +1069,7 @@ ThemePanel::ThemePanel(QObject *parent)
     auto *glassLeft = new QWidget(glassTab);
     auto *glassLayout = new QVBoxLayout(glassLeft);
     glassLayout->setContentsMargins(0, 0, 0, 0);
-    m_advancedGlass = new GlassSettingsPanel(this, QStringLiteral("themeGlassSidebar"));
+    m_advancedGlass = new GlassSettingsPanel(this, QStringLiteral("themeGlassSidebar"), true);
     glassLayout->addWidget(m_advancedGlass->widget());
     auto *glassScroll = new QScrollArea(glassTab);
     glassScroll->setObjectName(QStringLiteral("themeGlassScroll"));
@@ -1104,7 +1105,7 @@ ThemePanel::ThemePanel(QObject *parent)
     auto *outlineLeft = new QWidget(outlineTab);
     auto *outlineLayout = new QVBoxLayout(outlineLeft);
     outlineLayout->setContentsMargins(0, 0, 0, 0);
-    m_advancedRounded = new RoundedCornersSettingsPanel(this, QStringLiteral("themeRoundedSidebar"));
+    m_advancedRounded = new RoundedCornersSettingsPanel(this, QStringLiteral("themeRoundedSidebar"), true);
     outlineLayout->addWidget(m_advancedRounded->widget());
     auto *outlineScroll = new QScrollArea(outlineTab);
     outlineScroll->setObjectName(QStringLiteral("themeOutlineScroll"));
@@ -1156,17 +1157,65 @@ ThemePanel::ThemePanel(QObject *parent)
     m_shadowOffsetY = new QSpinBox(shadowLeft);
     m_shadowOffsetY->setRange(-999, 999);
     m_shadowOffsetY->setSuffix(QStringLiteral(" px"));
-    shadowGeometryForm->addRow(tr("Softness"), m_shadowSoftness);
-    shadowGeometryForm->addRow(tr("Spread"), m_shadowSpread);
-    shadowGeometryForm->addRow(tr("Offset X"), m_shadowOffsetX);
-    shadowGeometryForm->addRow(tr("Offset Y"), m_shadowOffsetY);
+    const auto addShadowResetSpin = [&](const QString &label, QSpinBox *spin, int defaultValue) {
+        auto *container = new QWidget(shadowLeft);
+        auto *row = new QHBoxLayout(container);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(4);
+        row->addWidget(spin, 1);
+        auto *button = new QToolButton(container);
+        button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        button->setToolTip(tr("Reset to the default"));
+        button->setAccessibleName(tr("Reset to the default"));
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setFixedSize(22, 22);
+        button->hide();
+        row->addWidget(button);
+        shadowGeometryForm->addRow(label, container);
+        spin->setProperty("klassDefault", defaultValue);
+        m_shadowResetButtons.insert(spin, button);
+        connect(button, &QToolButton::clicked, this, [this, spin] {
+            if (!m_loadingFields) {
+                spin->setValue(spin->property("klassDefault").toInt());
+            }
+        });
+    };
+    addShadowResetSpin(tr("Softness"), m_shadowSoftness, 30);
+    addShadowResetSpin(tr("Spread"), m_shadowSpread, 5);
+    addShadowResetSpin(tr("Offset X"), m_shadowOffsetX, 0);
+    addShadowResetSpin(tr("Offset Y"), m_shadowOffsetY, 5);
     shadowLayout->addLayout(shadowGeometryForm);
+    const auto addShadowResetCheck = [&](QCheckBox *check) {
+        auto *container = new QWidget(shadowLeft);
+        auto *row = new QHBoxLayout(container);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(4);
+        row->addWidget(check);
+        auto *button = new QToolButton(container);
+        button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        button->setToolTip(tr("Reset to the default"));
+        button->setAccessibleName(tr("Reset to the default"));
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setFixedSize(22, 22);
+        button->hide();
+        row->addWidget(button);
+        row->addStretch(1);
+        shadowLayout->addWidget(container);
+        m_shadowResetButtons.insert(check, button);
+        connect(button, &QToolButton::clicked, this, [this, check] {
+            if (!m_loadingFields) {
+                check->setChecked(false);
+            }
+        });
+    };
     m_shadowDrawBehind = new QCheckBox(tr("Draw shadows behind windows"), shadowLeft);
     m_shadowDrawBehind->setObjectName(QStringLiteral("check_ThemeShadowDrawBehind"));
     m_shadowUnderTiled = new QCheckBox(tr("Show shadows under tiled windows"), shadowLeft);
     m_shadowUnderTiled->setObjectName(QStringLiteral("check_ThemeShadowUnderTiled"));
-    shadowLayout->addWidget(m_shadowDrawBehind);
-    shadowLayout->addWidget(m_shadowUnderTiled);
+    addShadowResetCheck(m_shadowDrawBehind);
+    addShadowResetCheck(m_shadowUnderTiled);
     shadowLayout->addStretch(1);
     auto *shadowScroll = new QScrollArea(shadowTab);
     shadowScroll->setObjectName(QStringLiteral("themeShadowScroll"));
@@ -1310,6 +1359,7 @@ ThemePanel::ThemePanel(QObject *parent)
         markDirty();
         updatePreview();
         updateModePreviews();
+        refreshShadowResetButtons();
     };
     for (QLineEdit *e : m_fields) {
         connect(e, &QLineEdit::textEdited, this, edited);
@@ -1396,6 +1446,14 @@ ThemePanel::ThemePanel(QObject *parent)
             m_advancedTabs->setCurrentIndex(0);
         }
         placePreview(m_advancedTabs->currentIndex());
+        if (!m_loadingFields && m_modeCombo) {
+            const QString mode = m_modeCombo->currentData().toString();
+            if (!mode.isEmpty()) {
+                ThemeStorage::setModeAdvanced(mode, checked);
+                markDirty();
+                updateModePreviews();
+            }
+        }
     });
     for (QSpinBox *s : {m_shadowSoftness, m_shadowSpread, m_shadowOffsetX, m_shadowOffsetY}) {
         connect(s, QOverload<int>::of(&QSpinBox::valueChanged), this, edited);
@@ -1708,10 +1766,60 @@ void ThemePanel::refreshFields()
         it.value()->setChecked(it.key() == mode);
         it.value()->blockSignals(false);
     }
+    syncAdvancedPanelsForMode(mode);
     m_loadingFields = false;
     updateFieldEnabled();
     updatePreview();
     updateModePreviews();
+    refreshShadowResetButtons();
+}
+
+void ThemePanel::refreshShadowResetButtons()
+{
+    for (auto it = m_shadowResetButtons.constBegin(); it != m_shadowResetButtons.constEnd(); ++it) {
+        QWidget *widget = it.key();
+        QToolButton *button = it.value();
+        if (!widget || !button) {
+            continue;
+        }
+        bool modified = false;
+        if (auto *spin = qobject_cast<QSpinBox *>(widget)) {
+            modified = spin->value() != spin->property("klassDefault").toInt();
+        } else if (auto *check = qobject_cast<QCheckBox *>(widget)) {
+            modified = check->isChecked();
+        }
+        button->setVisible(modified);
+        button->setEnabled(modified);
+    }
+}
+
+void ThemePanel::syncAdvancedPanelsForMode(const QString &mode)
+{
+    const bool advanced = ThemeStorage::modeAdvanced(mode);
+    if (m_advanced) {
+        const QSignalBlocker blocker(m_advanced);
+        m_advanced->setChecked(advanced);
+    }
+    if (m_advancedTabs) {
+        for (int i = 2; i < m_advancedTabs->count(); ++i) {
+            m_advancedTabs->setTabVisible(i, advanced);
+        }
+        if (!advanced && m_advancedTabs->currentIndex() >= 2) {
+            m_advancedTabs->setCurrentIndex(0);
+        }
+    }
+    if (m_advancedGlass) {
+        m_advancedGlass->loadForMode(mode);
+        m_advancedGlass->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true));
+        m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
+        m_advancedGlass->clearDirty();
+    }
+    if (m_advancedRounded) {
+        m_advancedRounded->loadForMode(mode);
+        m_advancedRounded->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
+        m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
+        m_advancedRounded->clearDirty();
+    }
 }
 
 void ThemePanel::updateFieldEnabled()
@@ -1901,23 +2009,61 @@ void ThemePanel::rebuildModePreviews()
 
 void ThemePanel::updateModePreviews()
 {
-    ThemePreviewOptions baseOptions;
-    if (m_advancedGlass) {
-        baseOptions.blurStrength = m_advancedGlass->previewBlurStrength();
-        baseOptions.noiseStrength = m_advancedGlass->previewNoiseStrength();
-        baseOptions.brightness = m_advancedGlass->previewBrightness();
-        baseOptions.contrast = m_advancedGlass->previewContrast();
-        baseOptions.saturation = m_advancedGlass->previewSaturation();
-    }
-    if (m_advancedRounded) {
-        baseOptions.cornerRadius = m_advancedRounded->previewCornerRadius();
-        baseOptions.outlineThickness = m_advancedRounded->previewOutlineThickness();
-        baseOptions.secondOutlineThickness = m_advancedRounded->previewSecondOutlineThickness();
-        baseOptions.outerOutlineThickness = m_advancedRounded->previewOuterOutlineThickness();
-        baseOptions.outlineColor = m_advancedRounded->previewOutlineColor();
-        baseOptions.secondOutlineColor = m_advancedRounded->previewSecondOutlineColor();
-        baseOptions.outerOutlineColor = m_advancedRounded->previewOuterOutlineColor();
-    }
+    const QString currentMode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+    const auto optionsForMode = [this, &currentMode](const QString &mode) {
+        const ThemeStorage::PreviewValues values = ThemeStorage::previewValues(mode);
+        ThemePreviewOptions options;
+        options.blurStrength = values.blurStrength;
+        options.noiseStrength = values.noiseStrength;
+        options.brightness = values.brightness;
+        options.contrast = values.contrast;
+        options.saturation = values.saturation;
+        options.cornerRadius = values.cornerRadius;
+        options.outlineThickness = values.outlineThickness;
+        options.secondOutlineThickness = values.secondOutlineThickness;
+        options.outerOutlineThickness = values.outerOutlineThickness;
+        const auto paletteColour = [this](bool usePalette, int paletteIndex, const QColor &fallback, int alpha) {
+            QColor colour = usePalette
+                ? m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(paletteIndex))
+                : fallback;
+            colour.setAlpha(alpha);
+            return colour;
+        };
+        QColor primary = paletteColour(values.outlineUsePalette, values.outlinePalette, values.outlineColor, values.outlineAlpha);
+        QColor secondary = paletteColour(values.secondUsePalette, values.secondPalette, values.secondOutlineColor, values.secondAlpha);
+        QColor outer = paletteColour(values.outerUsePalette, values.outerPalette, values.outerOutlineColor, values.outerAlpha);
+        // The General tab's per-mode theme colours remain the mode's own colour overrides.
+        if (!value(mode, OutlineActive).trimmed().isEmpty()) {
+            primary = parseRgbText(value(mode, OutlineActive));
+            primary.setAlpha(values.outlineAlpha);
+        }
+        if (!value(mode, OutlineInactive).trimmed().isEmpty()) {
+            secondary = parseRgbText(value(mode, OutlineInactive));
+            secondary.setAlpha(values.secondAlpha);
+        }
+        options.outlineColor = primary;
+        options.secondOutlineColor = secondary;
+        options.outerOutlineColor = outer;
+        options.hasPanelOutlineColors = true;
+        if (mode == currentMode && m_advancedGlass && m_advancedGlass->isDirty()) {
+            options.blurStrength = m_advancedGlass->previewBlurStrength();
+            options.noiseStrength = m_advancedGlass->previewNoiseStrength();
+            options.brightness = m_advancedGlass->previewBrightness();
+            options.contrast = m_advancedGlass->previewContrast();
+            options.saturation = m_advancedGlass->previewSaturation();
+        }
+        if (mode == currentMode && m_advancedRounded && m_advancedRounded->isDirty()) {
+            options.cornerRadius = m_advancedRounded->previewCornerRadius();
+            options.outlineThickness = m_advancedRounded->previewOutlineThickness();
+            options.secondOutlineThickness = m_advancedRounded->previewSecondOutlineThickness();
+            options.outerOutlineThickness = m_advancedRounded->previewOuterOutlineThickness();
+            options.outlineColor = m_advancedRounded->previewOutlineColor();
+            options.secondOutlineColor = m_advancedRounded->previewSecondOutlineColor();
+            options.outerOutlineColor = m_advancedRounded->previewOuterOutlineColor();
+            options.hasPanelOutlineColors = true;
+        }
+        return options;
+    };
     // Each preview follows its own mode's Glass/Outlines switches. The effect panels' global
     // enabled state belongs to the mode that is currently applied, so gating every preview on
     // it turned all cards grey as soon as one mode disabled Glass.
@@ -1947,28 +2093,21 @@ void ThemePanel::updateModePreviews()
         const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
         preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
-                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, baseOptions);
-        preview->setSelected(mode == (m_modeCombo ? m_modeCombo->currentData().toString() : QString()));
+                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, optionsForMode(mode));
+        preview->setSelected(mode == currentMode);
     }
-    if (m_appearanceModePreview && m_modeCombo) {
-        const QString mode = m_modeCombo->currentData().toString();
-        if (!mode.isEmpty()) {
-            ThemePreviewOptions appearanceOptions = baseOptions;
-            if (m_advancedRounded && m_advancedRounded->isDirty()) {
-                appearanceOptions.hasPanelOutlineColors = true;
-            }
-            const QColor tintCol = parseTint(value(mode, Tint));
-            const QColor opaqueWindow = opaqueWindowForMode(mode);
-            const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
-            const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
-            const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
-            const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true);
-            const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
-            const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
-            m_appearanceModePreview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
-                                             outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, appearanceOptions);
-            m_appearanceModePreview->setSelected(true);
-        }
+    if (m_appearanceModePreview && !currentMode.isEmpty()) {
+        const QColor tintCol = parseTint(value(currentMode, Tint));
+        const QColor opaqueWindow = opaqueWindowForMode(currentMode);
+        const QColor outlineActive = parseRgbText(value(currentMode, OutlineActive));
+        const QColor outlineInactive = parseRgbText(value(currentMode, OutlineInactive));
+        const QColor shadowCol = parseRgbText(value(currentMode, ShadowActive));
+        const bool glassOn = parseBoolValue(extraValue(currentMode, QStringLiteral("GLASS_ENABLED")), true);
+        const bool outlineOn = parseBoolValue(extraValue(currentMode, QStringLiteral("OUTLINE_ENABLED")), true);
+        const bool shadowOn = parseBoolValue(extraValue(currentMode, QStringLiteral("SHADOW_ENABLED")), true);
+        m_appearanceModePreview->setMode(modeLabel(currentMode), value(currentMode, Wallpaper), tintCol, opaqueWindow, glassOn,
+                                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, optionsForMode(currentMode));
+        m_appearanceModePreview->setSelected(true);
     }
     updateAppearanceModeButtonStyles();
 }
@@ -2072,16 +2211,6 @@ void ThemePanel::load()
     updateScheduleControls();
 
     m_loadingFields = true;
-    if (m_advancedGlass) {
-        m_advancedGlass->load();
-        m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
-        m_advancedGlass->clearDirty();
-    }
-    if (m_advancedRounded) {
-        m_advancedRounded->load();
-        m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
-        m_advancedRounded->clearDirty();
-    }
     {
         auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
         KConfigGroup scriptGroup(config, QStringLiteral("Script-klass"));
@@ -2194,13 +2323,20 @@ void ThemePanel::save()
     }
     writeScript();
     saveSchedule();
-    if (m_advancedGlass && m_advancedGlass->isDirty()) {
-        m_advancedGlass->save();
+    const bool advanced = ThemeStorage::modeAdvanced(mode);
+    if (m_advancedGlass) {
+        if (advanced && m_advancedGlass->isDirty()) {
+            m_advancedGlass->saveForMode(mode);
+        }
         m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
+        m_advancedGlass->clearDirty();
     }
-    if (m_advancedRounded && m_advancedRounded->isDirty()) {
-        m_advancedRounded->save();
+    if (m_advancedRounded) {
+        if (advanced && m_advancedRounded->isDirty()) {
+            m_advancedRounded->saveForMode(mode);
+        }
         m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
+        m_advancedRounded->clearDirty();
     }
     m_dirty = false;
 }
@@ -2242,6 +2378,61 @@ void ThemePanel::writeGlobalShadowOptions()
     }
     config->sync();
     m_shadowGlobalsDirty = false;
+}
+
+void ThemePanel::writeEffectiveEffects(bool selectedMode)
+{
+    QString mode;
+    if (selectedMode && m_modeCombo) {
+        mode = m_modeCombo->currentData().toString();
+    } else {
+        QFile f(activeModePath());
+        if (f.open(QIODevice::ReadOnly)) {
+            const QString text = QString::fromUtf8(f.readAll());
+            static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
+            const QRegularExpressionMatch m = modeRe.match(text);
+            if (m.hasMatch()) {
+                mode = m.captured(1).trimmed().toUpper();
+            }
+        }
+        if ((mode.isEmpty() || !m_modes.contains(mode)) && m_modeCombo) {
+            mode = m_modeCombo->currentData().toString();
+        }
+    }
+    if (mode.isEmpty()) {
+        return;
+    }
+    ThemeStorage::applyEffectiveEffects(mode, ThemeStorage::modeAdvanced(mode));
+    applyModeCoreColorsToKwin(mode);
+}
+
+void ThemePanel::applyModeCoreColorsToKwin(const QString &mode)
+{
+    if (mode.isEmpty() || m_vars.isEmpty()) {
+        return;
+    }
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    KConfigGroup glass(config, QStringLiteral("Effect-blurplus"));
+    KConfigGroup rounded(config, QStringLiteral("Round-Corners"));
+    bool changed = false;
+    auto writeString = [&](KConfigGroup &group, const char *key, const QString &value) {
+        if (!value.trimmed().isEmpty()) {
+            group.writeEntry(QLatin1String(key), value, KConfigBase::Notify);
+            changed = true;
+        }
+    };
+    writeString(glass, "TintColor", value(mode, Tint));
+    const QString outlineActive = value(mode, OutlineActive);
+    const QString outlineInactive = value(mode, OutlineInactive);
+    writeString(rounded, "OutlineColor", outlineActive);
+    writeString(rounded, "SecondOutlineColor", outlineActive);
+    writeString(rounded, "InactiveOutlineColor", outlineInactive);
+    writeString(rounded, "InactiveSecondOutlineColor", outlineInactive);
+    writeString(rounded, "ShadowColor", value(mode, ShadowActive));
+    writeString(rounded, "InactiveShadowColor", value(mode, ShadowInactive));
+    if (changed) {
+        config->sync();
+    }
 }
 
 void ThemePanel::applyGeneratedColors(const QColor &accent)
@@ -2509,6 +2700,7 @@ void ThemePanel::removeMode(const QString &mode)
     }
     writeScript();
     saveSchedule();
+    ThemeStorage::removeMode(mode);
     load();
 }
 
@@ -2540,6 +2732,7 @@ void ThemePanel::apply()
     // finishes, so disabling Glass unloads the effect even while the script is still running
     // (or if it fails).
     if (!m_appliedMode.isEmpty()) {
+        ThemeStorage::applyEffectiveEffects(m_appliedMode, ThemeStorage::modeAdvanced(m_appliedMode));
         applyKlassShadowForMode(m_appliedMode);
     }
     m_process->start(script, {m_appliedMode.toLower()});
