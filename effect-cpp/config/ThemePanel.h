@@ -229,6 +229,7 @@ private:
     void applyKlassShadowForMode(const QString &mode);
     void applyModeCoreColorsToKwin(const QString &mode);
     void syncAdvancedPanelsForMode(const QString &mode);
+    void setAllModesGlassEnabled(bool enabled);
     void refreshShadowResetButtons();
     void onApplyFinished(int exitCode, QProcess::ExitStatus status);
     QString scriptPath() const;

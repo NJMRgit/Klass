@@ -278,6 +278,19 @@ def apply_klass_shadow(script_path, mode):
         pass
 
 
+def global_glass_enabled():
+    try:
+        out = subprocess.check_output(
+            ["kreadconfig6", "--file", "klass-theme-defaults", "--group", "Klass", "--key", "GlassEnabled"],
+            stderr=subprocess.DEVNULL, text=True, timeout=2,
+        ).strip()
+        if out:
+            return out
+    except Exception:
+        pass
+    return None
+
+
 def apply_effect_toggles(script_path, mode):
     try:
         with open(script_path, encoding="utf-8") as f:
@@ -287,8 +300,12 @@ def apply_effect_toggles(script_path, mode):
     if not values:
         return
     active = None
+    global_glass = global_glass_enabled()
     for key, plugin in (("GLASS_ENABLED", "glassfix"), ("OUTLINE_ENABLED", "kwin4_effect_shapecorners")):
-        text = values.get(key, "").strip().lower()
+        if key == "GLASS_ENABLED" and global_glass is not None:
+            text = global_glass.strip().lower()
+        else:
+            text = values.get(key, "").strip().lower()
         if not text:
             continue
         enabled = text not in ("false", "0", "off", "no")

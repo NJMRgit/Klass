@@ -24,11 +24,12 @@ manually or on a schedule.
 - Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide
-  the translucent window surfaces needed for transparency to work correctly. When Glass is disabled for a mode,
-  applying it switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
+  the translucent window surfaces needed for transparency to work correctly. Glass is one global switch shared by
+  every theme: disabling it switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
   `Klass Opaque` Plasma style that follows the colour scheme, and opaque settings for Dolphin/DarklyFork, kitty,
   Zen Browser (including Zen Internet page themes) and Yapfast (whose Glass'd and Klass themes carry their own
-  80% / 0% see-through settings), restored when Glass is enabled again.
+  80% / 0% see-through settings), restored when Glass is enabled again. Disabling Glass shows a reminder that open
+  applications may need a restart for all changes to take full effect.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install

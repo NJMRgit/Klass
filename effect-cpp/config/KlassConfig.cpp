@@ -14,6 +14,7 @@
 #include "KeyNone.h"
 #include "ThemePanel.h"
 #include "EffectPanels.h"
+#include "ThemeStorage.h"
 #include "SettingsSearch.h"
 #include <KPluginFactory>
 #include <KSharedConfig>
@@ -409,6 +410,7 @@ public:
 
     void save() override
     {
+        const bool glassBefore = (m_themePanel || m_glassPanel) ? ThemeStorage::glassEnabled() : true;
         const bool themeDirty = m_themePanel && m_themePanel->isDirty();
         const bool glassDirty = m_glassPanel && m_glassPanel->isDirty();
         const bool roundedDirty = m_roundedPanel && m_roundedPanel->isDirty();
@@ -462,6 +464,11 @@ public:
         // normal Apply this runs the current mode after everything has been saved.
         if (themeDirty && m_themePanel) {
             m_themePanel->apply();
+        }
+        if (glassBefore && !ThemeStorage::glassEnabled()) {
+            QMessageBox::information(
+                widget(), tr("Glass disabled"),
+                tr("Glass is now disabled for every theme. Some open applications may need to be restarted for all changes to take full effect."));
         }
         if (rc->group(QStringLiteral("Script-") + m_id).keyList().isEmpty()) {
             SettingsBackup::clear();

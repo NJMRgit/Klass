@@ -52,6 +52,8 @@ struct PreviewValues
 KSharedConfig::Ptr defaultsConfig();
 KSharedConfig::Ptr scratchConfig();
 void ensureDefaults();
+bool glassEnabled();
+void setGlassEnabled(bool enabled);
 void sync(const KSharedConfig::Ptr &cfg);
 
 QString overridesPath();

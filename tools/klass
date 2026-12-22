@@ -217,6 +217,15 @@ for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_
     eval "$var=\"\${${MODE_UPPER}_$var}\""
 done
 
+# Glass is a single global switch shared by every theme (stored in klass-theme-defaults).
+klass_glass_global=""
+if command -v kreadconfig6 >/dev/null 2>&1; then
+    klass_glass_global=$(kreadconfig6 --file klass-theme-defaults --group Klass --key GlassEnabled 2>/dev/null || true)
+fi
+if [ -n "$klass_glass_global" ]; then
+    GLASS_ENABLED="$klass_glass_global"
+fi
+
 # nothing to change if all key vars are empty for this mode
 if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INACTIVE" ] && \
    [ -z "$SHADOW_COLOR" ] && [ -z "$SHADOW_COLOR_INACTIVE" ] && \

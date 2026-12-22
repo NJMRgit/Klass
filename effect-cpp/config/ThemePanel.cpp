@@ -1379,6 +1379,7 @@ ThemePanel::ThemePanel(QObject *parent)
     }
     connect(m_glassToggle, &QCheckBox::toggled, this, [this, edited](bool checked) {
         if (!m_loadingFields) {
+            setAllModesGlassEnabled(checked);
             edited();
             if (m_advancedGlass) {
                 m_advancedGlass->setEnabledState(checked);
@@ -1699,6 +1700,14 @@ void ThemePanel::setExtraValue(const QString &mode, const QString &name, const Q
     m_vars.insert(extraKey(mode, name), v);
 }
 
+void ThemePanel::setAllModesGlassEnabled(bool enabled)
+{
+    const QString value = enabled ? QStringLiteral("true") : QStringLiteral("false");
+    for (const QString &mode : std::as_const(m_modes)) {
+        setExtraValue(mode, QStringLiteral("GLASS_ENABLED"), value);
+    }
+}
+
 void ThemePanel::storeCurrentFields()
 {
     if (m_loadingFields) {
@@ -1749,7 +1758,7 @@ void ThemePanel::refreshFields()
         button->setIcon(QIcon(colorSwatch(c)));
         button->setText(QString());
     }
-    m_glassToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true));
+    m_glassToggle->setChecked(ThemeStorage::glassEnabled());
     m_outlineToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
     m_shadowToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true));
     m_shadowSoftness->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_SOFTNESS")), 30));
@@ -1810,7 +1819,7 @@ void ThemePanel::syncAdvancedPanelsForMode(const QString &mode)
     }
     if (m_advancedGlass) {
         m_advancedGlass->loadForMode(mode);
-        m_advancedGlass->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true));
+        m_advancedGlass->setEnabledState(ThemeStorage::glassEnabled());
         m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
         m_advancedGlass->clearDirty();
     }
@@ -2089,7 +2098,7 @@ void ThemePanel::updateModePreviews()
         const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
         const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
         const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
-        const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true);
+        const bool glassOn = m_glassToggle ? m_glassToggle->isChecked() : ThemeStorage::glassEnabled();
         const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
         preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
@@ -2102,7 +2111,7 @@ void ThemePanel::updateModePreviews()
         const QColor outlineActive = parseRgbText(value(currentMode, OutlineActive));
         const QColor outlineInactive = parseRgbText(value(currentMode, OutlineInactive));
         const QColor shadowCol = parseRgbText(value(currentMode, ShadowActive));
-        const bool glassOn = parseBoolValue(extraValue(currentMode, QStringLiteral("GLASS_ENABLED")), true);
+        const bool glassOn = m_glassToggle ? m_glassToggle->isChecked() : ThemeStorage::glassEnabled();
         const bool outlineOn = parseBoolValue(extraValue(currentMode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(currentMode, QStringLiteral("SHADOW_ENABLED")), true);
         m_appearanceModePreview->setMode(modeLabel(currentMode), value(currentMode, Wallpaper), tintCol, opaqueWindow, glassOn,
@@ -2127,6 +2136,7 @@ void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
         const QSignalBlocker block(m_glassToggle);
         m_glassToggle->setChecked(enabled);
     }
+    setAllModesGlassEnabled(enabled);
     if (m_advancedGlass) {
         m_advancedGlass->setEnabledState(enabled);
     }
@@ -2301,6 +2311,11 @@ void ThemePanel::save()
     const QString mode = m_modeCombo->currentData().toString();
     if (mode.isEmpty()) {
         return;
+    }
+    if (m_glassToggle) {
+        const bool glass = m_glassToggle->isChecked();
+        setAllModesGlassEnabled(glass);
+        ThemeStorage::setGlassEnabled(glass);
     }
     // Persist the schedule and keep klass's legacy hour variables in sync for time entries.
     for (ScheduleEntry &entry : m_schedule) {
@@ -2625,9 +2640,10 @@ void ThemePanel::addCustomMode()
     for (int i = 0; i < FieldCount; ++i) {
         block += QStringLiteral("%1_%2=\"\"\n").arg(name, QLatin1String(keys[i]));
     }
-    block += QStringLiteral("%1_GLASS_ENABLED=\"true\"\n%1_OUTLINE_ENABLED=\"true\"\n%1_SHADOW_ENABLED=\"true\"\n"
+    const QString glassValue = ThemeStorage::glassEnabled() ? QStringLiteral("true") : QStringLiteral("false");
+    block += QStringLiteral("%1_GLASS_ENABLED=\"%2\"\n%1_OUTLINE_ENABLED=\"true\"\n%1_SHADOW_ENABLED=\"true\"\n"
                             "%1_SHADOW_SOFTNESS=\"30\"\n%1_SHADOW_SPREAD=\"5\"\n%1_SHADOW_OFFSET_X=\"0\"\n%1_SHADOW_OFFSET_Y=\"5\"\n")
-                 .arg(name);
+                 .arg(name, glassValue);
     const QString marker = QStringLiteral("#get time");
     const int at = m_scriptText.indexOf(marker);
     m_scriptText.insert(at < 0 ? 0 : at, block);
@@ -3079,11 +3095,9 @@ void ThemePanel::applyKlassShadowForMode(const QString &mode)
     }
 
     KConfigGroup plugins(config, QStringLiteral("Plugins"));
-    const QString glass = m_vars.value(extraKey(mode, QStringLiteral("GLASS_ENABLED")));
+    const bool globalGlass = ThemeStorage::glassEnabled();
     const QString outline = m_vars.value(extraKey(mode, QStringLiteral("OUTLINE_ENABLED")));
-    if (!glass.trimmed().isEmpty()) {
-        plugins.writeEntry(QStringLiteral("glassfixEnabled"), parseBoolValue(glass, true), KConfigBase::Notify);
-    }
+    plugins.writeEntry(QStringLiteral("glassfixEnabled"), globalGlass, KConfigBase::Notify);
     if (!outline.trimmed().isEmpty()) {
         plugins.writeEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), parseBoolValue(outline, true), KConfigBase::Notify);
     }

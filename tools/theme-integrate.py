@@ -27,8 +27,8 @@ parts the KDE colour scheme does not cover:
     global page styling is turned off too (restoring when Glass returns).
   * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
     "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
-    is enabled. If Yapfast is running it is restarted when its layout changes so the
-    theme takes effect.
+    is enabled. Yapfast is not restarted automatically; its layout is updated for its
+    next start and the settings page reminds the user that apps may need a restart.
 
 The original values are kept in $XDG_STATE_HOME/klass/integrations.json and restored by
 --glass on or --restore-all.
@@ -1927,171 +1927,16 @@ def yapfast_save_layout(layout):
     os.replace(tmp, path)
 
 
-def yapfast_processes():
-    pids = []
-    proc = Path("/proc")
-    if not proc.exists():
-        return pids
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            comm = (entry / "comm").read_text().strip()
-        except Exception:
-            continue
-        if comm == "yapfast":
-            pids.append(int(entry.name))
-    return pids
-
-
-def capture_yapfast(pids):
-    for pid in pids:
-        try:
-            raw = Path("/proc/%d/cmdline" % pid).read_bytes()
-            argv = [a.decode("utf-8", "surrogateescape") for a in raw.split(b"\0") if a]
-            if not argv:
-                continue
-            cwd = os.readlink("/proc/%d/cwd" % pid)
-            env_raw = Path("/proc/%d/environ" % pid).read_bytes()
-            env = {}
-            for item in env_raw.split(b"\0"):
-                if b"=" in item:
-                    k, v = item.split(b"=", 1)
-                    env[k.decode("utf-8", "surrogateescape")] = v.decode("utf-8", "surrogateescape")
-            return {"argv": argv, "cwd": cwd, "env": env}
-        except Exception:
-            continue
-    return None
-
-
-def alive(pid):
-    try:
-        status = Path("/proc/%d/status" % pid).read_text()
-        if re.search(r"^State:\s*Z", status, re.M):
-            return False
-        return True
-    except Exception:
-        return False
-
-
-def stop_yapfast(pids):
-    info = capture_yapfast(pids)
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except Exception:
-            pass
-    deadline = time.time() + 4.0
-    while time.time() < deadline and any(alive(pid) for pid in pids):
-        time.sleep(0.1)
-    if any(alive(pid) for pid in pids):
-        # A wedged window can ignore SIGTERM; make sure an old, opaque instance
-        # does not survive and swallow the restored layout.
-        for pid in pids:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except Exception:
-                pass
-        deadline = time.time() + 1.5
-        while time.time() < deadline and any(alive(pid) for pid in pids):
-            time.sleep(0.05)
-    stopped = not any(alive(pid) for pid in pids)
-    if stopped:
-        deadline = time.time() + 2.0
-        while time.time() < deadline and yapfast_processes():
-            time.sleep(0.05)
-        if not yapfast_processes():
-            try:
-                (xdg_data() / "yapfast" / "instance.socket").unlink(missing_ok=True)
-            except Exception:
-                pass
-    return info, stopped
-
-
-def yapfast_window_open():
-    """Whether KWin currently lists a Yapfast window (None when it cannot tell)."""
-    for command in ("qdbus6", "qdbus-qt6", "qdbus"):
-        try:
-            out = subprocess.check_output(
-                [command, "--literal", "org.kde.KWin", "/WindowsRunner", "org.kde.krunner1.Match", ""],
-                stderr=subprocess.DEVNULL, text=True, timeout=2,
-            ).lower()
-            if "io.github.yapfast.yapfast" in out:
-                return True
-            return re.search(r',\s*"yapfast"', out) is not None
-        except FileNotFoundError:
-            continue
-        except Exception:
-            continue
-    return None
-
-
-def start_yapfast(info, show_window=False):
-    if not info:
-        return
-    argv = list(info["argv"])
-    if show_window:
-        argv = [arg for arg in argv if arg != "--background"]
-    elif "--background" not in argv:
-        argv.insert(1, "--background")
-    try:
-        subprocess.Popen(
-            argv,
-            cwd=info.get("cwd") or None,
-            env=info.get("env") or None,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    except Exception:
-        pass
-
-
 def apply_yapfast(glass, active, state, restart=True):
+    _ = restart
     layout = read_yapfast_layout()
     if layout is None:
         return
     before = copy.deepcopy(layout)
-    was_off = "yapfast" in state
-    after, changes = yapfast_transform(layout, glass, active, state)
-
-    def visible_layout(value):
-        return {key: item for key, item in value.items() if key != "custom_themes"}
-
-    selected_before = before.get("theme")
-    selected_after = after.get("theme")
-    selected_pkg_changed = (
-        (selected_after == changes.get("glass_id") and changes.get("glass"))
-        or (selected_after == changes.get("opaque_id") and changes.get("opaque"))
-    )
-    # A running Yapfast keeps its loaded colours until restarted. Hidden
-    # custom-theme updates (the Klass palette while Glass is on) need neither
-    # a layout rewrite nor a restart; only the visible theme matters.
-    visible_changed = visible_layout(after) != visible_layout(before)
-    need_restart = (
-        visible_changed
-        or bool(selected_pkg_changed)
-        or selected_before != selected_after
-        or bool(changes.get("opaque_added"))
-        or (glass == "on" and was_off)
-    )
-    pids = yapfast_processes() if restart and os.environ.get("KLASS_NO_RESTART_YAPFAST") != "1" else []
-    if pids and need_restart:
-        window_was_open = yapfast_window_open()
-        info, stopped = stop_yapfast(pids)
-        layout = read_yapfast_layout()
-        if layout is not None:
-            before = layout
-            after, changes = yapfast_transform(layout, glass, active, state)
-            if after != before:
-                yapfast_save_layout(after)
-        else:
-            yapfast_save_layout(after)
-        if stopped:
-            show_window = True if window_was_open is None else window_was_open
-            start_yapfast(info, show_window=show_window)
-    elif after != before:
+    after, _changes = yapfast_transform(layout, glass, active, state)
+    # Never force Yapfast to restart: update its layout so the next start shows
+    # the new theme, and let the settings page remind the user if a restart helps.
+    if after != before:
         yapfast_save_layout(after)
 
 
