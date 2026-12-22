@@ -23,7 +23,7 @@ manually or on a schedule.
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide
   the translucent window surfaces needed for transparency to work correctly. When Glass is disabled for a mode,
-  Klass immediately switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
+  applying it switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
   `Klass Opaque` Plasma style that follows the colour scheme, and opaque settings for Dolphin/DarklyFork, kitty,
   Zen Browser and Yapfast (restored when Glass is enabled again).
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.

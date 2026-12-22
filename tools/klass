@@ -350,6 +350,16 @@ theme_active="$OUTLINE_COLOR_ACTIVE"
 theme_inactive="$OUTLINE_COLOR_INACTIVE"
 [ -n "$theme_inactive" ] || theme_inactive="$SHADOW_COLOR_INACTIVE"
 [ -n "$theme_inactive" ] || theme_inactive="$theme_active"
+if [ -n "$GLASS_ENABLED" ]; then
+    if $glass_on; then
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled true
+        qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glassfix >/dev/null 2>&1 || true
+        qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix >/dev/null 2>&1 || true
+    else
+        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled false
+        qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glassfix >/dev/null 2>&1 || true
+    fi
+fi
 if ! $glass_on; then
     mkdir -p "$scheme_dir"
     if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then

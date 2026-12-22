@@ -409,6 +409,7 @@ public:
 
     void save() override
     {
+        const bool themeDirty = m_themePanel && m_themePanel->isDirty();
         if (m_themePanel) {
             m_themePanel->save();
         }
@@ -448,6 +449,11 @@ public:
                                              plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true));
         } else {
             ReconfigureEffects::sendExternal();
+        }
+        // The Theme tab's edits are applied with its script just like its mode previews: on a
+        // normal Apply this runs the current mode after everything has been saved.
+        if (themeDirty && m_themePanel) {
+            m_themePanel->apply();
         }
         if (rc->group(QStringLiteral("Script-") + m_id).keyList().isEmpty()) {
             SettingsBackup::clear();

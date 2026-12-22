@@ -151,6 +151,7 @@ public:
     explicit ThemePanel(QObject *parent = nullptr);
 
     QWidget *widget() const { return m_widget; }
+    bool isDirty() const { return m_dirty; }
     void load();
     void save();
     void apply();

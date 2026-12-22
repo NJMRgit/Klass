@@ -1314,11 +1314,6 @@ ThemePanel::ThemePanel(QObject *parent)
                 m_advancedGlass->setEnabledState(checked);
             }
             emit glassStateChanged(checked);
-            // Glass changes the window scheme and the style of other applications, so switch
-            // them at once instead of waiting for Apply (which also becomes available now).
-            if (m_process && m_process->state() == QProcess::NotRunning) {
-                apply();
-            }
         }
         updateFieldEnabled();
     });
@@ -1967,9 +1962,6 @@ void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
     updateFieldEnabled();
     updatePreview();
     updateModePreviews();
-    if (m_process && m_process->state() == QProcess::NotRunning) {
-        apply();
-    }
 }
 
 void ThemePanel::load()
@@ -2509,6 +2501,12 @@ void ThemePanel::apply()
     if (script.isEmpty() || !QFile::exists(script)) {
         QMessageBox::warning(m_widget, tr("Theme"), tr("The current theme script could not be found."));
         return;
+    }
+    // Write the mode's effect switches and shadow settings now, not only after the script
+    // finishes, so disabling Glass unloads the effect even while the script is still running
+    // (or if it fails).
+    if (!m_appliedMode.isEmpty()) {
+        applyKlassShadowForMode(m_appliedMode);
     }
     m_process->start(script, {m_appliedMode.toLower()});
 }

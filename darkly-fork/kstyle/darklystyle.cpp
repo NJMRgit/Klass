@@ -2562,10 +2562,26 @@ void Style::loadConfiguration()
             || StyleConfigData::tabBarOpacity() < 100 || StyleConfigData::dolphinSidebarOpacity() < 100;
     }
     if (!_translucentWidgets.isEmpty() && !_isKonsole) {
-        const auto translucent = _translucentWidgets;
-        for (QWidget *widget : translucent) {
-            if (!widget) {
+        // _translucentWidgets has raw QWidget pointers, so never dereference them here: a widget may
+        // already have been destroyed without unpolish() (this crashed kcmshell6 on palette change).
+        // Walk the live top-level widgets and drop stale entries without touching them.
+        const QSet<QWidget *> liveTopLevels = [&] {
+            QSet<QWidget *> live;
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                if (widget) {
+                    live.insert(widget);
+                }
+            }
+            return live;
+        }();
+        const auto known = _translucentWidgets;
+        for (QWidget *widget : known) {
+            if (!liveTopLevels.contains(widget)) {
                 _translucentWidgets.remove(widget);
+            }
+        }
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (!widget || !_translucentWidgets.contains(widget)) {
                 continue;
             }
             if (_isOpaque || !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
