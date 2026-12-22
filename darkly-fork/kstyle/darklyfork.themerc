@@ -1,0 +1,6 @@
+[Misc]
+Name=Darkly Fork
+ConfigPage=kstyle_config/darklystyleconfig
+Comment=Widget style for Qt Applications (forked Darkly with early ARGB windows)
+[KDE]
+WidgetStyle=DarklyFork

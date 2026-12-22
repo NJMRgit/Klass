@@ -1,5 +1,5 @@
 {
-  description = "klass - scrolling tiling for kde plasma 6";
+  description = "klass - scrolling tiling and integrated theme/effects management for kde plasma 6 (fork of Kiri)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

@@ -39,10 +39,10 @@ uninstall:
 package: build
 	rm -rf ./klass-pkg-tmp
 	mkdir -p ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}
-	cp -r ./package ./effect ./effect-cpp ./locale ./po ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
+	cp -r ./package ./effect ./effect-cpp ./locale ./po ./darkly-fork ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	cp -r ./tools/systemd ./tools/man ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
-	rm -rf ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/effect-cpp/build
+	rm -rf ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/effect-cpp/build ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/darkly-fork/build
 	tar -czf ./klass_${subst .,_,${VERSION}}.tar.gz -C ./klass-pkg-tmp klass_${subst .,_,${VERSION}}
 	rm -rf ./klass-pkg-tmp
 	rm -f ./klass_${subst .,_,${VERSION}}.kwinscript

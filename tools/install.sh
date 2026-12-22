@@ -41,6 +41,8 @@ root=$here
 [ -d "$root/package" ] || root=$(dirname "$here")
 # the file of the tarball (next to this script) or of the git checkout (tools/)
 src_file() { if [ -e "$here/$1" ]; then echo "$here/$1"; else echo "$root/tools/$1"; fi; }
+# a directory/file at the root of the release or of the git checkout (darkly-fork/, ...)
+root_file() { if [ -e "$here/$1" ]; then echo "$here/$1"; else echo "$root/$1"; fi; }
 
 # the version this install shows (About page, klass-update, klass-mode): the metadata.json one, plus +git.<sha> for a git
 # checkout that is not exactly the release tag (the tracked metadata.json only changes when a release is made, so a commit
@@ -78,6 +80,7 @@ for f in contents/code/main.js contents/config/main.xml contents/ui/config.ui; d
 done
 effect=$root/effect
 cpp=$root/effect-cpp
+darkly=$(root_file darkly-fork)
 build=true
 yes=false
 nosudo=false
@@ -271,7 +274,7 @@ dep_hint() {
     $nixos && { echo "nix develop (or nix-shell) in a git checkout of Klass, then KLASS_SKIP_SYSTEM_CHECKS=1 ./install.sh"; return; }
     case " $distro " in
         *" arch "*|*" cachyos "*|*" manjaro "*|*" endeavouros "*)
-            echo "sudo pacman -S --needed base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools qt6-declarative kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem kpackage wayland libdrm vulkan-headers" ;;
+            echo "sudo pacman -S --needed base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools qt6-declarative kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem kpackage wayland libdrm vulkan-headers kcolorscheme kiconthemes kirigami frameworkintegration" ;;
         *" fedora "*|*" rhel "*)
             echo "sudo dnf install cmake gcc-c++ make extra-cmake-modules kwin-devel kdecoration-devel kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kcoreaddons-devel kf6-kglobalaccel-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel libepoxy-devel libdrm-devel vulkan-headers qt6-qtbase-devel qt6-qttools-devel qt6-qtdeclarative-devel kf6-kpackage" ;;
         *" suse "*|*" opensuse "*|*" opensuse-tumbleweed "*)
@@ -421,6 +424,9 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     [ -n "$sys_old" ] && echo "  - remove the Klass effects an older install put into the system folders (sudo), so they don't load twice"
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
+if [ -d "$darkly" ] && ! $effects_only; then
+    echo "  - install the bundled DarklyFork application style and Glass'd colour scheme (needed for transparent windows)"
+fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
 echo "  - add the klass-mode command and the klass theme script to ~/.local/bin and a \"Switch Klass / Plasma\" shortcut (Meta+Ctrl+Shift+K)"
@@ -457,7 +463,7 @@ if $build && [ -d "$cpp" ]; then
         if command -v pacman >/dev/null 2>&1; then
             bar_clear
             echo "Installing build tools and KWin headers (sudo pacman -S --needed) ..."
-            $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers
+            $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers kcolorscheme kiconthemes kirigami frameworkintegration
         else
             bar_clear
             echo "Missing:$missing. Skipping the compiled effects; to build them, run" >&2
@@ -629,6 +635,67 @@ if $effects_only; then
     bar_clear
     $compiled || { echo "install.sh: the effects were not rebuilt, see $log" >&2; exit 1; }
     exit 0
+fi
+
+# ---- bundled DarklyFork application style and Glass'd colour scheme ------------------------------------------------
+# DarklyFork is the local Darkly fork with early ARGB surface setup for Qt Widgets; together with the Glass'd colour
+# scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
+if [ -d "$darkly" ]; then
+    cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
+    step 90 "Installing the DarklyFork application style and Glass'd colour scheme"
+    mkdir -p "$data/color-schemes" "$data/kstyle/themes"
+    install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
+    install -m 644 "$darkly/kstyle/darklyfork.themerc" "$data/kstyle/themes/darklyfork.themerc"
+    darkly_installed=false
+    if $build; then
+        darkly_ready=true
+        command -v cmake >/dev/null 2>&1 || darkly_ready=false
+        command -v g++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || darkly_ready=false
+        if $darkly_ready; then
+            for pkg in Qt6Core Qt6Gui Qt6Widgets Qt6DBus Qt6Quick Qt6QuickWidgets KF6CoreAddons KF6ColorScheme KF6Config KF6GuiAddons KF6I18n KF6IconThemes KF6WindowSystem KF6KirigamiPlatform; do
+                found=
+                for d in /usr/lib*/cmake /usr/lib/*/cmake; do
+                    [ -d "$d" ] || continue
+                    if find "$d" -maxdepth 2 -name "${pkg}Config.cmake" -print -quit 2>/dev/null | grep -q .; then found=1; break; fi
+                done
+                [ -n "$found" ] || { darkly_ready=false; break; }
+            done
+        fi
+        if $darkly_ready; then
+            if { cmake -S "$darkly" -B "$builddir/darkly" \
+                    -DBUILD_QT5=OFF -DBUILD_QT6=ON -DBUILD_TESTING=OFF -DWITH_DECORATIONS=OFF \
+                    -DKDE_INSTALL_USE_QT_SYS_PATHS=ON -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
+                    -DCMAKE_BUILD_TYPE=Release -Wno-dev && \
+                 cmake --build "$builddir/darkly" --target darkly6 -j "$(nproc)"; } >>"$log" 2>&1 &&
+               [ -f "$builddir/darkly/bin/darklyfork6.so" ]; then
+                mkdir -p "$plugindir/styles"
+                cp "$builddir/darkly/bin/darklyfork6.so" "$plugindir/styles/.darklyfork6.so.new"
+                chmod 755 "$plugindir/styles/.darklyfork6.so.new"
+                mv -f "$plugindir/styles/.darklyfork6.so.new" "$plugindir/styles/darklyfork6.so"
+                darkly_installed=true
+            else
+                bar_clear
+                echo "Skipping the DarklyFork style build (missing Qt6/KF6 development packages?); the Glass'd colour scheme is still installed." >&2
+            fi
+        else
+            bar_clear
+            echo "Skipping the DarklyFork style build: Qt6/KF6 development packages are missing; the Glass'd colour scheme is still installed." >&2
+        fi
+    fi
+    if $darkly_installed || [ -f "$plugindir/styles/darklyfork6.so" ]; then
+        use_plugin_path "$plugindir"
+        rm -f "$cfgdir/environment.d/50-darkly-fork.conf" "$cfgdir/plasma-workspace/env/50-darkly-fork.sh"
+        if command -v kwriteconfig6 >/dev/null 2>&1; then
+            kwriteconfig6 --file "$cfgdir/kdeglobals" --group KDE --key widgetStyle DarklyFork
+            if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+                plasma-apply-colorscheme glassd >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme glassd
+            else
+                kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme glassd
+            fi
+        fi
+        bar_clear
+        echo "Installed the DarklyFork application style and Glass'd colour scheme."
+    fi
 fi
 
 # kwinrc writer (defined before first use: /usr/bin/w exists, so a late definition fails silently)
@@ -953,7 +1020,8 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     mkdir -p "$rel.new/systemd"
     cp -r "$root/package" "$root/effect" "$root/effect-cpp" "$rel.new/"
     [ -d "$root/locale" ] && cp -r "$root/locale" "$rel.new/"
-    rm -rf "$rel.new/effect-cpp/build"
+    [ -d "$darkly" ] && cp -r "$darkly" "$rel.new/darkly-fork"
+    rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
     for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done

@@ -184,7 +184,7 @@ stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "niri's scrolling tiling for KDE Plasma 6 (KWin script and effects)";
+    description = "niri's scrolling tiling for KDE Plasma 6 with integrated theme and effects management (fork of Kiri)";
     homepage = "https://github.com/NJMRgit/klass";
     license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;

@@ -1,8 +1,14 @@
 # Klass
 
-Klass is a scrolling tiling window manager for KDE Plasma 6, derived from Karousel and inspired by
+Klass is a scrolling tiling window manager for KDE Plasma 6 with an integrated theme and effects manager.
+It is forked from [Kiri](https://github.com/SeniorMatt/kiri), which is based on
+[Karousel](https://github.com/peterfajdiga/karousel), and is inspired by
 [niri](https://github.com/YaLTeR/niri). Windows are tiled in columns on an endless horizontal strip:
 opening a window keeps the other columns at their widths, and the focused column stays in view.
+
+Tiling and theming are tied together: Klass's theme modes, appearance settings and effects are edited in the
+same settings page and can switch the wallpaper, Glass tint, outlines, shadows and application style together,
+manually or on a schedule.
 
 ## Features
 
@@ -10,11 +16,13 @@ opening a window keeps the other columns at their widths, and the focused column
   window rules.
 - Overview, native touchpad gestures, window animations, rounded corners/outlines, shadows and screenshot support
   through the bundled KWin effects.
-- Integrated Appearance settings for Glass blur and Rounded Corners outlines.
-- Theme tab for managing wallpaper/colour modes with live previews, per-mode Glass/Outlines/Shadows settings,
-  custom modes and a flexible schedule with time, sunrise, sunset and solar-noon anchors.
-- Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB,
-  fastfetch logo/colour and keyboard colour support.
+- Integrated theme and effects management: Appearance settings for Glass blur and Rounded Corners outlines, plus
+  a Theme tab for creating and managing wallpaper/colour modes with live previews, per-mode Glass/Outlines/Shadows
+  settings, custom modes and a flexible schedule with time, sunrise, sunset and solar-noon anchors.
+- Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
+  profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
+- Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide
+  the translucent window surfaces needed for transparency to work correctly.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install
@@ -27,14 +35,21 @@ Then run the installer from the repository or the unpacked release:
 
     ./install.sh
 
-`./install.sh` explains each change and asks before applying it. The effects are built against the installed KWin.
-`./uninstall.sh` removes Klass again.
+`./install.sh` explains each change and asks before applying it. It also builds and installs the bundled
+DarklyFork style and Glass'd colour scheme when the Qt6/KF6 development packages are available. The effects are
+built against the installed KWin. `./uninstall.sh` removes Klass again.
 
 ## Theme script
 
 `tools/klass` is installed to `~/.local/bin/klass`. It stores mode values as variables in the script itself and
-applies the selected mode to KWin, the wallpaper, OpenRGB, fastfetch and the optional keyboard helper. Run
+applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles) and fastfetch. Run
 `klass` for the available modes or `klass <mode>` to apply one.
+
+## Credits
+
+Klass is forked from the original [Kiri](https://github.com/SeniorMatt/kiri) project by Senior Matthew, which in
+turn is a fork of [Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The bundled DarklyFork
+style is a local fork of [Darkly](https://github.com/Bali10050/Darkly).
 
 ## Build
 

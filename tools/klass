@@ -31,7 +31,6 @@ MORNING_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-qzk3ld.jpg"
 MORNING_FF_LOGO=""
 MORNING_FF_LOGO_COLOR=""
 MORNING_RGB=""
-MORNING_KB_COLOR=""
 #-------------------------------------------------------------------------------------------------#
 #-------------------------------------------------------------------------------------------------#
 # noon mode settings
@@ -44,7 +43,6 @@ NOON_WALLPAPER="/home/nick/Pictures/Backgrounds/photo-1620273341016-31e6d8fd2d00
 NOON_FF_LOGO=""
 NOON_FF_LOGO_COLOR=""
 NOON_RGB=""
-NOON_KB_COLOR=""
 #-------------------------------------------------------------------------------------------------#
 #-------------------------------------------------------------------------------------------------#
 # afternoon mode settings
@@ -57,7 +55,6 @@ AFTERNOON_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-9692m1.jpg"
 AFTERNOON_FF_LOGO=""
 AFTERNOON_FF_LOGO_COLOR=""
 AFTERNOON_RGB=""
-AFTERNOON_KB_COLOR=""
 #-------------------------------------------------------------------------------------------------#
 #-------------------------------------------------------------------------------------------------#
 # evening mode settings
@@ -70,7 +67,6 @@ EVENING_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-n6wvq6.jpg"
 EVENING_FF_LOGO=""
 EVENING_FF_LOGO_COLOR=""
 EVENING_RGB=""
-EVENING_KB_COLOR=""
 #-------------------------------------------------------------------------------------------------#
 #-------------------------------------------------------------------------------------------------#
 # night mode settings
@@ -83,7 +79,6 @@ NIGHT_WALLPAPER="/home/nick/Pictures/Backgrounds/earth_moon_transit_121207_3840x
 NIGHT_FF_LOGO=""
 NIGHT_FF_LOGO_COLOR=""
 NIGHT_RGB=""
-NIGHT_KB_COLOR=""
 #-------------------------------------------------------------------------------------------------#
 
 MORNING_GLASS_ENABLED="true"
@@ -218,14 +213,14 @@ fi
 # read active mode values; empty vars are left unapplied so prior/manual values persist
 MODE_UPPER=$(echo "$ACTIVE_MODE" | tr '[:lower:]' '[:upper:]')
 
-for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB KB_COLOR; do
+for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB; do
     eval "$var=\"\${${MODE_UPPER}_$var}\""
 done
 
 # nothing to change if all key vars are empty for this mode
 if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INACTIVE" ] && \
    [ -z "$SHADOW_COLOR" ] && [ -z "$SHADOW_COLOR_INACTIVE" ] && \
-   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ] && [ -z "$KB_COLOR" ]; then
+   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ]; then
     exit 0
 fi
 
@@ -242,12 +237,6 @@ fi
 
 # change openrgb profile
 [ -n "$RGB" ] && openrgb -p "$RGB"
-
-# keyboard colour (optional) - applies $KB_COLOR to supported keyboards via the kb-rgb helper.
-# --mode is passed as well: with a symbolic $KB_COLOR (tint/logo/live) kb-rgb needs the
-# mode explicitly, because ~/.klass-schedule still holds the PREVIOUS mode this early in
-# the run (it is written at the end) and kb-rgb would otherwise pick that mode's colour.
-[ -n "$KB_COLOR" ] && command -v kb-rgb >/dev/null 2>&1 && kb-rgb --mode "$ACTIVE_MODE" --rgb "$KB_COLOR"
 
 # apply wallpaper & fastfetch logo
 [ -n "$WALLPAPER" ] && plasma-apply-wallpaperimage "$WALLPAPER"

@@ -2,18 +2,21 @@
     "KPackageStructure": "KWin/Script",
     "KPlugin": {
         "Name": "Klass",
-        "Description": "Scrollable tiling like niri, a fork of Karousel",
-        "Description[zh_CN]": "类似 niri 的滚动平铺，Karousel 的分支",
-        "Description[ru]": "Прокручиваемая мозаика окон, как в niri (форк Karousel)",
-        "Description[uk]": "Прокручувані плитки вікон, як у niri (відгалуження Karousel)",
-        "Description[de]": "Scrollbares Kacheln wie in niri, ein Fork von Karousel",
+        "Description": "Scrollable tiling like niri with integrated theme and effects management, forked from Kiri",
+        "Description[zh_CN]": "类似 niri 的滚动平铺，集成主题与效果管理，fork 自 Kiri",
+        "Description[ru]": "Прокручиваемая мозаика окон, как в niri, со встроенным управлением темами и эффектами (форк Kiri)",
+        "Description[uk]": "Прокручувані плитки вікон, як у niri, із вбудованим керуванням темами та ефектами (відгалуження Kiri)",
+        "Description[de]": "Scrollbares Kacheln wie in niri mit integrierter Themen- und Effektverwaltung, ein Fork von Kiri",
         "Icon": "preferences-system-windows",
-        "Authors": [{
-            "Email": "peter.fajdiga@gmail.com",
-            "Name": "Peter Fajdiga"
-        }, {
-            "Name": "Senior Matthew"
-        }],
+        "Authors": [
+            {
+                "Email": "peter.fajdiga@gmail.com",
+                "Name": "Peter Fajdiga"
+            },
+            {
+                "Name": "Senior Matthew"
+            }
+        ],
         "Id": "klass",
         "Version": "1.5",
         "License": "GPLv3",

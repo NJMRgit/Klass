@@ -2286,7 +2286,6 @@ void ThemePanel::addCustomMode()
     for (int i = 0; i < FieldCount; ++i) {
         block += QStringLiteral("%1_%2=\"\"\n").arg(name, QLatin1String(keys[i]));
     }
-    block += QStringLiteral("%1_KB_COLOR=\"\"\n").arg(name);
     block += QStringLiteral("%1_GLASS_ENABLED=\"true\"\n%1_OUTLINE_ENABLED=\"true\"\n%1_SHADOW_ENABLED=\"true\"\n"
                             "%1_SHADOW_SOFTNESS=\"30\"\n%1_SHADOW_SPREAD=\"5\"\n%1_SHADOW_OFFSET_X=\"0\"\n%1_SHADOW_OFFSET_Y=\"5\"\n")
                  .arg(name);
