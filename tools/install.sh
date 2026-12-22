@@ -683,6 +683,7 @@ if [ -d "$darkly" ]; then
     step 90 "Installing the DarklyFork application style and Glass'd colour scheme"
     mkdir -p "$data/color-schemes" "$data/kstyle/themes"
     install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
+    install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
     install -m 644 "$darkly/kstyle/darklyfork.themerc" "$data/kstyle/themes/darklyfork.themerc"
     darkly_installed=false
     if $build; then
@@ -1056,6 +1057,7 @@ install -m 755 "$here/niri2klass.py" "$bin/niri2klass" 2>/dev/null || install -m
 # wallpaper colour helper for the Theme tab in the settings page
 mkdir -p "$data/klass"
 install -m 755 "$here/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || install -m 755 "$root/tools/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-colorscheme.py)" "$data/klass/theme-colorscheme.py" 2>/dev/null || true
 install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/dev/null || true
 # Klass's bundled theme-switching script
 install -m 755 "$(src_file klass)" "$bin/klass" 2>/dev/null || true
@@ -1153,7 +1155,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"

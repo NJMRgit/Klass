@@ -22,7 +22,8 @@ manually or on a schedule.
 - Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide
-  the translucent window surfaces needed for transparency to work correctly.
+  the translucent window surfaces needed for transparency to work correctly. When Glass is disabled for a mode,
+  Klass generates an opaque, theme-tinted `glassd-opaque` colour scheme from that mode's colours instead.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install

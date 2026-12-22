@@ -213,14 +213,14 @@ fi
 # read active mode values; empty vars are left unapplied so prior/manual values persist
 MODE_UPPER=$(echo "$ACTIVE_MODE" | tr '[:lower:]' '[:upper:]')
 
-for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB; do
+for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB GLASS_ENABLED; do
     eval "$var=\"\${${MODE_UPPER}_$var}\""
 done
 
 # nothing to change if all key vars are empty for this mode
 if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INACTIVE" ] && \
    [ -z "$SHADOW_COLOR" ] && [ -z "$SHADOW_COLOR_INACTIVE" ] && \
-   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ]; then
+   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ] && [ -z "$GLASS_ENABLED" ]; then
     exit 0
 fi
 
@@ -317,6 +317,57 @@ fi
 qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix #update glass config
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners #unload rounded-corners so colors update properly
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners #reload rounded-corners
+
+# Switch between the translucent Glass'd scheme and its opaque, theme-tinted variant.
+# When Glass is disabled, windows must not stay translucent (there is no blur behind them).
+glass_on=true
+case "$(printf '%s' "$GLASS_ENABLED" | tr '[:upper:]' '[:lower:]')" in
+    false|0|off|no) glass_on=false ;;
+esac
+klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+scheme_dir="$klass_data/color-schemes"
+scheme_opaque="$scheme_dir/glassd-opaque.colors"
+scheme_glassd="$scheme_dir/glassd.colors"
+[ -f "$scheme_glassd" ] || scheme_glassd="/usr/share/color-schemes/glassd.colors"
+scheme_helper=""
+for p in "$klass_data/klass/theme-colorscheme.py" "$(dirname "$0")/theme-colorscheme.py" "/usr/share/klass/theme-colorscheme.py"; do
+    if [ -f "$p" ]; then scheme_helper="$p"; break; fi
+done
+apply_klass_colorscheme() {
+    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+        plasma-apply-colorscheme "$1" >/dev/null 2>&1 && return 0
+    fi
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$1" 2>/dev/null || return 1
+        kwriteconfig6 --file kdeglobals --group General --key ColorSchemeHash --delete 2>/dev/null || true
+        return 0
+    fi
+    return 1
+}
+theme_active="$OUTLINE_COLOR_ACTIVE"
+[ -n "$theme_active" ] || theme_active="$SHADOW_COLOR"
+[ -n "$theme_active" ] || theme_active="$TINT"
+theme_inactive="$OUTLINE_COLOR_INACTIVE"
+[ -n "$theme_inactive" ] || theme_inactive="$SHADOW_COLOR_INACTIVE"
+[ -n "$theme_inactive" ] || theme_inactive="$theme_active"
+if ! $glass_on; then
+    mkdir -p "$scheme_dir"
+    if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "$scheme_helper" opaque --base "$scheme_glassd" --output "$scheme_opaque" \
+            --active "$theme_active" --inactive "$theme_inactive" >/dev/null 2>&1 || true
+    fi
+    if [ -f "$scheme_opaque" ]; then
+        apply_klass_colorscheme glassd-opaque
+    fi
+else
+    current_scheme=""
+    if command -v kreadconfig6 >/dev/null 2>&1; then
+        current_scheme=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
+    fi
+    if [ "$current_scheme" = "glassd-opaque" ]; then
+        apply_klass_colorscheme glassd
+    fi
+fi
 
 # Save current mode
 echo "_MODE=$ACTIVE_MODE" > "$HOME/.klass-schedule"

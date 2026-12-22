@@ -227,15 +227,17 @@ if [ -n "$home_effects" ] || [ -f "$home_kcm" ]; then
     relogin=true
 fi
 # the bundled DarklyFork style and Glass'd colour scheme (installed by install.sh)
-rm -f "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors"
+rm -f "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
 if [ -f "$config_dir/kdeglobals" ] && command -v kwriteconfig6 >/dev/null 2>&1; then
     if [ "$(kreadconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle 2>/dev/null)" = DarklyFork ]; then
         kwriteconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle --delete
     fi
-    if [ "$(kreadconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme 2>/dev/null)" = glassd ]; then
-        kwriteconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme --delete
-        kwriteconfig6 --file "$config_dir/kdeglobals" --group General --key ColorSchemeHash --delete
-    fi
+    case "$(kreadconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme 2>/dev/null)" in
+        glassd|glassd-opaque)
+            kwriteconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme --delete
+            kwriteconfig6 --file "$config_dir/kdeglobals" --group General --key ColorSchemeHash --delete
+            ;;
+    esac
 fi
 find "$HOME/.local/lib/qt6" -type d -empty -delete 2>/dev/null || true
 rmdir "$data/kwin/shaders" 2>/dev/null || true
