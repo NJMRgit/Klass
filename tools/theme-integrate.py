@@ -16,11 +16,13 @@ parts the KDE colour scheme does not cover:
     OpaqueApps, then asks running DarklyFork applications to reload their configuration.
   * kitty: adds an overridden background_opacity/background block to kitty.conf and the
     quick-access terminal configuration, and removes it again when Glass is enabled.
-  * Zen Browser: sets the transparency prefs to false in the profile(s) and keeps a
-    managed block in user.js so they survive a running browser writing prefs.js on exit.
-  * Yapfast: switches from the Glass'd custom theme to a derived opaque "Glass'd Opaque"
-    theme with see-through set to 0 (and back). If Yapfast is running it is restarted
-    when its layout changes so the theme takes effect.
+  * Zen Browser: sets the transparency prefs to false in the profile(s), keeps a
+    managed block in user.js, and turns the Zen Internet extension's global page
+    styling off (restoring it when Glass returns).
+  * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
+    "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
+    is enabled. If Yapfast is running it is restarted when its layout changes so the
+    theme takes effect.
 
 The original values are kept in $XDG_STATE_HOME/klass/integrations.json and restored by
 --glass on or --restore-all.
@@ -28,10 +30,14 @@ The original values are kept in $XDG_STATE_HOME/klass/integrations.json and rest
 import argparse
 import configparser
 import copy
+import ctypes
+import ctypes.util
 import json
 import os
 import re
 import signal
+import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -528,6 +534,7 @@ def apply_zen(glass, state):
     profiles = zen_profile_dirs()
     if not profiles:
         return
+    apply_zen_internet(glass, state)
     saved = state.get("zen", {}).get("prefs")
     if glass == "off" and saved is None:
         saved = {}
@@ -568,6 +575,224 @@ def apply_zen(glass, state):
             else:
                 set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
         state.pop("zen", None)
+
+
+# ---- Zen Internet extension ----------------------------------------------------------------------
+
+ZEN_INTERNET_EXTENSION_ID = "{91aa3897-2634-4a8a-9092-279db23a7689}"
+ZEN_INTERNET_SETTINGS_KEY = "transparentZenSettings"
+SC_HEADER = 0xFFF10000
+SC_OBJECT = 0xFFFF0008
+SC_ARRAY = 0xFFFF0007
+SC_END = 0xFFFF0013
+SC_STRING = 0xFFFF0004
+SC_BOOLEAN = 0xFFFF0002
+SC_BIGINT = 0xFFFF001D
+SC_DATE = 0xFFFF0005
+SC_REGEXP = 0xFFFF0006
+SC_FLOAT_MAX = 0xFFF00000
+
+
+def _snappy():
+    name = ctypes.util.find_library("snappy") or "libsnappy.so.1"
+    lib = ctypes.CDLL(name)
+    lib.snappy_uncompressed_length.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    lib.snappy_uncompressed_length.restype = ctypes.c_int
+    lib.snappy_uncompress.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.POINTER(ctypes.c_size_t)]
+    lib.snappy_uncompress.restype = ctypes.c_int
+    lib.snappy_max_compressed_length.argtypes = [ctypes.c_size_t]
+    lib.snappy_max_compressed_length.restype = ctypes.c_size_t
+    lib.snappy_compress.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.POINTER(ctypes.c_size_t)]
+    lib.snappy_compress.restype = ctypes.c_int
+    return lib
+
+
+def snappy_decompress(data):
+    lib = _snappy()
+    src = ctypes.create_string_buffer(data)
+    length = ctypes.c_size_t(0)
+    if lib.snappy_uncompressed_length(src, len(data), ctypes.byref(length)) != 0:
+        raise ValueError("invalid snappy data")
+    out = ctypes.create_string_buffer(length.value)
+    actual = ctypes.c_size_t(length.value)
+    if lib.snappy_uncompress(src, len(data), out, ctypes.byref(actual)) != 0:
+        raise ValueError("could not decompress snappy data")
+    return out.raw[: actual.value]
+
+
+def snappy_compress(data):
+    lib = _snappy()
+    maxlen = lib.snappy_max_compressed_length(len(data))
+    out = ctypes.create_string_buffer(maxlen)
+    actual = ctypes.c_size_t(maxlen)
+    if lib.snappy_compress(data, len(data), out, ctypes.byref(actual)) != 0:
+        raise ValueError("could not compress snappy data")
+    return out.raw[: actual.value]
+
+
+def _sc_pair(data, pos):
+    return struct.unpack_from("<II", data, pos)
+
+
+def _sc_skip(data, pos):
+    value, tag = _sc_pair(data, pos)
+    pos += 8
+    if tag == SC_STRING:
+        length = value & 0x3FFFFFFF
+        nbytes = length if (value & 0x80000000) else length * 2
+        pos += nbytes
+        pos = (pos + 7) & ~7
+    elif tag in (SC_OBJECT, SC_ARRAY):
+        is_object = tag == SC_OBJECT
+        while True:
+            _, next_tag = _sc_pair(data, pos)
+            if next_tag == SC_END:
+                pos += 8
+                break
+            if is_object:
+                pos = _sc_skip(data, pos)  # key
+            pos = _sc_skip(data, pos)  # value
+    elif tag == SC_BIGINT:
+        length = value & 0x7FFFFFFF
+        pos += length * 8
+        pos = (pos + 7) & ~7
+    elif tag in (SC_DATE, SC_REGEXP):
+        pos += 8
+        pos = (pos + 7) & ~7
+    return pos
+
+
+def structured_clone_set_bool(data, key, new_value):
+    """Set a top-level boolean property in a SpiderMonkey structured clone blob."""
+    b = bytearray(data)
+    value, tag = _sc_pair(b, 0)
+    if tag != SC_HEADER:
+        return None, None
+    pos = 8
+    _, tag = _sc_pair(b, pos)
+    pos += 8
+    if tag != SC_OBJECT:
+        return None, None
+    while pos + 8 <= len(b):
+        value, tag = _sc_pair(b, pos)
+        if tag == SC_END:
+            break
+        if tag != SC_STRING:
+            return None, None
+        length = value & 0x3FFFFFFF
+        latin1 = bool(value & 0x80000000)
+        start = pos + 8
+        nbytes = length if latin1 else length * 2
+        try:
+            name = bytes(b[start : start + nbytes]).decode("latin1" if latin1 else "utf-16-le")
+        except Exception:
+            return None, None
+        val_pos = (start + nbytes + 7) & ~7
+        vdata, vtag = _sc_pair(b, val_pos)
+        if name == key and vtag == SC_BOOLEAN:
+            old = bool(vdata)
+            struct.pack_into("<I", b, val_pos, 1 if new_value else 0)
+            return bytes(b), old
+        pos = _sc_skip(b, val_pos)
+    return None, None
+
+
+def _zen_key_blob(key):
+    return b"0" + bytes((ord(ch) + 1) if ord(ch) < 128 else ord(ch) for ch in key)
+
+
+def find_zen_internet_databases(profile):
+    storage = profile / "storage" / "default"
+    if not storage.is_dir():
+        return []
+    key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
+    found = []
+    for origin in storage.glob("moz-extension+++*"):
+        idb = origin / "idb"
+        if not idb.is_dir():
+            continue
+        for db in idb.glob("*.sqlite"):
+            try:
+                conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=1)
+                row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
+                conn.close()
+                if row is not None and isinstance(row[0], (bytes, bytearray)):
+                    found.append(db)
+            except Exception:
+                continue
+    return found
+
+
+def zen_internet_set_enable(profile, desired):
+    key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
+    changed = []
+    for db in find_zen_internet_databases(profile):
+        try:
+            conn = sqlite3.connect(str(db), timeout=5)
+            conn.execute("PRAGMA busy_timeout=3000")
+            row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
+            if not row or not isinstance(row[0], (bytes, bytearray)):
+                conn.close()
+                continue
+            raw = bytes(row[0])
+            uncompressed = snappy_decompress(raw)
+            updated, old = structured_clone_set_bool(uncompressed, "enableStyling", desired)
+            if updated is None:
+                conn.close()
+                continue
+            if old != desired:
+                conn.execute("UPDATE object_data SET data = ? WHERE key = ?", (snappy_compress(updated), key_blob))
+                conn.commit()
+            conn.close()
+            changed.append((db, old))
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return changed
+
+
+def zen_internet_get_enable(profile):
+    key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
+    for db in find_zen_internet_databases(profile):
+        try:
+            conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=1)
+            row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
+            conn.close()
+            if not row or not isinstance(row[0], (bytes, bytearray)):
+                continue
+            uncompressed = snappy_decompress(bytes(row[0]))
+            updated, old = structured_clone_set_bool(uncompressed, "enableStyling", True)
+            if old is not None:
+                return old
+        except Exception:
+            continue
+    return None
+
+
+def apply_zen_internet(glass, state):
+    profiles = zen_profile_dirs()
+    if not profiles:
+        return
+    if glass == "off":
+        saved = state.setdefault("zen_internet", {"profiles": {}})
+        profs = saved.setdefault("profiles", {})
+        for profile in profiles:
+            keypath = str(profile)
+            if keypath not in profs:
+                old = zen_internet_get_enable(profile)
+                if old is None:
+                    continue
+                profs[keypath] = {"enableStyling": old}
+            zen_internet_set_enable(profile, False)
+    else:
+        saved = (state.get("zen_internet") or {}).get("profiles") or {}
+        for profile in profiles:
+            entry = saved.get(str(profile))
+            if entry and "enableStyling" in entry:
+                zen_internet_set_enable(profile, bool(entry["enableStyling"]))
+        state.pop("zen_internet", None)
 
 
 # ---- Yapfast -------------------------------------------------------------------------------------
@@ -627,12 +852,70 @@ def make_opaque_yapfast_theme(glass_theme, active, theme_id):
     colours["accent"] = rgb_hex(accent)
     colours["accent-hover"] = rgb_hex(mix(active, (255, 255, 255), 0.72))
     colours["on-accent"] = "#111111" if luminance(accent) > 0.55 else "#ffffff"
+    # The opaque surfaces are lighter than Glass'd's, so keep quiet text readable on them.
+    colours["muted"] = "#c0c0c0"
+    colours["secondary"] = "#d2d2d2"
+    colours["faint"] = "#969696"
+    colours["link"] = "#8fc7ff"
     theme["colours"] = colours
     return theme
 
 
 def yapfast_layout_path():
     return xdg_data() / "yapfast" / "layout.json"
+
+
+def yapfast_slug(text):
+    slug = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+    return slug or "theme"
+
+
+def yapfast_window_layer(amount):
+    return {
+        "see_through": int(amount),
+        "look": "clear",
+        "frost": 40,
+        "edges": True,
+        "grain": True,
+        "each_pane": True,
+    }
+
+
+def write_yapfast_theme_package(root, folder_rel, theme, window):
+    folder = root / folder_rel
+    folder.mkdir(parents=True, exist_ok=True)
+    name = theme.get("name") or "Theme"
+    dark = bool(theme.get("dark", True))
+    colour_map = copy.deepcopy(theme.get("colours") or {})
+    manifest = {
+        "authors": [],
+        "description": "%s, a colour theme made for Yapfast." % name,
+        "id": "local.klass." + yapfast_slug(name),
+        "license": "CC0-1.0",
+        "name": name,
+        "preview": [],
+        "source": "",
+        "theme_api": 1,
+        "variants": {
+            ("dark" if dark else "light"): {
+                "base": theme.get("base") or "yap",
+                "colours": colour_map,
+            }
+        },
+        "version": "1.0.0",
+        "window": yapfast_window_layer(window),
+    }
+    tmp = folder / "theme.json.klass-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, folder / "theme.json")
+    licence = folder / "LICENSE"
+    if not licence.exists():
+        licence.write_text(
+            "This theme is released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).\n",
+            encoding="utf-8",
+        )
 
 
 def read_yapfast_layout():
@@ -649,50 +932,73 @@ def read_yapfast_layout():
 
 def yapfast_transform(layout, glass, active, state):
     layout = copy.deepcopy(layout)
+    customs = layout.setdefault("custom_themes", [])
+    if not isinstance(customs, list):
+        customs = []
+        layout["custom_themes"] = customs
+    saved = state.get("yapfast") or {}
+    data_root = xdg_data() / "yapfast"
+
+    glass_id = saved.get("glass_id")
+    glass_theme = next(
+        (t for t in customs if isinstance(t, dict) and (t.get("name") == "Glass'd" or (glass_id and t.get("id") == glass_id))),
+        None,
+    )
+    if glass_theme is None:
+        template = load_glass_template()
+        glass_theme = copy.deepcopy(template["custom_themes"][0])
+        glass_theme["id"] = allocate_custom_id(customs)
+        customs.append(glass_theme)
+    glass_theme["name"] = "Glass'd"
+    glass_theme["folder"] = "themes/klass/glassd"
+    write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
+
+    opaque_id_saved = saved.get("opaque_id")
+    opaque = next(
+        (
+            t
+            for t in customs
+            if isinstance(t, dict)
+            and (t.get("name") in ("Glass'd Opaque", "Klass") or (opaque_id_saved and t.get("id") == opaque_id_saved))
+        ),
+        None,
+    )
+    if opaque is None:
+        opaque_id = allocate_custom_id(customs)
+        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
+        customs.append(opaque)
+    else:
+        opaque_id = opaque.get("id") or allocate_custom_id(customs)
+        index = customs.index(opaque)
+        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
+        customs[index] = opaque
+    opaque["name"] = "Klass"
+    opaque["folder"] = "themes/klass/klass"
+    write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
+
     if glass == "off":
-        customs = layout.setdefault("custom_themes", [])
-        if not isinstance(customs, list):
-            customs = []
-            layout["custom_themes"] = customs
-        glass_theme = next((t for t in customs if isinstance(t, dict) and t.get("name") == "Glass'd"), None)
-        if glass_theme is None:
-            template = load_glass_template()
-            tmpl_glass = copy.deepcopy(template["custom_themes"][0])
-            tmpl_glass["id"] = allocate_custom_id(customs)
-            customs.append(tmpl_glass)
-            glass_theme = tmpl_glass
-        saved = state.setdefault("yapfast", {})
-        if "theme" not in saved:
-            saved["theme"] = layout.get("theme")
-            saved["see_through"] = copy.deepcopy(layout.get("see_through") or {})
+        saved_state = state.setdefault("yapfast", {})
+        if "theme" not in saved_state:
+            saved_state["theme"] = layout.get("theme")
+            saved_state["see_through"] = copy.deepcopy(layout.get("see_through") or {})
             template = load_glass_template()
             if "see_through" not in layout:
-                saved["see_through"] = copy.deepcopy(template.get("see_through") or {})
-        opaque = next((t for t in customs if isinstance(t, dict) and t.get("name") == "Glass'd Opaque"), None)
-        if opaque is None:
-            opaque_id = allocate_custom_id(customs)
-            customs.append(make_opaque_yapfast_theme(glass_theme, active, opaque_id))
-            opaque = customs[-1]
-        else:
-            opaque_id = opaque.get("id") or allocate_custom_id(customs)
-            new_opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
-            customs[customs.index(opaque)] = new_opaque
-        saved["opaque_id"] = opaque_id
+                saved_state["see_through"] = copy.deepcopy(template.get("see_through") or {})
+        saved_state["glass_id"] = glass_theme["id"]
+        saved_state["opaque_id"] = opaque_id
         layout["theme"] = opaque_id
         see = copy.deepcopy(layout.get("see_through") or {})
-        see["follow_theme"] = False
-        see["amount"] = 0
+        see["follow_theme"] = True
         layout["see_through"] = see
     else:
-        saved = state.get("yapfast")
-        if saved:
-            opaque_id = saved.get("opaque_id")
+        saved_state = state.get("yapfast")
+        if saved_state:
             if layout.get("theme") == opaque_id:
-                if saved.get("theme") is None:
+                if saved_state.get("theme") is None:
                     layout.pop("theme", None)
                 else:
-                    layout["theme"] = saved.get("theme")
-            saved_see = saved.get("see_through") or {}
+                    layout["theme"] = saved_state.get("theme")
+            saved_see = saved_state.get("see_through") or {}
             see = copy.deepcopy(layout.get("see_through") or {})
             for key in ("amount", "follow_theme"):
                 if key in saved_see:
@@ -700,8 +1006,14 @@ def yapfast_transform(layout, glass, active, state):
             if see or "see_through" in layout:
                 layout["see_through"] = see
             state.pop("yapfast", None)
+        else:
+            if layout.get("theme") in (opaque_id, None):
+                layout["theme"] = glass_theme["id"]
+            see = copy.deepcopy(layout.get("see_through") or {})
+            if not see.get("follow_theme", False):
+                see["follow_theme"] = True
+                layout["see_through"] = see
     return layout
-
 
 def yapfast_save_layout(layout):
     path = yapfast_layout_path()

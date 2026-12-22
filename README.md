@@ -25,7 +25,8 @@ manually or on a schedule.
   the translucent window surfaces needed for transparency to work correctly. When Glass is disabled for a mode,
   applying it switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
   `Klass Opaque` Plasma style that follows the colour scheme, and opaque settings for Dolphin/DarklyFork, kitty,
-  Zen Browser and Yapfast (restored when Glass is enabled again).
+  Zen Browser (including Zen Internet page themes) and Yapfast (whose Glass'd and Klass themes carry their own
+  80% / 0% see-through settings), restored when Glass is enabled again.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install
