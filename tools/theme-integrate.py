@@ -757,27 +757,51 @@ def _zen_atspi_open():
     return None
 
 
+def _zen_doc_has_mods(doc, mods):
+    names = [mod["name"] for mod in mods]
+    for node in _a11y_walk(doc, 25):
+        role = _a11y_role(node)
+        name = _a11y_name(node)
+        if role in ("label", "heading") and any(name.startswith(prefix + " (") for prefix in names):
+            return True
+        if role == "page tab" and name == "Zen Mods":
+            return True
+    return False
+
+
 def _zen_settings_doc(app, mods):
     docs = []
     for node in _a11y_walk(app):
         if _a11y_role(node) == "document web":
             docs.append(node)
+    settings_docs = []
     for doc in docs:
         if _a11y_name(doc) == "Settings":
-            return doc
+            settings_docs.append(doc)
+    # A discarded/unloaded background Settings tab stays in the accessibility tree
+    # as an empty document. Prefer a loaded Settings document that contains the mods.
+    for doc in settings_docs:
+        try:
+            if doc.get_child_count() > 0 and _zen_doc_has_mods(doc, mods):
+                return doc
+        except Exception:
+            continue
+    for doc in settings_docs:
+        try:
+            if doc.get_child_count() > 0:
+                return doc
+        except Exception:
+            continue
     # Localized title fallback: the preferences page is the document that has the
     # Zen Mods category or one of our mod cards in it.
-    names = [mod["name"] for mod in mods]
     for doc in docs:
-        for node in _a11y_walk(doc, 20):
-            role = _a11y_role(node)
-            name = _a11y_name(node)
-            if role == "label" and any(name.startswith(prefix + " (") for prefix in names):
-                return doc
-            if role == "heading" and any(name.startswith(prefix + " (") for prefix in names):
-                return doc
-            if role == "page tab" and name == "Zen Mods":
-                return doc
+        try:
+            if doc.get_child_count() <= 0:
+                continue
+        except Exception:
+            continue
+        if _zen_doc_has_mods(doc, mods):
+            return doc
     return None
 
 
@@ -1971,15 +1995,48 @@ def stop_yapfast(pids):
         deadline = time.time() + 1.5
         while time.time() < deadline and any(alive(pid) for pid in pids):
             time.sleep(0.05)
-    return info, not any(alive(pid) for pid in pids)
+    stopped = not any(alive(pid) for pid in pids)
+    if stopped:
+        deadline = time.time() + 2.0
+        while time.time() < deadline and yapfast_processes():
+            time.sleep(0.05)
+        if not yapfast_processes():
+            try:
+                (xdg_data() / "yapfast" / "instance.socket").unlink(missing_ok=True)
+            except Exception:
+                pass
+    return info, stopped
 
 
-def start_yapfast(info):
+def yapfast_window_open():
+    """Whether KWin currently lists a Yapfast window (None when it cannot tell)."""
+    for command in ("qdbus6", "qdbus-qt6", "qdbus"):
+        try:
+            out = subprocess.check_output(
+                [command, "--literal", "org.kde.KWin", "/WindowsRunner", "org.kde.krunner1.Match", ""],
+                stderr=subprocess.DEVNULL, text=True, timeout=2,
+            ).lower()
+            if "io.github.yapfast.yapfast" in out:
+                return True
+            return re.search(r',\s*"yapfast"', out) is not None
+        except FileNotFoundError:
+            continue
+        except Exception:
+            continue
+    return None
+
+
+def start_yapfast(info, show_window=False):
     if not info:
         return
+    argv = list(info["argv"])
+    if show_window:
+        argv = [arg for arg in argv if arg != "--background"]
+    elif "--background" not in argv:
+        argv.insert(1, "--background")
     try:
         subprocess.Popen(
-            info["argv"],
+            argv,
             cwd=info.get("cwd") or None,
             env=info.get("env") or None,
             stdin=subprocess.DEVNULL,
@@ -2021,6 +2078,7 @@ def apply_yapfast(glass, active, state, restart=True):
     )
     pids = yapfast_processes() if restart and os.environ.get("KLASS_NO_RESTART_YAPFAST") != "1" else []
     if pids and need_restart:
+        window_was_open = yapfast_window_open()
         info, stopped = stop_yapfast(pids)
         layout = read_yapfast_layout()
         if layout is not None:
@@ -2031,7 +2089,8 @@ def apply_yapfast(glass, active, state, restart=True):
         else:
             yapfast_save_layout(after)
         if stopped:
-            start_yapfast(info)
+            show_window = True if window_was_open is None else window_was_open
+            start_yapfast(info, show_window=show_window)
     elif after != before:
         yapfast_save_layout(after)
 
