@@ -41,6 +41,7 @@ import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 BEGIN_KITTY = "# BEGIN KLASS GLASS"
@@ -871,16 +872,66 @@ def yapfast_slug(text):
 
 
 def yapfast_window_layer(amount):
-    # Yapfast only draws its per-pane glass rim/highlight/inset ("edges") for
-    # the frosted look; with "clear" the panes have no outline at all.
     return {
         "see_through": int(amount),
-        "look": "frosted",
+        "look": "clear",
         "frost": 40,
         "edges": True,
         "grain": True,
         "each_pane": True,
     }
+
+
+def _solid_png(colour_hex, fallback=(18, 19, 22), side=16):
+    text = str(colour_hex or "").strip().lstrip("#")
+    if len(text) == 8:
+        text = text[2:]
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    try:
+        rgb = bytes(int(text[i : i + 2], 16) for i in (0, 2, 4)) if len(text) == 6 else bytes(fallback)
+    except ValueError:
+        rgb = bytes(fallback)
+    row = b"\x00" + (rgb + b"\xff") * side
+    raw = row * side
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _write_bytes_if_changed(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    tmp = path.with_name(path.name + ".klass-tmp")
+    wait = time.time() + 1.0
+    while True:
+        try:
+            tmp.write_bytes(data)
+            break
+        except OSError:
+            if time.time() >= wait:
+                raise
+            time.sleep(0.05)
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            break
+        except OSError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+    return True
 
 
 def write_yapfast_theme_package(root, folder_rel, theme, window):
@@ -889,13 +940,36 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
     name = theme.get("name") or "Theme"
     dark = bool(theme.get("dark", True))
     colour_map = copy.deepcopy(theme.get("colours") or {})
+    outline = colour_map.get("line") or colour_map.get("outline") or "#3a3b42"
+    panel = colour_map.get("panel") or "#121316"
+    sidebar = colour_map.get("sidebar") or "#17181c"
+    changed = False
+    # A package with only colours makes Yapfast's profile, account and docked
+    # profile-pane overlays use the faded window colours. Solid art under those
+    # floating surfaces keeps the overlays opaque while the panes stay clear.
+    changed |= _write_bytes_if_changed(folder / "art" / "panel.png", _solid_png(panel))
+    changed |= _write_bytes_if_changed(folder / "art" / "sidebar.png", _solid_png(sidebar))
     manifest = {
+        "art": {
+            "surfaces": {
+                "account": {"image": "art/panel.png", "fit": "cover"},
+                "card": {"image": "art/sidebar.png", "fit": "cover"},
+                "profile-pane": {"image": "art/panel.png", "fit": "cover"},
+            }
+        },
         "authors": [],
         "description": "%s, a colour theme made for Yapfast." % name,
         "id": "local.klass." + yapfast_slug(name),
         "license": "CC0-1.0",
         "name": name,
         "preview": [],
+        "shape": {
+            "borders": {
+                "panes": {"style": "solid", "width": 1, "colour": outline},
+            },
+            "card": {"border": 1, "border_colour": outline},
+            "outline_width": 1,
+        },
         "source": "",
         "theme_api": 1,
         "variants": {
@@ -908,32 +982,7 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
         "window": yapfast_window_layer(window),
     }
     text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
-    target = folder / "theme.json"
-    changed = True
-    try:
-        changed = target.read_text(encoding="utf-8") != text
-    except OSError:
-        pass
-    if changed:
-        tmp = folder / "theme.json.klass-tmp"
-        wait = time.time() + 1.0
-        while True:
-            try:
-                with open(tmp, "w", encoding="utf-8") as f:
-                    f.write(text)
-                break
-            except OSError:
-                if time.time() >= wait:
-                    raise
-                time.sleep(0.05)
-        for attempt in range(20):
-            try:
-                os.replace(tmp, target)
-                break
-            except OSError:
-                if attempt == 19:
-                    raise
-                time.sleep(0.05)
+    changed |= _write_bytes_if_changed(folder / "theme.json", text.encode("utf-8"))
     licence = folder / "LICENSE"
     if not licence.exists():
         changed = True
@@ -977,7 +1026,7 @@ def yapfast_transform(layout, glass, active, state):
         customs.append(glass_theme)
     glass_theme["name"] = "Glass'd"
     glass_theme["folder"] = "themes/klass/glassd"
-    packages_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
+    glass_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
 
     opaque_id_saved = saved.get("opaque_id")
     opaque = next(
@@ -989,19 +1038,32 @@ def yapfast_transform(layout, glass, active, state):
         ),
         None,
     )
+    opaque_added = False
+    opaque_changed = False
     if opaque is None:
         opaque_id = allocate_custom_id(customs)
         opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
         customs.append(opaque)
+        opaque_added = True
     else:
         opaque_id = opaque.get("id") or allocate_custom_id(customs)
-        index = customs.index(opaque)
-        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
-        customs[index] = opaque
     opaque["name"] = "Klass"
     opaque["folder"] = "themes/klass/klass"
-    if write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0):
-        packages_changed = True
+    if glass == "off" or opaque_added:
+        index = customs.index(opaque)
+        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
+        opaque["name"] = "Klass"
+        opaque["folder"] = "themes/klass/klass"
+        customs[index] = opaque
+        opaque_changed = write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
+    elif not (data_root / opaque["folder"] / "theme.json").is_file():
+        # First migration while Glass is already on: write the hidden package
+        # from its stored colours without changing them or restarting Yapfast.
+        opaque_changed = write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
+    # While Glass is on the Glass'd theme is static; the hidden opaque theme
+    # keeps its existing colours until Glass is switched off (when it is
+    # rebuilt from the current Klass tint). That avoids rewriting layout or
+    # restarting Yapfast on ordinary tint/mode changes with Glass enabled.
 
     if glass == "off":
         saved_state = state.setdefault("yapfast", {})
@@ -1041,13 +1103,21 @@ def yapfast_transform(layout, glass, active, state):
             see = copy.deepcopy(layout.get("see_through") or {})
         # Yapfast opens its window while the stock protected screen is up
         # (the saved session is still loading) and then switches to the chosen
-        # theme without recreating the window. Keeping the user's fallback at
-        # 80% makes that initial surface transparent, while the Glass'd theme
+        # theme without recreating the window. Keeping the fallback at 80%
+        # makes that initial surface transparent, while the Glass'd theme
         # still carries 80 and Klass carries 0 in its own window layer.
         see["follow_theme"] = True
         see["amount"] = 80
         layout["see_through"] = see
-    return layout, packages_changed
+    changes = {
+        "glass": glass_changed,
+        "glass_id": glass_theme["id"],
+        "opaque": opaque_changed,
+        "opaque_added": opaque_added,
+        "opaque_id": opaque_id,
+    }
+    return layout, changes
+
 
 def yapfast_save_layout(layout):
     path = yapfast_layout_path()
@@ -1152,28 +1222,42 @@ def apply_yapfast(glass, active, state, restart=True):
         return
     before = copy.deepcopy(layout)
     was_off = "yapfast" in state
-    after, packages_changed = yapfast_transform(layout, glass, active, state)
-    layout_changed = after != before
-    # A running Yapfast keeps its loaded theme until restarted. Restart when
-    # the layout changed, when a theme package gained its window layer, or when
-    # Glass returns from a saved opaque state (even if layout.json already
-    # matched, e.g. after an earlier restart failed).
-    need_restart = layout_changed or packages_changed or (glass == "on" and was_off)
+    after, changes = yapfast_transform(layout, glass, active, state)
+
+    def visible_layout(value):
+        return {key: item for key, item in value.items() if key != "custom_themes"}
+
+    selected_before = before.get("theme")
+    selected_after = after.get("theme")
+    selected_pkg_changed = (
+        (selected_after == changes.get("glass_id") and changes.get("glass"))
+        or (selected_after == changes.get("opaque_id") and changes.get("opaque"))
+    )
+    # A running Yapfast keeps its loaded colours until restarted. Hidden
+    # custom-theme updates (the Klass palette while Glass is on) need neither
+    # a layout rewrite nor a restart; only the visible theme matters.
+    visible_changed = visible_layout(after) != visible_layout(before)
+    need_restart = (
+        visible_changed
+        or bool(selected_pkg_changed)
+        or selected_before != selected_after
+        or bool(changes.get("opaque_added"))
+        or (glass == "on" and was_off)
+    )
     pids = yapfast_processes() if restart and os.environ.get("KLASS_NO_RESTART_YAPFAST") != "1" else []
     if pids and need_restart:
         info, stopped = stop_yapfast(pids)
         layout = read_yapfast_layout()
         if layout is not None:
             before = layout
-            after, packages_changed = yapfast_transform(layout, glass, active, state)
-            layout_changed = after != before or packages_changed
+            after, changes = yapfast_transform(layout, glass, active, state)
             if after != before:
                 yapfast_save_layout(after)
         else:
             yapfast_save_layout(after)
         if stopped:
             start_yapfast(info)
-    elif layout_changed:
+    elif after != before:
         yapfast_save_layout(after)
 
 
