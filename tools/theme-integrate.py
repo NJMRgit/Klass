@@ -1542,52 +1542,75 @@ def find_zen_internet_databases(profile):
     return found
 
 
-def zen_internet_set_enable(profile, desired):
+def zen_internet_set_bool(profile, key, desired):
+    """Set one top-level boolean in the extension's local storage blob.
+
+    Returns (results, ok). Each result is (db, old, success). The write is
+    verified by reading the row back; SQLite may be busy while Zen is running.
+    """
     key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
-    changed = []
-    for db in find_zen_internet_databases(profile):
-        try:
-            conn = sqlite3.connect(str(db), timeout=5)
-            conn.execute("PRAGMA busy_timeout=3000")
-            row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
-            if not row or not isinstance(row[0], (bytes, bytearray)):
-                conn.close()
-                continue
-            raw = bytes(row[0])
-            uncompressed = snappy_decompress(raw)
-            updated, old = structured_clone_set_bool(uncompressed, "enableStyling", desired)
-            if updated is None:
-                conn.close()
-                continue
-            if old != desired:
-                conn.execute("UPDATE object_data SET data = ? WHERE key = ?", (snappy_compress(updated), key_blob))
-                conn.commit()
-            conn.close()
-            changed.append((db, old))
-        except Exception:
+    results = []
+    databases = find_zen_internet_databases(profile)
+    if not databases:
+        return results, False
+    for db in databases:
+        ok = False
+        old = None
+        for _attempt in range(4):
+            conn = None
             try:
-                conn.close()
+                conn = sqlite3.connect(str(db), timeout=10)
+                conn.execute("PRAGMA busy_timeout=8000")
+                row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
+                if not row or not isinstance(row[0], (bytes, bytearray)):
+                    break
+                uncompressed = snappy_decompress(bytes(row[0]))
+                updated, old = structured_clone_set_bool(uncompressed, key, desired)
+                if updated is None:
+                    break
+                if old != desired:
+                    conn.execute("UPDATE object_data SET data = ? WHERE key = ?",
+                                 (snappy_compress(updated), key_blob))
+                    conn.commit()
+                check = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
+                if check and isinstance(check[0], (bytes, bytearray)):
+                    checked, _ = structured_clone_set_bool(snappy_decompress(bytes(check[0])), key, desired)
+                    if checked is not None:
+                        _raw, now = structured_clone_set_bool(snappy_decompress(bytes(check[0])), key, desired)
+                        if now == desired:
+                            ok = True
+                            break
             except Exception:
                 pass
-    return changed
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+            time.sleep(0.25)
+        results.append((db, old, ok))
+    return results, bool(results) and all(item[2] for item in results)
 
 
-def zen_internet_get_enable(profile):
+def zen_internet_get_bool(profile, key):
     key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
     for db in find_zen_internet_databases(profile):
         try:
-            conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=1)
+            conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=2)
             row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
             conn.close()
             if not row or not isinstance(row[0], (bytes, bytearray)):
                 continue
             uncompressed = snappy_decompress(bytes(row[0]))
-            updated, old = structured_clone_set_bool(uncompressed, "enableStyling", True)
+            _updated, old = structured_clone_set_bool(uncompressed, key, True)
             if old is not None:
                 return old
         except Exception:
             continue
     return None
+
+
 
 
 def apply_zen_internet(glass, state):
@@ -1599,19 +1622,36 @@ def apply_zen_internet(glass, state):
         profs = saved.setdefault("profiles", {})
         for profile in profiles:
             keypath = str(profile)
-            if keypath not in profs:
-                old = zen_internet_get_enable(profile)
-                if old is None:
-                    continue
-                profs[keypath] = {"enableStyling": old}
-            zen_internet_set_enable(profile, False)
+            entry = profs.setdefault(keypath, {})
+            if "disableTransparency" not in entry:
+                old = zen_internet_get_bool(profile, "disableTransparency")
+                if old is not None:
+                    entry["disableTransparency"] = old
+            _results, ok = zen_internet_set_bool(profile, "disableTransparency", True)
+            if not ok and not entry:
+                profs.pop(keypath, None)
+            elif not ok and "disableTransparency" in entry and len(entry) == 1:
+                # Keep the original so a retry on the next apply can restore it.
+                pass
     else:
         saved = (state.get("zen_internet") or {}).get("profiles") or {}
         for profile in profiles:
             entry = saved.get(str(profile))
-            if entry and "enableStyling" in entry:
-                zen_internet_set_enable(profile, bool(entry["enableStyling"]))
-        state.pop("zen_internet", None)
+            if not entry:
+                continue
+            if "enableStyling" in entry:
+                # Older Klass versions disabled the whole extension; restore it.
+                _results, ok = zen_internet_set_bool(profile, "enableStyling", bool(entry["enableStyling"]))
+                if ok:
+                    entry.pop("enableStyling", None)
+            if "disableTransparency" in entry:
+                _results, ok = zen_internet_set_bool(profile, "disableTransparency", bool(entry["disableTransparency"]))
+                if ok:
+                    entry.pop("disableTransparency", None)
+            if not entry:
+                saved.pop(str(profile), None)
+        if not saved:
+            state.pop("zen_internet", None)
 
 
 # ---- Yapfast -------------------------------------------------------------------------------------
