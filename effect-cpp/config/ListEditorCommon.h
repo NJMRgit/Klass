@@ -35,12 +35,12 @@
 
 #include <functional>
 
-namespace KiriListEditor
+namespace KlassListEditor
 {
 
 inline QString tr(const char *s)
 {
-    return QCoreApplication::translate("KiriListEditor", s);
+    return QCoreApplication::translate("KlassListEditor", s);
 }
 
 struct Named
@@ -50,7 +50,7 @@ struct Named
     bool gestureOnly = false; // follows the fingers: only a touchpad gesture can use it, not a shortcut-like bind
 };
 
-// the follow-the-fingers actions come first; the others are the Kiri shortcut names (keep in step with
+// the follow-the-fingers actions come first; the others are the Klass shortcut names (keep in step with
 // src/lib/keyBindings/definition.ts)
 inline const QList<Named> &actionTable()
 {
@@ -209,8 +209,8 @@ inline const QList<Named> &actionTable()
         {"window-set-maximized-to-edges", QT_TR_NOOP("Window: set maximized to edges")},
         {"window-unset-maximized-to-edges", QT_TR_NOOP("Window: unset maximized to edges")},
         {"overview", QT_TR_NOOP("Overview: toggle")},
-        {"settings-toggle", QT_TR_NOOP("Kiri: Toggle settings")},
-        {"show-hotkey-overlay", QT_TR_NOOP("Kiri: Show hotkey overlay")},
+        {"settings-toggle", QT_TR_NOOP("Klass: Toggle settings")},
+        {"show-hotkey-overlay", QT_TR_NOOP("Klass: Show hotkey overlay")},
         {"overview-open", QT_TR_NOOP("Overview: open")},
         {"overview-close", QT_TR_NOOP("Overview: close")},
     };
@@ -842,10 +842,10 @@ protected:
             for (QHBoxLayout *l : std::as_const(layouts)) {
                 QWidget *x = c < l->count() ? l->itemAt(c)->widget() : nullptr;
                 if (x && l->stretch(c) == 0) {
-                    if (!x->property("kiriBaseMin").isValid()) {
-                        x->setProperty("kiriBaseMin", x->minimumWidth());
+                    if (!x->property("klassBaseMin").isValid()) {
+                        x->setProperty("klassBaseMin", x->minimumWidth());
                     }
-                    x->setMinimumWidth(qMax(x->property("kiriBaseMin").toInt(), widest));
+                    x->setMinimumWidth(qMax(x->property("klassBaseMin").toInt(), widest));
                 }
             }
         }
@@ -874,4 +874,4 @@ private:
     QList<RowFrame *> m_frames;
 };
 
-} // namespace KiriListEditor
+} // namespace KlassListEditor

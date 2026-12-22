@@ -1,7 +1,7 @@
 # KDE Linux image for the nested-KWin install test, from the extracted root filesystem (see kdelinux.sh, which builds it):
-FROM localhost/kiri-kdelinux:base
+FROM localhost/klass-kdelinux:base
 ENV LANG=C.UTF-8
 # the import carries no file capabilities, but a container could not use them anyway
 RUN command -v setcap >/dev/null 2>&1 && setcap -r /usr/bin/kwin_wayland || true
 # KDE Linux ships KWin (from KDE git), its headers, cmake, g++ and Qt in /usr: nothing else to add for tools/test-mode.sh
-LABEL org.kiri.image="KDE Linux testing root filesystem"
+LABEL org.klass.image="KDE Linux testing root filesystem"

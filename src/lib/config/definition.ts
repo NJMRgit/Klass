@@ -35,10 +35,6 @@ const defaultWindowRules = `[
         "tile": false
     },
     {
-        "class": "(org\\\\.kde\\\\.)?yakuake",
-        "tile": false
-    },
-    {
         "class": "(org\\\\.kde\\\\.)?spectacle",
         "tile": false
     },
@@ -165,7 +161,7 @@ const configDef = [
         default: 100,
     },
     {
-        name: "focusFollowsMouseShortcutDelay", // keep the focus on a window a Kiri keyboard shortcut manipulated for this long
+        name: "focusFollowsMouseShortcutDelay", // keep the focus on a window a Klass keyboard shortcut manipulated for this long
         type: "UInt",
         default: 450,
     },
@@ -315,7 +311,7 @@ const configDef = [
         default: true,
     },
     {
-        // the compiled effect reads it (kwinrc [Script-kiri]): the mouse wheel over a tab indicator switches tabs
+        // the compiled effect reads it (kwinrc [Script-klass]): the mouse wheel over a tab indicator switches tabs
         name: "tabIndicatorWheelSwitches",
         type: "Bool",
         default: false,
@@ -520,7 +516,7 @@ const configDef = [
         default: "",
     },
     {
-        // the compiled effect reads it (kwinrc [Script-kiri]): niri's Mod+middle-button drag that scrolls the view; off
+        // the compiled effect reads it (kwinrc [Script-klass]): niri's Mod+middle-button drag that scrolls the view; off
         // gives Mod+middle click back to Plasma's window actions
         name: "middleDragScroll",
         type: "Bool",
@@ -528,7 +524,7 @@ const configDef = [
     },
     {
         // the wheel and mouse button binds of the compiled effect, one per line (";" works too, older configs have it):
-        // "Meta+WheelScrollDown=desktop-next@150", each "<modifiers>+<trigger>=<Kiri action>[@<cooldown ms>]" like
+        // "Meta+WheelScrollDown=desktop-next@150", each "<modifiers>+<trigger>=<Klass action>[@<cooldown ms>]" like
         // niri's binds (the default is niri's default wheel binds); a mouse button among the modifiers of a wheel trigger,
         // "MouseBack+WheelScrollDown=focus-right", is held as the modifier (the effect's PointerChordFilter)
         name: "pointerBinds",
@@ -600,7 +596,7 @@ const configDef = [
     // niri's `animations` block. Every animation is one text: "off", "spring <damping-ratio> <stiffness> <epsilon>",
     // "<linear|ease-out-quad|ease-out-cubic|ease-out-expo> <duration-ms>" or "cubic-bezier <duration-ms> <x1> <y1> <x2>
     // <y2>".
-    // The compiled effects read them from kwinrc ([Script-kiri]); defaults are niri's.
+    // The compiled effects read them from kwinrc ([Script-klass]); defaults are niri's.
     {
         name: "animationsOff",
         type: "Bool",
@@ -631,7 +627,7 @@ const configDef = [
         type: "String",
         default: "spring 1 800 0.0001",
     },
-    // layer-shell overlays (GPU Screen Recorder's fullscreen UI and the like): Kiri's own animation category, not in niri
+    // layer-shell overlays (GPU Screen Recorder's fullscreen UI and the like): Klass's own animation category, not in niri
     {
         name: "animOverlayOpen",
         type: "String",
@@ -927,7 +923,7 @@ const configDef = [
     {
         name: "hotkeyOverlaySkipAtStartup",
         type: "Bool",
-        default: true, // niri's hotkey-overlay skip-at-startup; the overlay still shows once, at Kiri's very first start
+        default: true, // niri's hotkey-overlay skip-at-startup; the overlay still shows once, at Klass's very first start
     },
     {
         name: "hotkeyOverlayHideNotBound",
@@ -949,6 +945,16 @@ const configDef = [
         name: "niriConfig",
         type: "String",
         default: "",
+    },
+    {
+        name: "themeTabEnabled",
+        type: "Bool",
+        default: true, // show the Theme tab in Klass's settings page
+    },
+    {
+        name: "themeTabFirst",
+        type: "Bool",
+        default: false, // place the Theme tab first in the tab bar
     },
 ];
 

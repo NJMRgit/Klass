@@ -1,4 +1,4 @@
-// Kiri leaves a full-screen X11 window where it is, over the whole screen, and tells the effect where to paint it.
+// Klass leaves a full-screen X11 window where it is, over the whole screen, and tells the effect where to paint it.
 // A move would make Wine drop full-screen mode (issue 114)
 {
     function topLeftOnScreen(window: MockKwinClient) {

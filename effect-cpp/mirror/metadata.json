@@ -9,12 +9,12 @@
         "Description[de]": "Gibt einer Aufnahme des ganzen Bildschirms das bereits angezeigte Bild, statt die Szene (und ihre Unschärfe) ein zweites Mal zu rendern",
         "EnabledByDefault": false,
         "License": "GPL-3.0",
-        "Name": "Kiri screencast mirror",
-        "Name[zh_CN]": "Kiri 录屏镜像",
-        "Name[ru]": "Kiri: зеркало для записи экрана",
-        "Name[uk]": "Kiri: дзеркало для запису екрана",
-        "Name[de]": "Kiri-Bildschirmaufnahme-Spiegel",
+        "Name": "Klass screencast mirror",
+        "Name[zh_CN]": "Klass 录屏镜像",
+        "Name[ru]": "Klass: зеркало для записи экрана",
+        "Name[uk]": "Klass: дзеркало для запису екрана",
+        "Name[de]": "Klass-Bildschirmaufnahme-Spiegel",
         "Version": "1.5",
-        "Website": "https://github.com/SeniorMatt/kiri"
+        "Website": "https://github.com/NJMRgit/klass"
     }
 }

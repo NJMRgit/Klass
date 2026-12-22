@@ -308,7 +308,7 @@ private:
     double m_from = 0, m_to = 0;
 };
 
-// One animation setting, as Kiri's config keeps it (the text that tools/niri2kiri.py and the importer write):
+// One animation setting, as Klass's config keeps it (the text that tools/niri2klass.py and the importer write):
 //   "off"
 //   "spring <damping-ratio> <stiffness> <epsilon>"
 //   "<linear|ease-out-quad|ease-out-cubic|ease-out-expo> <duration-ms>"
@@ -428,7 +428,7 @@ struct Spec
 
 // How fast an effect's clock has to run for the time factor (KWin's animation speed times niri's slowdown, 0 when the
 // animations are off): 1 / factor, and so fast that everything is over in the next frame when there is no time at all.
-// (A fallback of 1.0 for "off" once made the drag release of kiri_swipe animate at normal speed.)
+// (A fallback of 1.0 for "off" once made the drag release of klass_swipe animate at normal speed.)
 inline double clockSpeed(double timeFactor)
 {
     return timeFactor > 0 ? 1.0 / timeFactor : 1e6;
@@ -439,7 +439,7 @@ struct Config
 {
     bool off = false;       // niri: animations { off }
     double slowdown = 1.0;  // niri: animations { slowdown N }
-    // the touchpad gesture switches of Kiri's settings: a gesture that is off is not taken at all, KWin and tools such as
+    // the touchpad gesture switches of Klass's settings: a gesture that is off is not taken at all, KWin and tools such as
     // InputActions get it
     bool gestureScroll = true;        // 3 fingers horizontal
     bool gestureDesktopSwitch = true; // 3 fingers vertical
@@ -447,7 +447,7 @@ struct Config
     bool desktopSwitchSlideWallpaper = true; // off: only the windows slide when the desktops switch
     Spec windowOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
     Spec windowClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
-    // layer-shell overlays (gsr-ui and the like): Kiri's own animation category
+    // layer-shell overlays (gsr-ui and the like): Klass's own animation category
     Spec overlayOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
     Spec overlayClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
     Spec overlayMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
@@ -538,7 +538,7 @@ inline const Anim &viewMoveSpring() { return config().viewMove; }
 inline const Anim &resizeSpring() { return config().resize; }
 inline const Anim &openAnim() { return config().open; }
 inline const Anim &closeAnim() { return config().close; }
-// the same for layer-shell overlays (Kiri's own category): open, close, move, resize
+// the same for layer-shell overlays (Klass's own category): open, close, move, resize
 inline const Anim &overlayOpenAnim() { return config().overlayOpenAnim; }
 inline const Anim &overlayCloseAnim() { return config().overlayCloseAnim; }
 inline const Anim &overlayMoveSpring() { return config().overlayMove; }

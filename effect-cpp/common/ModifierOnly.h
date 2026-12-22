@@ -2,8 +2,8 @@
     Cancels a pending modifier-only shortcut (Plasma's "Meta alone opens the launcher"). License: GPL-3.0-or-later.
 
     KGlobalAccelD fires such a shortcut when the modifier is released and nothing else happened in between. KWin tells it
-    about key presses and pointer buttons, but not about touchpad gestures, and Kiri's own pointer binds consume their
-    wheel/button events before KWin's shortcut filter sees them, so a Kiri mouse command done while Meta is held let the
+    about key presses and pointer buttons, but not about touchpad gestures, and Klass's own pointer binds consume their
+    wheel/button events before KWin's shortcut filter sees them, so a Klass mouse command done while Meta is held let the
     launcher pop up when Meta was released. GlobalShortcutsManager::cancelModiferOnlySequence() (what KWin itself calls for
     tablet buttons) is not exported, so the member it works on is reached through an explicit instantiation (which is
     exempt from access checks) and the same call is made here.
@@ -17,14 +17,14 @@
 #include <QMetaObject>
 #include <QObject>
 
-#if !defined(KIRI_KWIN_OLD) && !defined(KIRI_NO_MODIFIER_ONLY)
+#if !defined(KLASS_KWIN_OLD) && !defined(KLASS_NO_MODIFIER_ONLY)
 #include <dlfcn.h>
 #endif
 
-namespace KiriModifierOnly
+namespace KlassModifierOnly
 {
-#if KWIN_BUILD_GLOBALSHORTCUTS && !defined(KIRI_NO_MODIFIER_ONLY)
-#ifdef KIRI_KWIN_OLD
+#if KWIN_BUILD_GLOBALSHORTCUTS && !defined(KLASS_NO_MODIFIER_ONLY)
+#ifdef KLASS_KWIN_OLD
 // KWin 6.6 and 6.7: a slot of the platform plugin (KGlobalAccelInterface, a QObject)
 using Member = KGlobalAccelInterface *KWin::GlobalShortcutsManager::*;
 #else
@@ -44,7 +44,7 @@ struct ManagerTag
     using type = Member;
     friend type steal(ManagerTag);
 };
-#ifdef KIRI_KWIN_OLD
+#ifdef KLASS_KWIN_OLD
 template struct Rob<ManagerTag, &KWin::GlobalShortcutsManager::m_kglobalAccelInterface>;
 #else
 template struct Rob<ManagerTag, &KWin::GlobalShortcutsManager::m_kglobalAccel>;
@@ -54,12 +54,12 @@ template struct Rob<ManagerTag, &KWin::GlobalShortcutsManager::m_kglobalAccel>;
 // Meta (or any modifier) pressed and released alone no longer counts as "alone" after this
 inline void cancel()
 {
-#if KWIN_BUILD_GLOBALSHORTCUTS && !defined(KIRI_NO_MODIFIER_ONLY)
+#if KWIN_BUILD_GLOBALSHORTCUTS && !defined(KLASS_NO_MODIFIER_ONLY)
     if (!KWin::input() || !KWin::input()->shortcuts()) {
         return;
     }
     KWin::GlobalShortcutsManager *manager = KWin::input()->shortcuts();
-#ifdef KIRI_KWIN_OLD
+#ifdef KLASS_KWIN_OLD
     if (auto *interface = manager->*steal(ManagerTag{})) {
         QMetaObject::invokeMethod(reinterpret_cast<QObject *>(interface), "cancelModiferOnlySequence");
     }

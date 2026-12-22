@@ -21,7 +21,7 @@ Item {
     signal openShortcuts(string component)
 
     property var rows: []
-    // what a search looks through: the rows above and every other action of Kiri with a key
+    // what a search looks through: the rows above and every other action of Klass with a key
     property var allRows: []
     // matches left out of the window while searching (only as many as the list holds are shown)
     property int hidden: 0
@@ -70,11 +70,11 @@ Item {
         return result;
     }
 
-    // the first start (see HotkeyOverlay.showNow); a file of Kiri's own, as QSettings would rewrite all of kwinrc
+    // the first start (see HotkeyOverlay.showNow); a file of Klass's own, as QSettings would rewrite all of kwinrc
     QC.Settings {
         id: store
         category: "HotkeyOverlay"
-        location: QC.StandardPaths.writableLocation(QC.StandardPaths.GenericConfigLocation) + "/kirirc"
+        location: QC.StandardPaths.writableLocation(QC.StandardPaths.GenericConfigLocation) + "/klassrc"
         property bool shown: false
     }
     property bool skipSetting: true
@@ -180,7 +180,7 @@ Item {
         if (row === undefined) {
             return;
         }
-        if (row.kiri) {
+        if (row.klass) {
             openAction(row.id);
         } else {
             openShortcuts(row.component);
@@ -216,7 +216,7 @@ Item {
 
     PlasmaCore.Dialog {
         id: dialog
-        title: "kiri-hotkeys"
+        title: "klass-hotkeys"
         flags: Qt.Popup | Qt.FramelessWindowHint
         location: PlasmaCore.Types.Floating
         visible: false
@@ -249,7 +249,7 @@ Item {
                     level: 3
                     font.weight: Font.Bold
                     // i18n: the title of the list of the most important keyboard shortcuts (niri's "Important Hotkeys")
-                    text: i18nd("kiri", "Important Hotkeys")
+                    text: i18nd("klass", "Important Hotkeys")
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -335,7 +335,7 @@ Item {
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
                         // i18n: below the list when it is cut off; %1 is the number of shortcuts that are not shown
-                        text: i18ndp("kiri", "%1 more, type to narrow down", "%1 more, type to narrow down", overlay.hidden)
+                        text: i18ndp("klass", "%1 more, type to narrow down", "%1 more, type to narrow down", overlay.hidden)
                         opacity: 0.6
                     }
 
@@ -343,7 +343,7 @@ Item {
                         visible: overlay.matches.length === 0
                         anchors.centerIn: parent
                         // i18n: shown in the list of keyboard shortcuts when nothing is found / when there are none
-                        text: overlay.query !== "" ? i18nd("kiri", "No hotkey matches") : i18nd("kiri", "No hotkeys")
+                        text: overlay.query !== "" ? i18nd("klass", "No hotkey matches") : i18nd("klass", "No hotkeys")
                         opacity: 0.7
                     }
                 }

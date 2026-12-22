@@ -1,5 +1,5 @@
 /*
-    Kiri screencast mirror. License: GPL-3.0-or-later. See MirrorEffect.h.
+    Klass screencast mirror. License: GPL-3.0-or-later. See MirrorEffect.h.
 */
 #include "MirrorEffect.h"
 
@@ -17,15 +17,15 @@
 #include <QLoggingCategory>
 #include <epoxy/gl.h>
 
-Q_LOGGING_CATEGORY(KIRI_MIRROR, "kwin_effect_kiri_mirror", QtWarningMsg)
+Q_LOGGING_CATEGORY(KLASS_MIRROR, "kwin_effect_klass_mirror", QtWarningMsg)
 
 namespace KWin
 {
 
 MirrorEffect::MirrorEffect()
 {
-    m_enabled = qEnvironmentVariableIsEmpty("KIRI_NO_MIRROR");
-    m_log = !qEnvironmentVariableIsEmpty("KIRI_MIRROR_LOG");
+    m_enabled = qEnvironmentVariableIsEmpty("KLASS_NO_MIRROR");
+    m_log = !qEnvironmentVariableIsEmpty("KLASS_MIRROR_LOG");
     connect(effects, &EffectsHandler::viewRemoved, this, [this](RenderView *view) {
         for (auto &[screen, mirror] : m_mirrors) {
             mirror.given.remove(view);
@@ -45,11 +45,11 @@ MirrorEffect::MirrorEffect()
     });
 }
 
-void MirrorEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
+void MirrorEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     // paintScreen gets no view, only this call does
     m_view = data.view;
-    Effect::prePaintScreen(data KIRI_PT_ARG);
+    Effect::prePaintScreen(data KLASS_PT_ARG);
 }
 
 static bool isOutputView(RenderView *view)
@@ -116,7 +116,7 @@ bool MirrorEffect::mayMirror(const Mirror &mirror, SceneView *cast, const Render
     auto no = [this](const char *why) {
         // each reason once in the journal, so a recording that is not mirrored on real hardware says why
         if (const_cast<MirrorEffect *>(this)->m_why[QLatin1String(why)]++ == 0 && qstrcmp(why, "no output frame") != 0) {
-            qCWarning(KIRI_MIRROR) << "screencast painted normally:" << why;
+            qCWarning(KLASS_MIRROR) << "screencast painted normally:" << why;
         }
         return false;
     };
@@ -131,7 +131,7 @@ bool MirrorEffect::mayMirror(const Mirror &mirror, SceneView *cast, const Render
     if (cast->logicalOutput() != screen || cast->viewport() != screen->geometryF() || cast->scale() != screen->scale()) {
         return no("not the whole output");
     }
-#ifndef KIRI_KWIN_OLD
+#ifndef KLASS_KWIN_OLD
     if (cast->renderDevice() != primary->renderDevice()) {
         return no("other GPU context");
     }
@@ -217,7 +217,7 @@ void MirrorEffect::probeResolve()
     }
 }
 
-KIRI_PAINT_RET MirrorEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+KLASS_PAINT_RET MirrorEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
 {
     if (!m_log) {
         return paintMirrored(renderTarget, viewport, mask, deviceRegion, screen);
@@ -229,26 +229,26 @@ KIRI_PAINT_RET MirrorEffect::paintScreen(const RenderTarget &renderTarget, const
     }
     const quint64 mirroredBefore = m_mirrored;
     probeBegin(probe, isOutputView(m_view) ? 0 : 1);
-    const bool result = KIRI_CALL(paintMirrored(renderTarget, viewport, mask, deviceRegion, screen));
+    const bool result = KLASS_CALL(paintMirrored(renderTarget, viewport, mask, deviceRegion, screen));
     if (m_mirrored != mirroredBefore) {
         probe.kind = 2;
     }
     probeEnd(probe);
-    KIRI_RET(result);
+    KLASS_RET(result);
 }
 
-KIRI_PAINT_RET MirrorEffect::paintMirrored(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+KLASS_PAINT_RET MirrorEffect::paintMirrored(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
 {
     RenderView *view = m_view;
     if (!m_enabled || !view || !qobject_cast<SceneView *>(view)) {
         return Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
     }
     if (isOutputView(view)) {
-        const bool result = KIRI_CALL(Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen));
+        const bool result = KLASS_CALL(Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen));
         if (result && !m_casts.isEmpty()) {
             capture(m_mirrors[screen], renderTarget, view);
         }
-        KIRI_RET(result);
+        KLASS_RET(result);
     }
     if (!m_casts.contains(view)) {
         if (m_casts.isEmpty()) {
@@ -284,13 +284,13 @@ KIRI_PAINT_RET MirrorEffect::paintMirrored(const RenderTarget &renderTarget, con
         mirror.given[view] = mirror.generation;
         m_mirrored++;
         if (m_log && (m_mirrored + m_fallback) % 120 == 0) {
-            qCWarning(KIRI_MIRROR) << "mirrored" << m_mirrored << "fallback" << m_fallback << "follow-ups" << m_followUps << m_why;
+            qCWarning(KLASS_MIRROR) << "mirrored" << m_mirrored << "fallback" << m_fallback << "follow-ups" << m_followUps << m_why;
         }
-        KIRI_RET(true);
+        KLASS_RET(true);
     }
     m_fallback++;
     if (m_log && (m_mirrored + m_fallback) % 120 == 0) {
-        qCWarning(KIRI_MIRROR) << "mirrored" << m_mirrored << "fallback" << m_fallback << "follow-ups" << m_followUps << m_why;
+        qCWarning(KLASS_MIRROR) << "mirrored" << m_mirrored << "fallback" << m_fallback << "follow-ups" << m_followUps << m_why;
     }
     return Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
 }

@@ -2,7 +2,7 @@
 
 ## Task
 
-In the Kiri overview, dragging a window above the first desktop or below the last desktop should offer to create a new desktop.
+In the Klass overview, dragging a window above the first desktop or below the last desktop should offer to create a new desktop.
 
 - Dragging past the first/last desktop should meet resistance (like dragging a tiled window out of the grid: the held tile trails the pointer with rubber-band resistance rather than moving 1:1).
 - Pulling far enough past the edge should animate a new desktop into existence as a provisional/preview desktop.
@@ -13,13 +13,13 @@ In the Kiri overview, dragging a window above the first desktop or below the las
 
 ## Repo / environment
 
-- Repo: `/home/nick/Projects/kiri`
+- Repo: `/home/nick/Projects/klass`
 - **Preserve the many existing uncommitted worktree changes** (prior tasks: overview effects, desktop removal/button, focus-follows-mouse, edge scroll, height/full-screen fixes, theme/glass/rounded work, translations, tests). Do not reset or overwrite unrelated files.
 - Do not restart `plasma-kwin_wayland.service` from inside the session; that previously caused nested-Wayland/login freezes. Build/test safely instead.
 - Node is not in the default PATH. A usable Node exists at `/tmp/opencode/node/bin` (and a small `pnpm` shim in the same directory from the previous session). Run TS tests with:
   `PATH=/tmp/opencode/node/bin:$PWD/node_modules/.bin:$PATH ./run-ts.sh ./src/tests '<pattern>'`
-  (`^Fuzz` for fuzz tests; omit pattern for the full suite). C++ build dir from previous work: `/tmp/opencode/kiri-build` (cmake/ninja configured against current `effect-cpp`); or reconfigure a fresh temp build dir with `cmake -S effect-cpp -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release`.
-- Previous task built and copied plugins/script into `~/.local/lib/qt6/plugins/kwin/effects/...` and `~/.local/share/kwin/scripts/kiri/contents/code/main.js`; update those after changes if installing for local testing.
+  (`^Fuzz` for fuzz tests; omit pattern for the full suite). C++ build dir from previous work: `/tmp/opencode/klass-build` (cmake/ninja configured against current `effect-cpp`); or reconfigure a fresh temp build dir with `cmake -S effect-cpp -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release`.
+- Previous task built and copied plugins/script into `~/.local/lib/qt6/plugins/kwin/effects/...` and `~/.local/share/kwin/scripts/klass/contents/code/main.js`; update those after changes if installing for local testing.
 
 ## Current relevant implementation
 
@@ -73,4 +73,4 @@ In the Kiri overview, dragging a window above the first desktop or below the las
   - tiled and floating drags;
   - coexistence with existing desktop remove/create and overview edge-scroll behavior;
   - update any affected existing overview/dynamic desktop tests and docs.
-- QML-only animations may not be unit-testable in TS; verify with `qmllint` (`/usr/lib/qt6/bin/qmllint -I /usr/lib/qt6/qml effect-cpp/overview/qml/Main.qml`) and, if possible, safe nested KWin/manual checks without restarting the live compositor. Rebuild `kiri_overview`/`kiri_desktop_switch`/script and run full JS tests + eslint + i18n-check before finishing.
+- QML-only animations may not be unit-testable in TS; verify with `qmllint` (`/usr/lib/qt6/bin/qmllint -I /usr/lib/qt6/qml effect-cpp/overview/qml/Main.qml`) and, if possible, safe nested KWin/manual checks without restarting the live compositor. Rebuild `klass_overview`/`klass_desktop_switch`/script and run full JS tests + eslint + i18n-check before finishing.

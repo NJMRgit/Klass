@@ -22,12 +22,12 @@
 #include "ListEditorCommon.h"
 #include "NiriAnim.h"
 
-namespace KiriAnimEditor
+namespace KlassAnimEditor
 {
 
 inline QString tr(const char *s)
 {
-    return QCoreApplication::translate("KiriAnimEditor", s);
+    return QCoreApplication::translate("KlassAnimEditor", s);
 }
 
 struct Model
@@ -198,10 +198,12 @@ public:
 protected:
     void showEvent(QShowEvent *) override
     {
-        if (!m_shown) {
-            m_shown = true;
-            QTimer::singleShot(250, this, [this] { replay(); });
-        }
+        // Replay whenever this card's page becomes visible (e.g. switching sidebar tabs).
+        QTimer::singleShot(200, this, [this] {
+            if (isVisible()) {
+                replay();
+            }
+        });
     }
 
     void mousePressEvent(QMouseEvent *e) override
@@ -313,13 +315,46 @@ protected:
         p.setPen(Qt::NoPen);
         p.setBrush(faint);
         p.drawRoundedRect(QRectF(track.left(), track.center().y() - 1.5, track.width(), 3), 1.5, 1.5);
-        const double v = m_playing ? valueNow(c) : 1.0; // at rest the box is where the animation ends
+
+        // Include the curve's overshoot in the track range so a spring visibly bounces back and forth
+        // on its way to the end instead of being clamped there.
+        double vlo = 0.0, vhi = 1.0;
+        if (m_model.type != Model::Off && c.seconds > 0.0) {
+            const int samples = 160;
+            for (int i = 0; i <= samples; ++i) {
+                const double value = c.at(c.seconds * i / samples);
+                vlo = std::min(vlo, value);
+                vhi = std::max(vhi, value);
+            }
+        }
         const double boxW = 22;
-        const double x0 = track.left();
-        const double x1 = track.right() - boxW;
-        const double bx = std::clamp(x0 + (x1 - x0) * (0.04 + 0.92 * v), track.left(), track.right() - boxW);
-        p.setBrush(accent);
+        const double span = std::max(track.width() - boxW, 1.0);
+        const auto centerFor = [&](double value) {
+            const double f = (std::clamp(value, vlo, vhi) - vlo) / std::max(vhi - vlo, 0.001);
+            return track.left() + boxW / 2.0 + f * span;
+        };
+        if (m_model.type != Model::Off && (vlo < 0.0 || vhi > 1.0)) {
+            // Mark the normal 0..1 travel; the box uses the extra room for the spring's overshoot.
+            p.setBrush(mid);
+            const double start = centerFor(0.0) - boxW / 2.0;
+            const double end = centerFor(1.0) + boxW / 2.0;
+            p.drawRoundedRect(QRectF(start, track.center().y() - 1.5, std::max(end - start, 3.0), 3), 1.5, 1.5);
+        }
+        const double v = m_playing ? valueNow(c) : 1.0; // at rest the box is where the animation ends
+        const double bx = centerFor(v) - boxW / 2.0;
+        QColor boxColor = accent;
+        if (boxColor.lightness() < 120) {
+            boxColor = boxColor.lighter(155);
+        } else if (boxColor.lightness() > 215) {
+            boxColor = boxColor.darker(145);
+        }
+        const QColor boxBorder = boxColor.lightness() > 145 ? QColor(0, 0, 0, 180) : QColor(255, 255, 255, 235);
+        p.setBrush(boxColor);
+        p.setPen(QPen(boxBorder, 1.5));
         p.drawRoundedRect(QRectF(bx, track.top(), boxW, track.height()), 4, 4);
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(bx + 1.25, track.top() + 1.25, boxW - 2.5, track.height() - 2.5), 3, 3);
     }
 
 private:
@@ -392,7 +427,7 @@ private:
     void tick()
     {
         const Curve c(m_model);
-        if (playTime() > c.seconds + 0.3 / factor()) {
+        if (playTime() >= c.seconds) {
             m_playing = false;
             m_done = true;
             m_timer.stop();
@@ -405,7 +440,6 @@ private:
     QElapsedTimer m_clock;
     bool m_playing = false;
     bool m_done = false;
-    bool m_shown = false;
     int m_drag = -1;
 };
 
@@ -523,7 +557,7 @@ public:
         m_view = new CurveView;
         m_view->timeFactor = [this] { return slowdown(); };
         card->addWidget(m_view);
-        m_textButton = KiriListEditor::makeEditAsTextButton(text, card, 1, {m_type, m_bounce, m_stiff, m_duration, m_view}, true, {},
+        m_textButton = KlassListEditor::makeEditAsTextButton(text, card, 1, {m_type, m_bounce, m_stiff, m_duration, m_view}, true, {},
                                                             [this](bool on) {
                                                                 if (!on) {
                                                                     reload(); // the curve of what was typed
@@ -546,7 +580,7 @@ public:
         warn->addWidget(m_raw, 1);
         m_warn->setAutoFillBackground(true);
         QPalette pal = m_warn->palette();
-        pal.setColor(QPalette::Window, KiriListEditor::warningBackground());
+        pal.setColor(QPalette::Window, KlassListEditor::warningBackground());
         m_warn->setPalette(pal);
         outer->addWidget(m_warn);
 
@@ -703,4 +737,4 @@ private:
     bool m_linked = false;
 };
 
-} // namespace KiriAnimEditor
+} // namespace KlassAnimEditor

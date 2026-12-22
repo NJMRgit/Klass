@@ -100,7 +100,7 @@
         qtMock.fireShortcut("window-toggle-windowed-fullscreen");
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        const next = new World(config, null, Kiri.parseState(json));
+        const next = new World(config, null, Klass.parseState(json));
         same(clients, before, "after reload");
         Assert.assert(clients[1].fullScreen);
         qtMock.fireShortcut("window-toggle-fullscreen");

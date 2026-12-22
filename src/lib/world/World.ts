@@ -27,7 +27,7 @@ class World {
     private readonly closeRelayoutDelay: number;
     private arrangeHeld = false;
     public readonly dynamicDesktops: DynamicDesktops;
-    // set by Kiri: the key-down action focuses through it when the held key is pressed (see focusUnderPointer)
+    // set by Klass: the key-down action focuses through it when the held key is pressed (see focusUnderPointer)
     public focusFollowsMouse: FocusFollowsMouse | null = null;
     public readonly desktopAutoBackAndForth: boolean;
     public readonly desktopBindNames: string[];
@@ -337,7 +337,7 @@ class World {
             });
         }
         const floating = this.clientManager.captureFloating();
-        // where tiled windows were before Kiri tiled them, and where the tile is now: the next run tells a window that
+        // where tiled windows were before Klass tiled them, and where the tile is now: the next run tells a window that
         // has not yet moved back (a fast switch) from one the user moved
         const ownFrames: World.Layout["ownFrames"] = [];
         for (const [, desktop] of this.desktopManager.getKeyedDesktops()) {
@@ -761,7 +761,7 @@ class World {
         });
     }
 
-    // raw swipe from kiri_swipe: the uncapped finger travel of a 3-finger horizontal swipe
+    // raw swipe from klass_swipe: the uncapped finger travel of a 3-finger horizontal swipe
     public gestureRaw(json: string) {
         let swipe: { id?: number, phase: string, end: boolean, ev: number[][], f?: number, d0?: number, ptr?: boolean, a?: string, c?: boolean };
         try {
@@ -904,12 +904,12 @@ class World {
         this.focusFollowsMouse?.focusNow();
     }
 
-    // a Kiri keyboard shortcut ran: focus-follows-mouse keeps its hands off for a moment (see FocusFollowsMouse.holdFocus)
+    // a Klass keyboard shortcut ran: focus-follows-mouse keeps its hands off for a moment (see FocusFollowsMouse.holdFocus)
     public noteKeyboardShortcut() {
         this.focusFollowsMouse?.holdFocus();
     }
 
-    // the effects run pointer binds and mouse gestures through Kiri's shortcuts too; a marker action just before them
+    // the effects run pointer binds and mouse gestures through Klass's shortcuts too; a marker action just before them
     // tells the shortcut handler not to count that one as a keyboard command
     private pointerShortcuts = 0;
     private pointerShortcutAt = 0;
@@ -980,10 +980,10 @@ class World {
         }
     }
 
-    // the settings-toggle shortcut: closes Kiri's settings window when there is one, otherwise starts it. While a
+    // the settings-toggle shortcut: closes Klass's settings window when there is one, otherwise starts it. While a
     // started one has not shown its window yet, more presses do nothing, so a quick double press opens only one.
     public toggleSettings() {
-        const open = Workspace.windows.filter(window => Clients.isKiriSettings(window));
+        const open = Workspace.windows.filter(window => Clients.isKlassSettings(window));
         if (open.length === 0) {
             if (this.settingsStartedAt !== 0 && Date.now() - this.settingsStartedAt < World.settingsStartTimeout) {
                 return;

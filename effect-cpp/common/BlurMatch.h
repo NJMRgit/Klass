@@ -1,5 +1,5 @@
 /*
-    Kiri: finds out whether a blur effect will blur a window. License: GPL-3.0-or-later.
+    Klass: finds out whether a blur effect will blur a window. License: GPL-3.0-or-later.
 
     True when the app asked for blur, or Better Blur DX is set to force blur for the window's class (the same match as its
     window_manager.cpp, read from its kwinrc group).
@@ -23,7 +23,7 @@
 #include <window.h>
 #if __has_include(<wayland/surface.h>)
 #include <wayland/surface.h>
-#define KIRI_SURFACE_BLUR 1
+#define KLASS_SURFACE_BLUR 1
 #endif
 
 namespace KWin
@@ -217,8 +217,8 @@ public:
             return false;
         }
         const bool forceMatch = effect == QLatin1String("better_blur_dx") || effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
-#ifdef KIRI_SURFACE_BLUR
-#ifdef KIRI_KWIN_66
+#ifdef KLASS_SURFACE_BLUR
+#ifdef KLASS_KWIN_66
         // 6.6: the surface has a blur object while the client asks for blur (an empty region means all of it)
         if (const auto *surface = w->surface(); surface && surface->blur()) {
             return true;

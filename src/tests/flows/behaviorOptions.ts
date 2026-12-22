@@ -182,7 +182,7 @@ tests.register("Reload settings", 5, () => {
 
     const settings: any = { ...config };
     KWin = { __brand: "KWin", readConfig: (key: string, defaultValue: any) => settings[key] ?? defaultValue };
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
 
     const [client0, client1, client2] = workspaceMock.createClientsWithWidths(200, 200, 200);
     qtMock.fireShortcut("window-move-left"); // client2 joins client1's column
@@ -191,11 +191,11 @@ tests.register("Reload settings", 5, () => {
     const heightBefore = client1.getActualFrameGeometry().height;
     const xBefore = client0.getActualFrameGeometry().x;
 
-    Assert.equal(kiri.reloadConfig(), false);
+    Assert.equal(klass.reloadConfig(), false);
 
     settings.gapsInnerHorizontal = 20;
     settings.gapsInnerVertical = 20;
-    Assert.equal(kiri.reloadConfig(), true);
+    Assert.equal(klass.reloadConfig(), true);
 
     // same layout, new gaps
     const g0 = client0.getActualFrameGeometry();
@@ -224,16 +224,16 @@ tests.register("Reload removed key field", 1, () => {
     const { world } = init(config);
     const settings: any = Object.assign({}, config);
     KWin = { __brand: "KWin", readConfig: (key: string, defaultValue: any) => settings[key] ?? defaultValue };
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     const accel = kglobalaccel as MockKGlobalAccel;
     const defaultKeys = accel.registered.get("focus-left");
 
     settings.key1_focus_left = "Meta+D";
-    Assert.equal(kiri.reloadConfig(), true);
+    Assert.equal(klass.reloadConfig(), true);
     Assert.equal(String(accel.registered.get("focus-left")), String(parseKeySequence("Meta+D")));
 
     settings.key1_focus_left = "";
-    Assert.equal(kiri.reloadConfig(), true);
+    Assert.equal(klass.reloadConfig(), true);
     Assert.equal(String(accel.registered.get("focus-left")), String(defaultKeys), { message: "default keys are back" });
 });
 
@@ -258,13 +258,13 @@ tests.register("Shortcut keys from settings or a niri config apply at once", 1, 
     const { world } = init(config);
     const settings: any = Object.assign({}, config);
     KWin = { __brand: "KWin", readConfig: (key: string, defaultValue: any) => settings[key] ?? defaultValue };
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     const accel = kglobalaccel as MockKGlobalAccel;
 
-    // what niri2kiri --apply writes: key fields in kwinrc
+    // what niri2klass --apply writes: key fields in kwinrc
     settings.key1_focus_left = "Meta+Alt+J";
     settings.key2_focus_left = "Meta+Alt+K";
-    Assert.equal(kiri.reloadConfig(), true);
+    Assert.equal(klass.reloadConfig(), true);
     Assert.equal(String(accel.registered.get("focus-left")), String([parseKeySequence("Meta+Alt+J"), parseKeySequence("Meta+Alt+K")]));
 
     // a niri config pasted into the settings
@@ -272,7 +272,7 @@ tests.register("Shortcut keys from settings or a niri config apply at once", 1, 
     settings.key2_focus_left = "";
     settings.niriConfigEnabled = true;
     settings.niriConfig = "binds { Mod+Alt+H { focus-column-left; } }";
-    Assert.equal(kiri.reloadConfig(), true);
+    Assert.equal(klass.reloadConfig(), true);
     Assert.assert(accel.registered.get("focus-left")!.includes(parseKeySequence("Meta+Alt+H")!));
     Assert.equal(accel.registered.get("focus-left")!.includes(parseKeySequence("Meta+Alt+J")!), false);
 });

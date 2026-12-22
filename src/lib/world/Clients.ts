@@ -9,8 +9,8 @@ namespace Clients {
     }
 
     // Plasma's own windows (notifications, OSDs, KRunner, the launcher and other popups) put themselves where they
-    // belong, e.g. next to the panel, and the default window rules make them float, so Kiri must not move them.
-    // So are windows hidden from the task bar (drop-down terminals like Yakuake): they sit where they chose.
+    // belong, e.g. next to the panel, and the default window rules make them float, so Klass must not move them.
+    // So are windows hidden from the task bar: they sit where they chose.
     export function placesItself(kwinClient: KwinClient) {
         return keepsOwnPlace(kwinClient) || kwinClient.skipTaskbar;
     }
@@ -19,7 +19,7 @@ namespace Clients {
     // rule's floating position and size
     export function keepsOwnPlace(kwinClient: KwinClient) {
         return !(kwinClient.normalWindow || kwinClient.dialog) || !kwinClient.moveable ||
-            isPlasmaShell(kwinClient) || /^(org\.kde\.)?yakuake$/.test(kwinClient.resourceClass);
+            isPlasmaShell(kwinClient);
     }
 
     // A borderless window of Plasma's shell, KRunner or the lock screen (panel settings, edit mode toolbars). Plasma's
@@ -30,7 +30,7 @@ namespace Clients {
                 (ownNoBorder(kwinClient) || !(kwinClient.normalWindow || kwinClient.dialog)));
     }
 
-    // the border windows have of their own while Kiri hides their title bars (ClientWrapper.ownNoBorder), by internalId
+    // the border windows have of their own while Klass hides their title bars (ClientWrapper.ownNoBorder), by internalId
     const ownNoBorders = new Map<string, boolean>();
 
     export function setOwnNoBorder(kwinClient: KwinClient, noBorder: boolean | null) {
@@ -42,7 +42,7 @@ namespace Clients {
         }
     }
 
-    // a title bar that Kiri took away still counts: the window stays what it was
+    // a title bar that Klass took away still counts: the window stays what it was
     function ownNoBorder(kwinClient: KwinClient) {
         return ownNoBorders.get(String(kwinClient.internalId)) ?? kwinClient.noBorder;
     }
@@ -75,17 +75,17 @@ namespace Clients {
             kwinClient.fullScreen && kwinClient.keepAbove && !kwinClient.normalWindow;
     }
 
-    // Plasma's own UI that Kiri never treats as a window: not an app's utility or tool window
+    // Plasma's own UI that Klass never treats as a window: not an app's utility or tool window
     export function isPlasmaUi(kwinClient: KwinClient) {
         return kwinClient.dock || kwinClient.desktopWindow || kwinClient.popupWindow || kwinClient.appletPopup ||
             kwinClient.notification === true || kwinClient.criticalNotification === true || kwinClient.onScreenDisplay === true ||
             isPlasmaShell(kwinClient);
     }
 
-    // the window of Kiri's own settings page (opened by the settings-toggle shortcut): it floats above the strip, centered.
+    // the window of Klass's own settings page (opened by the settings-toggle shortcut): it floats above the strip, centered.
     // kcmshell6 gives a settings page the window class of its plugin (its caption is only "kcmshell6" at first)
-    export function isKiriSettings(kwinClient: KwinClient) {
-        return /^(org\.kde\.)?kcm_kiri$/.test(kwinClient.resourceClass);
+    export function isKlassSettings(kwinClient: KwinClient) {
+        return /^(org\.kde\.)?kcm_klass$/.test(kwinClient.resourceClass);
     }
 
     // a window KWin cannot resize (Wine windows without a resizable frame, fixed-size games) can still be tiled, like

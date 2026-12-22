@@ -27,7 +27,7 @@ int main(int argc, char **argv)
     {
         QFile f(path);
         f.open(QIODevice::WriteOnly);
-        f.write("[Script-kiri]\nkey1_focus_right=none\nkey1_focus_left=Meta+H\n");
+        f.write("[Script-klass]\nkey1_focus_right=none\nkey1_focus_left=Meta+H\n");
     }
     const QByteArray xml = R"(<?xml version="1.0" encoding="UTF-8"?>
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"><group name="">
@@ -38,7 +38,7 @@ int main(int argc, char **argv)
     QBuffer buffer;
     buffer.setData(xml);
     auto config = KSharedConfig::openConfig(path, KConfig::SimpleConfig);
-    KConfigLoader loader(config->group(QStringLiteral("Script-kiri")), &buffer);
+    KConfigLoader loader(config->group(QStringLiteral("Script-klass")), &buffer);
     QWidget page;
     QHash<QString, KKeySequenceWidget *> keys;
     for (const char *name : {"focus_right", "focus_left", "focus_up"}) {
@@ -68,7 +68,7 @@ int main(int argc, char **argv)
     KeyNone::restoreNone(unbound, &loader);
 
     config->reparseConfiguration();
-    const KConfigGroup g = config->group(QStringLiteral("Script-kiri"));
+    const KConfigGroup g = config->group(QStringLiteral("Script-klass"));
     check(g.readEntry("key1_focus_right", QString()) == QLatin1String("none"), "apply keeps none", g.readEntry("key1_focus_right", QString()));
     check(g.readEntry("key1_focus_left", QString()) == QLatin1String("Meta+H"), "apply keeps a key", g.readEntry("key1_focus_left", QString()));
     check(g.readEntry("key1_focus_up", QString()).isEmpty(), "an empty default field stays empty");

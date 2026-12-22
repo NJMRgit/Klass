@@ -1,4 +1,4 @@
-# Rounded Corners: Kiri's folded-in copy of KDE Rounded Corners (ShapeCorners) v0.11.0.r16.
+# Rounded Corners: Klass's folded-in copy of KDE Rounded Corners (ShapeCorners) v0.11.0.r16.
 # The plugin id stays "kwin4_effect_shapecorners" and the config group stays [Round-Corners].
 set(QT_MAJOR_VERSION 6)
 
@@ -51,5 +51,6 @@ list(GET _kwin_ver_list 2 _kwin_ver_patch)
 math(EXPR _kwin_ver_num "(${_kwin_ver_major} << 16) | (${_kwin_ver_minor} << 8) | ${_kwin_ver_patch}")
 target_compile_definitions(kwin4_effect_shapecorners PRIVATE KWIN_PLUGIN_VERSION_NUM=${_kwin_ver_num})
 
-add_subdirectory(kcm)
+# The settings of this effect are embedded in Klass's Appearance tab (effect-cpp/config/EffectPanels.cpp);
+# no separate KDE settings page is installed, so the effect is controlled from Klass only.
 add_subdirectory(shaders)

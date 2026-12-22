@@ -338,7 +338,7 @@ namespace ClientState {
                 ) {
                     // KWin pulls a maximized window back until 100 px of it are in the work area, for one when a
                     // full-screen neighbour gets activated. In the grid it has its place in the strip like any other
-                    // column, and kiri_swipe paints it from where it is, so it jumped when a swipe settled
+                    // column, and klass_swipe paints it from where it is, so it jumped when a swipe settled
                     const moved = client.getMovedByKwinFrom(newGeometry, oldGeometry);
                     if (moved !== null && moved.onlyMoved && isOnShownDesktop(kwinClient)) {
                         client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
@@ -359,7 +359,7 @@ namespace ClientState {
                     }
                     const moved = kwinClient.move ? null : client.getMovedByKwinFrom(newGeometry, oldGeometry);
                     if (moved !== null) {
-                        // the position is not Kiri's: put the window back
+                        // the position is not Klass's: put the window back
                         if (isOnShownDesktop(kwinClient)) {
                             client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
                         } else {
@@ -473,7 +473,7 @@ namespace ClientState {
             return Workspace.clientArea(ClientAreaOption.MaximizeArea, client.kwinClient.output, Clients.getKwinDesktopApprox(client.kwinClient));
         }
 
-        // maximized when it was tiled (Kiri un-maximizes tiled windows; Plasma mode maximizes it again)
+        // maximized when it was tiled (Klass un-maximizes tiled windows; Plasma mode maximizes it again)
         private static wasMaximized(client: ClientWrapper, area: QmlRect) {
             const kwinClient = client.kwinClient;
             if (kwinClient.fullScreen || kwinClient.tile !== null || !kwinClient.maximizable) {
@@ -531,7 +531,7 @@ namespace ClientState {
 
             if (client.kwinClient.tile !== null) {
                 client.setMaximize(false, true); // disable quick tile mode
-                client.kwinClient.tile = null; // a window that Plasma quick-tiled before Kiri started joins the layout
+                client.kwinClient.tile = null; // a window that Plasma quick-tiled before Klass started joins the layout
             }
             client.setMaximize(false, false);
         }

@@ -2,7 +2,7 @@
 // going forwards (presets do not loop back to the smallest) and goes to the last preset backwards; resetting the height
 // keeps it
 {
-    function setup(how: "kiri" | "kwin") {
+    function setup(how: "klass" | "kwin") {
         const config = getDefaultConfig();
         config.tileMaximized = true;
         config.presetWidths = "30%, 50%, 70%";
@@ -10,7 +10,7 @@
         const env = init(config);
         const [a, b] = env.workspaceMock.createClientsWithWidths(300, 300);
         env.workspaceMock.activeWindow = a;
-        if (how === "kiri") {
+        if (how === "klass") {
             env.qtMock.fireShortcut("column-width-maximize");
             Assert.equal(a.getActualFrameGeometry().width, tilingArea.width);
         } else {
@@ -22,7 +22,7 @@
 
     const width = (pct: number) => Math.floor((tilingArea.width + getDefaultConfig().gapsInnerHorizontal) * pct / 100 - getDefaultConfig().gapsInnerHorizontal);
 
-    for (const how of ["kiri", "kwin"] as const) {
+    for (const how of ["klass", "kwin"] as const) {
         tests.register(`Preset width on a maximized column does not loop to the first preset (${how})`, 5, () => {
             const { qtMock, a } = setup(how);
             qtMock.fireShortcut("cycle-preset-widths");

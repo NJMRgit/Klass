@@ -14,14 +14,14 @@
 
 #include "ListEditorCommon.h"
 
-namespace KiriRuleEditors
+namespace KlassRuleEditors
 {
 
-using KiriListEditor::RowFrame;
+using KlassListEditor::RowFrame;
 
 inline QString tr(const char *s)
 {
-    return QCoreApplication::translate("KiriRuleEditors", s);
+    return QCoreApplication::translate("KlassRuleEditors", s);
 }
 
 class ClassRow : public RowFrame
@@ -35,7 +35,7 @@ public:
     }
 };
 
-class ClassListEditor : public KiriListEditor::ListEditorBase
+class ClassListEditor : public KlassListEditor::ListEditorBase
 {
 public:
     explicit ClassListEditor(QPlainTextEdit *text, const QString &note, QWidget *parent = nullptr)
@@ -157,7 +157,7 @@ inline Width parseWidth(const QString &text)
     return out;
 }
 
-class ColumnWidthEditor : public KiriListEditor::ListEditorBase
+class ColumnWidthEditor : public KlassListEditor::ListEditorBase
 {
 public:
     explicit ColumnWidthEditor(QPlainTextEdit *text, QWidget *parent = nullptr)
@@ -313,7 +313,7 @@ private:
     }
 };
 
-// the names of namedDesktops and desktopBindNames: a JSON array of strings like ["web", "chat"], in this order (Kiri's
+// the names of namedDesktops and desktopBindNames: a JSON array of strings like ["web", "chat"], in this order (Klass's
 // DynamicDesktops.parseNames also takes a bare comma-separated list, and drops blanks and repeats)
 class NameRow : public RowFrame
 {
@@ -328,7 +328,7 @@ public:
     }
 };
 
-class NameListEditor : public KiriListEditor::ListEditorBase
+class NameListEditor : public KlassListEditor::ListEditorBase
 {
 public:
     explicit NameListEditor(QWidget *text, const QString &note, bool ordered, QWidget *parent = nullptr)
@@ -463,4 +463,4 @@ private:
     bool m_ordered;
 };
 
-} // namespace KiriRuleEditors
+} // namespace KlassRuleEditors

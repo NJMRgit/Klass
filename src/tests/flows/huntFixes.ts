@@ -4,7 +4,7 @@ tests.register("Hunt: a tail move takes the columns from the focused one to the 
     const { qtMock, workspaceMock, world } = init(getDefaultConfig());
     const clients = workspaceMock.createClientsWithWidths(300, 300, 300, 300);
     workspaceMock.activeWindow = clients[1];
-    // every column that moves makes KWin and Kiri touch the windows again; the walk must not follow the list it changes
+    // every column that moves makes KWin and Klass touch the windows again; the walk must not follow the list it changes
     const original = Column.prototype.moveToGrid;
     let calls = 0;
     Column.prototype.moveToGrid = function (this: Column, ...args: [Grid, Column | null]) {
@@ -126,7 +126,7 @@ tests.register("Hunt: a held slot of a closed window ends with the focus and the
         const desktop = dm.getCurrentDesktop()!;
         const focused = desktop.grid.getLastFocusedColumn()!;
         Assert.assert(active !== null && cm.findTiledWindow(active)!.column === focused, {
-            message: "the column Kiri thinks is focused is the one of KWin's active window",
+            message: "the column Klass thinks is focused is the one of KWin's active window",
         });
         const range = desktop.getCurrentVisibleRange();
         Assert.assert(focused.getLeft() >= range.getLeft() && focused.getRight() <= range.getRight(), { message: "and it is in view" });

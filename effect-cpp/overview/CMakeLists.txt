@@ -1,17 +1,17 @@
 find_package(Qt6 REQUIRED COMPONENTS Quick Qml)
 
-kcoreaddons_add_plugin(kiri_overview
+kcoreaddons_add_plugin(klass_overview
     SOURCES OverviewEffect.h OverviewEffect.cpp main.cpp
     INSTALL_NAMESPACE "kwin/effects/plugins")
 
-qt_add_resources(kiri_overview kiri_overview_qml
-    PREFIX "/kiri/overview"
+qt_add_resources(klass_overview klass_overview_qml
+    PREFIX "/klass/overview"
     FILES qml/Main.qml qml/tile.frag.qsb qml/kawase_down.frag.qsb qml/kawase_up.frag.qsb qml/dst.frag.qsb qml/pad.frag.qsb qml/shadow.frag.qsb qml/desk.frag.qsb)
 
-target_include_directories(kiri_overview PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common)
-target_link_libraries(kiri_overview PRIVATE
+target_include_directories(klass_overview PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common)
+target_link_libraries(klass_overview PRIVATE
     KWin::kwin
-    ${KIRI_MODIFIER_ONLY_LIBS}
+    ${KLASS_MODIFIER_ONLY_LIBS}
     KF6::ConfigCore
     KF6::ConfigGui
     KF6::CoreAddons

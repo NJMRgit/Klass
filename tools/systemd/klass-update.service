@@ -1,0 +1,7 @@
+[Unit]
+Description=Check for a new Klass release
+
+[Service]
+Type=oneshot
+Environment=KLASS_UPDATE_BG=1
+ExecStart=%h/.local/bin/klass-update check

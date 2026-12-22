@@ -1,7 +1,7 @@
 /*
-    Kiri's own copy of its settings ([Script-kiri] in kwinrc) in ~/.config/kiri-settings-backup (KConfig format).
+    Klass's own copy of its settings ([Script-klass] in kwinrc) in ~/.config/klass-settings-backup (KConfig format).
     System Settings > KWin Scripts deletes the whole group when a script of that name is removed (also the one from the
-    KDE Store); install.sh puts the backup back when kwinrc has no Kiri settings at all.
+    KDE Store); install.sh puts the backup back when kwinrc has no Klass settings at all.
     An empty group never replaces the backup. A deliberate reset in the settings page calls clear().
     License: GPL-3.0-or-later.
 */
@@ -20,22 +20,22 @@ namespace SettingsBackup
 
 inline QString path()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kiri-settings-backup");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/klass-settings-backup");
 }
 
 // copies the group to the backup when it has keys and differs from the backup
 inline void syncFrom(const KConfig &rc)
 {
-    const QMap<QString, QString> now = rc.group(QStringLiteral("Script-kiri")).entryMap();
+    const QMap<QString, QString> now = rc.group(QStringLiteral("Script-klass")).entryMap();
     if (now.isEmpty()) {
         return;
     }
     KConfig backup(path(), KConfig::SimpleConfig);
-    if (backup.group(QStringLiteral("Script-kiri")).entryMap() == now) {
+    if (backup.group(QStringLiteral("Script-klass")).entryMap() == now) {
         return;
     }
-    backup.deleteGroup(QStringLiteral("Script-kiri"));
-    KConfigGroup out = backup.group(QStringLiteral("Script-kiri"));
+    backup.deleteGroup(QStringLiteral("Script-klass"));
+    KConfigGroup out = backup.group(QStringLiteral("Script-klass"));
     for (auto it = now.cbegin(); it != now.cend(); ++it) {
         out.writeEntry(it.key(), it.value());
     }

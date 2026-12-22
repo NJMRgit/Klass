@@ -18,11 +18,11 @@ Item {
     property string launcher: ""
     property rect screenRect: Qt.rect(0, 0, 1280, 720)
 
-    // kirirc is Kiri's own file (see HotkeyOverlay); "askedFor" is the version the popup was last shown for
+    // klassrc is Klass's own file (see HotkeyOverlay); "askedFor" is the version the popup was last shown for
     QC.Settings {
         id: store
         category: "LightInstall"
-        location: QC.StandardPaths.writableLocation(QC.StandardPaths.GenericConfigLocation) + "/kirirc"
+        location: QC.StandardPaths.writableLocation(QC.StandardPaths.GenericConfigLocation) + "/klassrc"
         property bool dontAsk: false
         property string askedFor: ""
     }
@@ -79,7 +79,7 @@ Item {
                     offer.open();
                 }
             } else {
-                console.log("Kiri: install-full.sh launch finished with " + data["exit code"] + " " + out);
+                console.log("Klass: install-full.sh launch finished with " + data["exit code"] + " " + out);
             }
         }
     }
@@ -88,7 +88,7 @@ Item {
     // installFullRequest in kwinrc when Apply is pressed. The script notes its value when it starts, and every time kwinrc
     // changes (main.qml) it looks again: another value is a press of the button. Works also after the popup was dismissed
     // for good, and nothing runs before the button is pressed.
-    readonly property string requestRead: "kreadconfig6 --file kwinrc --group Script-kiri --key installFullRequest --default false"
+    readonly property string requestRead: "kreadconfig6 --file kwinrc --group Script-klass --key installFullRequest --default false"
     property string lastRequest: ""
 
     function checkRequest() {
@@ -117,7 +117,7 @@ Item {
 
     PlasmaCore.Dialog {
         id: dialog
-        title: "kiri-light-install"
+        title: "klass-light-install"
         flags: Qt.Popup | Qt.FramelessWindowHint
         location: PlasmaCore.Types.Floating
         visible: false
@@ -147,8 +147,8 @@ Item {
                 Kirigami.Heading {
                     level: 3
                     font.weight: Font.Bold
-                    // i18n: the title of the popup in the KDE Store version of Kiri
-                    text: i18nd("kiri", "This is the light version of Kiri")
+                    // i18n: the title of the popup in the KDE Store version of Klass
+                    text: i18nd("klass", "This is the light version of Klass")
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -157,7 +157,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     // i18n: the popup of the KDE Store version; the full version has these effects, built for the user's KWin
-                    text: i18nd("kiri", "It has no overview, no touchpad gestures and no window decorations (focus ring, borders, rounded corners). The full version adds them.")
+                    text: i18nd("klass", "It has no overview, no touchpad gestures and no window decorations (focus ring, borders, rounded corners). The full version adds them.")
                 }
 
                 PlasmaComponents3.Label {
@@ -165,7 +165,7 @@ Item {
                     wrapMode: Text.WordWrap
                     opacity: 0.7
                     // i18n: the popup of the KDE Store version; %1 is a version number such as 1.3. A terminal opens, so the user sees every step
-                    text: i18nd("kiri", "A terminal opens that downloads Kiri %1 from GitHub, checks it and runs its installer.", offer.version)
+                    text: i18nd("klass", "A terminal opens that downloads Klass %1 from GitHub, checks it and runs its installer.", offer.version)
                 }
 
                 Row {
@@ -174,18 +174,18 @@ Item {
 
                     PlasmaComponents3.Button {
                         // i18n: a button of the popup of the KDE Store version: install the full version now
-                        text: i18nd("kiri", "Install full version")
+                        text: i18nd("klass", "Install full version")
                         highlighted: true
                         onClicked: offer.installFull()
                     }
                     PlasmaComponents3.Button {
                         // i18n: a button of the popup of the KDE Store version: close it, it comes back with the next version
-                        text: i18nd("kiri", "Not now")
+                        text: i18nd("klass", "Not now")
                         onClicked: offer.close()
                     }
                     PlasmaComponents3.Button {
                         // i18n: a button of the popup of the KDE Store version: never show it again
-                        text: i18nd("kiri", "Don't ask again")
+                        text: i18nd("klass", "Don't ask again")
                         onClicked: offer.dismissForever()
                     }
                 }

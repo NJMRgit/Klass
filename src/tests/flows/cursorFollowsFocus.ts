@@ -150,7 +150,7 @@ tests.register("Cursor follows focus: the window that gets the focus on a close"
     workspaceMock.removeWindow(client2);
     const active = workspaceMock.activeWindow as MockKwinClient;
     Assert.assert(active !== null && active !== client2, { message: "focus passed on" });
-    // (the mock settles the frames a few pixels apart from where Kiri put them)
+    // (the mock settles the frames a few pixels apart from where Klass put them)
     const f = active.getActualFrameGeometry();
     Assert.assert(Math.abs(Workspace.cursorPos.x - (f.x + f.width / 2)) < 60 && Math.abs(Workspace.cursorPos.y - (f.y + f.height / 2)) < 60, { message: "the pointer goes to the window that got the focus" });
 });
@@ -175,7 +175,7 @@ tests.register("Cursor follows focus: the warp goes to the visible part of a win
 });
 
 // Zoom (X11): a tiled main window with a modal dialog; KWin hands every activation of the main window to the dialog.
-// Kiri used to give the focus back to the main window (the pointer had been warped to it) and KWin hung in that loop.
+// Klass used to give the focus back to the main window (the pointer had been warped to it) and KWin hung in that loop.
 tests.register("Cursor follows focus: a modal dialog that takes the focus back does not start a loop", 1, () => {
     const config = getDefaultConfig();
     config.cursorFollowsFocus = true;

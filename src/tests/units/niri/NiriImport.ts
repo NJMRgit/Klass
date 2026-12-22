@@ -43,7 +43,7 @@ tests.register("NiriImport", 1, () => {
     Assert.equal(NiriImport.parseColor("rgb(255 0 0)"), "#ff0000");
     Assert.equal(NiriImport.parseColor("hsl(120, 100%, 50%)"), "#00ff00");
     Assert.equal(NiriImport.parseColor("red"), "#ff0000");
-    Assert.equal(NiriImport.parseColor("rgb(300 0 0 / 0.5)"), "#ff000080"); // clamped; tools/niri2kiri.py must agree
+    Assert.equal(NiriImport.parseColor("rgb(300 0 0 / 0.5)"), "#ff000080"); // clamped; tools/niri2klass.py must agree
     Assert.equal(NiriImport.parseColor("nonsense"), undefined);
 
 
@@ -139,7 +139,7 @@ tests.register("NiriImport", 1, () => {
     Assert.equal(result.skipped.length, 2); // spawn, touchpad scroll
     Assert.assert(result.skipped.every(line => line.includes(": ")), { message: "each skipped line has a reason" });
 
-    // apply(): niri on top of the settings, keys typed in Kiri win
+    // apply(): niri on top of the settings, keys typed in Klass win
     const config = getDefaultConfig();
     config.niriConfigEnabled = true;
     config.niriConfig = "layout { gaps 3 }\nbinds { Mod+H { focus-column-left; } Mod+J { focus-column-right; } }";

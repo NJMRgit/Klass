@@ -161,5 +161,7 @@ interface Config {
     hotkeyOverlayEntries: string;
     niriConfigEnabled: boolean;
     niriConfig: string;
+    themeTabEnabled: boolean;
+    themeTabFirst: boolean;
     shortcutKeys: Record<string, string[]>;
 }

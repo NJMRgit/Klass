@@ -442,7 +442,7 @@ tests.register("Resize keeps the windows of a column aligned", 6, () => {
         bottom.interactiveMoveResizeStepped.fire(requested);
         const t = top.getActualFrameGeometry();
         const b = bottom.getActualFrameGeometry();
-        // where the dragged window is painted: KWin owns its frame, Kiri tells the effect where the layout has it
+        // where the dragged window is painted: KWin owns its frame, Klass tells the effect where the layout has it
         const painted = visualPositions.get(String(bottom.internalId));
         const bx = painted !== undefined ? painted[0] : b.x;
         Assert.equal(t.width, b.width, { message: "the windows of the column are as wide as each other" });

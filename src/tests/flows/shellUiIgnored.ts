@@ -1,5 +1,5 @@
-// Plasma's own windows (panel settings, edit mode toolbars) are never windows for Kiri's keys, grid or overview
-tests.register("Plasma's own windows ignore Kiri's window keys", 1, () => {
+// Plasma's own windows (panel settings, edit mode toolbars) are never windows for Klass's keys, grid or overview
+tests.register("Plasma's own windows ignore Klass's window keys", 1, () => {
     const keys = [
         "window-toggle-floating", "window-move-left", "window-move-right", "window-move-up", "window-move-down",
         "window-move-to-next-desktop", "window-move-to-floating", "window-move-to-tiling", "grid-scroll-focused",
@@ -78,7 +78,7 @@ tests.register("An app's utility window still toggles and moves like before", 1,
 
 tests.register("A Plasma settings window with a title bar floats like any window", 1, () => {
     for (const hideTitlebars of [false, true]) {
-    // with hidden title bars the tiled window has noBorder set by Kiri, which must not make it Plasma's shell
+    // with hidden title bars the tiled window has noBorder set by Klass, which must not make it Plasma's shell
         const { qtMock, workspaceMock, world } = init({ ...getDefaultConfig(), hideTitlebars: hideTitlebars });
         workspaceMock.createClients(1);
         for (const resourceClass of ["org.kde.plasmashell", "plasmashell"]) {

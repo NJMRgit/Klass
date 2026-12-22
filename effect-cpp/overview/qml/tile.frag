@@ -1,6 +1,6 @@
 #version 440
 // The tile shader: corner mask, blurred wallpaper behind the window and the rounded-corners outline.
-// tile.frag.qsb is built from it, so building Kiri needs no Qt ShaderTools:
+// tile.frag.qsb is built from it, so building Klass needs no Qt ShaderTools:
 //   qsb --qt6 --qsbversion 64 -o tile.frag.qsb tile.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -16,7 +16,7 @@ layout(std140, binding = 0) uniform buf {
     // (the decoration's, in the thumbnail's texture) is drawn around it
     vec2 pad;
     vec2 itemSize;
-    // 1 when that shadow is drawn, and the decoration's outline width in tile px (see kiri_corners_core.frag)
+    // 1 when that shadow is drawn, and the decoration's outline width in tile px (see klass_corners_core.frag)
     float nativeShadow;
     float outlineWidth;
     // 1 when the blurred wallpaper shows behind the window; its rect is where this tile is in that texture (0..1)
@@ -264,7 +264,7 @@ vec3 glassLook(vec3 c, vec2 p, float sd)
     return clamp(c, 0.0, 1.0);
 }
 
-// the window's own shadow around the rounded frame, as kiri_corners_core.frag reshapes it: what lies outside the rounded
+// the window's own shadow around the rounded frame, as klass_corners_core.frag reshapes it: what lies outside the rounded
 // shape is the profile a straight edge has at that distance (taken past the outline), so the shadow wraps the corner
 vec4 shadowAt(vec2 p, float dist)
 {

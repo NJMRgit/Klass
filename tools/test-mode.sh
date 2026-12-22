@@ -1,37 +1,37 @@
 #!/bin/sh
-# Test of install.sh, kiri-mode and uninstall.sh against a nested kwin_wayland --virtual with a throwaway HOME.
+# Test of install.sh, klass-mode and uninstall.sh against a nested kwin_wayland --virtual with a throwaway HOME.
 # Run it inside a container that has KWin, cmake and the KWin headers, with the repository copied to /m:
 #   podman cp . ksr-kdelinux:/m; podman exec ksr-kdelinux sh /m/tools/test-mode.sh [/m]
-# KIRI_SHARD=1|2|3 runs only the groups the map below gives to that shard (all of them when unset); tools/test-mode-par.sh runs the
+# KLASS_SHARD=1|2|3 runs only the groups the map below gives to that shard (all of them when unset); tools/test-mode-par.sh runs the
 # three in parallel containers. Every shard does the same setup (KWin, install, the windows); function definitions are always read.
-# KIRI_SHARD_MAP="group=shard ..." overrides the map. KIRI_SEED_ONLY=1 only builds the effects into $repo/.kiri-build-seed, which the
-# shards then start from (KIRI_BUILD_SEED, a hook of install.sh) so they do not compile three times.
-shard_map=${KIRI_SHARD_MAP:-"cli=1 modes=1 gest=1 prev=1 blur=1 warm=1 tabs=1 tail=1 drag=2 ring=2 fs=2 gtime=2 anim=3 out=3 post=3"}
+# KLASS_SHARD_MAP="group=shard ..." overrides the map. KLASS_SEED_ONLY=1 only builds the effects into $repo/.klass-build-seed, which the
+# shards then start from (KLASS_BUILD_SEED, a hook of install.sh) so they do not compile three times.
+shard_map=${KLASS_SHARD_MAP:-"cli=1 modes=1 gest=1 prev=1 blur=1 warm=1 tabs=1 tail=1 drag=2 ring=2 fs=2 gtime=2 anim=3 out=3 post=3"}
 GON=1 cur_grp= grp_t0=0
 grp() { # NAME: a group of sections starts here; GON says whether this shard runs it
     _now=$(date +%s)
     if [ -n "$cur_grp" ] && [ "$GON" = 1 ]; then echo "## time $cur_grp $((_now - grp_t0)) s"; fi
     cur_grp=$1 grp_t0=$_now GON=1
-    [ -n "$KIRI_SHARD" ] || return 0
+    [ -n "$KLASS_SHARD" ] || return 0
     case $1 in setup|winsetup) return 0 ;; esac
     GON=0
-    for _e in $shard_map; do [ "${_e%%=*}" = "$1" ] && [ "${_e#*=}" = "$KIRI_SHARD" ] && GON=1; done
+    for _e in $shard_map; do [ "${_e%%=*}" = "$1" ] && [ "${_e#*=}" = "$KLASS_SHARD" ] && GON=1; done
     if [ "$GON" = 1 ] && command -v "prep_$1" >/dev/null 2>&1; then "prep_$1"; fi
     return 0
 }
 repo=${1:-/m}
-[ -n "$KIRI_TEST_INNER" ] || exec env KIRI_TEST_INNER=1 dbus-run-session sh "$0" "$@"
-export XDG_RUNTIME_DIR=/tmp/xdg-kiri-mode HOME=/tmp/kiri-mode-home
-export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=offscreen KIRI_OPEN_TRACE=1 QT_FORCE_STDERR_LOGGING=1
+[ -n "$KLASS_TEST_INNER" ] || exec env KLASS_TEST_INNER=1 dbus-run-session sh "$0" "$@"
+export XDG_RUNTIME_DIR=/tmp/xdg-klass-mode HOME=/tmp/klass-mode-home
+export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=offscreen KLASS_OPEN_TRACE=1 QT_FORCE_STDERR_LOGGING=1
 export PATH=$HOME/.local/bin:/usr/sbin:/usr/bin:/bin
 rm -rf "$XDG_RUNTIME_DIR" "$HOME"
 mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config"
 chmod 700 "$XDG_RUNTIME_DIR"
 fail=0 okc=0
 # timing checks in shards: shard 1 holds the others (at their next check) while it measures, /sync is shared by the shard containers of one image
-hold_others() { [ -n "$KIRI_SHARD" ] && [ -d /sync ] && { date +%s >/sync/hold; sleep 8; }; return 0; }
+hold_others() { [ -n "$KLASS_SHARD" ] && [ -d /sync ] && { date +%s >/sync/hold; sleep 8; }; return 0; }
 release_others() { rm -f /sync/hold 2>/dev/null; return 0; }
-wait_hold() { [ "$KIRI_SHARD" != 1 ] && [ -e /sync/hold ] || return 0; for _h in $(seq 1 60); do [ -e /sync/hold ] || return 0; sleep 1; done; }
+wait_hold() { [ "$KLASS_SHARD" != 1 ] && [ -e /sync/hold ] || return 0; for _h in $(seq 1 60); do [ -e /sync/hold ] || return 0; sleep 1; done; }
 check() { # description condition-command...
     wait_hold
     desc=$1; shift
@@ -41,7 +41,7 @@ rk() { kreadconfig6 --file kwinrc --group "$1" --key "$2"; }
 loaded() { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded "$1"; }
 is_loaded() { [ "$(loaded "$1")" = true ]; }
 not_loaded() { [ "$(loaded "$1")" != true ]; }
-script_on() { [ "$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded kiri)" = true ]; }
+script_on() { [ "$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded klass)" = true ]; }
 script_off() { ! script_on; }
 eq() { [ "$1" = "$2" ] || { echo "   got [$1] want [$2]" >&2; false; }; }
 diff_show() { diff "$@" >&2; }
@@ -49,13 +49,13 @@ dump() { for g in Plugins Windows Desktops; do awk -v g="[$g]" '/^\[/ { on = ($0
 # KWin's live options (what edge tiling and snapping really use), read by a script that calls a D-Bus method nobody serves
 live_opts() {
     cat >"$HOME/opts.js" <<'JS'
-callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "OPT tiling=" + options.electricBorderTiling + " max=" + options.electricBorderMaximize + " border=" + options.borderSnapZone + " win=" + options.windowSnapZone + " center=" + options.centerSnapZone);
-callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "kiri-optprobe");
+callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "OPT tiling=" + options.electricBorderTiling + " max=" + options.electricBorderMaximize + " border=" + options.borderSnapZone + " win=" + options.windowSnapZone + " center=" + options.centerSnapZone);
+callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "klass-optprobe");
 JS
-    timeout 6 dbus-monitor "interface='org.kiri.Probe'" >"$HOME/opts.out" 2>&1 &
+    timeout 6 dbus-monitor "interface='org.klass.Probe'" >"$HOME/opts.out" 2>&1 &
     sleep 1
-    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri-optprobe >/dev/null 2>&1
-    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/opts.js" kiri-optprobe)
+    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass-optprobe >/dev/null 2>&1
+    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/opts.js" klass-optprobe)
     qdbus6 org.kde.KWin /Scripting/Script$_id org.kde.kwin.Script.run >/dev/null
     sleep 1.5
     grep -o 'OPT.*' "$HOME/opts.out" | tr -d '"' | tail -1
@@ -63,11 +63,11 @@ JS
 }
 wait_effect() { for _ in $(seq 1 30); do is_loaded "$1" && return 0; sleep 0.5; done; return 1; }
 
-# the user's Plasma settings before Kiri: wrap-around on, focus under mouse, fade chosen, one row of three desktops
+# the user's Plasma settings before Klass: wrap-around on, focus under mouse, fade chosen, one row of three desktops
 w() { kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"; }
 w Windows FocusPolicy FocusUnderMouse; w Windows RollOverDesktops true
 w Desktops Number 3; w Desktops Rows 1; w Plugins fadeEnabled true
-w Windows BorderSnapZone 15; w Script-kiri focusFollowsMouse true
+w Windows BorderSnapZone 15; w Script-klass focusFollowsMouse true
 dump >"$HOME/before.txt"
 
 start_kwin() {
@@ -78,7 +78,7 @@ start_kwin() {
 }
 stop_kwin() { kill "$(cat "$HOME/kwin.pid")" 2>/dev/null; sleep 2; }
 # the new login install.sh asks for: Plasma's env script sets QT_PLUGIN_PATH to the effects under ~/.local, then KWin starts again
-relogin() { envsh=$HOME/.config/plasma-workspace/env/kiri.sh; [ -f "$envsh" ] && . "$envsh"; stop_kwin; start_kwin; }
+relogin() { envsh=$HOME/.config/plasma-workspace/env/klass.sh; [ -f "$envsh" ] && . "$envsh"; stop_kwin; start_kwin; }
 
 
 start_kwin
@@ -86,27 +86,27 @@ grp setup
 if [ "$GON" = 1 ]; then
 echo "-- install"
 datadir=${XDG_DATA_HOME:-$HOME/.local/share}
-[ -z "$KIRI_SEED_ONLY" ] && [ -z "$KIRI_BUILD_SEED" ] && [ -d "$repo/.kiri-build-seed" ] && export KIRI_BUILD_SEED=$repo/.kiri-build-seed
+[ -z "$KLASS_SEED_ONLY" ] && [ -z "$KLASS_BUILD_SEED" ] && [ -d "$repo/.klass-build-seed" ] && export KLASS_BUILD_SEED=$repo/.klass-build-seed
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install.log" 2>&1); tail -3 "$HOME/install.log"
-if [ -n "$KIRI_SEED_ONLY" ]; then rm -rf "$repo/.kiri-build-seed"; cp -a "$HOME/.cache/kiri-build" "$repo/.kiri-build-seed"; stop_kwin; echo "seed: built"; exit 0; fi
+if [ -n "$KLASS_SEED_ONLY" ]; then rm -rf "$repo/.klass-build-seed"; cp -a "$HOME/.cache/klass-build" "$repo/.klass-build-seed"; stop_kwin; echo "seed: built"; exit 0; fi
 relogin
 sleep 3
 fi
 grp cli
 if [ "$GON" = 1 ]; then
-check "install: kiri-mode installed" test -x "$HOME/.local/bin/kiri-mode"
+check "install: klass-mode installed" test -x "$HOME/.local/bin/klass-mode"
 # an atomic image that ships the headers of its own KWin (KDE Linux) builds on the host: no toolbox (whose Arch KWin differs from the
 # git KWin it runs, so the effects would never load), and the effects in the build tree are for exactly the running KWin
 case " $(. /etc/os-release; echo "$ID") " in *" kde-linux "*)
     check "install (KDE Linux): built on the host, not in a toolbox container" sh -c '! grep -q "container named" "$HOME/install.log" && grep -q "Built and installed the compiled effects" "$HOME/install.log"'
-    check "install (KDE Linux): effects recorded for the running KWin" eq "$(cat "$HOME/.local/share/kiri/kwin-version")" "$(kwin_wayland --version | sed -n 's/^kwin[a-z_]* //p')" ;;
+    check "install (KDE Linux): effects recorded for the running KWin" eq "$(cat "$HOME/.local/share/klass/kwin-version")" "$(kwin_wayland --version | sed -n 's/^kwin[a-z_]* //p')" ;;
 esac
-check "install: ~/.local/bin in the session PATH" grep -qx "PATH=$HOME/.local/bin\${PATH:+:\$PATH}" "$HOME/.config/environment.d/kiri-path.conf"
-check "install: PATH env script adds ~/.local/bin once" eq "$(PATH=/usr/bin:$HOME/.local/bin sh -c ". $HOME/.config/plasma-workspace/env/kiri-path.sh; echo \$PATH")$(PATH=/usr/bin sh -c ". $HOME/.config/plasma-workspace/env/kiri-path.sh; echo \$PATH")" "/usr/bin:$HOME/.local/bin$HOME/.local/bin:/usr/bin"
-check "install: automatic updates on by default" test ! -e "$HOME/.local/share/kiri/updates-off"
-check "install: desktop file has the shortcut" grep -q "X-KDE-Shortcuts=Meta+Ctrl+Shift+K" "$HOME/.local/share/applications/kiri-mode.desktop"
+check "install: ~/.local/bin in the session PATH" grep -qx "PATH=$HOME/.local/bin\${PATH:+:\$PATH}" "$HOME/.config/environment.d/klass-path.conf"
+check "install: PATH env script adds ~/.local/bin once" eq "$(PATH=/usr/bin:$HOME/.local/bin sh -c ". $HOME/.config/plasma-workspace/env/klass-path.sh; echo \$PATH")$(PATH=/usr/bin sh -c ". $HOME/.config/plasma-workspace/env/klass-path.sh; echo \$PATH")" "/usr/bin:$HOME/.local/bin$HOME/.local/bin:/usr/bin"
+check "install: automatic updates on by default" test ! -e "$HOME/.local/share/klass/updates-off"
+check "install: desktop file has the shortcut" grep -q "X-KDE-Shortcuts=Meta+Ctrl+Shift+K" "$HOME/.local/share/applications/klass-mode.desktop"
 check "install: kwinrc does not switch Plasma effects off" eq "$(rk Plugins fadeEnabled)$(rk Plugins slideEnabled)" true
-check "install: kiri effects not enabled in kwinrc" eq "$(rk Plugins kiri_motionEnabled)" ""
+check "install: klass effects not enabled in kwinrc" eq "$(rk Plugins klass_motionEnabled)" ""
 
 fi
 rc_is() { want=$1; shift; "$@" >/dev/null 2>&1; [ $? = "$want" ]; }
@@ -115,7 +115,7 @@ stderr_has() { pat=$1; shift; "$@" 2>&1 >/dev/null | grep -q -- "$pat"; }
 stderr_empty() { [ -z "$("$@" 2>&1 >/dev/null)" ]; }
 if [ "$GON" = 1 ]; then
 echo "-- command line of the three tools: help, version, errors, completions, man pages"
-for t in kiri-mode kiri-update niri2kiri; do
+for t in klass-mode klass-update niri2klass; do
     check "$t: -h exits 0 and prints Usage on stdout" sh -c "$t -h | grep -q '^Usage: $t'"
     check "$t: --help exits 0, stdout only" rc_is 0 "$t" --help
     check "$t: --help prints nothing on stderr" stderr_empty "$t" --help
@@ -128,7 +128,7 @@ for t in kiri-mode kiri-update niri2kiri; do
     check "$t: unknown option gives the Try line" stderr_has "^Try '$t --help' for more information" "$t" --foo
     check "$t: nothing on stdout for an error" sh -c "[ -z \"\$($t --foo 2>/dev/null)\" ]"
 done
-for t in kiri-mode kiri-update; do
+for t in klass-mode klass-update; do
     check "$t: no command exits 2" rc_is 2 "$t"
     check "$t: unknown command exits 2" rc_is 2 "$t" frobnicate
     check "$t: unknown command message" stderr_has "unknown command 'frobnicate'" "$t" frobnicate
@@ -145,80 +145,80 @@ for t in kiri-mode kiri-update; do
     check "$t: completion needs a shell (exit 2)" rc_is 2 "$t" completion
     check "$t: completion rejects an unknown shell (exit 2)" rc_is 2 "$t" completion tcsh
 done
-for t in kiri-update; do
-    for c in check install kwin enable disable status log support completion help; do
+for t in klass-update; do
+    for c in check install kwin enable disable status log completion help; do
         check "$t: $c --help exits 0" sh -c "$t $c --help | grep -q '^Usage: $t'"
     done
 done
-for c in kiri plasma toggle status export import completion help; do
-    check "kiri-mode: $c --help exits 0" sh -c "kiri-mode $c --help | grep -q '^Usage: kiri-mode'"
+for c in klass plasma toggle status export import completion help; do
+    check "klass-mode: $c --help exits 0" sh -c "klass-mode $c --help | grep -q '^Usage: klass-mode'"
 done
-echo "-- kiri-mode export / import"
+echo "-- klass-mode export / import"
 io=$HOME/io; mkdir -p "$io"; datadir=${XDG_DATA_HOME:-$HOME/.local/share}
-w Script-kiri animationsSlowdown 2.5; w Script-kiri key1_overview Meta+Tab; w Script-kiri tiledDesktopsRegex 'a\d b'
+w Script-klass animationsSlowdown 2.5; w Script-klass key1_overview Meta+Tab; w Script-klass tiledDesktopsRegex 'a\d b'
 w Script-karousel gapsOuterTop 17; w Script-karousel stackOffsetX 9; w Script-karousel stackColumnsByDefault true
-kiri-mode export "$io/a.conf" >"$io/out.txt" 2>&1
+klass-mode export "$io/a.conf" >"$io/out.txt" 2>&1
 check "export: says where it wrote and how many" grep -q "^Exported [0-9][0-9]* settings to $io/a.conf" "$io/out.txt"
-check "export: header comment" sh -c "head -1 '$io/a.conf' | grep -q '^# Kiri settings, [0-9-]*, kiri-mode import FILE to restore'"
+check "export: header comment" sh -c "head -1 '$io/a.conf' | grep -q '^# Klass settings, [0-9-]*, klass-mode import FILE to restore'"
 check "export: key=value lines" grep -qx "animationsSlowdown=2.5" "$io/a.conf"
 check "export: shortcut keys included" grep -qx "key1_overview=Meta+Tab" "$io/a.conf"
 check "export: no group header" sh -c "! grep -q '^\[' '$io/a.conf'"
-check "export: to stdout, note on stderr" sh -c "kiri-mode export 2>'$io/err.txt' >'$io/b.conf'; grep -q '^kiri-mode: exported [0-9]* settings' '$io/err.txt' && ! grep -q exported '$io/b.conf' && grep -qx 'animationsSlowdown=2.5' '$io/b.conf'"
+check "export: to stdout, note on stderr" sh -c "klass-mode export 2>'$io/err.txt' >'$io/b.conf'; grep -q '^klass-mode: exported [0-9]* settings' '$io/err.txt' && ! grep -q exported '$io/b.conf' && grep -qx 'animationsSlowdown=2.5' '$io/b.conf'"
 check "export: file and stdout hold the same lines" sh -c "diff '$io/a.conf' '$io/b.conf'"
-w Script-kiri animationsSlowdown 9; w Script-kiri key1_overview Meta+O; kwriteconfig6 --file kwinrc --group Script-kiri --key tiledDesktopsRegex --delete
-check "import --dry-run: shows old -> new" sh -c "kiri-mode import --dry-run '$io/a.conf' | grep -q 'animationsSlowdown: 9 -> 2.5'"
-check "import --dry-run: shows an unset key" sh -c "kiri-mode import -n '$io/a.conf' | grep -q 'tiledDesktopsRegex: (unset) -> a'"
-check "import --dry-run: writes nothing" eq "$(rk Script-kiri animationsSlowdown)$(rk Script-kiri key1_overview)" "9Meta+O"
-check "import: restores the changed values" sh -c "kiri-mode import '$io/a.conf' | grep -q '^Imported [0-9]* settings'"
-check "import: animationsSlowdown back" eq "$(rk Script-kiri animationsSlowdown)" 2.5
-check "import: shortcut key back" eq "$(rk Script-kiri key1_overview)" Meta+Tab
-check "import: value with a backslash survives" eq "$(rk Script-kiri tiledDesktopsRegex)" 'a\d b'
-printf '# pasted\n\n[Script-kiri]\nanimationsSlowdown=4\nthis is not a setting\n[Other]\nzzz=1\n' >"$io/p.conf"
-check "import: snippet with header imports" rc_is 0 kiri-mode import "$io/p.conf"
-check "import: snippet value written" eq "$(rk Script-kiri animationsSlowdown)" 4
-check "import: a bad line warns" stderr_has "warning: line 5" kiri-mode import "$io/p.conf"
+w Script-klass animationsSlowdown 9; w Script-klass key1_overview Meta+O; kwriteconfig6 --file kwinrc --group Script-klass --key tiledDesktopsRegex --delete
+check "import --dry-run: shows old -> new" sh -c "klass-mode import --dry-run '$io/a.conf' | grep -q 'animationsSlowdown: 9 -> 2.5'"
+check "import --dry-run: shows an unset key" sh -c "klass-mode import -n '$io/a.conf' | grep -q 'tiledDesktopsRegex: (unset) -> a'"
+check "import --dry-run: writes nothing" eq "$(rk Script-klass animationsSlowdown)$(rk Script-klass key1_overview)" "9Meta+O"
+check "import: restores the changed values" sh -c "klass-mode import '$io/a.conf' | grep -q '^Imported [0-9]* settings'"
+check "import: animationsSlowdown back" eq "$(rk Script-klass animationsSlowdown)" 2.5
+check "import: shortcut key back" eq "$(rk Script-klass key1_overview)" Meta+Tab
+check "import: value with a backslash survives" eq "$(rk Script-klass tiledDesktopsRegex)" 'a\d b'
+printf '# pasted\n\n[Script-klass]\nanimationsSlowdown=4\nthis is not a setting\n[Other]\nzzz=1\n' >"$io/p.conf"
+check "import: snippet with header imports" rc_is 0 klass-mode import "$io/p.conf"
+check "import: snippet value written" eq "$(rk Script-klass animationsSlowdown)" 4
+check "import: a bad line warns" stderr_has "warning: line 5" klass-mode import "$io/p.conf"
 check "import: another group is not imported" eq "$(rk Other zzz)" ""
-check "import: a missing file exits 1" rc_is 1 kiri-mode import "$io/nonexistent.conf"
-check "import: no file exits 2" rc_is 2 kiri-mode import
+check "import: a missing file exits 1" rc_is 1 klass-mode import "$io/nonexistent.conf"
+check "import: no file exits 2" rc_is 2 klass-mode import
 printf '# nothing\njunk\n' >"$io/n.conf"
-check "import: nothing importable exits 1" rc_is 1 kiri-mode import "$io/n.conf"
-check "import --karousel: copies a value" sh -c "kiri-mode import --karousel | grep -q '^Imported'"
-check "import --karousel: gapsOuterTop arrived" eq "$(rk Script-kiri gapsOuterTop)" 17
-check "import --karousel: stackOffsetX skipped" eq "$(rk Script-kiri stackOffsetX)$(rk Script-kiri stackColumnsByDefault)" ""
-check "import --karousel: says what it skipped" stderr_has "Skipped 2" kiri-mode import --karousel
-check "import --karousel --dry-run: writes nothing" sh -c "kwriteconfig6 --file kwinrc --group Script-karousel --key gapsOuterTop 21; kiri-mode import --karousel -n | grep -q 'gapsOuterTop: 17 -> 21' && [ \$(kreadconfig6 --file kwinrc --group Script-kiri --key gapsOuterTop) = 17 ]"
-check "import --karousel: with a FILE exits 2" rc_is 2 kiri-mode import --karousel "$io/a.conf"
+check "import: nothing importable exits 1" rc_is 1 klass-mode import "$io/n.conf"
+check "import --karousel: copies a value" sh -c "klass-mode import --karousel | grep -q '^Imported'"
+check "import --karousel: gapsOuterTop arrived" eq "$(rk Script-klass gapsOuterTop)" 17
+check "import --karousel: stackOffsetX skipped" eq "$(rk Script-klass stackOffsetX)$(rk Script-klass stackColumnsByDefault)" ""
+check "import --karousel: says what it skipped" stderr_has "Skipped 2" klass-mode import --karousel
+check "import --karousel --dry-run: writes nothing" sh -c "kwriteconfig6 --file kwinrc --group Script-karousel --key gapsOuterTop 21; klass-mode import --karousel -n | grep -q 'gapsOuterTop: 17 -> 21' && [ \$(kreadconfig6 --file kwinrc --group Script-klass --key gapsOuterTop) = 17 ]"
+check "import --karousel: with a FILE exits 2" rc_is 2 klass-mode import --karousel "$io/a.conf"
 kwriteconfig6 --file kwinrc --group Script-karousel --delete-group >/dev/null 2>&1 || sed -i '/^\[Script-karousel\]/,/^$/d' "$HOME/.config/kwinrc"
-check "import --karousel: no Karousel settings exits 1" rc_is 1 kiri-mode import --karousel
-check "help: kiri-mode import --help fits 80 columns" sh -c "kiri-mode import --help | awk 'length > 80 { bad = 1 } END { exit bad }'"
-check "help: kiri-mode export --help fits 80 columns" sh -c "kiri-mode export --help | awk 'length > 80 { bad = 1 } END { exit bad }'"
-check "help: bash completion offers import" bash -c ". '$datadir/bash-completion/completions/kiri-mode'; COMP_WORDS=(kiri-mode imp); COMP_CWORD=1; _kiri_mode; [ \"\${COMPREPLY[0]}\" = import ]"
-check "kiri-mode: options after the command (status --no-osd -q)" rc_is 0 sh -c "kiri-mode status --no-osd -q || [ \$? = 3 ]"
-check "kiri-update: -y rejected for status (exit 2)" rc_is 2 kiri-update -y status
-check "kiri-update: --force rejected for check (exit 2)" rc_is 2 kiri-update check --force
-check "kiri-update: log -n needs a number (exit 2)" rc_is 2 kiri-update log -n abc
-check "kiri-update: old spelling 'on' still works" rc_is 0 kiri-update on
-check "kiri-update: old spelling 'off' still works" rc_is 0 kiri-update off
-check "kiri-update: 'enable' works" rc_is 0 kiri-update enable
-check "kiri-update: status exits 0" rc_is 0 kiri-update status
-check "kiri-update: status --json is valid JSON" sh -c "kiri-update status --json | python3 -m json.tool"
-check "kiri-update: status --json has the documented keys" sh -c "kiri-update status --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert {\"version\", \"latest\", \"last_check\", \"kwin_built\", \"kwin_running\", \"effects_current\", \"automatic\", \"units\", \"log\"} <= set(d)'"
-check "kiri-update: status -q prints nothing" sh -c "[ -z \"\$(kiri-update -q status)\" ]"
-check "kiri-update: log exits 0" rc_is 0 kiri-update log -n 5
-check "kiri-update: a release answer that is not JSON prints no traceback" sh -c "echo 'not json' >'$HOME/rel.json'; ! KIRI_UPDATE_API=file://'$HOME'/rel.json kiri-update install 2>&1 | grep -q Traceback"
-check "kiri-update: install with an unreachable server exits 1" rc_is 1 env KIRI_UPDATE_API=file:///nonexistent kiri-update install
-check "niri2kiri: a missing config exits 1 with a message" stderr_has "^niri2kiri: can't read /nonexistent/x.kdl" niri2kiri /nonexistent/x.kdl
-check "niri2kiri: a missing config exits 1" rc_is 1 niri2kiri /nonexistent/x.kdl
-check "niri2kiri: an extra argument exits 2" rc_is 2 niri2kiri a b c
-check "niri2kiri: --completion needs a known shell (exit 2)" rc_is 2 niri2kiri --completion tcsh
-check "niri2kiri: --json of the repository's default config" sh -c "niri2kiri --json '$repo/src/tests/fixtures/niri-default.kdl' 2>/dev/null | python3 -m json.tool"
-check "niri2kiri: default config path is used" sh -c "mkdir -p '$HOME/.config/niri' && cp '$repo/src/tests/fixtures/niri-default.kdl' '$HOME/.config/niri/config.kdl' && niri2kiri --json 2>/dev/null | python3 -m json.tool; r=\$?; rm -rf '$HOME/.config/niri'; exit \$r"
-check "niri2kiri: -q hides the skipped lines" stderr_empty niri2kiri -q --json "$repo/src/tests/fixtures/niri-default.kdl"
-check "niri2kiri: an unclosed type annotation does not hang" sh -c "printf '(' >'$HOME/bad.kdl' && timeout 10 niri2kiri --json '$HOME/bad.kdl' >/dev/null 2>&1"
-check "niri2kiri: a multi-line spawn-sh bind makes a valid .desktop file (no raw line break)" python3 -I -c "import importlib.util as u; sp = u.spec_from_file_location('n', '$repo/tools/niri2kiri.py'); n = u.module_from_spec(sp); sp.loader.exec_module(n); t = n.spawn_files([('Meta+M', ['sh', '-c', 'echo a' + chr(10) + ' echo b'])]); assert all(l == '' or '=' in l or l[0] in '[#' for v in t.values() for l in v.split(chr(10))), t"
-check "niri2kiri: -- ends the options" stderr_has "can't read --json" niri2kiri -- --json
+check "import --karousel: no Karousel settings exits 1" rc_is 1 klass-mode import --karousel
+check "help: klass-mode import --help fits 80 columns" sh -c "klass-mode import --help | awk 'length > 80 { bad = 1 } END { exit bad }'"
+check "help: klass-mode export --help fits 80 columns" sh -c "klass-mode export --help | awk 'length > 80 { bad = 1 } END { exit bad }'"
+check "help: bash completion offers import" bash -c ". '$datadir/bash-completion/completions/klass-mode'; COMP_WORDS=(klass-mode imp); COMP_CWORD=1; _klass_mode; [ \"\${COMPREPLY[0]}\" = import ]"
+check "klass-mode: options after the command (status --no-osd -q)" rc_is 0 sh -c "klass-mode status --no-osd -q || [ \$? = 3 ]"
+check "klass-update: -y rejected for status (exit 2)" rc_is 2 klass-update -y status
+check "klass-update: --force rejected for check (exit 2)" rc_is 2 klass-update check --force
+check "klass-update: log -n needs a number (exit 2)" rc_is 2 klass-update log -n abc
+check "klass-update: old spelling 'on' still works" rc_is 0 klass-update on
+check "klass-update: old spelling 'off' still works" rc_is 0 klass-update off
+check "klass-update: 'enable' works" rc_is 0 klass-update enable
+check "klass-update: status exits 0" rc_is 0 klass-update status
+check "klass-update: status --json is valid JSON" sh -c "klass-update status --json | python3 -m json.tool"
+check "klass-update: status --json has the documented keys" sh -c "klass-update status --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert {\"version\", \"latest\", \"last_check\", \"kwin_built\", \"kwin_running\", \"effects_current\", \"automatic\", \"units\", \"log\"} <= set(d)'"
+check "klass-update: status -q prints nothing" sh -c "[ -z \"\$(klass-update -q status)\" ]"
+check "klass-update: log exits 0" rc_is 0 klass-update log -n 5
+check "klass-update: a release answer that is not JSON prints no traceback" sh -c "echo 'not json' >'$HOME/rel.json'; ! KLASS_UPDATE_API=file://'$HOME'/rel.json klass-update install 2>&1 | grep -q Traceback"
+check "klass-update: install with an unreachable server exits 1" rc_is 1 env KLASS_UPDATE_API=file:///nonexistent klass-update install
+check "niri2klass: a missing config exits 1 with a message" stderr_has "^niri2klass: can't read /nonexistent/x.kdl" niri2klass /nonexistent/x.kdl
+check "niri2klass: a missing config exits 1" rc_is 1 niri2klass /nonexistent/x.kdl
+check "niri2klass: an extra argument exits 2" rc_is 2 niri2klass a b c
+check "niri2klass: --completion needs a known shell (exit 2)" rc_is 2 niri2klass --completion tcsh
+check "niri2klass: --json of the repository's default config" sh -c "niri2klass --json '$repo/src/tests/fixtures/niri-default.kdl' 2>/dev/null | python3 -m json.tool"
+check "niri2klass: default config path is used" sh -c "mkdir -p '$HOME/.config/niri' && cp '$repo/src/tests/fixtures/niri-default.kdl' '$HOME/.config/niri/config.kdl' && niri2klass --json 2>/dev/null | python3 -m json.tool; r=\$?; rm -rf '$HOME/.config/niri'; exit \$r"
+check "niri2klass: -q hides the skipped lines" stderr_empty niri2klass -q --json "$repo/src/tests/fixtures/niri-default.kdl"
+check "niri2klass: an unclosed type annotation does not hang" sh -c "printf '(' >'$HOME/bad.kdl' && timeout 10 niri2klass --json '$HOME/bad.kdl' >/dev/null 2>&1"
+check "niri2klass: a multi-line spawn-sh bind makes a valid .desktop file (no raw line break)" python3 -I -c "import importlib.util as u; sp = u.spec_from_file_location('n', '$repo/tools/niri2klass.py'); n = u.module_from_spec(sp); sp.loader.exec_module(n); t = n.spawn_files([('Meta+M', ['sh', '-c', 'echo a' + chr(10) + ' echo b'])]); assert all(l == '' or '=' in l or l[0] in '[#' for v in t.values() for l in v.split(chr(10))), t"
+check "niri2klass: -- ends the options" stderr_has "can't read --json" niri2klass -- --json
 datadir=${XDG_DATA_HOME:-$HOME/.local/share}
-for t in kiri-mode kiri-update niri2kiri; do
+for t in klass-mode klass-update niri2klass; do
     check "install: man page $t.1 installed" test -s "$datadir/man/man1/$t.1"
     check "install: bash completion for $t" test -s "$datadir/bash-completion/completions/$t"
     check "install: zsh completion for $t" test -s "$datadir/zsh/site-functions/_$t"
@@ -233,33 +233,33 @@ for t in kiri-mode kiri-update niri2kiri; do
     if command -v zsh >/dev/null 2>&1; then check "install: zsh completion of $t parses (zsh -n)" zsh -n "$datadir/zsh/site-functions/_$t"; fi
     if command -v fish >/dev/null 2>&1; then check "install: fish completion of $t parses (fish --no-execute)" fish --no-execute "$HOME/.config/fish/completions/$t.fish"; fi
 done
-check "install: bash completion completes kiri-mode commands" bash -c ". '$datadir/bash-completion/completions/kiri-mode'; COMP_WORDS=(kiri-mode to); COMP_CWORD=1; _kiri_mode; [ \"\${COMPREPLY[0]}\" = toggle ]"
-check "install: bash completion completes niri2kiri options" bash -c ". '$datadir/bash-completion/completions/niri2kiri'; COMP_WORDS=(niri2kiri --rem); COMP_CWORD=1; _niri2kiri; [ \"\${COMPREPLY[0]}\" = --remove-spawn ]"
+check "install: bash completion completes klass-mode commands" bash -c ". '$datadir/bash-completion/completions/klass-mode'; COMP_WORDS=(klass-mode to); COMP_CWORD=1; _klass_mode; [ \"\${COMPREPLY[0]}\" = toggle ]"
+check "install: bash completion completes niri2klass options" bash -c ". '$datadir/bash-completion/completions/niri2klass'; COMP_WORDS=(niri2klass --rem); COMP_CWORD=1; _niri2klass; [ \"\${COMPREPLY[0]}\" = --remove-spawn ]"
 
 fi
-kiri_state() {
-    check "$1: kiri mode" eq "$(rk Plugins kiriEnabled)" true
+klass_state() {
+    check "$1: klass mode" eq "$(rk Plugins klassEnabled)" true
     check "$1: script loaded" script_on
-    check "$1: kiri_motion loaded" is_loaded kiri_motion
-    check "$1: kiri_decorations loaded" is_loaded kiri_decorations
+    check "$1: klass_motion loaded" is_loaded klass_motion
+    check "$1: klass_decorations loaded" is_loaded klass_decorations
     check "$1: slide unloaded" not_loaded slide
     check "$1: fade unloaded" not_loaded fade
     check "$1: focus policy ClickToFocus" eq "$(rk Windows FocusPolicy)" ClickToFocus
     check "$1: rollover false" eq "$(rk Windows RollOverDesktops)" false
     check "$1: rows follow the live desktop count (dynamic desktops)" eq "$(rk Desktops Rows)" "$(qdbus6 org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Get org.kde.KWin.VirtualDesktopManager count)"
-    check "$1: user focus policy kept" eq "$(rk Kiri-mode focusPolicy)" FocusUnderMouse
-    check "$1: user rollover kept" eq "$(rk Kiri-mode rollOver)" true
-    check "$1: user rows kept" eq "$(rk Kiri-mode rows)" 1
+    check "$1: user focus policy kept" eq "$(rk Klass-mode focusPolicy)" FocusUnderMouse
+    check "$1: user rollover kept" eq "$(rk Klass-mode rollOver)" true
+    check "$1: user rows kept" eq "$(rk Klass-mode rows)" 1
     check "$1: edge tiling and snapping off in kwinrc" eq "$(rk Windows ElectricBorderTiling)$(rk Windows ElectricBorderMaximize)$(rk Windows BorderSnapZone)$(rk Windows WindowSnapZone)$(rk Windows CenterSnapZone)" falsefalse000
-    check "$1: user snap zone kept" eq "$(rk Kiri-mode borderSnapZone)" 15
+    check "$1: user snap zone kept" eq "$(rk Klass-mode borderSnapZone)" 15
     check "$1: edge tiling and snapping off in KWin" eq "$(live_opts)" "OPT tiling=false max=false border=0 win=0 center=0"
 }
 plasma_state() {
-    check "$1: plasma mode" eq "$(rk Plugins kiriEnabled)" false
+    check "$1: plasma mode" eq "$(rk Plugins klassEnabled)" false
     check "$1: script not loaded" script_off
-    check "$1: kiri_motion unloaded" not_loaded kiri_motion
-    check "$1: kiri_decorations unloaded" not_loaded kiri_decorations
-    check "$1: kiri_swipe unloaded" not_loaded kiri_swipe
+    check "$1: klass_motion unloaded" not_loaded klass_motion
+    check "$1: klass_decorations unloaded" not_loaded klass_decorations
+    check "$1: klass_swipe unloaded" not_loaded klass_swipe
     check "$1: slide loaded" is_loaded slide
     check "$1: fade loaded (user chose it)" is_loaded fade
     check "$1: focus policy back" eq "$(rk Windows FocusPolicy)" FocusUnderMouse
@@ -267,84 +267,84 @@ plasma_state() {
     check "$1: rows back" eq "$(rk Desktops Rows)" 1
     check "$1: edge tiling and snapping back in kwinrc (default keys removed)" eq "$(rk Windows ElectricBorderTiling)$(rk Windows ElectricBorderMaximize)$(rk Windows WindowSnapZone)$(rk Windows CenterSnapZone)/$(rk Windows BorderSnapZone)" "/15"
     check "$1: edge tiling and snapping back in KWin" eq "$(live_opts)" "OPT tiling=true max=true border=15 win=10 center=0"
-    check "$1: saved values gone" eq "$(rk Kiri-mode focusPolicy)$(rk Kiri-mode rows)" ""
+    check "$1: saved values gone" eq "$(rk Klass-mode focusPolicy)$(rk Klass-mode rows)" ""
 }
 if [ "$GON" = 1 ]; then
-kiri_state "after install"
-check "import: reaches the running Kiri (backup file follows)" sh -c "kwriteconfig6 --file kwinrc --group Script-kiri --key animationsSlowdown 3.5; kiri-mode import '$io/a.conf' >/dev/null; sleep 3; [ \$(kreadconfig6 --file '$HOME/.config/kiri-settings-backup' --group Script-kiri --key animationsSlowdown) = 2.5 ]"
+klass_state "after install"
+check "import: reaches the running Klass (backup file follows)" sh -c "kwriteconfig6 --file kwinrc --group Script-klass --key animationsSlowdown 3.5; klass-mode import '$io/a.conf' >/dev/null; sleep 3; [ \$(kreadconfig6 --file '$HOME/.config/klass-settings-backup' --group Script-klass --key animationsSlowdown) = 2.5 ]"
 # the import checks changed real settings: put them back so the later checks start from the defaults
-for _k in animationsSlowdown key1_overview tiledDesktopsRegex; do kwriteconfig6 --file kwinrc --group Script-kiri --key $_k --delete; done; sleep 1
-for step in plasma kiri plasma; do
-    echo "-- kiri-mode $step"
-    kiri-mode $step --no-osd
+for _k in animationsSlowdown key1_overview tiledDesktopsRegex; do kwriteconfig6 --file kwinrc --group Script-klass --key $_k --delete; done; sleep 1
+for step in plasma klass plasma; do
+    echo "-- klass-mode $step"
+    klass-mode $step --no-osd
     sleep 1
-    if [ $step = kiri ]; then kiri_state "$step"; else plasma_state "$step"; fi
+    if [ $step = klass ]; then klass_state "$step"; else plasma_state "$step"; fi
 done
 fi
 grp modes
 if [ "$GON" = 1 ]; then
-echo "-- Plasma mode switched on without kiri-mode (KWin Scripts page): the values saved before stay the user's"
-kiri-mode kiri --no-osd; sleep 2
-w Plugins kiriEnabled false
-kiri-mode kiri --no-osd; sleep 2
-kiri-mode plasma --no-osd; sleep 1
-plasma_state "after a leftover Kiri mode"
-check "after a leftover Kiri mode: user desktops back" eq "$(qdbus6 org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Get org.kde.KWin.VirtualDesktopManager count)" 3
-echo "-- fast switching: the effects are all there after every switch to Kiri"
+echo "-- Plasma mode switched on without klass-mode (KWin Scripts page): the values saved before stay the user's"
+klass-mode klass --no-osd; sleep 2
+w Plugins klassEnabled false
+klass-mode klass --no-osd; sleep 2
+klass-mode plasma --no-osd; sleep 1
+plasma_state "after a leftover Klass mode"
+check "after a leftover Klass mode: user desktops back" eq "$(qdbus6 org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Get org.kde.KWin.VirtualDesktopManager count)" 3
+echo "-- fast switching: the effects are all there after every switch to Klass"
 for round in 1 2 3 4 5 6; do
-    kiri-mode plasma --no-osd
+    klass-mode plasma --no-osd
     [ $((round % 2)) = 0 ] && sleep 0.3
-    kiri-mode kiri --no-osd
+    klass-mode klass --no-osd
     sleep 8
-    check "fast $round: kiri_decorations loaded" is_loaded kiri_decorations
-    check "fast $round: kiri_motion loaded" is_loaded kiri_motion
-    check "fast $round: kiri_swipe loaded" is_loaded kiri_swipe
+    check "fast $round: klass_decorations loaded" is_loaded klass_decorations
+    check "fast $round: klass_motion loaded" is_loaded klass_motion
+    check "fast $round: klass_swipe loaded" is_loaded klass_swipe
     check "fast $round: script loaded" script_on
 done
-echo "-- timing: a switch is done when kiri-mode returns (no waiting after it), quickly, and stays done"
+echo "-- timing: a switch is done when klass-mode returns (no waiting after it), quickly, and stays done"
 fi
 ms() { echo $(($(date +%s%N) / 1000000)); }
-kiri_now() {
-    script_on && is_loaded kiri_decorations && is_loaded kiri_motion && is_loaded kiri_swipe && is_loaded kiri_overview &&
-        is_loaded kiri_desktop_switch && not_loaded slide && not_loaded fade && not_loaded overview && not_loaded scale &&
+klass_now() {
+    script_on && is_loaded klass_decorations && is_loaded klass_motion && is_loaded klass_swipe && is_loaded klass_overview &&
+        is_loaded klass_desktop_switch && not_loaded slide && not_loaded fade && not_loaded overview && not_loaded scale &&
         eq "$(rk Windows FocusPolicy)" ClickToFocus
 }
 plasma_now() {
-    script_off && not_loaded kiri_decorations && not_loaded kiri_motion && not_loaded kiri_overview && is_loaded slide &&
+    script_off && not_loaded klass_decorations && not_loaded klass_motion && not_loaded klass_overview && is_loaded slide &&
         is_loaded fade && is_loaded overview && eq "$(rk Windows FocusPolicy)" FocusUnderMouse
 }
 if [ "$GON" = 1 ]; then
-kiri-mode kiri --no-osd; sleep 8
-check "full install: Kiri mode swaps Plasma's Overview for kiri_overview" kiri_now
-qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1; sleep 3
-check "full install: Kiri's overview bind opens kiri_overview" sh -c "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects 2>/dev/null | grep -qx kiri_overview"
-qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1; sleep 2
+klass-mode klass --no-osd; sleep 8
+check "full install: Klass mode swaps Plasma's Overview for klass_overview" klass_now
+qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1; sleep 3
+check "full install: Klass's overview bind opens klass_overview" sh -c "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects 2>/dev/null | grep -qx klass_overview"
+qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1; sleep 2
 max_ms=700
 hold_others
 sleep 3
 for round in 1 2 3; do
-    t0=$(ms); kiri-mode plasma --no-osd; t1=$(ms)
-    check "timing $round: Plasma mode when kiri-mode plasma returns" plasma_now
+    t0=$(ms); klass-mode plasma --no-osd; t1=$(ms)
+    check "timing $round: Plasma mode when klass-mode plasma returns" plasma_now
     sleep 3
     check "timing $round: still Plasma mode 3 s later" plasma_now
-    t2=$(ms); kiri-mode kiri --no-osd; t3=$(ms)
-    check "timing $round: Kiri mode when kiri-mode kiri returns" kiri_now
+    t2=$(ms); klass-mode klass --no-osd; t3=$(ms)
+    check "timing $round: Klass mode when klass-mode klass returns" klass_now
     sleep 3
-    check "timing $round: still Kiri mode 3 s later" kiri_now
-    echo "     round $round: to Plasma $((t1 - t0)) ms, to Kiri $((t3 - t2)) ms"
+    check "timing $round: still Klass mode 3 s later" klass_now
+    echo "     round $round: to Plasma $((t1 - t0)) ms, to Klass $((t3 - t2)) ms"
     # a busy machine only makes a round slower, so the speed is judged on the fastest of the three
     [ "$round" = 1 ] || [ $((t1 - t0)) -lt "$best_p" ] && best_p=$((t1 - t0))
     [ "$round" = 1 ] || [ $((t3 - t2)) -lt "$best_k" ] && best_k=$((t3 - t2))
 done
 check "timing: to Plasma within $max_ms ms (fastest of 3 rounds, $best_p ms)" test "$best_p" -lt $max_ms
-check "timing: to Kiri within $max_ms ms (fastest of 3 rounds, $best_k ms)" test "$best_k" -lt $max_ms
+check "timing: to Klass within $max_ms ms (fastest of 3 rounds, $best_k ms)" test "$best_k" -lt $max_ms
 release_others
-echo "-- a kiri effect unloaded and loaded again while Kiri runs gets its state from the script within a few seconds"
+echo "-- a klass effect unloaded and loaded again while Klass runs gets its state from the script within a few seconds"
 fi
 state_of() { qdbus6 org.kde.KWin "$1" "$2.debugState" 2>/dev/null; }
 wait_state() { for _ in $(seq 1 12); do [ "$(state_of "$1" "$2")" = "$3" ] && return 0; sleep 0.5; done; return 1; }
 if [ "$GON" = 1 ]; then
-for pair in "kiri_decorations /KiriDecorations org.kde.kiri.Decorations config" "kiri_overview /KiriOverview org.kde.kiri.Overview style"; do
+for pair in "klass_decorations /KlassDecorations org.kde.klass.Decorations config" "klass_overview /KlassOverview org.kde.klass.Overview style"; do
     set -- $pair
     wait_state "$2" "$3" "$4"
     check "reload $1: has its state at first" eq "$(state_of "$2" "$3")" "$4"
@@ -359,22 +359,22 @@ done
 fi
 grp gest
 if [ "$GON" = 1 ]; then
-echo "-- touchpad gestures: kiri_swipe's debug hook feeds a synthetic swipe through the real input spies and filters"
+echo "-- touchpad gestures: klass_swipe's debug hook feeds a synthetic swipe through the real input spies and filters"
 fi
-swipe() { qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugSwipe "$1" "$2" "${3:-0}"; }
+swipe() { qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugSwipe "$1" "$2" "${3:-0}"; }
 # KWin's own gestures count as triggered from 200 units of travel
 # the field of the hook's JSON: poll (the swipe as the script polls it), fired, consumed
-kwin_saw() { sleep 1; qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugProbeHits; } # how many of KWin's own gestures (4 probes, one per direction; the wrong directions are cancelled, which fires them too) saw the last swipe: 0 if none
+kwin_saw() { sleep 1; qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugProbeHits; } # how many of KWin's own gestures (4 probes, one per direction; the wrong directions are cancelled, which fires them too) saw the last swipe: 0 if none
 swf() { swipe "$1" "$2" "${4:-0}" | python3 -c "import sys,json;d=json.load(sys.stdin);print($3)"; }
 reload_swipe() {
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kiri_swipe >/dev/null 2>&1
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_swipe >/dev/null 2>&1
-    wait_effect kiri_swipe; sleep 1
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect klass_swipe >/dev/null 2>&1
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_swipe >/dev/null 2>&1
+    wait_effect klass_swipe; sleep 1
 }
 if [ "$GON" = 1 ]; then
 sleep 2
 check "gestures: the debug hook answers" test -n "$(swipe 3 '20,0;end')"
-check "gestures: natural() answers true or false" test "$(qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.natural)" = false
+check "gestures: natural() answers true or false" test "$(qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.natural)" = false
 check "gestures defaults: 3 fingers horizontal is the view scroll" eq "$(swf 3 '20,0;30,0;40,0;end' "d['poll']['a'] + d['poll']['phase'] + str(len(d['poll']['ev']))")" "sh3"
 check "gestures defaults: 4 fingers vertical is the overview" eq "$(swf 4 '0,20;0,30;end' "d['poll']['a'] + d['poll']['phase'] + str(len(d['poll']['ev']))")" "ov2"
 check "gestures defaults: nothing is run once" eq "$(swf 3 '20,0;30,0;end' "d['fired']")" "[]"
@@ -382,7 +382,7 @@ check "gestures defaults: 3 fingers vertical is not the view scroll's" eq "$(swf
 check "gestures defaults: 5 fingers (no bind) are not consumed" eq "$(swf 5 '-50,0;-50,0;-50,0;end' "d['consumed']")" "[False, False, False, False, False]"
 swipe 5 '-90,0;-90,0;-90,0;end' >/dev/null
 check "gestures defaults: 5 fingers reach KWin" test "$(kwin_saw)" -gt 0
-w Script-kiri gestureBinds "5+SwipeLeft=focus-left
+w Script-klass gestureBinds "5+SwipeLeft=focus-left
 5+SwipeUp=focus-up@50
 4+SwipeLeft=column-move-left
 4+SwipeHorizontal=focus-right
@@ -395,7 +395,7 @@ MouseForward+MouseBack+4+SwipeUp=focus-right
 3+SwipeHorizontal=view-scroll
 3+SwipeVertical=desktop-switch"
 reload_swipe
-check "gestures binds: reloaded" is_loaded kiri_swipe
+check "gestures binds: reloaded" is_loaded klass_swipe
 check "gestures discrete: a swipe past the threshold runs the action once" eq "$(swf 5 '-30,0;-40,0;-50,0;-200,0;end' "d['fired']")" "['focus-left']"
 swipe 5 '-100,0;-100,0;-100,0;end' >/dev/null
 check "gestures discrete: ... and is consumed, KWin does not see it" eq "$(kwin_saw)" 0
@@ -427,21 +427,21 @@ check "gestures mixed: a continuous bind on a finger count with discrete ones st
 swipe 4 '0,-130;0,-130;end' >/dev/null
 check "gestures mixed: ... and KWin gets that swipe too (replayed)" test "$(kwin_saw)" -gt 0
 check "gestures bad lines: skipped, the others work" eq "$(swf 3 '20,0;30,0;end' "d['poll']['a']")" "s"
-w Script-kiri gestureScroll false
-w Script-kiri gestureBinds ""
+w Script-klass gestureScroll false
+w Script-klass gestureBinds ""
 sed -i '/^gestureBinds=/d' "$HOME/.config/kwinrc"
 reload_swipe
 check "gestures migration: gestureScroll=false drops the 3-finger scroll (not polled at all)" eq "$(swf 3 '20,0;30,0;40,0;end' "d['poll']['a'] + d['poll']['phase']")" "i"
 check "gestures migration: the overview stays" eq "$(swf 4 '0,20;0,30;end' "d['poll']['a']")" "o"
-w Script-kiri gestureScroll true
+w Script-klass gestureScroll true
 reload_swipe
 check "gestures migration: back on" eq "$(swf 3 '20,0;30,0;40,0;end' "d['poll']['a']")" "s"
 echo "-- touchpad pinch: three to five fingers, consumed when bound, a two-finger pinch is never touched"
 fi
-pinch() { qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugPinch "$1" "$2" "${3:-0}"; }
+pinch() { qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugPinch "$1" "$2" "${3:-0}"; }
 pwf() { pinch "$1" "$2" "${4:-0}" | python3 -c "import sys,json;d=json.load(sys.stdin);print($3)"; }
 if [ "$GON" = 1 ]; then
-w Script-kiri gestureBinds "4+PinchIn=focus-left
+w Script-klass gestureBinds "4+PinchIn=focus-left
 4+PinchOut=focus-right@50
 3+PinchIn=overview
 Meta+5+PinchIn=focus-up"
@@ -464,7 +464,7 @@ check "pinch: ... and runs with it" eq "$(pwf 5 '0.9@20;0.7@20;0.5@20;end' "d['f
 check "pinch: a bad trigger line is skipped, the others work" eq "$(pwf 4 '0.9@50;0.7@50;end' "d['fired']")" "['focus-left']"
 check "defaults: the shipped gestureBinds default is exactly niri's three lines (no pinch, no tiling)" python3 -I -c "
 import xml.etree.ElementTree as E
-for e in E.parse('$HOME/.local/share/kwin/scripts/kiri/contents/config/main.xml').getroot().iter('{http://www.kde.org/standards/kcfg/1.0}entry'):
+for e in E.parse('$HOME/.local/share/kwin/scripts/klass/contents/config/main.xml').getroot().iter('{http://www.kde.org/standards/kcfg/1.0}entry'):
     if e.get('name') == 'gestureBinds':
         t = e.find('{http://www.kde.org/standards/kcfg/1.0}default').text
         assert t.strip().split() == ['3+SwipeHorizontal=view-scroll', '3+SwipeVertical=desktop-switch', '4+SwipeVertical=overview'], t
@@ -472,28 +472,28 @@ for e in E.parse('$HOME/.local/share/kwin/scripts/kiri/contents/config/main.xml'
 else:
     raise SystemExit('no gestureBinds entry')
 "
-w Script-kiri gestureBinds ""
+w Script-klass gestureBinds ""
 sed -i '/^gestureBinds=/d' "$HOME/.config/kwinrc"
 reload_swipe
 echo "-- toggle, status"
-kiri-mode plasma --no-osd; sleep 1
-kiri-mode toggle --no-osd; sleep 1
-kiri_state "toggle"
-check "status says kiri" eq "$(kiri-mode status | head -1)" "kiri mode"
-check "status exits 0 in Kiri mode" rc_is 0 kiri-mode -q status
-check "status --json is valid JSON" sh -c "kiri-mode status --json | python3 -m json.tool"
-check "status --json says kiri, script loaded" sh -c "kiri-mode status --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert d[\"mode\"] == \"kiri\" and d[\"script_loaded\"] is True and \"kiri_motion\" in d[\"effects_loaded\"]'"
-check "status -q prints nothing" sh -c '[ -z "$(kiri-mode -q status)" ]'
-kiri-mode plasma --no-osd; sleep 1
-check "status exits 3 in Plasma mode" rc_is 3 kiri-mode -q status
-check "status --json says plasma" sh -c "kiri-mode status --json 2>/dev/null | python3 -c 'import json, sys; d = json.load(sys.stdin); assert d[\"mode\"] == \"plasma\" and d[\"script_loaded\"] is False'"
-kiri-mode toggle --no-osd; sleep 1
-check "toggle from Plasma goes to Kiri mode" rc_is 0 kiri-mode -q status
+klass-mode plasma --no-osd; sleep 1
+klass-mode toggle --no-osd; sleep 1
+klass_state "toggle"
+check "status says klass" eq "$(klass-mode status | head -1)" "klass mode"
+check "status exits 0 in Klass mode" rc_is 0 klass-mode -q status
+check "status --json is valid JSON" sh -c "klass-mode status --json | python3 -m json.tool"
+check "status --json says klass, script loaded" sh -c "klass-mode status --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert d[\"mode\"] == \"klass\" and d[\"script_loaded\"] is True and \"klass_motion\" in d[\"effects_loaded\"]'"
+check "status -q prints nothing" sh -c '[ -z "$(klass-mode -q status)" ]'
+klass-mode plasma --no-osd; sleep 1
+check "status exits 3 in Plasma mode" rc_is 3 klass-mode -q status
+check "status --json says plasma" sh -c "klass-mode status --json 2>/dev/null | python3 -c 'import json, sys; d = json.load(sys.stdin); assert d[\"mode\"] == \"plasma\" and d[\"script_loaded\"] is False'"
+klass-mode toggle --no-osd; sleep 1
+check "toggle from Plasma goes to Klass mode" rc_is 0 klass-mode -q status
 fi
 grp winsetup
 if [ "$GON" = 1 ]; then
-echo "-- with windows open: every way back from Plasma mode really tiles them and the Kiri shortcuts work"
-# Kiri tiles only windows on exactly one activity, so the activity manager has to run; the windows are real Wayland clients
+echo "-- with windows open: every way back from Plasma mode really tiles them and the Klass shortcuts work"
+# Klass tiles only windows on exactly one activity, so the activity manager has to run; the windows are real Wayland clients
 # (the path differs: /usr/lib/kactivitymanagerd on Arch, under libexec on Debian and Ubuntu; the D-Bus service file says where)
 kamd=/usr/lib/kactivitymanagerd
 [ -x "$kamd" ] || kamd=$(sed -n 's/^Exec=//p' /usr/share/dbus-1/services/org.kde.ActivityManager.service 2>/dev/null | cut -d' ' -f1)
@@ -501,7 +501,7 @@ kamd=/usr/lib/kactivitymanagerd
 WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')
 for _ in 1 2 3; do WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate >/dev/null 2>&1 & sleep 3; done
 sleep 2
-# "<windows> <windows without title bar> <index of the active one>": Kiri takes the title bars off the windows it tiles
+# "<windows> <windows without title bar> <index of the active one>": Klass takes the title bars off the windows it tiles
 fi
 layout_now() {
     cat >"$HOME/lay.js" <<'JS'
@@ -512,14 +512,14 @@ workspace.windowList().forEach(function (w) {
     n++;
     if (w.noBorder) { nb++; }
 });
-callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "LAY " + n + " " + nb + " " + act);
-callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "kiri-layprobe");
+callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "LAY " + n + " " + nb + " " + act);
+callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "klass-layprobe");
 JS
-    timeout 6 dbus-monitor "interface='org.kiri.Probe'" >"$HOME/lay.out" 2>&1 &
+    timeout 6 dbus-monitor "interface='org.klass.Probe'" >"$HOME/lay.out" 2>&1 &
     _mon=$!
     sleep 0.7
-    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri-layprobe >/dev/null 2>&1
-    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/lay.js" kiri-layprobe)
+    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass-layprobe >/dev/null 2>&1
+    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/lay.js" klass-layprobe)
     qdbus6 org.kde.KWin /Scripting/Script$_id org.kde.kwin.Script.run >/dev/null
     sleep 1
     grep -o 'LAY [-0-9 ]*' "$HOME/lay.out" | tail -1 | cut -c5-
@@ -528,18 +528,18 @@ JS
 all_tiled() { set -- $(layout_now); [ -n "$1" ] && [ "$1" -ge 3 ] && [ "$1" = "$2" ]; }
 none_tiled() { set -- $(layout_now); [ -n "$1" ] && [ "$1" -ge 3 ] && [ "$2" = 0 ]; }
 key() { qdbus6 org.kde.kglobalaccel "/component/$1" org.kde.kglobalaccel.Component.invokeShortcut "$2" >/dev/null 2>&1; sleep 1; }
-# a Kiri shortcut reaches the script: focus-left moves the focus, focus-right gives it back
+# a Klass shortcut reaches the script: focus-left moves the focus, focus-right gives it back
 shortcuts_work() {
     _a=$(layout_now | cut -d' ' -f3)
-    key kiri focus-left
+    key klass focus-left
     _b=$(layout_now | cut -d' ' -f3)
-    key kiri focus-right
+    key klass focus-right
     _c=$(layout_now | cut -d' ' -f3)
     [ "$_a" != "$_b" ] && [ "$_a" = "$_c" ]
 }
 if [ "$GON" = 1 ]; then
-kiri-mode kiri --no-osd; sleep 3
-if [ -n "$KIRI_SHARD" ]; then # shards: a Konsole needs longer to show up when the machine is full; wait for the three (and start one more when one never came)
+klass-mode klass --no-osd; sleep 3
+if [ -n "$KLASS_SHARD" ]; then # shards: a Konsole needs longer to show up when the machine is full; wait for the three (and start one more when one never came)
     for _i in $(seq 1 60); do
         [ "$(layout_now | cut -d' ' -f1)" -ge 3 ] 2>/dev/null && break
         [ $((_i % 20)) = 0 ] && { WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate >/dev/null 2>&1 & }
@@ -550,8 +550,8 @@ fi
 fi
 grp prev
 if [ "$GON" = 1 ]; then
-check "windows: tiled in Kiri mode" all_tiled
-check "windows: Kiri shortcuts work in Kiri mode" shortcuts_work
+check "windows: tiled in Klass mode" all_tiled
+check "windows: Klass shortcuts work in Klass mode" shortcuts_work
 
 echo "-- gesture previews on real windows: pinch-close, cancel, tiling"
 fi
@@ -559,14 +559,14 @@ jsprobe() { # JS that sets `out`; prints it
     cat >"$HOME/pr.js" <<JS
 var out = "";
 $1
-callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "PR " + out);
-callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "kiri-prprobe");
+callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "PR " + out);
+callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "klass-prprobe");
 JS
-    timeout 6 dbus-monitor "interface='org.kiri.Probe'" >"$HOME/pr.out" 2>&1 &
+    timeout 6 dbus-monitor "interface='org.klass.Probe'" >"$HOME/pr.out" 2>&1 &
     _mon=$!
     sleep 0.7
-    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri-prprobe >/dev/null 2>&1
-    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/pr.js" kiri-prprobe)
+    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass-prprobe >/dev/null 2>&1
+    _id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/pr.js" klass-prprobe)
     qdbus6 org.kde.KWin /Scripting/Script$_id org.kde.kwin.Script.run >/dev/null
     sleep 1
     grep -o 'PR .*' "$HOME/pr.out" | tail -1 | cut -c4- | tr -d '"'
@@ -574,8 +574,8 @@ JS
 }
 # "<normal windows> <x> <width> <noBorder 1/0> <work area x> <work area width>" of the active window
 act_info() { jsprobe 'var a = workspace.activeWindow; var area = workspace.clientArea(KWin.PlacementArea, a); out = [workspace.windowList().filter(function (w) { return w.normalWindow; }).length, Math.round(a.frameGeometry.x), Math.round(a.frameGeometry.width), a.noBorder ? 1 : 0, Math.round(area.x), Math.round(area.width)].join(" ");'; }
-mframes() { qdbus6 org.kde.KWin /KiriMotion debugFrames "$1"; }
-gest() { qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugGesture "$@" >/dev/null; }
+mframes() { qdbus6 org.kde.KWin /KlassMotion debugFrames "$1"; }
+gest() { qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugGesture "$@" >/dev/null; }
 # a pinch in, event by event with real time between them, frames painted meanwhile; $1: last scale, $2: release (end|cancel), $3: pause before the release in seconds
 live_pinch() {
     mframes true >/dev/null
@@ -613,14 +613,14 @@ print(len(f), round(dragj, 4), round(relj, 4), round(hand, 4), mono, last[2], la
 PY
 }
 if [ "$GON" = 1 ]; then
-w Script-kiri gestureBinds "4+PinchIn=window-close
+w Script-klass gestureBinds "4+PinchIn=window-close
 4+SwipeLeft=window-tile-left
 4+SwipeRight=window-tile-right
 4+SwipeUp=window-tile-up
 4+SwipeDown=window-tile-down"
 reload_swipe
 sleep 1
-key kiri focus-right; key kiri focus-right
+key klass focus-right; key klass focus-right
 start_info=$(act_info)
 check "preview: three tiled windows, the active one has a title bar off" eq "$(echo $start_info | cut -d' ' -f1,4)" "3 1"
 # cancel: pinch in to 0.8 (p = 0.67: below the threshold), hold still, let go
@@ -634,7 +634,7 @@ check "preview cancel: frames were painted (preview followed the fingers)" test 
 check "preview cancel: the window springs back to identity (scale 1, opacity 1)" python3 -I -c "assert abs($6 - 1) < 0.002 and abs($7 - 1) < 0.002, ($6, $7)"
 check "preview cancel: ... the last frame is the spring's, a cancel" eq "$8" k
 check "preview cancel: no frame jumps (drag steps <= 0.1, release <= 0.1)" python3 -I -c "assert $2 <= 0.1 and $3 <= 0.1, ($2, $3)"
-check "preview cancel: ... nothing runs" eq "$(qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["decision"])')" cancel
+check "preview cancel: ... nothing runs" eq "$(qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["decision"])')" cancel
 # a cancel by the touchpad (fingers interrupted) also springs back
 live_pinch 0.68 cancel 0.1
 sleep 1.2
@@ -664,7 +664,7 @@ set -- $(act_info)
 echo "   after tile-left: windows=$1 x=$2 width=$3 noBorder=$4 area x=$5 width=$6"
 check "tile-left commit: the column is about half the work area wide" python3 -I -c "assert abs($3 - $6 / 2) <= $6 * 0.06, ($3, $6)"
 check "tile-left commit: ... against the left edge" python3 -I -c "assert abs($2 - $5) <= 30, ($2, $5)"
-key kiri window-toggle-floating
+key klass window-toggle-floating
 check "tile floating: the window floats (title bar back)" eq "$(act_info | cut -d' ' -f4)" 0
 swf 4 '40,0@60;40,0@60;40,0@60;end' "d['fired']" >/dev/null
 sleep 1.5
@@ -691,7 +691,7 @@ ensure_windows() {
 if [ "$GON" = 1 ]; then
 ensure_windows 3
 echo "-- previews of focus, column moves and hints; dialogs, maximized and full-screen windows, desktop switch, mirror, ring"
-w Script-kiri gestureBinds "4+PinchIn=window-close
+w Script-klass gestureBinds "4+PinchIn=window-close
 5+SwipeLeft=focus-left
 5+SwipeRight=focus-right
 5+SwipeUp=column-move-left
@@ -701,7 +701,7 @@ w Script-kiri gestureBinds "4+PinchIn=window-close
 reload_swipe
 sleep 1
 fi
-vframes() { qdbus6 org.kde.KWin /KiriSwipe debugVisual "$1"; }
+vframes() { qdbus6 org.kde.KWin /KlassSwipe debugVisual "$1"; }
 live_swipe() { # fingers dx,dy count release pause: a swipe event by event, frames painted in between
     vframes true >/dev/null
     gest swipe begin "$1" ""
@@ -732,7 +732,7 @@ PY
 act_id() { jsprobe 'out = String(workspace.activeWindow.internalId);'; }
 order_now() { jsprobe 'out = workspace.windowList().filter(function (w) { return w.normalWindow; }).sort(function (a, b) { return a.frameGeometry.x - b.frameGeometry.x; }).map(function (w) { return String(w.internalId).substring(1, 5); }).join(",");'; }
 if [ "$GON" = 1 ]; then
-key kiri focus-left
+key klass focus-left
 a0=$(act_id); o0=$(order_now)
 # column-move-right: cancel (below the threshold), then commit
 live_swipe 5 "0,10" 6 end 0.3
@@ -763,7 +763,7 @@ check "focus slide commit: the focus moved" test "$(act_id)" != "$a1"
 # an action on the window without a visual of its own: the window lifts a little (preview kind lift)
 vframes true >/dev/null
 gest swipe begin 4 ""; for _i in 1 2 3 4; do gest swipe update 4 "0,-10"; sleep 0.05; done
-check "hint: a live preview of kind lift runs while the fingers are down" eq "$(qdbus6 org.kde.KWin /KiriSwipe debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["kind"])')" lift
+check "hint: a live preview of kind lift runs while the fingers are down" eq "$(qdbus6 org.kde.KWin /KlassSwipe debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["kind"])')" lift
 gest swipe cancel 4 ""
 sleep 1.2; vframes false >"$HOME/vf-hint.json"
 set -- $(vis_stats "$HOME/vf-hint.json")
@@ -773,7 +773,7 @@ fi
 grp drag
 if [ "$GON" = 1 ]; then
 echo "-- window-drag: the window follows the fingers, dropped between columns or into a column; directional placement"
-w Script-kiri gestureBinds "4+Swipe=window-drag
+w Script-klass gestureBinds "4+Swipe=window-drag
 5+SwipeLeft=window-consume-or-expel-left
 5+SwipeRight=window-consume-or-expel-right
 5+SwipeUp=window-move-up
@@ -784,7 +784,7 @@ fi
 geo_all() { jsprobe 'out = workspace.windowList().filter(function (w) { return w.normalWindow; }).map(function (w) { var g = w.frameGeometry; return [String(w.internalId).substring(1, 5), Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)].join(" "); }).join(";");'; }
 geo_of() { echo "$1" | tr ';' '\n' | awk -v id="$2" '$1 == id { print $2, $3, $4, $5 }'; }
 act_short() { act_id | cut -c2-5; }
-dec_hint() { qdbus6 org.kde.KWin /KiriDecorations debugHint; }
+dec_hint() { qdbus6 org.kde.KWin /KlassDecorations debugHint; }
 # carries the active window's pointer through the waypoints ("x,y" in screen px, "cy" keeps the height) and lets go ($1: end or cancel)
 drag_run() {
     _rel=$1; shift
@@ -828,7 +828,7 @@ PY
 }
 if [ "$GON" = 1 ]; then
 ensure_windows 3
-key kiri focus-right; key kiri focus-right
+key klass focus-right; key klass focus-right
 o0=$(order_now)
 i1=$(echo "$o0" | cut -d, -f1); i2=$(echo "$o0" | cut -d, -f2); i3=$(echo "$o0" | cut -d, -f3)
 check "drag: the active window is the last column" eq "$(act_short)" "$i3"
@@ -929,7 +929,7 @@ fi
 win_desk() { jsprobe 'var d = workspace.activeWindow.desktops; out = d.length ? d[0].x11DesktopNumber : 0;'; }
 cur_desk() { jsprobe 'out = workspace.currentDesktop.x11DesktopNumber;'; }
 if [ "$GON" = 1 ]; then
-key kiri window-toggle-floating
+key klass window-toggle-floating
 check "drag floating: the window floats" eq "$(act_info | cut -d' ' -f4)" 0
 fg0=$(geo_all)
 set -- $(geo_of "$fg0" "$i3"); fx0=$1; fy0=$2
@@ -990,16 +990,16 @@ sleep 1
 check "floating drag held beyond the top edge: the window is back on the previous desktop" eq "$(win_desk)" "$fd0"
 # a finger lifted early: libinput cancels the 4-finger swipe and begins a 3-finger one with the fingers left. The cancel is a
 # release, and the 3-finger swipe that follows within 300 ms is swallowed (it must not switch the desktop); 500 ms later it works
-w Script-kiri gestureBinds "4+Swipe=window-drag
+w Script-klass gestureBinds "4+Swipe=window-drag
 3+SwipeVertical=desktop-switch
 5+SwipeLeft=window-consume-or-expel-left
 5+SwipeRight=window-consume-or-expel-right
 5+SwipeUp=window-move-up
 5+SwipeDown=window-move-down"
 reload_swipe
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kiri_desktop_switch >/dev/null 2>&1
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_desktop_switch >/dev/null 2>&1
-wait_effect kiri_desktop_switch; sleep 1
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect klass_desktop_switch >/dev/null 2>&1
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_desktop_switch >/dev/null 2>&1
+wait_effect klass_desktop_switch; sleep 1
 fi
 three() { # dy: a 3-finger vertical swipe, five events 50 ms apart
     gest swipe begin 3 ""; for _i in 1 2 3 4 5; do gest swipe update 3 "0,$1"; sleep 0.05; done; gest swipe end 3 ""
@@ -1040,13 +1040,13 @@ check "... and back" eq "$(cur_desk)" "$cd0"
 gest swipe begin 4 ""; for _i in 1 2 3; do gest swipe update 4 "0,-6"; sleep 0.05; done; gest swipe cancel 4 ""
 sleep 0.05
 gest swipe begin 5 ""; gest swipe cancel 5 ""
-w Script-kiri gestureBinds "4+Swipe=window-drag
+w Script-klass gestureBinds "4+Swipe=window-drag
 5+SwipeLeft=window-consume-or-expel-left
 5+SwipeRight=window-consume-or-expel-right
 5+SwipeUp=window-move-up
 5+SwipeDown=window-move-down"
 reload_swipe
-key kiri window-toggle-floating
+key klass window-toggle-floating
 sleep 1
 # dwell beyond the bottom edge: the window goes to the next desktop and the view follows
 d0=$(win_desk)
@@ -1076,26 +1076,26 @@ check "drag held beyond the top edge: the window is on the previous desktop" eq 
 act_id >/dev/null
 d2=$(win_desk)
 # the pointer where no tile is: the fingers carry the focused window's tile
-qdbus6 org.kde.KWin /KiriDecorations warpPointer "640,4" >/dev/null 2>&1
+qdbus6 org.kde.KWin /KlassDecorations warpPointer "640,4" >/dev/null 2>&1
 sleep 0.5
-key kiri overview
+key klass overview
 sleep 2
 gest swipe begin 4 ""
 for _i in 1 2 3 4 5; do gest swipe update 4 "0,30"; sleep 0.05; done
 sleep 0.3
 gest swipe end 4 ""
 sleep 2
-key kiri overview
+key klass overview
 sleep 2
 d3=$(win_desk)
 echo "   overview drag: desktop $d2 -> $d3"
 check "overview drag: dropped on a lower desktop row, the window moved to that desktop" python3 -I -c "assert $d3 > $d2, ($d2, $d3)"
 # overview two-finger touchpad scroll: the axis is chosen after a few px of travel, so a horizontal swipe whose first event has a little y still scrolls the view
 fi
-ovs() { qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugScroll "$1" "$2"; }
+ovs() { qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugScroll "$1" "$2"; }
 if [ "$GON" = 1 ]; then
 dsc0=$(cur_desk)
-key kiri overview
+key klass overview
 sleep 2
 ovs 14 3 >/dev/null
 r1=$(ovs 14 1)
@@ -1106,14 +1106,14 @@ ovs 2 12 >/dev/null
 r2=$(ovs 1 12)
 sleep 0.5
 check "overview touchpad scroll: a mostly vertical swipe locks the vertical axis" eq "${r2%% *}" 2
-key kiri overview
+key klass overview
 sleep 2
 # back to the first desktop (held beyond the top edge) and stacked again for the tabs test below
 drag_run end "cx,-120"
 sleep 1
-key kiri window-consume-or-expel-left
-[ "$(same_column)" = same ] || key kiri window-consume-or-expel-right
-w Script-kiri gestureBinds "4+PinchIn=window-close
+key klass window-consume-or-expel-left
+[ "$(same_column)" = same ] || key klass window-consume-or-expel-right
+w Script-klass gestureBinds "4+PinchIn=window-close
 5+SwipeLeft=focus-left
 5+SwipeRight=focus-right
 5+SwipeUp=column-move-left
@@ -1194,25 +1194,25 @@ echo '#00ff00' >"$HOME/wp.color"
 QML_XHR_ALLOW_FILE_READ=1 WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland QT_WAYLAND_SHELL_INTEGRATION=layer-shell /usr/lib/qt6/bin/qml "$HOME/wp.qml" "$HOME/wp.color" >"$HOME/wp.log" 2>&1 &
 wp_pid=$!
 sleep 3
-qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.setStyle '{"overviewBackdropBlur":true,"overviewBackdropBlurRadius":48}' >/dev/null
+qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.setStyle '{"overviewBackdropBlur":true,"overviewBackdropBlurRadius":48}' >/dev/null
 sleep 1
 # the pointer where no tile is; a screen corner is the backdrop in the overview
-qdbus6 org.kde.KWin /KiriDecorations warpPointer "640,4" >/dev/null 2>&1
-key kiri overview
+qdbus6 org.kde.KWin /KlassDecorations warpPointer "640,4" >/dev/null 2>&1
+key klass overview
 sleep 2
 g_first=$(shot_g 6 6)
-key kiri overview
+key klass overview
 sleep 2
 if [ -z "$g_first" ] || [ "$g_first" -lt 150 ] 2>/dev/null; then
     echo "skip overview backdrop: no wallpaper window or no screenshot here ($g_first)"
 else
     # the wallpaper starts to change a moment after the overview started to open (Plasma loads a new picture late and fades to it)
-    key kiri overview
+    key klass overview
     sleep 0.2
     echo '#ff00ff' >"$HOME/wp.color"
     sleep 3
     g_open=$(shot_g 6 6)
-    key kiri overview
+    key klass overview
     sleep 2
     g_real=$(shot_g 6 6)
     echo "   corner green: first opening $g_first, new wallpaper seen while open $g_open, desktop $g_real"
@@ -1220,7 +1220,7 @@ else
     check "overview backdrop: a wallpaper that changes while the overview opens is followed by the blurred backdrop" python3 -I -c "assert $g_open < 100, $g_open"
 fi
 kill $wp_pid 2>/dev/null
-qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.setStyle '{"overviewBackdropBlur":false}' >/dev/null
+qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.setStyle '{"overviewBackdropBlur":false}' >/dev/null
 sleep 1
 fi
 grp warm
@@ -1240,17 +1240,17 @@ Window {
 }
 QML
 fi
-warmed() { qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugWarmed 2>/dev/null; }
+warmed() { qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugWarmed 2>/dev/null; }
 if [ "$GON" = 1 ]; then
-key kiri overview-close; sleep 2
+key klass overview-close; sleep 2
 for mag_delay in 0.4 4; do
     warm0=$(warmed)
     QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY=$WAYLAND_DISPLAY /usr/lib/qt6/bin/qml "$HOME/mag.qml" >"$HOME/mag.log" 2>&1 &
     mag_pid=$!
     sleep $mag_delay
     warm_before=$(warmed)
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1
-    for _ in $(seq 1 30); do [ "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugOpen 2>/dev/null)" = true ] && break; sleep 0.1; done
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1
+    for _ in $(seq 1 30); do [ "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugOpen 2>/dev/null)" = true ] && break; sleep 0.1; done
     warm_open=$(warmed)
     sleep 2
     echo "   tiles built: $warm0 before the window, $warm_before ${mag_delay}s after it, $warm_open right after the shortcut"
@@ -1258,13 +1258,13 @@ for mag_delay in 0.4 4; do
     if [ "$mag_delay" = 4 ]; then
         check "overview new window (4s): ... on idle, before any opening" python3 -I -c "assert $warm_before >= $warm0 + 1, ($warm0, $warm_before)"
     fi
-    key kiri overview-close; sleep 2
+    key klass overview-close; sleep 2
     kill $mag_pid 2>/dev/null; sleep 1
 done
 sleep 1
 fi
 # issue 134: the overview keeps its views while closed (the warm-up above built them), and KWin's QuickSceneEffect takes every touch
-# while it holds views: with Kiri loaded a touchscreen was dead (no taps, no swipes). A real touchscreen through libei (eitouch.py)
+# while it holds views: with Klass loaded a touchscreen was dead (no taps, no swipes). A real touchscreen through libei (eitouch.py)
 # taps a full-screen client, which must see the tap, and after an opening and closing of the overview too
 if [ "$GON" = 1 ]; then
 echo "-- touchscreen: taps reach the windows while the overview is closed (issue 134)"
@@ -1272,7 +1272,7 @@ cat >"$HOME/tap.qml" <<'QML'
 import QtQuick
 import QtQuick.Window
 Window {
-    visible: true; visibility: Window.FullScreen; title: "kiri-tap"; color: "#335577"
+    visible: true; visibility: Window.FullScreen; title: "klass-tap"; color: "#335577"
     TapHandler { onTapped: console.log("TAPPED") }
 }
 QML
@@ -1287,8 +1287,8 @@ if kill -0 $eit_pid 2>/dev/null; then
     tap() { printf 'd 1 %s %s\nw 100\nu 1\nw 300\n' "$1" "$2" >&9; sleep 1.5; grep -c TAPPED "$HOME/tap.log"; }
     check "touchscreen: the overview has views built while it is closed (what took the touches)" python3 -I -c "assert $(warmed) > 0"
     check "touchscreen: a tap reaches the client" eq "$(tap 300 200)" 1
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1
-    sleep 2; key kiri overview-close; sleep 2
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview >/dev/null 2>&1
+    sleep 2; key klass overview-close; sleep 2
     check "touchscreen: a tap reaches the client after the overview was open and closed" eq "$(tap 640 360)" 2
     kill $tap_pid 2>/dev/null; sleep 1
 else
@@ -1297,7 +1297,7 @@ fi
 exec 9<&-; kill $eit_pid 2>/dev/null; rm -f "$HOME/tin"
 fi
 prep_std_binds() { # the gesture binds the sequential run has from the tabs group on (ring, fs, gtime and out count on them)
-    w Script-kiri gestureBinds "4+PinchIn=window-close
+    w Script-klass gestureBinds "4+PinchIn=window-close
 5+SwipeLeft=focus-left
 5+SwipeRight=focus-right
 5+SwipeUp=column-move-left
@@ -1310,21 +1310,21 @@ prep_ring() { prep_std_binds; }
 prep_out() { prep_std_binds; }
 prep_tabs() { # the tabs checks need a column of two windows (the drag section leaves it so): stack the active one onto its neighbour
     ensure_windows 3
-    [ "$(jsprobe 'var a = workspace.activeWindow; out = workspace.windowList().filter(function (w) { return w.normalWindow && w !== a && Math.abs(w.frameGeometry.x - a.frameGeometry.x) < 4; }).length;')" -gt 0 ] 2>/dev/null || { key kiri window-consume-or-expel-left; sleep 1; }
+    [ "$(jsprobe 'var a = workspace.activeWindow; out = workspace.windowList().filter(function (w) { return w.normalWindow && w !== a && Math.abs(w.frameGeometry.x - a.frameGeometry.x) < 4; }).length;')" -gt 0 ] 2>/dev/null || { key klass window-consume-or-expel-left; sleep 1; }
 }
 grp tabs
 if [ "$GON" = 1 ]; then
 echo "-- tabs by gesture: Meta+3+SwipeUp/Down switch the shown tab of a tabbed column"
-w Script-kiri gestureBinds "Meta+3+SwipeUp=focus-window-up-or-bottom
+w Script-klass gestureBinds "Meta+3+SwipeUp=focus-window-up-or-bottom
 Meta+3+SwipeDown=focus-window-down-or-top
 3+SwipeHorizontal=view-scroll
 3+SwipeVertical=desktop-switch"
 reload_swipe
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kiri_desktop_switch >/dev/null 2>&1
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_desktop_switch >/dev/null 2>&1
-wait_effect kiri_desktop_switch
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect klass_desktop_switch >/dev/null 2>&1
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_desktop_switch >/dev/null 2>&1
+wait_effect klass_desktop_switch
 sleep 1
-key kiri column-display-tabbed
+key klass column-display-tabbed
 t0=$(act_short)
 swf 3 '0,-60;0,-60;end' "d['fired']" 268435456 >/dev/null; sleep 1.5
 t1=$(act_short)
@@ -1334,21 +1334,21 @@ echo "   tabs: down fired=$(swf 3 '0,60;0,60;end' "d['fired'], d['decision']" 26
 check "tabs: the desktop did not switch (Meta+3+SwipeDown is the bind's, not the desktop switch's)" eq "$(jsprobe 'out = String(workspace.currentDesktop.x11DesktopNumber);')" 1
 check "tabs: Meta+3+SwipeDown switched back" eq "$(act_short)" "$t0"
 echo "-- edge scroll: the pointer resting at a screen edge focuses the neighbouring column"
-w Script-kiri edgeScroll true; w Script-kiri edgeScrollDelay 150; w Script-kiri edgeScrollRepeat 400
+w Script-klass edgeScroll true; w Script-klass edgeScrollDelay 150; w Script-klass edgeScrollRepeat 400
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 es_id0=$(act_id)
 es_w=$(jsprobe 'var s = workspace.activeScreen.geometry; out = s.x + s.width - 1;')
 es_h=$(jsprobe 'var s = workspace.activeScreen.geometry; out = s.y + Math.round(s.height / 2);')
-qdbus6 org.kde.KWin /KiriDecorations warpPointer "$es_w,$es_h" >/dev/null 2>&1; sleep 1.5
+qdbus6 org.kde.KWin /KlassDecorations warpPointer "$es_w,$es_h" >/dev/null 2>&1; sleep 1.5
 es_id1=$(act_id)
-qdbus6 org.kde.KWin /KiriDecorations warpPointer "$(jsprobe 'out = workspace.activeScreen.geometry.x;'),$es_h" >/dev/null 2>&1; sleep 1.5
+qdbus6 org.kde.KWin /KlassDecorations warpPointer "$(jsprobe 'out = workspace.activeScreen.geometry.x;'),$es_h" >/dev/null 2>&1; sleep 1.5
 es_id2=$(act_id)
-qdbus6 org.kde.KWin /KiriDecorations warpPointer "$((es_w / 2)),$es_h" >/dev/null 2>&1
+qdbus6 org.kde.KWin /KlassDecorations warpPointer "$((es_w / 2)),$es_h" >/dev/null 2>&1
 check "edge scroll: resting at the right or left screen edge moved the focus" python3 -I -c "assert '$es_id0' != '$es_id1' or '$es_id1' != '$es_id2', ('$es_id0', '$es_id1', '$es_id2')"
-w Script-kiri edgeScroll false
+w Script-klass edgeScroll false
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 echo "-- modifiers on a gesture that follows the fingers: Meta+4+SwipeVertical=overview"
-w Script-kiri gestureBinds "Meta+4+SwipeVertical=overview
+w Script-klass gestureBinds "Meta+4+SwipeVertical=overview
 3+SwipeHorizontal=view-scroll"
 reload_swipe
 check "modifiers: Meta+4 vertical is the overview" eq "$(swf 4 '0,20;0,30;end' "d['poll']['a'] + d['poll']['phase']" 268435456)" "ov"
@@ -1357,60 +1357,60 @@ echo "-- Meta alone opens the launcher, but not after a gesture, and not while t
 # Plasma's launcher is a global shortcut on Meta alone; here a script registers the same kind of shortcut and reports to a method
 # nobody serves, which dbus-monitor sees
 cat >"$HOME/launcher.js" <<'JS'
-registerShortcut("kiri-test-launcher", "Kiri test: Meta alone", "Meta", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "LAUNCHER");
+registerShortcut("klass-test-launcher", "Klass test: Meta alone", "Meta", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "LAUNCHER");
 });
-registerShortcut("kiri-test-volume", "Kiri test: volume up", "Volume Up", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "VOLUME");
+registerShortcut("klass-test-volume", "Klass test: volume up", "Volume Up", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "VOLUME");
 });
-registerShortcut("kiri-test-lock", "Kiri test: the lock shortcut", "Meta+F11", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "LOCK");
+registerShortcut("klass-test-lock", "Klass test: the lock shortcut", "Meta+F11", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "LOCK");
 });
-registerShortcut("kiri-test-other", "Kiri test: a shortcut that is not allowed", "Meta+F12", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "OTHER");
+registerShortcut("klass-test-other", "Klass test: a shortcut that is not allowed", "Meta+F12", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "OTHER");
 });
-registerShortcut("kiri-test-ctrlalt", "Kiri test: Ctrl+Alt+K (like Ctrl+Alt+T, which Konsole owns)", "Ctrl+Alt+K", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "CTRLALT");
+registerShortcut("klass-test-ctrlalt", "Klass test: Ctrl+Alt+K (like Ctrl+Alt+T, which Konsole owns)", "Ctrl+Alt+K", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "CTRLALT");
 });
-registerShortcut("kiri-test-desk2", "Kiri test: Meta+2 (a desktop switch, like the user's binds)", "Meta+2", function () {
+registerShortcut("klass-test-desk2", "Klass test: Meta+2 (a desktop switch, like the user's binds)", "Meta+2", function () {
     workspace.currentDesktop = workspace.desktops[1];
 });
-registerShortcut("kiri-test-desk1", "Kiri test: Meta+1", "Meta+1", function () {
+registerShortcut("klass-test-desk1", "Klass test: Meta+1", "Meta+1", function () {
     workspace.currentDesktop = workspace.desktops[0];
 });
-registerShortcut("kiri-test-chord", "Kiri test: a Meta+Shift shortcut (a user's terminal)", "Meta+Shift+C", function () {
-    callDBus("org.kiri.Probe", "/p", "org.kiri.Probe", "report", "CHORD");
+registerShortcut("klass-test-chord", "Klass test: a Meta+Shift shortcut (a user's terminal)", "Meta+Shift+C", function () {
+    callDBus("org.klass.Probe", "/p", "org.klass.Probe", "report", "CHORD");
 });
 JS
 # what the session component binds to lock the screen is read from kglobalshortcutsrc, not guessed
 kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "$(printf 'Meta+F11\tScreensaver,Meta+F11\tScreensaver,Lock Session')"
-_id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/launcher.js" kiri-test-launcher)
+_id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/launcher.js" klass-test-launcher)
 qdbus6 org.kde.KWin /Scripting/Script$_id org.kde.kwin.Script.run >/dev/null
 sleep 2
 fi
-fkey() { qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugKey "$@" >/dev/null; sleep 0.2; } # Qt key, down (true) or up, modifiers held
+fkey() { qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugKey "$@" >/dev/null; sleep 0.2; } # Qt key, down (true) or up, modifiers held
 if [ "$GON" = 1 ]; then
 KMETA=16777250; MMETA=268435456; KV=86; KQ=81
 fi
-ov_open() { [ "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugOpen)" = true ]; }
+ov_open() { [ "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugOpen)" = true ]; }
 launcher_count() { sleep 1; grep -c LAUNCHER "$HOME/lm.out"; }
 if [ "$GON" = 1 ]; then
-timeout 300 dbus-monitor "interface='org.kiri.Probe'" >"$HOME/lm.out" 2>&1 &
+timeout 300 dbus-monitor "interface='org.klass.Probe'" >"$HOME/lm.out" 2>&1 &
 lm_mon=$!
 sleep 1
 lc0=$(launcher_count)
 fkey $KMETA true 0; fkey $KMETA false 0
 check "meta alone: tapping Meta fires the launcher shortcut" eq "$(launcher_count)" $((lc0 + 1))
 lc1=$(launcher_count)
-w Script-kiri gestureBinds "4+SwipeVertical=overview"
+w Script-klass gestureBinds "4+SwipeVertical=overview"
 reload_swipe
 fkey $KMETA true 0
 check "meta held, 4-finger swipe: the bound gesture (the overview) ran" eq "$(swf 4 '0,20;0,30;end' "d['poll']['a'] + d['poll']['phase']")" "ov"
 sleep 2
 fkey $KMETA false 0
 check "meta held, 4-finger swipe: letting go of Meta does not fire the launcher shortcut" eq "$(launcher_count)" "$lc1"
-key kiri overview-close; sleep 2
-w Script-kiri gestureBinds "3+SwipeHorizontal=view-scroll"
+key klass overview-close; sleep 2
+w Script-klass gestureBinds "3+SwipeHorizontal=view-scroll"
 reload_swipe
 fkey $KMETA true 0
 gest swipe begin 4 ""; gest swipe update 4 "30,0"; sleep 0.1; gest swipe end 4 ""
@@ -1422,7 +1422,7 @@ check "meta alone still fires it after the gestures" eq "$(launcher_count)" $((l
 lc2=$(launcher_count)
 # the overview open: Meta alone opens nothing behind it; every other shortcut works as in niri
 fl0=$(act_info | cut -d' ' -f4)
-key kiri overview-open; sleep 2
+key klass overview-open; sleep 2
 check "overview shortcuts: the overview is open" ov_open
 fkey $KMETA true 0; fkey $KMETA false 0
 check "overview open: Meta alone does not fire the launcher shortcut" eq "$(launcher_count)" "$lc2"
@@ -1433,7 +1433,7 @@ check "overview open: ... the overview stays open" ov_open
 fkey $KMETA true 0; fkey $KV true $MMETA; fkey $KV false $MMETA; fkey $KMETA false 0
 check "overview open: Meta held, Meta+V, Meta let go: no launcher either" eq "$(launcher_count)" "$lc2"
 check "overview open: ... and Meta+V toggled floating back" eq "$(act_info | cut -d' ' -f4)" "$fl0"
-key kiri overview-close; sleep 2
+key klass overview-close; sleep 2
 check "overview closed: the overview is closed" test "$(ov_open && echo y || echo n)" = n
 fkey $KMETA true 0; fkey $KMETA false 0
 check "overview closed: Meta alone fires the launcher shortcut again" eq "$(launcher_count)" $((lc2 + 1))
@@ -1447,7 +1447,7 @@ count_of() { sleep 1; grep -c "$1" "$HOME/lm.out"; }
 if [ "$GON" = 1 ]; then
 KVOL=16777330; KF11=16777274; KF12=16777275; XVOL=269025043
 v0=$(count_of VOLUME); k0=$(count_of LOCK); o0=$(count_of OTHER)
-key kiri overview-open; sleep 2
+key klass overview-open; sleep 2
 sleep 1.2
 fkey $KVOL true 0 $XVOL; fkey $KVOL false 0 $XVOL
 check "overview open: a volume key (XF86AudioRaiseVolume) still reaches the global shortcuts" eq "$(count_of VOLUME)" $((v0 + 1))
@@ -1458,12 +1458,12 @@ check "overview open: another Meta shortcut works too" eq "$(count_of OTHER)" $(
 check "overview open: ... the overview is still open" ov_open
 # typing goes into the overview's search
 fkey 65 true 0 97 a; fkey 65 false 0 97 a
-check "overview open: a typed letter reaches the search field" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugSearch)" a
+check "overview open: a typed letter reaches the search field" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugSearch)" a
 fkey 16777216 true 0; fkey 16777216 false 0
-check "overview open: Escape clears the search first" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugSearch)" ""
+check "overview open: Escape clears the search first" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugSearch)" ""
 check "overview open: ... and the overview stays open" ov_open
-# Meta+Q is not a Kiri shortcut here: it must reach the overview's scene only (nothing to observe but the overview staying open)
-key kiri overview-open; sleep 2
+# Meta+Q is not a Klass shortcut here: it must reach the overview's scene only (nothing to observe but the overview staying open)
+key klass overview-open; sleep 2
 fkey $KQ true $MMETA; fkey $KQ false $MMETA
 check "overview open: an unknown Meta+Q changes nothing, the overview stays open" ov_open
 fkey 16777216 true 0; fkey 16777216 false 0
@@ -1485,10 +1485,10 @@ else
     printf 'w 200\nk 29 1\nw 50\nk 56 1\nw 50\nk 37 1\nw 50\nk 37 0\nw 50\nk 56 0\nw 50\nk 29 0\nw 300\n' | ei_keys
     check "real keys: Ctrl+Alt+K (a Ctrl+Alt bind like Ctrl+Alt+T) fires its shortcut with the overview closed (after a gesture)" eq "$(count_of CTRLALT)" $((ca1 + 1))
     check "real keys: ... after a touchpad gesture" eq "$(count_of CHORD)" $((c0 + 2))
-    key kiri overview-open; sleep 2
+    key klass overview-open; sleep 2
     chord
     check "real keys: ... and while the overview is open (niri: binds work there)" eq "$(count_of CHORD)" $((c0 + 3))
-    check "real keys: ... the C did not go into the overview's search" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugSearch)" ""
+    check "real keys: ... the C did not go into the overview's search" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugSearch)" ""
     # the same with the overview open: Ctrl+Alt+T and Meta+2 / Meta+1 (desktop switch) reach their shortcuts, nothing is typed into the search
     ca0=$(count_of CTRLALT)
     printf 'w 200\nk 29 1\nw 50\nk 56 1\nw 50\nk 37 1\nw 50\nk 37 0\nw 50\nk 56 0\nw 50\nk 29 0\nw 300\n' | ei_keys
@@ -1497,41 +1497,41 @@ else
     check "real keys, overview open: Meta+2 switches to desktop 2" eq "$(jsprobe 'out = workspace.currentDesktop.x11DesktopNumber;')" 2
     printf 'w 200\nk 125 1\nw 50\nk 2 1\nw 50\nk 2 0\nw 50\nk 125 0\nw 800\n' | ei_keys
     check "real keys, overview open: Meta+1 switches back to desktop 1" eq "$(jsprobe 'out = workspace.currentDesktop.x11DesktopNumber;')" 1
-    check "real keys, overview open: nothing was typed into the search" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugSearch)" ""
-    key kiri overview-close; sleep 2
+    check "real keys, overview open: nothing was typed into the search" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugSearch)" ""
+    key klass overview-close; sleep 2
     chord
     check "real keys: ... and again after the overview was open and closed" eq "$(count_of CHORD)" $((c0 + 4))
     printf 'w 200\nk 125 1\nw 80\nk 125 0\nw 300\n' | ei_keys
     check "real keys: Meta alone fires the launcher shortcut after all that" eq "$(launcher_count)" $((lc2 + 2))
 fi
-ov_search() { qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugSearch; }
+ov_search() { qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugSearch; }
 echo "-- overview closing: input is not blocked while the close animation plays (niri)"
-w Script-kiri animationsSlowdown 12
+w Script-klass animationsSlowdown 12
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 rm -f "$HOME/typed"
-WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate -e sh -c "printf '\\033]0;kiri-reader\\007'; read x; echo \$x > $HOME/typed; sleep 100" >/dev/null 2>&1 &
+WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate -e sh -c "printf '\\033]0;klass-reader\\007'; read x; echo \$x > $HOME/typed; sleep 100" >/dev/null 2>&1 &
 sleep 6
 act_cap() { jsprobe 'out = String(workspace.activeWindow ? workspace.activeWindow.caption : "none");'; }
-focus_reader() { jsprobe 'workspace.windowList().forEach(function (w) { if (String(w.caption).indexOf("kiri-reader") >= 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null; }
-focus_other() { jsprobe 'workspace.windowList().forEach(function (w) { if (w.normalWindow && String(w.caption).indexOf("kiri-reader") < 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null; }
+focus_reader() { jsprobe 'workspace.windowList().forEach(function (w) { if (String(w.caption).indexOf("klass-reader") >= 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null; }
+focus_other() { jsprobe 'workspace.windowList().forEach(function (w) { if (w.normalWindow && String(w.caption).indexOf("klass-reader") < 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null; }
 focus_other; sleep 1
-check "overview closing: the reader window exists and is not active" test "$(act_cap)" != kiri-reader
+check "overview closing: the reader window exists and is not active" test "$(act_cap)" != klass-reader
 printf 'w 100\n' | ei_keys; ei_rc=$?
 if [ "$ei_rc" = 2 ]; then
     echo "skip overview closing keys: no libei or python-gi here"
-    key kiri overview-open; sleep 3
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
+    key klass overview-open; sleep 3
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
     focus_reader
     sleep 10
     check "overview closing: the window activated mid-close is still active after the animation" eq "$(act_cap | grep -o ": sh")" ": sh"
     check "overview closing: the overview is closed" test "$(ov_open && echo y || echo n)" = n
 else
-    key kiri overview-open; sleep 3
+    key klass overview-open; sleep 3
     check "overview closing: opened" ov_open
     # opening behaves as open: plain typing reaches the search
     printf 'w 100\nk 30 1\nw 50\nk 30 0\nw 200\n' | ei_keys
     check "overview open: a plain key reaches the search" eq "$(ov_search)" a
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
     # the close animation is slowed down: activate the reader now, and type into it (a, Enter)
     focus_reader
     t1=$(date +%s)
@@ -1544,22 +1544,22 @@ else
     check "overview closing: the window activated mid-close is still active after the animation" eq "$(act_cap | grep -o sleep)" sleep
     check "overview closing: the overview is closed" test "$(ov_open && echo y || echo n)" = n
     # re-open during the close animation, smoothly
-    key kiri overview-open; sleep 3
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
+    key klass overview-open; sleep 3
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview-close >/dev/null 2>&1
     sleep 0.5
-    qdbus6 org.kde.kglobalaccel /component/kiri org.kde.kglobalaccel.Component.invokeShortcut overview-open >/dev/null 2>&1
+    qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut overview-open >/dev/null 2>&1
     sleep 4
     check "overview closing: opening again during the close animation re-opens it" ov_open
     printf 'w 100\nk 31 1\nw 50\nk 31 0\nw 300\n' | ei_keys
     check "overview closing: ... and keys go to the search again (the grab is back)" eq "$(ov_search)" s
-    key kiri overview-close; sleep 10
+    key klass overview-close; sleep 10
 fi
-kwriteconfig6 --file kwinrc --group Script-kiri --key animationsSlowdown --delete; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1
+kwriteconfig6 --file kwinrc --group Script-klass --key animationsSlowdown --delete; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1
 kill $lm_mon 2>/dev/null; wait $lm_mon 2>/dev/null
-qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri-test-launcher >/dev/null 2>&1
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass-test-launcher >/dev/null 2>&1
 kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" --delete
-key kiri column-display-normal
-w Script-kiri gestureBinds "4+PinchIn=window-close
+key klass column-display-normal
+w Script-klass gestureBinds "4+PinchIn=window-close
 5+SwipeLeft=focus-left
 5+SwipeRight=focus-right
 5+SwipeUp=column-move-left
@@ -1569,11 +1569,11 @@ reload_swipe
 sleep 1
 fi
 grp ring
-# the ring is where the window is painted during a preview (kiri_decorations draws it with the same paint data)
+# the ring is where the window is painted during a preview (klass_decorations draws it with the same paint data)
 ring_check() { # the ring rect of the active window against the rect the preview paints it at
     _info=$(jsprobe 'var a = workspace.activeWindow; var g = a.frameGeometry; out = [String(a.internalId), g.x, g.y, g.width, g.height].join(" ");')
     set -- $_info
-    _ring=$(qdbus6 org.kde.KWin /KiriDecorations debugRing "$1")
+    _ring=$(qdbus6 org.kde.KWin /KlassDecorations debugRing "$1")
     python3 -I - "$_ring" "$2" "$3" "$4" "$5" "$HOME/fr-ring.json" <<'PY'
 import json, sys
 ring = [float(v) for v in sys.argv[1].split(",")] if sys.argv[1] else None
@@ -1599,13 +1599,13 @@ import QtQuick
 import QtQuick.Window
 Window {
     id: parentWin
-    width: 480; height: 360; visible: true; title: "kiri-tparent"; color: "#335577"
-    Window { transientParent: parentWin; flags: Qt.Dialog; width: 220; height: 140; visible: true; title: "kiri-tdialog"; color: "#aa5533" }
+    width: 480; height: 360; visible: true; title: "klass-tparent"; color: "#335577"
+    Window { transientParent: parentWin; flags: Qt.Dialog; width: 220; height: 140; visible: true; title: "klass-tdialog"; color: "#aa5533" }
 }
 QML
 WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland /usr/lib/qt6/bin/qml "$HOME/dlg.qml" >/dev/null 2>&1 &
 sleep 5
-jsprobe 'workspace.windowList().forEach(function (w) { if (String(w.caption).indexOf("kiri-tparent") >= 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null
+jsprobe 'workspace.windowList().forEach(function (w) { if (String(w.caption).indexOf("klass-tparent") >= 0) { workspace.activeWindow = w; } }); out = "ok";' >/dev/null
 sleep 1
 n_before=$(act_info | cut -d' ' -f1)
 live_pinch 0.8 end 0.3
@@ -1617,14 +1617,14 @@ f = json.load(open('$HOME/fr-dlg.json'))
 by = {}
 for r in f:
     by.setdefault(r[0], {})[r[5]] = r[2]
-both = [v for v in by.values() if 'kiri-tparent' in v and 'kiri-tdialog' in v]
+both = [v for v in by.values() if 'klass-tparent' in v and 'klass-tdialog' in v]
 assert len(both) >= 4, (len(both), sorted({r[5] for r in f}))
-assert all(abs(v['kiri-tparent'] - v['kiri-tdialog']) < 1e-4 for v in both)
-assert min(v['kiri-tparent'] for v in both) < 0.95
+assert all(abs(v['klass-tparent'] - v['klass-tdialog']) < 1e-4 for v in both)
+assert min(v['klass-tparent'] for v in both) < 0.95
 "
 live_pinch 0.65 end 0.05
 sleep 2
-check "dialog: committing closes the window and its dialog" eq "$(jsprobe 'out = String(workspace.windowList().filter(function (w) { return String(w.caption).indexOf("kiri-t") >= 0; }).length);')" 0
+check "dialog: committing closes the window and its dialog" eq "$(jsprobe 'out = String(workspace.windowList().filter(function (w) { return String(w.caption).indexOf("klass-t") >= 0; }).length);')" 0
 fi
 grp fs
 if [ "$GON" = 1 ]; then
@@ -1641,14 +1641,14 @@ jsprobe 'workspace.activeWindow.setMaximize(false, false); out = "ok";' >/dev/nu
 cat >"$HOME/fs.qml" <<'QML'
 import QtQuick
 import QtQuick.Window
-Window { visible: true; visibility: Window.FullScreen; title: "kiri-fs"; color: "#224466" }
+Window { visible: true; visibility: Window.FullScreen; title: "klass-fs"; color: "#224466" }
 QML
 WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland /usr/lib/qt6/bin/qml "$HOME/fs.qml" >/dev/null 2>&1 &
 sleep 5
 fi
 win_count() { jsprobe 'out = String(workspace.windowList().filter(function (w) { return w.normalWindow; }).length);'; }
 if [ "$GON" = 1 ]; then
-check "full-screen: a client's full-screen window is the active one" eq "$(jsprobe 'var a = workspace.activeWindow; out = String(a.fullScreen) + " " + String(a.caption);')" "true kiri-fs"
+check "full-screen: a client's full-screen window is the active one" eq "$(jsprobe 'var a = workspace.activeWindow; out = String(a.fullScreen) + " " + String(a.caption);')" "true klass-fs"
 n_fs=$(win_count)
 live_pinch 0.65 end 0.05
 sleep 1.5
@@ -1662,23 +1662,23 @@ ensure_windows 3
 # a desktop switch during the preview takes it over: the gesture is a cancel, nothing is closed
 n_ds=$(act_info | cut -d' ' -f1)
 live_pinch 0.8 none 0.2
-key kiri desktop-next
+key klass desktop-next
 sleep 1
 gest pinch update 4 0.6
 gest pinch end 4 ""
-check "desktop switch during a preview: the gesture counts as cancelled" eq "$(qdbus6 org.kde.KWin /KiriSwipe debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["decision"])')" cancel
-key kiri desktop-previous
+check "desktop switch during a preview: the gesture counts as cancelled" eq "$(qdbus6 org.kde.KWin /KlassSwipe debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["decision"])')" cancel
+key klass desktop-previous
 sleep 1.5
 check "desktop switch during a preview: no window was closed" eq "$(act_info | cut -d' ' -f1)" "$n_ds"
 # the mirror effect running: a cancelled and a committed preview behave the same
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_mirror >/dev/null 2>&1; sleep 1
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_mirror >/dev/null 2>&1; sleep 1
 live_pinch 0.8 end 0.3
 sleep 1.2
 mframes false >"$HOME/fr-mir.json"
 set -- $(frame_stats "$HOME/fr-mir.json")
 check "mirror effect loaded: a cancelled preview still springs back to identity" python3 -I -c "assert $1 > 8 and abs($6 - 1) < 0.002 and abs($7 - 1) < 0.002, ($1, $6, $7)"
 check "mirror effect loaded: KWin is alive" qdbus6 org.kde.KWin /KWin org.kde.KWin.supportInformation
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kiri_mirror >/dev/null 2>&1
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect klass_mirror >/dev/null 2>&1
 # the springs are the user's own animation settings: a slowdown stretches the way back, animations off take the preview away
 fi
 kframes() { python3 -I -c "import json;print(sum(1 for f in json.load(open('$1')) if f[1] == 'k'))"; }
@@ -1687,16 +1687,16 @@ live_pinch 0.8 end 0.2
 sleep 1.5
 mframes false >"$HOME/fr-k1.json"
 fi
-reload_fx() { for _e in kiri_swipe kiri_motion; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect $_e >/dev/null 2>&1; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect $_e >/dev/null 2>&1; wait_effect $_e; done; sleep 2; }
+reload_fx() { for _e in klass_swipe klass_motion; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect $_e >/dev/null 2>&1; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect $_e >/dev/null 2>&1; wait_effect $_e; done; sleep 2; }
 if [ "$GON" = 1 ]; then
-w Script-kiri animationsSlowdown 4
+w Script-klass animationsSlowdown 4
 reload_fx
 live_pinch 0.8 end 0.2
 sleep 4
 mframes false >"$HOME/fr-k4.json"
 check "animation settings: slowdown 4 stretches the spring back (more frames of it than at 1)" python3 -I -c "a, b = $(kframes "$HOME/fr-k1.json"), $(kframes "$HOME/fr-k4.json"); assert a >= 3 and b >= 1.8 * a, (a, b)"
-w Script-kiri animationsSlowdown 1
-w Script-kiri animationsOff true
+w Script-klass animationsSlowdown 1
+w Script-klass animationsOff true
 reload_fx
 n_off=$(win_count)
 live_pinch 0.65 end 0.05
@@ -1717,16 +1717,16 @@ print(round((f[-1][0] - f[0][0]) * 1000) if len(f) > 1 else 0)"
 }
 same_ms() { python3 -I -c "a, b = $1, $2; assert a > 150 and abs(a - b) <= max(120, 0.25 * a), (a, b)"; }
 if [ "$GON" = 1 ]; then
-w Script-kiri animationsOff false
+w Script-klass animationsOff false
 reload_fx
 fi
 gest_pinch_ms() { live_pinch 0.8 end 0.2; sleep 1.8; mframes false >"$HOME/fr-g.json"; rel_ms "$HOME/fr-g.json" k; }
 if [ "$GON" = 1 ]; then
 g_on=$(gest_pinch_ms)
-w Script-kiri animationsOff true
+w Script-klass animationsOff true
 reload_fx
 g_off=$(gest_pinch_ms)
-w Script-kiri animationsOff false
+w Script-klass animationsOff false
 kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
 reload_fx
 g_zero=$(gest_pinch_ms)
@@ -1735,24 +1735,24 @@ check "gesture release (pinch, cancelled): lasts as long with animations off" sa
 check "gesture release (pinch, cancelled): ... and with AnimationDurationFactor=0" same_ms "$g_on" "$g_zero"
 kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --delete 2>/dev/null
 sed -i '/^AnimationDurationFactor=/d' "$HOME/.config/kdeglobals"
-w Script-kiri animationsOff false
+w Script-klass animationsOff false
 reload_fx
 # the same for the touchpad gestures that need the script and the other effects: the 3-finger horizontal swipe (the strip's
 # settle), the 4-finger overview open, the 3-finger vertical desktop switch; each with animations on, off, and
 # AnimationDurationFactor=0
-binds_before=$(kreadconfig6 --file kwinrc --group Script-kiri --key gestureBinds)
-w Script-kiri gestureBinds "3+SwipeHorizontal=view-scroll
+binds_before=$(kreadconfig6 --file kwinrc --group Script-klass --key gestureBinds)
+w Script-klass gestureBinds "3+SwipeHorizontal=view-scroll
 3+SwipeVertical=desktop-switch
 4+SwipeVertical=overview"
 reload_swipe
 reconf_all
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_desktop_switch >/dev/null 2>&1; wait_effect kiri_desktop_switch
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_desktop_switch >/dev/null 2>&1; wait_effect klass_desktop_switch
 fi
 go_desk() { qdbus6 org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop "$1" >/dev/null 2>&1; }
 variant() { # on|off|zero
-    w Script-kiri animationsOff false
+    w Script-klass animationsOff false
     sed -i '/^AnimationDurationFactor=/d' "$HOME/.config/kdeglobals" 2>/dev/null
-    case "$1" in off) w Script-kiri animationsOff true ;; zero) kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0 ;; esac
+    case "$1" in off) w Script-klass animationsOff true ;; zero) kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0 ;; esac
     reload_fx; reconf_all; sleep 1
 }
 # ms from the first change after the fingers lifted to the end of the motion, from a trace [[t, value], ...] (t in ms)
@@ -1778,40 +1778,40 @@ f = [[x[0] * 1000, x[3]] for x in json.load(sys.stdin) if x[1] == 'h']
 json.dump(f, open('$HOME/sw-$1.json', 'w'))"
 }
 ov_trace() { # label: the overview opens by a 4-finger swipe
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.close >/dev/null; sleep 2
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugProgressTrace true >/dev/null
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.close >/dev/null; sleep 2
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugProgressTrace true >/dev/null
     gest swipe begin 4 ""
     _i=0; while [ "$_i" -lt 6 ]; do gest swipe update 4 "0,-30"; sleep 0.05; _i=$((_i + 1)); done
     sleep 0.2
     gest swipe end 4 ""
     sleep 2
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugProgressTrace false >"$HOME/ov-$1.json"
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.close >/dev/null; sleep 2
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugProgressTrace false >"$HOME/ov-$1.json"
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.close >/dev/null; sleep 2
 }
 ovs_trace() { # label: a 2-finger touchpad scroll of the overview's strip, and the strip settling after it
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.close >/dev/null; sleep 2
-    key kiri overview; sleep 2
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugProgressTrace true >/dev/null
-    _i=0; while [ "$_i" -lt 6 ]; do qdbus6 org.kde.KWin /KiriOverview debugScroll 120 0 >/dev/null; sleep 0.04; _i=$((_i + 1)); done
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.close >/dev/null; sleep 2
+    key klass overview; sleep 2
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugProgressTrace true >/dev/null
+    _i=0; while [ "$_i" -lt 6 ]; do qdbus6 org.kde.KWin /KlassOverview debugScroll 120 0 >/dev/null; sleep 0.04; _i=$((_i + 1)); done
     sleep 2.5
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugProgressTrace false | python3 -I -c "
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugProgressTrace false | python3 -I -c "
 import json, sys
 json.dump([[x[0], x[2]] for x in json.load(sys.stdin)], open('$HOME/ovs-$1.json', 'w'))"
-    qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.close >/dev/null; sleep 2
+    qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.close >/dev/null; sleep 2
 }
 ws_trace() { # label: the 3-finger vertical swipe switches the desktop
     go_desk 1; sleep 3
-    qdbus6 org.kde.KWin /KiriDesktopSwitch debugPositionTrace true >/dev/null
+    qdbus6 org.kde.KWin /KlassDesktopSwitch debugPositionTrace true >/dev/null
     gest swipe begin 3 ""
     _i=0; while [ "$_i" -lt 6 ]; do gest swipe update 3 "0,30"; sleep 0.05; _i=$((_i + 1)); done
     sleep 0.2
     gest swipe end 3 ""
     sleep 3
-    qdbus6 org.kde.KWin /KiriDesktopSwitch debugPositionTrace false >"$HOME/ws-$1.json"
+    qdbus6 org.kde.KWin /KlassDesktopSwitch debugPositionTrace false >"$HOME/ws-$1.json"
     go_desk 1; sleep 3
 }
 if [ "$GON" = 1 ]; then
-w Script-kiri gestureBinds "5+SwipeDown=column-move-right
+w Script-klass gestureBinds "5+SwipeDown=column-move-right
 5+SwipeUp=column-move-left
 3+SwipeHorizontal=view-scroll
 3+SwipeVertical=desktop-switch
@@ -1844,29 +1844,29 @@ for _g in sw ov ovs ws sl; do
     check "gesture release $_g: ... and with AnimationDurationFactor=0" same_ms "$_on" "$_zero"
 done
 variant on
-w Script-kiri gestureBinds "$binds_before"
+w Script-klass gestureBinds "$binds_before"
 reload_swipe
 # the settings page sends no kconfig notification, only reconfigureEffect: the overview has to pick the setting up from that
 fi
-reconf_ov() { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kiri_overview >/dev/null 2>&1; sleep 1; }
+reconf_ov() { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect klass_overview >/dev/null 2>&1; sleep 1; }
 if [ "$GON" = 1 ]; then
-w Script-kiri animationsOff true
+w Script-klass animationsOff true
 reconf_ov
-check "animation settings: the overview takes animations off on the settings page's reconfigure" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugTimeFactor)" 0
-w Script-kiri animationsOff false
-w Script-kiri animationsSlowdown 4
+check "animation settings: the overview takes animations off on the settings page's reconfigure" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugTimeFactor)" 0
+w Script-klass animationsOff false
+w Script-klass animationsSlowdown 4
 reconf_ov
-check "animation settings: ... and a slowdown of 4 stretches its time 4 times" eq "$(qdbus6 org.kde.KWin /KiriOverview org.kde.kiri.Overview.debugTimeFactor)" 4
+check "animation settings: ... and a slowdown of 4 stretches its time 4 times" eq "$(qdbus6 org.kde.KWin /KlassOverview org.kde.klass.Overview.debugTimeFactor)" 4
 # every effect has a setting right after it was changed: with or without the settings page's reconfigure (the effects also notice
 # kwinrc changing by themselves), for each of the seven animations and every kind of setting; and the animations end where they should
 fi
 grp anim
 if [ "$GON" = 1 ]; then
 echo "-- animation settings: all effects, all animations"
-w Script-kiri animationsSlowdown 1
-anim_objs="/KiriDecorations /KiriMotion /KiriSwipe /KiriOverview /KiriDesktopSwitch"
+w Script-klass animationsSlowdown 1
+anim_objs="/KlassDecorations /KlassMotion /KlassSwipe /KlassOverview /KlassDesktopSwitch"
 fi
-reconf_all() { for _e in kiri_decorations kiri_motion kiri_swipe kiri_overview kiri_desktop_switch; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect $_e >/dev/null 2>&1; done; sleep 0.3; }
+reconf_all() { for _e in klass_decorations klass_motion klass_swipe klass_overview klass_desktop_switch; do qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect $_e >/dev/null 2>&1; done; sleep 0.3; }
 anim_has() { # key text: every effect reports the text for the key
     for _o in $anim_objs; do
         _got=$(qdbus6 org.kde.KWin $_o debugAnim "$1" 2>&1)
@@ -1880,16 +1880,16 @@ time_is() { # factor: every effect has this time factor
     done
 }
 if [ "$GON" = 1 ]; then
-for _eff in kiri_decorations kiri_motion kiri_swipe kiri_overview kiri_desktop_switch; do wait_effect $_eff; done
+for _eff in klass_decorations klass_motion klass_swipe klass_overview klass_desktop_switch; do wait_effect $_eff; done
 anim_texts="off|linear 300|ease-out-quad 120|ease-out-cubic 250|ease-out-expo 150|cubic-bezier 400 0.25 0.1 0.25 1|spring 0.4 600 0.0001|spring 1 800 0.0001|spring 3 1000 0.0001"
 for _key in animWindowOpen animWindowClose animWindowMovement animWindowResize animOverlayOpen animOverlayClose animOverlayMovement animOverlayResize animHorizontalViewMovement animWorkspaceSwitch animOverviewOpenClose; do
     _lazy_bad=0 _reconf_bad=0
     _IFS=$IFS; IFS='|'
     for _text in $anim_texts; do
         IFS=$_IFS
-        w Script-kiri $_key "$_text"; sleep 0.15
+        w Script-klass $_key "$_text"; sleep 0.15
         anim_has $_key "$_text" 2>"$HOME/anim.err" || { _lazy_bad=$((_lazy_bad + 1)); cat "$HOME/anim.err" >&2; }
-        w Script-kiri $_key "spring 1 800 0.0001"; w Script-kiri $_key "$_text"; reconf_all
+        w Script-klass $_key "spring 1 800 0.0001"; w Script-klass $_key "$_text"; reconf_all
         anim_has $_key "$_text" 2>"$HOME/anim.err" || { _reconf_bad=$((_reconf_bad + 1)); cat "$HOME/anim.err" >&2; }
         IFS='|'
     done
@@ -1897,27 +1897,27 @@ for _key in animWindowOpen animWindowClose animWindowMovement animWindowResize a
     check "animation settings: $_key: every effect has each of 9 settings at once (no reconfigure)" eq "$_lazy_bad" 0
     check "animation settings: $_key: ... and after the settings page's reconfigure" eq "$_reconf_bad" 0
 done
-w Script-kiri animationsOff true; sleep 0.15
+w Script-klass animationsOff true; sleep 0.15
 check "animation settings: animations off reach every effect at once" time_is 0
-w Script-kiri animationsOff false; reconf_all
+w Script-klass animationsOff false; reconf_all
 check "animation settings: ... and on again" time_is 1
-w Script-kiri animationsSlowdown 2.5; sleep 0.15
+w Script-klass animationsSlowdown 2.5; sleep 0.15
 check "animation settings: a slowdown of 2.5 reaches every effect at once" time_is 2.5
-w Script-kiri animationsSlowdown 1; reconf_all
+w Script-klass animationsSlowdown 1; reconf_all
 check "animation settings: ... and back to 1" time_is 1
 sed -i '/^anim[A-Z]/d' "$HOME/.config/kwinrc"; reconf_all
 check "animation settings: the defaults are back" anim_has animWindowOpen "ease-out-expo 150"
 # the desktop switch ends on the desktop, whatever its setting; with `off` there is not a single frame in between
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_desktop_switch >/dev/null 2>&1; wait_effect kiri_desktop_switch
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_desktop_switch >/dev/null 2>&1; wait_effect klass_desktop_switch
 fi
-dpos() { qdbus6 org.kde.KWin /KiriDesktopSwitch debugPosition; }
+dpos() { qdbus6 org.kde.KWin /KlassDesktopSwitch debugPosition; }
 go_desk() { qdbus6 org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop "$1" >/dev/null 2>&1; }
 moving() { [ "$1" != idle ] && ! integral "$1"; }
 integral() { case "$1" in idle) true ;; *) python3 -I -c "import sys; a = '$1'.split(); sys.exit(0 if all(abs(float(v) - round(float(v))) < 1e-3 for v in a) else 1)" ;; esac; }
 if [ "$GON" = 1 ]; then
 go_desk 1; sleep 1
 for _text in "off" "linear 3000" "ease-out-expo 600" "spring 0.4 600 0.0001" "spring 3 1000 0.0001"; do
-    w Script-kiri animWorkspaceSwitch "$_text"; reconf_all
+    w Script-klass animWorkspaceSwitch "$_text"; reconf_all
     go_desk 2
     case "$_text" in "linear 3000") sleep 0.5 ;; esac
     _first=$(dpos)
@@ -1931,18 +1931,18 @@ for _text in "off" "linear 3000" "ease-out-expo 600" "spring 0.4 600 0.0001" "sp
     go_desk 1; sleep 3.2
     check "workspace-switch $_text: and back on desktop 1" eq "$(cur_desk)" 1
 done
-w Script-kiri animWorkspaceSwitch "linear 3000"; reconf_all
+w Script-klass animWorkspaceSwitch "linear 3000"; reconf_all
 go_desk 2; sleep 0.8; go_desk 1; sleep 0.5
 _mid=$(dpos)
 check "workspace-switch: turned around mid-way it goes on from where it is ($_mid)" moving "$_mid"
 sleep 4
 check "workspace-switch: ... and ends at rest on desktop 1" eq "$(dpos)" idle
-# a client that is slow to commit the size Kiri asks for (Electron at its start) opens in its place: it is not painted where KWin put it and then animated from there
+# a client that is slow to commit the size Klass asks for (Electron at its start) opens in its place: it is not painted where KWin put it and then animated from there
 _xml=$(ls /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml /usr/share/qt6/wayland/protocols/xdg-shell/xdg-shell.xml 2>/dev/null | head -1)
 if command -v gcc >/dev/null && [ -n "$_xml" ] && mkdir -p "$HOME/slow" && (cd "$HOME/slow" && wayland-scanner client-header "$_xml" xdg-shell-client-protocol.h && wayland-scanner private-code "$_xml" xdg-shell-protocol.c && gcc -I. -o slow-csd "$repo/tools/test/slow-csd.c" xdg-shell-protocol.c -lwayland-client) >/dev/null 2>&1; then
-    mbusy() { qdbus6 org.kde.KWin /KiriMotion debugBusy; }
-    w Script-kiri animWindowMovement "linear 3000"; reconf_all
-    WAYLAND_DISPLAY=$WAYLAND_DISPLAY "$HOME/slow/slow-csd" -t kiri-slowcsd -g 400 300 -d 600 >/dev/null 2>&1 &
+    mbusy() { qdbus6 org.kde.KWin /KlassMotion debugBusy; }
+    w Script-klass animWindowMovement "linear 3000"; reconf_all
+    WAYLAND_DISPLAY=$WAYLAND_DISPLAY "$HOME/slow/slow-csd" -t klass-slowcsd -g 400 300 -d 600 >/dev/null 2>&1 &
     _slow=$!
     sleep 3
     check "open of a slow client-side-decorated window: nothing animates once it is in its place (it did not move there from where KWin put it)" eq "$(mbusy)" 0
@@ -1954,11 +1954,11 @@ fi
 ensure_windows 3
 # window animations end, and ones that are running when the animations are turned off end at once (they used to stand still for good)
 fi
-mbusy() { qdbus6 org.kde.KWin /KiriMotion debugBusy; }
+mbusy() { qdbus6 org.kde.KWin /KlassMotion debugBusy; }
 if [ "$GON" = 1 ]; then
 ensure_windows 3
 for _text in "off" "linear 300" "ease-out-quad 150" "spring 0.4 600 0.0001" "spring 3 1000 0.0001"; do
-    w Script-kiri animWindowClose "$_text"; reconf_all
+    w Script-klass animWindowClose "$_text"; reconf_all
     ensure_windows 3
     _n=$(win_count)
     jsprobe 'workspace.activeWindow.closeWindow();' >/dev/null
@@ -1966,17 +1966,17 @@ for _text in "off" "linear 300" "ease-out-quad 150" "spring 0.4 600 0.0001" "spr
     check "window-close $_text: the window is gone and nothing is left animating" eq "$(win_count) $(mbusy)" "$((_n - 1)) 0"
 done
 ensure_windows 3
-w Script-kiri animWindowClose "linear 20000"; reconf_all
+w Script-klass animWindowClose "linear 20000"; reconf_all
 _n=$(win_count)
 qdbus6 org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop 1 >/dev/null 2>&1
 jsprobe 'workspace.activeWindow.closeWindow();' >/dev/null
 check "window-close linear 20000: the close is still running 1 s later" eq "$(mbusy)" 1
-w Script-kiri animationsOff true; sleep 0.3; qdbus6 org.kde.KWin /KiriMotion debugAnim animWindowClose >/dev/null
+w Script-klass animationsOff true; sleep 0.3; qdbus6 org.kde.KWin /KlassMotion debugAnim animWindowClose >/dev/null
 check "window-close: animations turned off during it end it at once" eq "$(mbusy)" 0
-w Script-kiri animationsOff false
-w Script-kiri animWindowClose "ease-out-quad 150"
+w Script-klass animationsOff false
+w Script-klass animWindowClose "ease-out-quad 150"
 reconf_all
-w Script-kiri animationsOff false
+w Script-klass animationsOff false
 sed -i '/^animationsOff=/d; /^animationsSlowdown=/d; /^anim[A-Z]/d' "$HOME/.config/kwinrc"
 reload_fx
 ensure_windows 3
@@ -1988,7 +1988,7 @@ stop_kwin
 KWIN_EXTRA="--output-count 2 --scale 1.5"; start_kwin
 sleep 4
 ensure_windows 3
-check "two outputs, scale 1.5: Kiri is running" script_on
+check "two outputs, scale 1.5: Klass is running" script_on
 live_pinch 0.8 none 0.5
 sleep 0.5
 mframes false >"$HOME/fr-ring.json"
@@ -1996,7 +1996,7 @@ check "two outputs, scale 1.5: the ring rect equals the window's visual rect" ri
 gest pinch cancel 4 ""
 sleep 1.2
 set -- $(frame_stats "$HOME/fr-ring.json")
-key kiri column-move-to-monitor-right
+key klass column-move-to-monitor-right
 sleep 1
 live_pinch 0.8 end 0.3
 sleep 1.2
@@ -2016,15 +2016,15 @@ fi
 mf_empty_second() { # every window onto the first output, the focus on one of them
     for _i in 1 2 3 4 5 6 7 8; do
         [ "$(jsprobe 'out = String(workspace.windowList().filter(function (w) { return w.normalWindow && w.frameGeometry.x >= '$mf_edge' && w.frameGeometry.y < 1000; }).length);')" = 0 ] && break
-        key kiri focus-monitor-right
-        key kiri column-move-to-monitor-left
+        key klass focus-monitor-right
+        key klass column-move-to-monitor-left
     done
 }
 if [ "$GON" = 1 ]; then
 mf_empty_second
-key kiri column-move-to-monitor-right
-key kiri focus-monitor-left
-for _i in 1 2 3; do key kiri column-width-increase; key kiri focus-left; done
+key klass column-move-to-monitor-right
+key klass focus-monitor-left
+for _i in 1 2 3; do key klass column-width-increase; key klass focus-left; done
 sleep 1
 fi
 oh_probe() {
@@ -2037,46 +2037,46 @@ oh_over=$1; oh_vis=$2; oh_edge=$3; oh_visx=$4
 check "overhang: a column hangs over the edge and the other output has a window" test "$oh_over" != none
 # a settings change reloads the script: every window keeps its width (also the column wider than the screen), place and focus
 rl_before=$(geo_all); rl_act=$(act_id)
-w Script-kiri focusFollowsMouseMaxScroll 123
+w Script-klass focusFollowsMouseMaxScroll 123
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 4
 check "reload: the widths and places of all windows are the same after a settings change" eq "$(geo_all)" "$rl_before"
 check "reload: the focused window is the same" eq "$(act_id)" "$rl_act"
-kwriteconfig6 --file kwinrc --group Script-kiri --key focusFollowsMouseMaxScroll --delete
+kwriteconfig6 --file kwinrc --group Script-klass --key focusFollowsMouseMaxScroll --delete
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 4
 check "reload: and back again" eq "$(geo_all)" "$rl_before"
 # focus follows the mouse would scroll the hovered column into view and move the overhang away: off while the pointer is tested
-w Windows FocusPolicy ClickToFocus; w Script-kiri focusFollowsMouse false
+w Windows FocusPolicy ClickToFocus; w Script-klass focusFollowsMouse false
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 # two warps: the first one can start window activation (focus follows mouse), which makes KWin look the pointer focus up again
 fi
-pfocus() { qdbus6 org.kde.KWin /KiriDecorations warpPointer "$1,300" >/dev/null 2>&1; sleep 0.7; qdbus6 org.kde.KWin /KiriDecorations warpPointer "$1,301" >/dev/null 2>&1; sleep 0.3; qdbus6 org.kde.KWin /KiriDecorations pointerFocus; }
+pfocus() { qdbus6 org.kde.KWin /KlassDecorations warpPointer "$1,300" >/dev/null 2>&1; sleep 0.7; qdbus6 org.kde.KWin /KlassDecorations warpPointer "$1,301" >/dev/null 2>&1; sleep 0.3; qdbus6 org.kde.KWin /KlassDecorations pointerFocus; }
 if [ "$GON" = 1 ]; then
 set -- $(oh_probe)
 oh_over=$1; oh_vis=$2; oh_edge=$3; oh_visx=$4
 # the control first: with no clip known to the effect, KWin's own hit test gives the overhang the pointer (so the checks can fail);
 # the clip map is then given back as the script keeps it (window -> the output of its strip: here the second output holds only the moved window)
-qdbus6 org.kde.KWin /KiriDecorations setWindowOutputs '{}' >/dev/null 2>&1; sleep 1
+qdbus6 org.kde.KWin /KlassDecorations setWindowOutputs '{}' >/dev/null 2>&1; sleep 1
 oh_ctl=$(pfocus $((oh_edge + 6)))
 oh_map=$(jsprobe 'var m = {}, e = workspace.screens[0].geometry.x + workspace.screens[0].geometry.width; workspace.windowList().filter(function (w) { return w.normalWindow; }).forEach(function (w) { m[String(w.internalId)] = workspace.screens[w.frameGeometry.x >= e && w.frameGeometry.y < 500 ? 1 : 0].name; }); out = JSON.stringify(m).replace(/"/g, "\x27");' | tr "'" '"')
-qdbus6 org.kde.KWin /KiriDecorations setWindowOutputs "$oh_map" >/dev/null 2>&1; sleep 1
+qdbus6 org.kde.KWin /KlassDecorations setWindowOutputs "$oh_map" >/dev/null 2>&1; sleep 1
 check "overhang control: without a clip the point beside the other output's window goes to the overhang" eq "$oh_ctl" "$oh_over"
 check "overhang: over the other output's window the pointer focus is that window" eq "$(pfocus $((oh_visx + 20)))" "$oh_vis"
 oh_empty=$(pfocus $((oh_edge + 6)))
 check "overhang: over the empty desktop the focus is not the overhanging window" test "$oh_empty" != "$oh_over"
 check "overhang: on its own output the overhanging window still gets the pointer" eq "$(pfocus $((oh_edge - 40)))" "$oh_over"
 # with focus follows mouse the hovered window is activated: where the overhang is, that is the visible window
-w Windows FocusPolicy FocusUnderMouse; w Script-kiri focusFollowsMouse true
+w Windows FocusPolicy FocusUnderMouse; w Script-klass focusFollowsMouse true
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 pfocus $((oh_visx + 20)) >/dev/null; sleep 1
 check "overhang: focus follows mouse activates the visible window, not the overhang" eq "$(act_id)" "$oh_vis"
 # niri has one focused monitor: new windows open on it, the pointer that only moves to an empty output does not change it
 # (KWin's active output follows the pointer), a click on the empty output does
 echo "-- monitor focus: the pointer alone, then a click"
-w Windows FocusPolicy ClickToFocus; w Script-kiri focusFollowsMouse false
+w Windows FocusPolicy ClickToFocus; w Script-klass focusFollowsMouse false
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 mf_empty_second
 fi
-mf_pointer_second() { qdbus6 org.kde.KWin /KiriDecorations warpPointer "$((mf_edge + 300)),300" >/dev/null 2>&1; sleep 1; }
+mf_pointer_second() { qdbus6 org.kde.KWin /KlassDecorations warpPointer "$((mf_edge + 300)),300" >/dev/null 2>&1; sleep 1; }
 mf_new_window() { # waits for one more window, prints the output (first/second) it was tiled on
     _n=$(win_count)
     ensure_windows "$((_n + 1))"
@@ -2088,9 +2088,9 @@ mf_pointer_second
 check "monitor focus: the pointer is on the empty output and KWin's active output follows it" eq "$(jsprobe 'out = workspace.activeScreen === workspace.screens[1] ? "yes" : "no";')" yes
 check "monitor focus: a new window opens on the focused output, not on the one under the pointer" eq "$(mf_new_window)" first
 mf_pointer_second
-key kiri focus-output-at-pointer
+key klass focus-output-at-pointer
 check "monitor focus: after a click on the empty output a new window opens there" eq "$(mf_new_window)" second
-w Windows FocusPolicy FocusUnderMouse; w Script-kiri focusFollowsMouse true
+w Windows FocusPolicy FocusUnderMouse; w Script-klass focusFollowsMouse true
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 # the overview keeps its views between openings: when an output changes its scale, mode or rotation they must be built
 # again, or the overview fills only a part of the output (or spills over it). A pixel in the far corner tells.
@@ -2172,10 +2172,10 @@ PY
 fi
 ov_corner() { python3 -I "$HOME/ovshot.py" "$1"; }
 ov_fills() { # the overview paints the far corner of the output like the near one (and not black)
-    key kiri overview
+    key klass overview
     sleep 2.5
     _c=$(ov_corner "$1")
-    key kiri overview
+    key klass overview
     sleep 1.5
     echo "   corners: $_c" >&2
     set -- $_c
@@ -2210,62 +2210,62 @@ fi
 grp post
 if [ "$GON" = 1 ]; then
 ensure_windows 3
-check "tile: the live state is clear afterwards" eq "$(qdbus6 org.kde.KWin /KiriSwipe org.kde.kwin.KWin.SwipeEffect.debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["on"])')" False
-w Script-kiri gestureBinds ""
+check "tile: the live state is clear afterwards" eq "$(qdbus6 org.kde.KWin /KlassSwipe org.kde.kwin.KWin.SwipeEffect.debugLive | python3 -c 'import sys,json;print(json.load(sys.stdin)["on"])')" False
+w Script-klass gestureBinds ""
 sed -i '/^gestureBinds=/d' "$HOME/.config/kwinrc"
 reload_swipe
 fi
 kwin_is_old() { [ "$(printf '%s\n6.7.0\n' "$(kwin_wayland --version | sed -n 's/^kwin[a-z_]* \([0-9][0-9.]*\).*/\1/p')" | sort -V | head -1)" != 6.7.0 ]; }
 if [ "$GON" = 1 ]; then
-for how in "toggle" "kiri" "kglobalaccel"; do
-    # KWin 6.6 (Kubuntu 26.04) does not make a kglobalaccel component of kiri-mode.desktop in the nested session: skip that way back there
-    if [ $how = kglobalaccel ] && kwin_is_old && ! qdbus6 org.kde.kglobalaccel /component/kiri_mode_desktop >/dev/null 2>&1; then
-        echo "skip windows: back from Plasma mode via kglobalaccel (KWin before 6.7 has no kiri_mode_desktop component here)"
+for how in "toggle" "klass" "kglobalaccel"; do
+    # KWin 6.6 (Kubuntu 26.04) does not make a kglobalaccel component of klass-mode.desktop in the nested session: skip that way back there
+    if [ $how = kglobalaccel ] && kwin_is_old && ! qdbus6 org.kde.kglobalaccel /component/klass_mode_desktop >/dev/null 2>&1; then
+        echo "skip windows: back from Plasma mode via kglobalaccel (KWin before 6.7 has no klass_mode_desktop component here)"
         continue
     fi
-    kiri-mode plasma --no-osd; sleep 2
+    klass-mode plasma --no-osd; sleep 2
     check "windows: back from Plasma mode via $how: not tiled while in Plasma mode" none_tiled
     case $how in
-        toggle) kiri-mode toggle --no-osd ;;
-        kiri) kiri-mode kiri --no-osd ;;
-        kglobalaccel) key kiri_mode_desktop _launch ;;
+        toggle) klass-mode toggle --no-osd ;;
+        klass) klass-mode klass --no-osd ;;
+        kglobalaccel) key klass_mode_desktop _launch ;;
     esac
     sleep 4
     check "windows: back from Plasma mode via $how: tiled" all_tiled
-    check "windows: back from Plasma mode via $how: Kiri shortcuts work" shortcuts_work
+    check "windows: back from Plasma mode via $how: Klass shortcuts work" shortcuts_work
 done
 echo "-- a script KWin lists as loaded that does not run is replaced"
-kiri-mode plasma --no-osd; sleep 2
+klass-mode plasma --no-osd; sleep 2
 echo '// does nothing' >"$HOME/dead.js"
 fi
-dead_script() { _i=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/dead.js" kiri); qdbus6 org.kde.KWin /Scripting/Script$_i org.kde.kwin.Script.run >/dev/null; }
+dead_script() { _i=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$HOME/dead.js" klass); qdbus6 org.kde.KWin /Scripting/Script$_i org.kde.kwin.Script.run >/dev/null; }
 if [ "$GON" = 1 ]; then
 dead_script
 check "dead script: left behind in Plasma mode" script_on
-kiri-mode toggle --no-osd; sleep 4
-check "dead script: toggle to Kiri mode tiles the windows" all_tiled
-check "dead script: toggle to Kiri mode, shortcuts work" shortcuts_work
-# a script that is loaded in Kiri mode but never sent its settings: kiri-mode kiri starts it again
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kiri_decorations >/dev/null 2>&1
-qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri >/dev/null 2>&1; sleep 1
+klass-mode toggle --no-osd; sleep 4
+check "dead script: toggle to Klass mode tiles the windows" all_tiled
+check "dead script: toggle to Klass mode, shortcuts work" shortcuts_work
+# a script that is loaded in Klass mode but never sent its settings: klass-mode klass starts it again
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect klass_decorations >/dev/null 2>&1
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass >/dev/null 2>&1; sleep 1
 dead_script
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kiri_decorations >/dev/null 2>&1; sleep 1
-kiri-mode kiri --no-osd; sleep 4
-check "dead script: kiri-mode kiri in Kiri mode starts a new one" shortcuts_work
-check "dead script: ... and the effect has its settings" eq "$(qdbus6 org.kde.KWin /KiriDecorations org.kde.kiri.Decorations.debugState)" config
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect klass_decorations >/dev/null 2>&1; sleep 1
+klass-mode klass --no-osd; sleep 4
+check "dead script: klass-mode klass in Klass mode starts a new one" shortcuts_work
+check "dead script: ... and the effect has its settings" eq "$(qdbus6 org.kde.KWin /KlassDecorations org.kde.klass.Decorations.debugState)" config
 echo "-- a script replaced in the running session is the one that starts (KWin's QML cache keeps old code by URL)"
-sm=$HOME/.local/share/kwin/scripts/kiri/contents/ui/main.qml
+sm=$HOME/.local/share/kwin/scripts/klass/contents/ui/main.qml
 cp "$sm" "$HOME/main.qml.orig"
-kiri-mode plasma --no-osd; sleep 2
+klass-mode plasma --no-osd; sleep 2
 sed -i '0,/Component.onCompleted: {/s//Component.onCompleted: { if (true) return;/' "$sm"
-kiri-mode kiri --no-osd; sleep 4
+klass-mode klass --no-osd; sleep 4
 check "replaced script: the new (here: broken) main.qml runs, nothing is tiled" none_tiled
-kiri-mode plasma --no-osd; sleep 2
+klass-mode plasma --no-osd; sleep 2
 cp "$HOME/main.qml.orig" "$sm"
-kiri-mode kiri --no-osd; sleep 4
+klass-mode klass --no-osd; sleep 4
 check "replaced script: the restored main.qml tiles again" all_tiled
-echo "-- animations off: a new window is held until Kiri has placed it, it is never painted at its own size and place"
-w Script-kiri animationsOff true; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
+echo "-- animations off: a new window is held until Klass has placed it, it is never painted at its own size and place"
+w Script-klass animationsOff true; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 tr_n=$(grep -c "TRACE open-" "$HOME/kwin.log")
 WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate >/dev/null 2>&1 & sleep 6
 fi
@@ -2273,125 +2273,125 @@ tr_size() { grep -o 'frame=.*' | grep -o '[0-9]*x[0-9]*' | tail -1; }
 if [ "$GON" = 1 ]; then
 tr_final=$(jsprobe 'var g = workspace.activeWindow.frameGeometry; out = Math.round(g.width) + "x" + Math.round(g.height);')
 check "animations off: the new window is held (TRACE open-hold)" sh -c "tail -n +$((tr_n + 1)) '$HOME/kwin.log' | grep -q 'TRACE open-hold'"
-check "animations off: it is released at the size Kiri tiled it to ($tr_final)" eq "$(tail -n +$((tr_n + 1)) "$HOME/kwin.log" | grep 'TRACE open-release' | tail -1 | tr_size)" "$tr_final"
-w Script-kiri animationsOff false; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
+check "animations off: it is released at the size Klass tiled it to ($tr_final)" eq "$(tail -n +$((tr_n + 1)) "$HOME/kwin.log" | grep 'TRACE open-release' | tail -1 | tr_size)" "$tr_final"
+w Script-klass animationsOff false; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 pkill -x konsole; sleep 1
-echo "-- user changes focus policy in Kiri mode, then switches to Plasma"
+echo "-- user changes focus policy in Klass mode, then switches to Plasma"
 w Windows FocusPolicy FocusFollowsMouse
-kiri-mode plasma --no-osd; sleep 1
-check "a change made in Kiri mode is kept" eq "$(rk Windows FocusPolicy)" FocusFollowsMouse
+klass-mode plasma --no-osd; sleep 1
+check "a change made in Klass mode is kept" eq "$(rk Windows FocusPolicy)" FocusFollowsMouse
 w Windows FocusPolicy FocusUnderMouse
 echo "-- restart of kwin in Plasma mode stays Plasma"
 stop_kwin; start_kwin
 plasma_state "restart plasma"
-echo "-- restart of kwin in Kiri mode comes back as Kiri"
-kiri-mode kiri --no-osd; sleep 1
+echo "-- restart of kwin in Klass mode comes back as Klass"
+klass-mode klass --no-osd; sleep 1
 stop_kwin; start_kwin
-wait_effect kiri_motion
-check "restart kiri: script loaded" script_on
-check "restart kiri: kiri_motion loaded" is_loaded kiri_motion
-check "restart kiri: slide unloaded" not_loaded slide
-check "restart kiri: values saved" eq "$(rk Kiri-mode focusPolicy)" FocusUnderMouse
-kiri-mode plasma --no-osd; sleep 1
+wait_effect klass_motion
+check "restart klass: script loaded" script_on
+check "restart klass: klass_motion loaded" is_loaded klass_motion
+check "restart klass: slide unloaded" not_loaded slide
+check "restart klass: values saved" eq "$(rk Klass-mode focusPolicy)" FocusUnderMouse
+klass-mode plasma --no-osd; sleep 1
 plasma_state "after restart"
 fi
 grp tail
 if [ "$GON" = 1 ]; then
 echo "-- uninstall"
-kiri-mode kiri --no-osd; sleep 1
+klass-mode klass --no-osd; sleep 1
 (cd "$repo" && sh tools/uninstall.sh --yes </dev/null >"$HOME/uninstall.log" 2>&1); tail -2 "$HOME/uninstall.log"
 sleep 1
 dump >"$HOME/after.txt"
 check "uninstall: kwinrc as before install" diff_show "$HOME/before.txt" "$HOME/after.txt"
 diff "$HOME/before.txt" "$HOME/after.txt"
-check "uninstall: kiri-mode removed" test ! -e "$HOME/.local/bin/kiri-mode"
-for t in kiri-mode kiri-update niri2kiri; do
+check "uninstall: klass-mode removed" test ! -e "$HOME/.local/bin/klass-mode"
+for t in klass-mode klass-update niri2klass; do
     check "uninstall: man page and completions of $t removed" sh -c "! test -e '$datadir/man/man1/$t.1' && ! test -e '$datadir/bash-completion/completions/$t' && ! test -e '$datadir/zsh/site-functions/_$t' && ! test -e '$HOME/.config/fish/completions/$t.fish'"
 done
-check "uninstall: desktop file removed" test ! -e "$HOME/.local/share/applications/kiri-mode.desktop"
-check "uninstall: PATH files removed" sh -c '! test -e "$1" && ! test -e "$2"' - "$HOME/.config/environment.d/kiri-path.conf" "$HOME/.config/plasma-workspace/env/kiri-path.sh"
+check "uninstall: desktop file removed" test ! -e "$HOME/.local/share/applications/klass-mode.desktop"
+check "uninstall: PATH files removed" sh -c '! test -e "$1" && ! test -e "$2"' - "$HOME/.config/environment.d/klass-path.conf" "$HOME/.config/plasma-workspace/env/klass-path.sh"
 check "uninstall: script not loaded" script_off
-check "uninstall: kiri_motion unloaded" not_loaded kiri_motion
+check "uninstall: klass_motion unloaded" not_loaded klass_motion
 check "uninstall: slide loaded" is_loaded slide
 echo "-- store edition (script only, no compiled effects), issue 133: Plasma's Overview survives a new login"
 rm -rf "$HOME/lightpkg"; cp -r "$repo/package" "$HOME/lightpkg"
 sed -i 's#readonly property bool light: false#readonly property bool light: true#' "$HOME/lightpkg/contents/ui/Edition.qml"
 kpackagetool6 --type=KWin/Script --install "$HOME/lightpkg" >/dev/null 2>&1 || kpackagetool6 --type=KWin/Script --upgrade "$HOME/lightpkg" >/dev/null 2>&1
-w Plugins kiriEnabled true; w Script-kiri hotkeyOverlaySkipAtStartup true
+w Plugins klassEnabled true; w Script-klass hotkeyOverlaySkipAtStartup true
 relogin
 sleep 14
 check "store edition: script loaded after a new login" script_on
-check "store edition: no compiled overview effect" not_loaded kiri_overview
+check "store edition: no compiled overview effect" not_loaded klass_overview
 check "store edition: Plasma's Overview is still loaded 14 s after the login" is_loaded overview
 qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut Overview >/dev/null 2>&1; sleep 2
 check "store edition: Plasma's Overview shortcut opens it" sh -c "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects 2>/dev/null | grep -qx overview"
 qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut Overview >/dev/null 2>&1; sleep 1
-w Plugins kiriEnabled false; qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript kiri >/dev/null 2>&1
-kpackagetool6 --type=KWin/Script --remove kiri >/dev/null 2>&1; sleep 1
+w Plugins klassEnabled false; qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript klass >/dev/null 2>&1
+kpackagetool6 --type=KWin/Script --remove klass >/dev/null 2>&1; sleep 1
 echo "-- migration of a 0.10.5 install"
 w Windows FocusPolicy ClickToFocus; w Windows RollOverDesktops false; w Desktops Rows 3
-kwriteconfig6 --file kwinrc --group Kiri-install --key modeSwitch --delete
-w Kiri-install focusPolicyBefore FocusUnderMouse; w Kiri-install rollOverBefore true; w Kiri-install effectsEnabled done
-w Plugins slideEnabled false; w Plugins fadeEnabled false; w Plugins kiri_motionEnabled true; w Plugins kiriEnabled true
+kwriteconfig6 --file kwinrc --group Klass-install --key modeSwitch --delete
+w Klass-install focusPolicyBefore FocusUnderMouse; w Klass-install rollOverBefore true; w Klass-install effectsEnabled done
+w Plugins slideEnabled false; w Plugins fadeEnabled false; w Plugins klass_motionEnabled true; w Plugins klassEnabled true
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install2.log" 2>&1); sleep 3; relogin
-check "migrated: Plasma effect keys gone" eq "$(rk Plugins slideEnabled)$(rk Plugins fadeEnabled)$(rk Plugins kiri_motionEnabled)" ""
-check "migrated: focus policy moved" eq "$(rk Kiri-mode focusPolicy)" FocusUnderMouse
-check "migrated: rollover moved" eq "$(rk Kiri-mode rollOver)" true
-check "migrated: old keys gone" eq "$(rk Kiri-install focusPolicyBefore)$(rk Kiri-install rollOverBefore)" ""
-check "migrated: kiri mode" script_on
-kiri-mode plasma --no-osd; sleep 1
+check "migrated: Plasma effect keys gone" eq "$(rk Plugins slideEnabled)$(rk Plugins fadeEnabled)$(rk Plugins klass_motionEnabled)" ""
+check "migrated: focus policy moved" eq "$(rk Klass-mode focusPolicy)" FocusUnderMouse
+check "migrated: rollover moved" eq "$(rk Klass-mode rollOver)" true
+check "migrated: old keys gone" eq "$(rk Klass-install focusPolicyBefore)$(rk Klass-install rollOverBefore)" ""
+check "migrated: klass mode" script_on
+klass-mode plasma --no-osd; sleep 1
 check "migrated: plasma restores focus policy" eq "$(rk Windows FocusPolicy)" FocusUnderMouse
 check "migrated: plasma restores rollover" eq "$(rk Windows RollOverDesktops)" true
-echo "-- settings backup: a script removal in System Settings loses [Script-kiri], install.sh brings it back"
-backup=$HOME/.config/kiri-settings-backup
+echo "-- settings backup: a script removal in System Settings loses [Script-klass], install.sh brings it back"
+backup=$HOME/.config/klass-settings-backup
 fi
-bk() { kreadconfig6 --file "$backup" --group Script-kiri --key "$1"; }
+bk() { kreadconfig6 --file "$backup" --group Script-klass --key "$1"; }
 if [ "$GON" = 1 ]; then
-kiri-mode kiri --no-osd; sleep 3
-w Script-kiri animationsSlowdown 2.5; w Script-kiri gestureScroll false
+klass-mode klass --no-osd; sleep 3
+w Script-klass animationsSlowdown 2.5; w Script-klass gestureScroll false
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
-check "backup: written while Kiri runs" eq "$(bk animationsSlowdown)" 2.5
+check "backup: written while Klass runs" eq "$(bk animationsSlowdown)" 2.5
 check "backup: has every key" eq "$(bk gestureScroll)" false
-kpackagetool6 --type=KWin/Script --remove kiri >/dev/null 2>&1
-echo "     after the removal: [Script-kiri] has $(awk '/^\[/{g=($0=="[Script-kiri]");next} g&&NF' "$HOME/.config/kwinrc" | wc -l) lines"
-kwriteconfig6 --file kwinrc --group Script-kiri --delete-group >/dev/null 2>&1 || true
-sed -i '/^\[Script-kiri\]/,/^$/d' "$HOME/.config/kwinrc"
+kpackagetool6 --type=KWin/Script --remove klass >/dev/null 2>&1
+echo "     after the removal: [Script-klass] has $(awk '/^\[/{g=($0=="[Script-klass]");next} g&&NF' "$HOME/.config/kwinrc" | wc -l) lines"
+kwriteconfig6 --file kwinrc --group Script-klass --delete-group >/dev/null 2>&1 || true
+sed -i '/^\[Script-klass\]/,/^$/d' "$HOME/.config/kwinrc"
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 check "backup: kept when the group is gone" eq "$(bk animationsSlowdown)" 2.5
-check "backup: group really gone" eq "$(rk Script-kiri animationsSlowdown)" ""
+check "backup: group really gone" eq "$(rk Script-klass animationsSlowdown)" ""
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install3.log" 2>&1); grep "Restored" "$HOME/install3.log"
-check "backup: install says it restored" grep -q "^Restored [0-9]* Kiri settings from " "$HOME/install3.log"
-check "backup: setting is back" eq "$(rk Script-kiri animationsSlowdown)" 2.5
-check "backup: second setting is back" eq "$(rk Script-kiri gestureScroll)" false
+check "backup: install says it restored" grep -q "^Restored [0-9]* Klass settings from " "$HOME/install3.log"
+check "backup: setting is back" eq "$(rk Script-klass animationsSlowdown)" 2.5
+check "backup: second setting is back" eq "$(rk Script-klass gestureScroll)" false
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install4.log" 2>&1)
 check "backup: no restore when kwinrc has settings" sh -c '! grep -q "^Restored" "$HOME/install4.log"'
 # a deliberate reset: the settings page removes the backup, then nothing is restored
 # the group goes first: an effect that reloads kwinrc in between would write the backup again from the old group
-sed -i '/^\[Script-kiri\]/,/^$/d' "$HOME/.config/kwinrc"; sleep 3; rm -f "$backup"
+sed -i '/^\[Script-klass\]/,/^$/d' "$HOME/.config/kwinrc"; sleep 3; rm -f "$backup"
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install5.log" 2>&1)
-check "backup: no backup, no restore" eq "$(rk Script-kiri animationsSlowdown)" ""
-w Script-kiri animationsSlowdown 3; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
+check "backup: no backup, no restore" eq "$(rk Script-klass animationsSlowdown)" ""
+w Script-klass animationsSlowdown 3; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 check "backup: written again" eq "$(bk animationsSlowdown)" 3
 echo "-- automatic updates: --no-updates / --updates, and the question (Enter = yes)"
 (cd "$repo" && sh tools/install.sh --no-updates </dev/null >"$HOME/install6.log" 2>&1)
-check "updates: --no-updates turns them off" test -e "$HOME/.local/share/kiri/updates-off"
+check "updates: --no-updates turns them off" test -e "$HOME/.local/share/klass/updates-off"
 (cd "$repo" && sh tools/install.sh </dev/null >"$HOME/install7.log" 2>&1)
-check "updates: a later install without a flag keeps them off" test -e "$HOME/.local/share/kiri/updates-off"
+check "updates: a later install without a flag keeps them off" test -e "$HOME/.local/share/klass/updates-off"
 (cd "$repo" && sh tools/install.sh --updates </dev/null >"$HOME/install8.log" 2>&1)
-check "updates: --updates turns them on" test ! -e "$HOME/.local/share/kiri/updates-off"
+check "updates: --updates turns them on" test ! -e "$HOME/.local/share/klass/updates-off"
 if command -v script >/dev/null 2>&1; then
     (cd "$repo" && printf 'y\nn\nn\n' | script -qec "sh tools/install.sh" /dev/null >"$HOME/install9.log" 2>&1)
     check "updates: the question asks" grep -q "Turn on automatic updates? \[Y/n\]" "$HOME/install9.log"
-    check "updates: answering n turns them off" test -e "$HOME/.local/share/kiri/updates-off"
+    check "updates: answering n turns them off" test -e "$HOME/.local/share/klass/updates-off"
     (cd "$repo" && printf 'y\n\nn\n' | script -qec "sh tools/install.sh" /dev/null >"$HOME/install10.log" 2>&1)
-    check "updates: Enter turns them on" test ! -e "$HOME/.local/share/kiri/updates-off"
+    check "updates: Enter turns them on" test ! -e "$HOME/.local/share/klass/updates-off"
 fi
 (cd "$repo" && sh tools/uninstall.sh --yes --purge </dev/null >"$HOME/uninstall2.log" 2>&1)
 check "uninstall --purge: backup removed" test ! -e "$backup"
 stop_kwin
 fi
 grp end
-echo "shard ${KIRI_SHARD:-all}: $okc ok, $fail FAIL"
-cp "$HOME/kwin.log" "$repo/kwin-shard-${KIRI_SHARD:-all}.log" 2>/dev/null
+echo "shard ${KLASS_SHARD:-all}: $okc ok, $fail FAIL"
+cp "$HOME/kwin.log" "$repo/kwin-shard-${KLASS_SHARD:-all}.log" 2>/dev/null
 echo "failures: $fail"
 exit $fail

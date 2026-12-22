@@ -4,7 +4,7 @@ function swipeEnv(name: string): string | undefined {
     return (process as any).env[name];
 }
 
-tests.register("Gesture swipe: Kiri matches niri on recorded traces", 1, () => {
+tests.register("Gesture swipe: Klass matches niri on recorded traces", 1, () => {
     const fs = require("fs");
     const dir = "src/tests/fixtures/swipe";
     for (const file of fs.readdirSync(dir)) {
@@ -36,7 +36,7 @@ tests.register("Gesture swipe: Kiri matches niri on recorded traces", 1, () => {
     }
 });
 
-tests.register("Gesture swipe: dump Kiri's result for the traces in SWIPE_TRACES", 1, () => {
+tests.register("Gesture swipe: dump Klass's result for the traces in SWIPE_TRACES", 1, () => {
     const inDir = swipeEnv("SWIPE_TRACES");
     const outDir = swipeEnv("SWIPE_OUT");
     if (inDir === undefined || outDir === undefined) {

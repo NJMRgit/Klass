@@ -1,5 +1,5 @@
 {
-  description = "kiri - scrolling tiling for kde plasma 6";
+  description = "klass - scrolling tiling for kde plasma 6";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -11,28 +11,28 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
-      # the full Kiri: script, compiled effects, settings page, shaders, kiri-mode, niri2kiri. These are built
+      # the full Klass: script, compiled effects, settings page, shaders, klass-mode, niri2klass. These are built
       # against the KWin of this flake's nixpkgs; on NixOS use the overlay or the module instead, so they are
       # built against your system's KWin and rebuilt with it
       packages = forAllSystems (system:
         let
-          kiri = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { gitRev = self.shortRev or self.dirtyShortRev or null; };
+          klass = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { gitRev = self.shortRev or self.dirtyShortRev or null; };
         in
         {
-          inherit kiri;
-          default = kiri;
+          inherit klass;
+          default = klass;
         });
 
       overlays.default = final: prev: {
-        kiri = final.callPackage ./nix/package.nix { gitRev = self.shortRev or self.dirtyShortRev or null; };
+        klass = final.callPackage ./nix/package.nix { gitRev = self.shortRev or self.dirtyShortRev or null; };
       };
 
-      # programs.kiri.enable = true;
+      # programs.klass.enable = true;
       nixosModules.default = ./nix/module.nix;
-      nixosModules.kiri = ./nix/module.nix;
+      nixosModules.klass = ./nix/module.nix;
 
       checks = forAllSystems (system: {
-        kiri = self.packages.${system}.kiri;
+        klass = self.packages.${system}.klass;
       });
 
       devShells = forAllSystems (system:

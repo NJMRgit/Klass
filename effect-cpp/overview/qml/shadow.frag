@@ -1,5 +1,5 @@
 #version 440
-// The window shadow of the normal view (effect-cpp/shaders/kiri_shadow_core.frag, kiri_decorations) as a Qt Quick shader, so a
+// The window shadow of the normal view (effect-cpp/shaders/klass_shadow_core.frag, klass_decorations) as a Qt Quick shader, so a
 // tile of the overview draws the very same shadow as its window. Positions are in px of the item.
 // shadow.frag.qsb is built from it: qsb --qt6 --qsbversion 64 -o shadow.frag.qsb shadow.frag
 

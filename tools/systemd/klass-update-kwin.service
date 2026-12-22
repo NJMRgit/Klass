@@ -1,0 +1,7 @@
+[Unit]
+Description=Rebuild Klass's effects if KWin changed
+
+[Service]
+Type=oneshot
+Environment=KLASS_UPDATE_BG=1
+ExecStart=%h/.local/bin/klass-update kwin --settle

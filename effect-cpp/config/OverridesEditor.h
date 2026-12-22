@@ -12,9 +12,9 @@
 
 #include "JsonEditCommon.h"
 
-namespace KiriOverrides
+namespace KlassOverrides
 {
-using namespace KiriJsonEdit;
+using namespace KlassJsonEdit;
 
 inline Schema outputSchema(const Schema &layout)
 {
@@ -70,7 +70,7 @@ inline QString summaryOf(const QString &name, const QJsonObject &entry, bool out
     return who + QStringLiteral(": ") + (parts.isEmpty() ? tr("nothing set") : parts.join(QStringLiteral(", ")));
 }
 
-// swapInEditor(form, "desktopLayouts", [](QPlainTextEdit *t) { return KiriOverrides::create(t, false); }); true: outputOverrides
+// swapInEditor(form, "desktopLayouts", [](QPlainTextEdit *t) { return KlassOverrides::create(t, false); }); true: outputOverrides
 inline QWidget *create(QPlainTextEdit *text, bool output)
 {
     const Schema layout = layoutSchema(text);
@@ -132,4 +132,4 @@ inline QWidget *create(QPlainTextEdit *text, bool output)
     return editor;
 }
 
-} // namespace KiriOverrides
+} // namespace KlassOverrides

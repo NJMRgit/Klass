@@ -2,19 +2,19 @@
     "KPlugin": {
         "Authors": [ { "Name": "Senior Matthew" } ],
         "Category": "Window Management",
-        "Description": "niri's overview: every desktop zoomed out and stacked, with its windows where Kiri placed them",
-        "Description[zh_CN]": "niri 的概览：所有桌面缩小并堆叠显示，窗口位于 Kiri 放置的位置",
-        "Description[ru]": "Обзор как в niri: все рабочие столы уменьшены и поставлены друг под другом, окна там, где их разместил Kiri",
-        "Description[uk]": "Огляд, як у niri: усі стільниці зменшено й розташовано одна під одною, вікна там, де їх розмістив Kiri",
-        "Description[de]": "Die Übersicht wie in niri: alle Arbeitsflächen verkleinert untereinander, die Fenster dort, wo Kiri sie platziert hat",
+        "Description": "niri's overview: every desktop zoomed out and stacked, with its windows where Klass placed them",
+        "Description[zh_CN]": "niri 的概览：所有桌面缩小并堆叠显示，窗口位于 Klass 放置的位置",
+        "Description[ru]": "Обзор как в niri: все рабочие столы уменьшены и поставлены друг под другом, окна там, где их разместил Klass",
+        "Description[uk]": "Огляд, як у niri: усі стільниці зменшено й розташовано одна під одною, вікна там, де їх розмістив Klass",
+        "Description[de]": "Die Übersicht wie in niri: alle Arbeitsflächen verkleinert untereinander, die Fenster dort, wo Klass sie platziert hat",
         "EnabledByDefault": false,
         "License": "GPL-3.0",
-        "Name": "Kiri overview",
-        "Name[zh_CN]": "Kiri 概览",
-        "Name[ru]": "Kiri: обзор",
-        "Name[uk]": "Kiri: огляд",
-        "Name[de]": "Kiri-Übersicht",
+        "Name": "Klass overview",
+        "Name[zh_CN]": "Klass 概览",
+        "Name[ru]": "Klass: обзор",
+        "Name[uk]": "Klass: огляд",
+        "Name[de]": "Klass-Übersicht",
         "Version": "1.5",
-        "Website": "https://github.com/SeniorMatt/kiri"
+        "Website": "https://github.com/NJMRgit/klass"
     }
 }

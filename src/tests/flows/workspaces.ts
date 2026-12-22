@@ -123,7 +123,7 @@ tests.register("set-workspace-name and unset-workspace-name", 3, () => {
     Assert.assert(workspaceMock.desktops.includes(d2));
 });
 
-tests.register("Names survive a reload of Kiri's settings", 1, () => {
+tests.register("Names survive a reload of Klass's settings", 1, () => {
     const config = getDefaultConfig();
     config.dynamicDesktops = true;
     config.desktopBindNames = JSON.stringify(["mail"]);

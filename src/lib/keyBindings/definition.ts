@@ -1,4 +1,4 @@
-// descriptions are shown in Plasma's Shortcuts page and make Kiri's settings pages: "Group: what it does"; the `name`
+// descriptions are shown in Plasma's Shortcuts page and make Klass's settings pages: "Group: what it does"; the `name`
 // must never change
 function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
     return [
@@ -10,52 +10,52 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
         },
         {
             name: "gesture-hint-consume-left",
-            description: "Kiri internal: insert hint of a gesture (consume left, don't bind)",
+            description: "Klass internal: insert hint of a gesture (consume left, don't bind)",
             action: () => world.gestureHintPreview("consume-left"),
         },
         {
             name: "gesture-hint-consume-right",
-            description: "Kiri internal: insert hint of a gesture (consume right, don't bind)",
+            description: "Klass internal: insert hint of a gesture (consume right, don't bind)",
             action: () => world.gestureHintPreview("consume-right"),
         },
         {
             name: "gesture-hint-move-up",
-            description: "Kiri internal: insert hint of a gesture (move up, don't bind)",
+            description: "Klass internal: insert hint of a gesture (move up, don't bind)",
             action: () => world.gestureHintPreview("move-up"),
         },
         {
             name: "gesture-hint-move-down",
-            description: "Kiri internal: insert hint of a gesture (move down, don't bind)",
+            description: "Klass internal: insert hint of a gesture (move down, don't bind)",
             action: () => world.gestureHintPreview("move-down"),
         },
         {
             name: "gesture-hint-clear",
-            description: "Kiri internal: insert hint of a gesture (clear, don't bind)",
+            description: "Klass internal: insert hint of a gesture (clear, don't bind)",
             action: () => world.gestureHintPreview("clear"),
         },
         {
             name: "window-drag-toggle-floating",
-            description: "Kiri internal: toggle floating while dragging (don't bind)",
+            description: "Klass internal: toggle floating while dragging (don't bind)",
             action: () => world.toggleDragFloating(),
         },
         {
             name: "focus-output-at-pointer",
-            description: "Kiri internal: a click on an output focuses it (don't bind)",
+            description: "Klass internal: a click on an output focuses it (don't bind)",
             action: () => world.focusOutputAtPointer(),
         },
         {
             name: "focus-under-pointer",
-            description: "Kiri internal: focus the window under the pointer (don't bind)",
+            description: "Klass internal: focus the window under the pointer (don't bind)",
             action: () => world.focusUnderPointer(),
         },
         {
             name: "pointer-shortcut",
-            description: "Kiri internal: a shortcut invoked by the mouse (don't bind)",
+            description: "Klass internal: a shortcut invoked by the mouse (don't bind)",
             action: () => world.notePointerShortcut(),
         },
         {
             name: "view-scroll-pointer",
-            description: "Kiri internal: pointer drag of the view (don't bind)",
+            description: "Klass internal: pointer drag of the view (don't bind)",
             action: () => world.startPointerViewScroll(),
         },
         {
@@ -894,13 +894,13 @@ function getKeyBindings(world: World, actions: Actions): KeyBinding[] {
         },
         {
             name: "settings-toggle",
-            description: "Kiri: Toggle settings",
+            description: "Klass: Toggle settings",
             defaultKeys: ["Meta+/"],
             action: () => world.toggleSettings(),
         },
         {
             name: "show-hotkey-overlay",
-            description: "Kiri: Show hotkey overlay",
+            description: "Klass: Show hotkey overlay",
             defaultKeys: ["Meta+Shift+/"],
             action: () => world.toggleHotkeyOverlay(),
         },
@@ -1025,7 +1025,7 @@ function getNumKeyBindings(world: World, actions: Actions): NumKeyBinding[] {
         },
         {
             name: "column-width-set-{}",
-            description: "Width: preset {} (the \"Widths to set\" list in Kiri's Layout settings)",
+            description: "Width: preset {} (the \"Widths to set\" list in Klass's Layout settings)",
             action: (i: number) => {
                 const change = actions.config.columnWidthChanges[i];
                 if (change !== undefined) {
@@ -1035,7 +1035,7 @@ function getNumKeyBindings(world: World, actions: Actions): NumKeyBinding[] {
         },
         {
             name: "window-height-set-{}",
-            description: "Height: preset {} (the \"Heights to set\" list in Kiri's Layout settings)",
+            description: "Height: preset {} (the \"Heights to set\" list in Klass's Layout settings)",
             action: (i: number) => {
                 const change = actions.config.windowHeightChanges[i];
                 if (change !== undefined) {

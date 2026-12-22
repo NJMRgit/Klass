@@ -1,0 +1,5 @@
+File=../glass/blur.kcfg
+NameSpace=KlassSettings
+ClassName=GlassConfig
+Singleton=false
+Mutators=true

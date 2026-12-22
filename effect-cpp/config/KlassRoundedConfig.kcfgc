@@ -1,0 +1,6 @@
+File=../rounded/kcm/options.kcfg
+NameSpace=KlassSettings
+ClassName=RoundedConfig
+Singleton=false
+Mutators=true
+DefaultValueGetters=true

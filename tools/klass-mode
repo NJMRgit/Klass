@@ -1,0 +1,1145 @@
+#!/bin/sh
+# klass-mode: switch between Klass mode and Plasma mode without logging out.
+#   klass-mode [OPTIONS] klass | plasma | toggle | status | export | import | completion SHELL | help [COMMAND]
+# Run "klass-mode --help" for the full description, or "man klass-mode".
+#
+# Your Plasma settings stay the truth in kwinrc. Klass mode loads the Klass script and the klass_* effects at runtime,
+# unloads Plasma's Slide, Overview, Geometry change, Fade, Scale, Glide and Maximize, and sets the few settings that have
+# no runtime switch (focus policy, desktop wrap-around, desktop rows, window snapping and edge tiling), keeping your values in [Klass-mode] of kwinrc.
+# Plasma mode undoes all of that. The mode is "Plasma klassEnabled" in kwinrc, so the next login starts in the
+# same mode.
+#
+# Speed: a switch is a few dozen D-Bus calls and one write of kwinrc. Every call goes through dbus-send (a qdbus6 or
+# kwriteconfig6 process costs 15-40 ms each), the settings are read from kwinrc once and written back in one go, and
+# nothing waits a fixed time: where a step has to wait for KWin (a script that is still being stopped) it asks again
+# every 20 ms. KWin's full reconfigure is left out on the way into Klass mode: the script sets those few settings
+# itself when it starts, and a reconfigure would load Plasma's effects again that were just unloaded.
+set -e
+
+PROG=klass-mode
+
+# Texts shown in notifications are translated (po/, the "klass" domain, installed as klass.mo by install.sh):
+#   i18n "text"          the translation of text, or text itself when there is none (or no gettext)
+#   i18nf "text %1" ARG   the same with %1, %2 ... filled in (so a translation can put them anywhere)
+# Looks in the user's data folder first, then in XDG_DATA_DIRS (a distribution package, NixOS). Takes the first one that has klass.mo. Needs the user's locale to exist (LANGUAGE is only used by gettext then); nothing else changes when it does not.
+i18n() {
+    command -v gettext >/dev/null 2>&1 || { printf '%s' "$1"; return; }
+    _dir=
+    _oldifs=$IFS; IFS=:
+    for _d in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        # the first folder that has klass.mo (the user's folder usually has a locale/ without it)
+        for _f in "$_d"/locale/*/LC_MESSAGES/klass.mo; do
+            if [ -f "$_f" ]; then _dir=$_d/locale; break 2; fi
+        done
+    done
+    IFS=$_oldifs
+    if [ -n "$_dir" ]; then
+        TEXTDOMAINDIR=$_dir TEXTDOMAIN=klass gettext "$1"
+    else
+        TEXTDOMAIN=klass gettext "$1"
+    fi
+}
+i18nf() {
+    _t=$(i18n "$1"); shift; _n=1
+    for _a in "$@"; do
+        case $_t in *"%$_n"*) _t=${_t%%"%$_n"*}$_a${_t#*"%$_n"} ;; esac
+        _n=$((_n + 1))
+    done
+    printf '%s' "$_t"
+}
+COMMANDS="klass plasma toggle status export import completion help"
+
+# ---- command line ----
+tool_version() {
+    _v=$(cat "${XDG_DATA_HOME:-$HOME/.local/share}/klass/version" 2>/dev/null) || _v=
+    if [ -z "$_v" ]; then
+        _d=$(dirname "$0")
+        for _f in "$_d/../package/metadata.json" "$_d/package/metadata.json"; do
+            _v=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$_f" 2>/dev/null | head -1)
+            [ -n "$_v" ] && break
+        done
+    fi
+    printf '%s\n' "${_v:-unknown}"
+}
+usage_error() { # message
+    printf '%s: %s\nTry '"'"'%s --help'"'"' for more information.\n' "$PROG" "$1" "$PROG" >&2
+    exit 2
+}
+setup_color() {
+    case $color in
+        always) _c=1 ;;
+        never) _c=0 ;;
+        auto) if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then _c=1; else _c=0; fi ;;
+        *) usage_error "invalid argument '$color' for '--color' (use auto, always or never)" ;;
+    esac
+    if [ "$_c" = 1 ]; then B=$(printf '\033[1m'); N=$(printf '\033[0m'); else B= N=; fi
+}
+
+help_main() {
+    cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] COMMAND
+
+Switch the running Plasma session between Klass mode and Plasma mode without
+logging out. Klass mode loads the Klass KWin script and the klass_* effects,
+unloads the Plasma effects they replace and sets the few window settings that
+have no runtime switch (focus policy, desktop wrap-around and rows, window
+snapping, edge tiling). Plasma mode undoes all of it. Your own values are kept
+in the [Klass-mode] group of kwinrc, and the mode itself is stored there too, so
+the next login starts in the mode you left.
+
+${B}Commands:${N}
+  klass                  Switch to Klass mode.
+  plasma                Switch to Plasma mode.
+  toggle                Switch to the other mode. This is what the shortcut
+                        Meta+Ctrl+Shift+K runs.
+  status                Show the current mode, whether the Klass script is
+                        loaded and which effects are loaded.
+  export [FILE]         Save your Klass settings to FILE (default: standard
+                        output).
+  import FILE           Load Klass settings from a file saved by export.
+  import --karousel     Copy your Karousel settings to Klass.
+  completion SHELL      Print a completion script for bash, zsh or fish.
+  help [COMMAND]        Show this help, or the help of one command.
+
+${B}Options:${N}
+  -q, --quiet           Print nothing on standard output. With status only
+                        the exit status tells the mode.
+      --no-osd          Do not show the on-screen message after a switch.
+  -n, --dry-run         With import: show what would change, write nothing.
+      --karousel        With import: read Karousel's settings from kwinrc.
+      --json            Print the status as JSON.
+      --color=WHEN      Colour the output: auto (default), always or never.
+                        auto colours only a terminal and honours NO_COLOR.
+  -h, --help            Show this help and exit.
+  -V, --version         Show the version and exit.
+
+Options may come before or after the command; -- ends the options.
+
+${B}JSON output${N} (status --json), one object on one line:
+  mode            "klass" or "plasma"
+  script_loaded   true when KWin has the Klass script loaded
+  effects_loaded  array of the Klass and Plasma effects Klass switches that are
+                  loaded now
+
+${B}Examples:${N}
+  klass-mode toggle              Switch to the other mode.
+  klass-mode plasma --no-osd     Go back to Plasma without the message.
+  klass-mode -q status && echo "in Klass mode"
+  klass-mode status --json       Machine-readable state.
+  klass-mode export ~/klass.conf  Back up your settings.
+  klass-mode import ~/klass.conf  Restore them (Klass applies them at once).
+  klass-mode import --karousel -n  See what Karousel's settings would change.
+
+${B}Exit status:${N}
+  0   Success. For status: Klass mode is active.
+  1   A runtime failure (no D-Bus tool found, KWin not reachable). For import:
+      nothing could be imported, or the file is missing.
+  2   Usage error: unknown command or option, missing argument.
+  3   Only for status: Plasma mode is active (like systemctl is-active).
+
+${B}Files:${N}
+  ~/.config/kwinrc              Holds the mode (Plugins klassEnabled), your
+                                saved values ([Klass-mode]) and Klass's settings
+                                ([Script-klass]).
+  ~/.local/share/klass/version   The installed Klass version.
+
+${B}See also:${N}
+  klass-update(1), niri2klass(1)
+  https://github.com/NJMRgit/klass
+HELP
+}
+
+help_command() { # command
+    case $1 in
+        klass)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] klass
+
+Switch to Klass mode: load the Klass script and effects, unload the Plasma
+effects they replace, apply Klass's window settings and remember yours.
+Does nothing visible when Klass mode is already active.
+
+${B}Options:${N}
+      --no-osd      Do not show the on-screen message.
+
+${B}Exit status:${N}  0 done, 1 runtime failure, 2 usage error.
+${B}See also:${N}     klass-mode plasma, klass-mode --help
+HELP
+            ;;
+        plasma)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] plasma
+
+Switch to Plasma mode: unload the Klass script and effects, give back your
+saved window settings, desktops and Plasma's own effects.
+
+${B}Options:${N}
+      --no-osd      Do not show the on-screen message.
+
+${B}Exit status:${N}  0 done, 1 runtime failure, 2 usage error.
+${B}See also:${N}     klass-mode klass, klass-mode --help
+HELP
+            ;;
+        toggle)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] toggle
+
+Switch to Plasma mode when Klass mode is active, otherwise to Klass mode. The
+shortcut Meta+Ctrl+Shift+K runs this command.
+
+${B}Options:${N}
+      --no-osd      Do not show the on-screen message.
+
+${B}Exit status:${N}  0 done, 1 runtime failure, 2 usage error.
+${B}See also:${N}     klass-mode --help
+HELP
+            ;;
+        status)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] status
+
+Show the current mode, whether the Klass script is loaded and which of the
+effects Klass and Plasma switch are loaded. Nothing is changed.
+
+${B}Options:${N}
+  -q, --quiet       Print nothing; only the exit status tells the mode.
+      --json        Print one JSON object: {"mode":"klass"|"plasma",
+                    "script_loaded":true|false,"effects_loaded":[...]}.
+      --color=WHEN  auto, always or never.
+
+${B}Exit status:${N}
+  0   Klass mode is active.
+  3   Plasma mode is active.
+  1   Runtime failure.  2  Usage error.
+
+${B}See also:${N}     klass-mode --help
+HELP
+            ;;
+        export)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] export [FILE]
+
+Save all your Klass settings (the [Script-klass] group of kwinrc, shortcuts
+included) as key=value lines, under a one-line comment. Without FILE they go
+to standard output, and the note on how many there are to standard error, so
+this works: klass-mode export > klass.conf
+
+${B}Exit status:${N}  0 done, 1 no Klass settings or FILE not writable, 2 usage.
+${B}See also:${N}     klass-mode import, klass-mode --help
+HELP
+            ;;
+        import)
+            cat <<HELP
+${B}Usage:${N} klass-mode [OPTIONS] import FILE
+       klass-mode [OPTIONS] import --karousel
+
+Write the settings in FILE (made by export; a [Script-klass] snippet pasted
+from kwinrc works too) into kwinrc, then tell the running Klass, which applies
+them at once. Comments and blank lines are ignored; a line that is not
+key=value is reported and skipped.
+
+With --karousel the source is the [Script-karousel] group of kwinrc. Karousel's
+stackColumnsByDefault, stackOffsetX and stackOffsetY are skipped: Klass has no
+column stacking.
+
+${B}Options:${N}
+  -n, --dry-run     Show each change as key: old -> new and write nothing.
+      --karousel    Take the settings from Karousel instead of FILE.
+
+${B}Exit status:${N}  0 done, 1 FILE missing or nothing imported, 2 usage.
+${B}See also:${N}     klass-mode export, klass-mode --help
+HELP
+            ;;
+        completion)
+            cat <<HELP
+${B}Usage:${N} klass-mode completion SHELL
+
+Print a completion script for bash, zsh or fish on standard output.
+install.sh installs them for you. To do it by hand, save the output as:
+
+  bash   ~/.local/share/bash-completion/completions/klass-mode
+  fish   ~/.config/fish/completions/klass-mode.fish
+  zsh    ~/.local/share/zsh/site-functions/_klass-mode
+         and put that directory on fpath before compinit in ~/.zshrc:
+         fpath=(~/.local/share/zsh/site-functions \$fpath)
+
+${B}Exit status:${N}  0 done, 2 unknown shell or missing argument.
+${B}See also:${N}     klass-mode --help
+HELP
+            ;;
+        help)
+            cat <<HELP
+${B}Usage:${N} klass-mode help [COMMAND]
+
+Show the main help, or the help of one command. klass-mode COMMAND --help does
+the same.
+
+${B}Exit status:${N}  0 done, 2 unknown command.
+HELP
+            ;;
+        *) usage_error "unknown command '$1'" ;;
+    esac
+}
+
+print_completion() { # shell
+    case $1 in
+        bash)
+            cat <<'COMP'
+# bash completion for klass-mode
+_klass_mode() {
+    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+    case $prev in
+        --color) mapfile -t COMPREPLY < <(compgen -W "auto always never" -- "$cur"); return ;;
+        completion) mapfile -t COMPREPLY < <(compgen -W "bash zsh fish" -- "$cur"); return ;;
+        help) mapfile -t COMPREPLY < <(compgen -W "klass plasma toggle status export import completion help" -- "$cur"); return ;;
+        export | import) mapfile -t COMPREPLY < <(compgen -f -- "$cur"); return ;;
+    esac
+    if [[ $cur == -* ]]; then
+        mapfile -t COMPREPLY < <(compgen -W "-q --quiet --no-osd -n --dry-run --karousel --json --color= -h --help -V --version" -- "$cur")
+        [[ ${COMPREPLY[0]} == *= ]] && compopt -o nospace 2>/dev/null
+    else
+        mapfile -t COMPREPLY < <(compgen -W "klass plasma toggle status export import completion help" -- "$cur")
+    fi
+}
+complete -F _klass_mode klass-mode
+COMP
+            ;;
+        zsh)
+            cat <<'COMP'
+#compdef klass-mode
+# zsh completion for klass-mode
+_arguments -s \
+    '(-q --quiet)'{-q,--quiet}'[print nothing on standard output]' \
+    '--no-osd[do not show the on-screen message]' \
+    '(-n --dry-run)'{-n,--dry-run}'[import: show what would change, write nothing]' \
+    '--karousel[import: take the settings from Karousel]' \
+    '--json[print the status as JSON]' \
+    '--color=[colour the output]:when:(auto always never)' \
+    '(- *)'{-h,--help}'[show help and exit]' \
+    '(- *)'{-V,--version}'[show the version and exit]' \
+    '1:command:((klass\:"switch to Klass mode" plasma\:"switch to Plasma mode" toggle\:"switch to the other mode" status\:"show the current mode" export\:"save your Klass settings" import\:"load Klass settings" completion\:"print a completion script" help\:"show help"))' \
+    '*::argument:->args'
+case $state in
+    args)
+        case $words[1] in
+            completion) _values shell bash zsh fish ;;
+            export | import) _files ;;
+            help) _values command klass plasma toggle status export import completion help ;;
+        esac
+        ;;
+esac
+COMP
+            ;;
+        fish)
+            cat <<'COMP'
+# fish completion for klass-mode
+complete -c klass-mode -f
+complete -c klass-mode -n __fish_use_subcommand -a klass -d 'Switch to Klass mode'
+complete -c klass-mode -n __fish_use_subcommand -a plasma -d 'Switch to Plasma mode'
+complete -c klass-mode -n __fish_use_subcommand -a toggle -d 'Switch to the other mode'
+complete -c klass-mode -n __fish_use_subcommand -a status -d 'Show the current mode'
+complete -c klass-mode -n __fish_use_subcommand -a export -d 'Save your Klass settings'
+complete -c klass-mode -n __fish_use_subcommand -a import -d 'Load Klass settings'
+complete -c klass-mode -n __fish_use_subcommand -a completion -d 'Print a completion script'
+complete -c klass-mode -n __fish_use_subcommand -a help -d 'Show help'
+complete -c klass-mode -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish'
+complete -c klass-mode -n '__fish_seen_subcommand_from help' -a 'klass plasma toggle status export import completion help'
+complete -c klass-mode -n '__fish_seen_subcommand_from export import' -F
+complete -c klass-mode -s n -l dry-run -d 'import: show what would change, write nothing'
+complete -c klass-mode -l karousel -d 'import: take the settings from Karousel'
+complete -c klass-mode -s q -l quiet -d 'Print nothing on standard output'
+complete -c klass-mode -l no-osd -d 'No on-screen message'
+complete -c klass-mode -l json -d 'Print the status as JSON'
+complete -c klass-mode -l color -x -a 'auto always never' -d 'Colour the output'
+complete -c klass-mode -s h -l help -d 'Show help and exit'
+complete -c klass-mode -s V -l version -d 'Show the version and exit'
+COMP
+            ;;
+        '') usage_error "missing argument: completion needs a shell (bash, zsh or fish)" ;;
+        *) usage_error "unknown shell '$1' (use bash, zsh or fish)" ;;
+    esac
+}
+
+osd=true quiet=false json=false dry=false karousel=false color=auto want_help=false want_version=false
+cmd= arg1= nargs=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        -h | --help) want_help=true ;;
+        -V | --version) want_version=true ;;
+        -q | --quiet) quiet=true ;;
+        --no-osd) osd=false ;;
+        --json) json=true ;;
+        -n | --dry-run) dry=true ;;
+        --karousel) karousel=true ;;
+        --color=*) color=${1#--color=} ;;
+        --color)
+            [ $# -ge 2 ] || usage_error "option '--color' requires an argument"
+            color=$2
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        --*) usage_error "unknown option '$1'" ;;
+        -?*) usage_error "unknown option '$1'" ;;
+        *)
+            if [ -z "$cmd" ]; then cmd=$1
+            elif [ "$nargs" -eq 0 ]; then arg1=$1 nargs=1
+            else usage_error "unexpected argument '$1'"
+            fi
+            ;;
+    esac
+    shift
+done
+# after --: the rest are positional
+for _a in "$@"; do
+    if [ -z "$cmd" ]; then cmd=$_a
+    elif [ "$nargs" -eq 0 ]; then arg1=$_a nargs=1
+    else usage_error "unexpected argument '$_a'"
+    fi
+done
+setup_color
+if $want_version; then echo "klass-mode $(tool_version)"; exit 0; fi
+if $want_help; then
+    if [ "$cmd" = help ] || [ -z "$cmd" ]; then help_main; else help_command "$cmd"; fi
+    exit 0
+fi
+case $cmd in
+    '')
+        printf 'Usage: klass-mode [OPTIONS] COMMAND\n' >&2
+        printf 'Commands: klass, plasma, toggle, status, export, import, completion, help\n' >&2
+        printf 'Try '"'"'klass-mode --help'"'"' for more information.\n' >&2
+        exit 2
+        ;;
+    help)
+        if [ -n "$arg1" ]; then help_command "$arg1"; else help_main; fi
+        exit 0
+        ;;
+    completion) print_completion "$arg1"; exit 0 ;;
+    klass | plasma | toggle | status)
+        [ "$nargs" -eq 0 ] || usage_error "unexpected argument '$arg1'"
+        ;;
+    export | import) ;;
+    *) usage_error "unknown command '$cmd'" ;;
+esac
+if { $dry || $karousel; } && [ "$cmd" != import ]; then usage_error "--dry-run and --karousel only go with import"; fi
+
+# ---- export / import: the [Script-klass] group of kwinrc as a plain key=value file ----
+IO_KWINRC=${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc
+# Lines of one source as records: "K<TAB>key<TAB>value" (value as KConfig reads it) or "W<TAB>warning". group: the kwinrc
+# group to take (a snippet header [group] of another group is skipped); all=1: lines before any header count (a plain file).
+io_parse() { # file group all
+    awk -v want="$2" -v on="$3" '
+        BEGIN { OFS = "\t" }
+        { sub(/\r$/, "") }
+        /^[ \t]*(#|;|$)/ { next }
+        /^\[.*\]$/ {
+            g = substr($0, 2, length($0) - 2); on = (g == want)
+            if (!on && !(g in warned)) { warned[g] = 1; print "W", "line " NR ": skipping group [" g "], only [" want "] is used" }
+            next
+        }
+        !on { next }
+        {
+            i = index($0, "=")
+            if (i == 0) { print "W", "line " NR ": not key=value, skipped: " $0; next }
+            k = substr($0, 1, i - 1); v = substr($0, i + 1)
+            gsub(/^[ \t]+|[ \t]+$/, "", k)
+            if (k !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { print "W", "line " NR ": bad key, skipped: " k; next }
+            if (v ~ /\\/) { # KConfig escapes: \\ \s \t \n \r
+                out = ""
+                while ((j = index(v, "\\")) > 0) {
+                    c = substr(v, j + 1, 1)
+                    out = out substr(v, 1, j - 1) (c == "s" ? " " : c == "t" ? "\t" : c == "n" ? "\n" : c == "r" ? "\r" : c)
+                    v = substr(v, j + 2)
+                }
+                v = out v
+            }
+            print "K", k, v
+        }
+    ' "$1"
+}
+io_raw() { # lines of [Script-klass] as they stand in kwinrc
+    awk '/^\[/ { on = ($0 == "[Script-klass]"); next } on && /^[A-Za-z0-9_][A-Za-z0-9_.-]*=/' "$IO_KWINRC"
+}
+io_reload() { # the running Klass re-reads kwinrc itself (file watcher); this asks it at once, silently
+    if command -v dbus-send >/dev/null 2>&1; then
+        dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true
+    else
+        for _c in qdbus6 qdbus-qt6; do
+            command -v "$_c" >/dev/null 2>&1 && { "$_c" org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true; break; }
+        done
+    fi
+}
+io_export() {
+    _n=$(io_raw 2>/dev/null | wc -l) || _n=0
+    _n=$((_n + 0))
+    if [ "$_n" -eq 0 ]; then
+        echo "klass-mode: no Klass settings in $IO_KWINRC (Klass runs on its defaults, nothing to export)" >&2
+        exit 1
+    fi
+    _head="# Klass settings, $(date +%Y-%m-%d), klass-mode import FILE to restore"
+    if [ -z "$arg1" ] || [ "$arg1" = - ]; then
+        { echo "$_head"; io_raw; }
+        echo "klass-mode: exported $_n settings" >&2
+    else
+        { echo "$_head"; io_raw; } >"$arg1" || { echo "klass-mode: can't write $arg1" >&2; exit 1; }
+        $quiet || echo "Exported $_n settings to $arg1"
+    fi
+}
+io_import() {
+    command -v kwriteconfig6 >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1 || { echo "klass-mode: kwriteconfig6 and kreadconfig6 not found" >&2; exit 1; }
+    if $karousel; then
+        [ -z "$arg1" ] || usage_error "--karousel takes no FILE"
+        src=$IO_KWINRC from="the Karousel settings in kwinrc" initon=0 want=Script-karousel
+        [ -r "$src" ] || { echo "klass-mode: no Karousel settings found ($src is missing)" >&2; exit 1; }
+    else
+        [ -n "$arg1" ] || usage_error "import needs a FILE (or --karousel)"
+        src=$arg1 from=$arg1 initon=1 want=Script-klass
+        [ -f "$src" ] && [ -r "$src" ] || { echo "klass-mode: can't read $src" >&2; exit 1; }
+    fi
+    _tmp=$(mktemp "${TMPDIR:-/tmp}/klass-mode.XXXXXX") || exit 1
+    trap 'rm -f "$_tmp"' EXIT
+    io_parse "$src" "$want" "$initon" >"$_tmp"
+    if $karousel && ! grep -q '^K' "$_tmp"; then
+        echo "klass-mode: no Karousel settings found (no [Script-karousel] group in kwinrc)" >&2
+        exit 1
+    fi
+    _tab=$(printf '\t') n=0 changed=0 skipped=0
+    while IFS=$_tab read -r _t _k _v; do
+        if [ "$_t" = W ]; then echo "klass-mode: warning: $_k" >&2; continue; fi
+        if $karousel; then
+            case $_k in stackColumnsByDefault | stackOffsetX | stackOffsetY) skipped=$((skipped + 1)); continue ;; esac
+        fi
+        n=$((n + 1))
+        _old=$(kreadconfig6 --file kwinrc --group Script-klass --key "$_k" --default "$MISSING_MARK")
+        [ "$_old" = "$_v" ] && continue
+        changed=$((changed + 1))
+        if $dry; then
+            [ "$_old" = "$MISSING_MARK" ] && _old="(unset)"
+            echo "  $_k: $_old -> $_v"
+        else
+            kwriteconfig6 --file kwinrc --group Script-klass --key "$_k" "$_v" || { echo "klass-mode: can't write $_k" >&2; exit 1; }
+        fi
+    done <"$_tmp"
+    $karousel && [ "$skipped" -gt 0 ] && echo "Skipped $skipped column stacking settings (stackColumnsByDefault, stackOffsetX, stackOffsetY): Klass has no stacking." >&2
+    if [ "$n" -eq 0 ]; then echo "klass-mode: no settings could be imported from $from" >&2; exit 1; fi
+    if $dry; then
+        $quiet || echo "Dry run: $changed of $n settings from $from would change, nothing written."
+    else
+        [ "$changed" -eq 0 ] || io_reload
+        $quiet || echo "Imported $n settings from $from ($changed changed)."
+    fi
+}
+MISSING_MARK=__klass_mode_missing__
+case $cmd in
+    export) io_export; exit 0 ;;
+    import) io_import; exit 0 ;;
+esac
+
+# two switches at once (the shortcut pressed twice quickly) would mix their steps: the second waits for the first
+if [ "$cmd" != status ] && command -v flock >/dev/null 2>&1; then
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock" && flock -w 20 9 || true
+fi
+
+QDBUS=
+for c in qdbus6 qdbus-qt6 qdbus; do
+    command -v "$c" >/dev/null 2>&1 && { QDBUS=$c; break; }
+done
+if [ -z "$QDBUS" ]; then
+    for c in /usr/lib*/qt6/bin/qdbus* /usr/lib/*/qt6/bin/qdbus*; do
+        [ -x "$c" ] && { QDBUS=$c; break; }
+    done
+fi
+DBUS_SEND=false
+command -v dbus-send >/dev/null 2>&1 && DBUS_SEND=true
+$DBUS_SEND || [ -n "$QDBUS" ] || { echo "klass-mode: dbus-send or qdbus6 (qdbus-qt6) not found" >&2; exit 1; }
+KLASS_EFFECTS="klass_decorations klass_desktop_switch klass_motion klass_swipe klass_mirror klass_overview klass_animations"
+# Plasma effects Klass replaces, with whether Plasma has them on by default
+PLASMA_EFFECTS="slide:true overview:true kwin4_effect_geometry_change:true fade:false scale:true glide:false maximize:true fullscreen:true"
+
+# A call to KWin: path interface.member [type:argument ...], arguments as dbus-send takes them (string:x). The reply is
+# dbus-send's (boolean true, int32 3, string "x") or, without dbus-send, qdbus's (true, 3, x).
+kcall() {
+    if $DBUS_SEND; then
+        dbus-send --session --print-reply --dest=org.kde.KWin "$@" 2>/dev/null
+        return
+    fi
+    _p=$1 _m=$2
+    shift 2
+    _n=$#
+    while [ "$_n" -gt 0 ]; do
+        _a=$1
+        shift
+        set -- "$@" "${_a#*:}"
+        _n=$((_n - 1))
+    done
+    $QDBUS org.kde.KWin "$_p" "$_m" "$@" 2>/dev/null
+}
+ktrue() { case $(kcall "$@") in *true*) return 0 ;; esac; return 1; }
+kint() { kcall "$@" | sed -n 's/^ *\(int32 \)\{0,1\}\(-\{0,1\}[0-9][0-9]*\)$/\2/p' | tail -1; }
+
+# ---- kwinrc ----
+# When kwinrc is the only one (no system-wide kwinrc to merge, not a link) it is read once, here, into shell variables,
+# and the writes are kept and written in one go by flush (KConfig's lock file is honoured, the file is replaced
+# atomically). Otherwise, and for values KConfig would escape, kreadconfig6 and kwriteconfig6 do it, one process each.
+KWINRC=${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc
+fast_rc=false
+if [ -f "$KWINRC" ] && [ ! -L "$KWINRC" ] && command -v awk >/dev/null 2>&1; then
+    fast_rc=true
+    _oldifs=$IFS; IFS=:
+    for _d in ${XDG_CONFIG_DIRS:-/etc/xdg}; do [ -f "$_d/kwinrc" ] && fast_rc=false; done
+    IFS=$_oldifs
+fi
+SLOW=$(printf '\001')
+TAB=$(printf '\t')
+PENDING=
+# the groups klass-mode reads, as shell variables K_<group>__<key> (a "-" in a group name is a "_")
+load_rc() {
+    eval "$(awk -v slow="$SLOW" -v sq="'" '
+        function q(s,   out, i) { out = ""; while ((i = index(s, sq)) > 0) { out = out substr(s, 1, i - 1) sq "\\" sq sq; s = substr(s, i + 1) } return sq out s sq }
+        /^\[/ { g = $0; sub(/^\[/, "", g); sub(/\]$/, "", g); on = g ~ /^(Plugins|Windows|Desktops|Klass-mode|Script-klass)$/; gsub(/-/, "_", g); next }
+        on && /^[A-Za-z0-9_]+=/ {
+            k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
+            if (v ~ /\\/) v = slow
+            print "K_" g "__" k "=" q(v)
+        }
+    ' "$KWINRC")"
+}
+$fast_rc && load_rc
+rc_var() { # group key: sets _var (empty when the group is not one load_rc reads)
+    case $1 in
+        Plugins|Windows|Desktops) _var=K_$1__$2 ;;
+        Klass-mode) _var=K_Klass_mode__$2 ;;
+        Script-klass) _var=K_Script_klass__$2 ;;
+        *) _var= ;;
+    esac
+}
+slow_r() { kreadconfig6 --file kwinrc --group "$1" --key "$2" ${3:+--default "$3"}; }
+r() { # group key [default]
+    $fast_rc && rc_var "$1" "$2" && [ -n "$_var" ] || { slow_r "$@"; return; }
+    eval "_set=\${$_var+x} _v=\${$_var-}"
+    if [ "$_v" = "$SLOW" ]; then slow_r "$@"; return; fi
+    if [ -n "$_set" ]; then printf '%s\n' "$_v"; else printf '%s\n' "${3:-}"; fi
+}
+simple_value() { # what KConfig writes as it is: no backslash, control character or space at either end
+    case $1 in
+        *\\* | " "* | *" " | *[[:cntrl:]]*) return 1 ;;
+    esac
+    return 0
+}
+MISSING=__missing__
+w() { # group key value; skipped when the value is already there
+    if $fast_rc && rc_var "$1" "$2" && [ -n "$_var" ]; then
+        [ "$(r "$1" "$2" "$MISSING")" = "$3" ] && [ "$3" != "$MISSING" ] && return 0
+        if simple_value "$3"; then
+            eval "$_var=\$3"
+            PENDING="$PENDING$1$TAB$2$TAB=$3
+"
+            return 0
+        fi
+        flush
+        eval "$_var=\$SLOW"
+    fi
+    kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"
+}
+d() { # group key
+    if $fast_rc && rc_var "$1" "$2" && [ -n "$_var" ]; then
+        eval "_set=\${$_var+x}"
+        [ -z "$_set" ] && return 0
+        unset "$_var"
+        PENDING="$PENDING$1$TAB$2$TAB-
+"
+        return 0
+    fi
+    kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete
+}
+# KConfig's lock (a QLockFile: pid, program, host): KWin writes kwinrc too (its desktops) and waits while it is held
+lock_rc() {
+    _lock=$KWINRC.lock
+    _exe=$(readlink "/proc/$$/exe" 2>/dev/null || echo sh)
+    _host=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null || echo localhost)
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
+        if (set -C; printf '%s\n%s\n%s\n' "$$" "${_exe##*/}" "$_host" >"$_lock") 2>/dev/null; then return 0; fi
+        _owner=$(head -n 1 "$_lock" 2>/dev/null || true)
+        if [ -n "$_owner" ] && ! kill -0 "$_owner" 2>/dev/null; then rm -f "$_lock"; continue; fi
+        sleep 0.05
+    done
+    return 1
+}
+flush() { # writes the kept changes to kwinrc
+    [ -n "$PENDING" ] || return 0
+    if ! lock_rc; then
+        # a lock that does not go away: one kwriteconfig6 per change, it waits for KConfig's lock itself
+        printf '%s' "$PENDING" | while IFS=$TAB read -r _g _k _op; do
+            case $_op in
+                =*) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" "${_op#=}" ;;
+                *) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" --delete ;;
+            esac
+        done
+        PENDING=
+        return 0
+    fi
+    _tmp=$KWINRC.klass-mode.$$
+    cp -p "$KWINRC" "$_tmp" 2>/dev/null || : >"$_tmp"
+    printf '%s' "$PENDING" | awk -F "$TAB" '
+        FNR == NR { k = $1 SUBSEP $2; if (!(k in op)) { order[++n] = k; grp[k] = $1; key[k] = $2 } op[k] = $3; next }
+        function rest(g,   i, k) { # the new keys of group g, before its blank lines
+            for (i = 1; i <= n; i++) { k = order[i]; if (grp[k] == g && !(k in done) && substr(op[k], 1, 1) == "=") { print key[k] "=" substr(op[k], 2); done[k] = 1 } }
+        }
+        /^\[/ {
+            if (cur != "") rest(cur)
+            printf "%s", blanks; blanks = ""
+            cur = $0; sub(/^\[/, "", cur); sub(/\]$/, "", cur); if (cur ~ /\]\[/) cur = ""; if (cur != "") seen[cur] = 1
+            print; next
+        }
+        /^[ \t]*$/ { blanks = blanks $0 "\n"; next }
+        {
+            printf "%s", blanks; blanks = ""
+            if (cur != "" && index($0, "=") > 0) {
+                k = cur SUBSEP substr($0, 1, index($0, "=") - 1)
+                if (k in op) {
+                    if (substr(op[k], 1, 1) == "=" && !(k in done)) { print key[k] "=" substr(op[k], 2); done[k] = 1 }
+                    next
+                }
+            }
+            print
+        }
+        END {
+            if (cur != "") rest(cur)
+            printf "%s", blanks
+            for (i = 1; i <= n; i++) {
+                k = order[i]; g = grp[k]
+                if ((g in seen) || (g in added) || substr(op[k], 1, 1) != "=" || (k in done)) continue
+                added[g] = 1; print ""; print "[" g "]"; rest(g)
+            }
+        }
+    ' - "$KWINRC" >"$_tmp" && mv -f "$_tmp" "$KWINRC" || rm -f "$_tmp"
+    rm -f "$KWINRC.lock"
+    PENDING=
+}
+reconfigure() { kcall /KWin org.kde.KWin.reconfigure >/dev/null || true; }
+
+current() { [ "$(r Plugins klassEnabled)" = true ] && echo klass || echo plasma; }
+script_loaded() { ktrue /Scripting org.kde.kwin.Scripting.isScriptLoaded string:"${1:-klass}"; }
+loaded_effects() { # one per line
+    if $DBUS_SEND; then
+        kcall /Effects org.freedesktop.DBus.Properties.Get string:org.kde.kwin.Effects string:loadedEffects |
+            sed -n 's/^ *string "\(.*\)"$/\1/p'
+    else
+        $QDBUS org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects 2>/dev/null
+    fi
+}
+fx() { ktrue /Effects "org.kde.kwin.Effects.$1" string:"$2"; } # loadEffect / unloadEffect / isEffectLoaded name
+wait_until() { # tries (20 ms each) command...: until the command succeeds
+    _tries=$1
+    shift
+    while [ "$_tries" -gt 0 ]; do
+        "$@" && return 0
+        sleep 0.02
+        _tries=$((_tries - 1))
+    done
+    return 1
+}
+not_loaded() { ! script_loaded "$1"; }
+
+# Settings without a runtime switch: "name group key klass-value". The user's value is kept in [Klass-mode] under
+# "name". Coming from Plasma mode the current value is always the user's (even when it equals Klass's, e.g. click to
+# focus), so it is saved. Already in Klass mode (login), a saved value is replaced only when the current one is
+# not Klass's: the user changed the setting in System Settings while in Klass mode.
+from_plasma=false
+UNSET=__unset__
+settings_changed=false
+keep_user_value() { # name group key klassValue
+    cur=$(r "$2" "$3")
+    [ -n "$cur" ] || cur=$UNSET # the user has not set it: KWin's default is given back by deleting the key
+    saved=$(r Klass-mode "$1")
+    left=$(r Klass-mode "${1}Applied")
+    if [ -n "$saved" ] && [ -n "$left" ] && [ "$cur" = "$left" ]; then
+        # Klass mode was left without giving the values back (Plasma mode switched on in KWin Scripts, the script removed):
+        # what is there is still Klass's, the saved value is the user's
+        :
+    elif $from_plasma || [ "$cur" != "$4" ]; then
+        w Klass-mode "$1" "$cur"
+    elif [ -z "$saved" ]; then
+        # Klass's own value with nothing saved: the user's is lost, KWin's default is the safest to give back
+        if [ "$1" = rows ]; then w Klass-mode "$1" "$cur"; else w Klass-mode "$1" "$UNSET"; fi
+    fi
+    w Klass-mode "${1}Applied" "$4"
+    [ "$cur" = "$4" ] || settings_changed=true
+    w "$2" "$3" "$4"
+}
+give_back() { # name group key
+    saved=$(r Klass-mode "$1")
+    applied=$(r Klass-mode "${1}Applied")
+    cur=$(r "$2" "$3")
+    # only when Klass's value is still there: otherwise the user changed it in System Settings and that stays
+    if [ -n "$saved" ] && [ "$cur" = "$applied" ]; then
+        if [ "$saved" = "$UNSET" ]; then d "$2" "$3"; else w "$2" "$3" "$saved"; fi
+        [ "$saved" = "$cur" ] || settings_changed=true
+    fi
+    d Klass-mode "$1"
+    d Klass-mode "${1}Applied"
+}
+
+apply_settings() {
+    if [ "$(r Script-klass focusFollowsMouse false)" = true ]; then
+        keep_user_value focusPolicy Windows FocusPolicy ClickToFocus
+        # KWin's "mouse precedence": after a close it focuses the window under the still pointer, even with click to
+        # focus (activateNextWindow); niri gives the focus back to the window that had it before
+        keep_user_value nextFocusPrefersMouse Windows NextFocusPrefersMouse false
+    fi
+    keep_user_value rollOver Windows RollOverDesktops false
+    # niri moves windows only where the pointer puts them: no snapping to screen edges, other windows or the screen
+    # centre, and no quick tiling or maximizing at the screen edges (KWin 6.8, options.cpp)
+    keep_user_value borderSnapZone Windows BorderSnapZone 0
+    keep_user_value windowSnapZone Windows WindowSnapZone 0
+    keep_user_value centerSnapZone Windows CenterSnapZone 0
+    keep_user_value electricBorderMaximize Windows ElectricBorderMaximize false
+    keep_user_value electricBorderTiling Windows ElectricBorderTiling false
+    if dynamic_on; then
+        # the script keeps Rows at the live desktop count (KWin saves that to kwinrc), so kwinrc's value is the user's
+        # only when coming from Plasma mode: kept in [Klass-mode] rows and put back by go_plasma, never touched here
+        if [ "$(r Klass-mode rowsDynamic)" != true ] && { $from_plasma || [ -z "$(r Klass-mode rows)" ]; }; then
+            cur=$(r Desktops Rows)
+            [ -n "$cur" ] || cur=$UNSET
+            w Klass-mode rows "$cur"
+        fi
+        w Klass-mode rowsDynamic true
+        return 0
+    fi
+    number=$(r Desktops Number 1)
+    rows=$(r Desktops Rows 1)
+    if [ "$number" -gt 1 ] && [ "$rows" -lt "$number" ]; then
+        keep_user_value rows Desktops Rows "$number"
+    fi
+}
+restore_settings() {
+    give_back focusPolicy Windows FocusPolicy
+    give_back nextFocusPrefersMouse Windows NextFocusPrefersMouse
+    give_back rollOver Windows RollOverDesktops
+    give_back borderSnapZone Windows BorderSnapZone
+    give_back windowSnapZone Windows WindowSnapZone
+    give_back centerSnapZone Windows CenterSnapZone
+    give_back electricBorderMaximize Windows ElectricBorderMaximize
+    give_back electricBorderTiling Windows ElectricBorderTiling
+    if [ "$(r Klass-mode rowsDynamic)" = true ]; then
+        # the user's rows go back after the user's desktops (go_plasma): KWin changes them with the desktop count
+        user_rows=$(r Klass-mode rows)
+        d Klass-mode rows
+        d Klass-mode rowsDynamic
+        d Klass-mode rowsApplied
+    else
+        give_back rows Desktops Rows
+    fi
+}
+user_rows=''
+live_rows() { # rows: the user's value (or UNSET)
+    [ "$1" != "$UNSET" ] || set -- 1
+    if $DBUS_SEND; then
+        dbus-send --session --print-reply --dest=org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Set \
+            string:org.kde.KWin.VirtualDesktopManager string:rows variant:uint32:"$1" >/dev/null 2>&1 || true
+    else
+        $QDBUS org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager rows "$1" >/dev/null 2>&1 || true
+    fi
+}
+apply_rows() {
+    rows=$(r Desktops Rows 0)
+    if [ "$rows" -gt 0 ]; then
+        if $DBUS_SEND; then
+            dbus-send --session --print-reply --dest=org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Set \
+                string:org.kde.KWin.VirtualDesktopManager string:rows variant:uint32:"$rows" >/dev/null 2>&1 || true
+        else
+            $QDBUS org.kde.KWin /VirtualDesktopManager org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager rows "$rows" >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
+# ---- the user's own virtual desktops ----
+# Klass's dynamic desktops (like niri's workspaces) add and remove desktops by themselves: an empty one at the bottom, the
+# named ones of the niri config. The user's own list is kept in [Klass-mode] (desktopCount, desktopName_N) when Klass mode
+# starts, and put back when Plasma mode starts: the count and the names. Windows of a desktop that has to go move to the
+# desktop next to it; a desktop that still has windows is only removed when there are more desktops than the user had.
+dynamic_on() { [ "$(r Script-klass dynamicDesktops true)" = true ] || [ -n "$(r Script-klass namedDesktops)" ]; }
+live_desktops() { # one line per desktop: id, tab, name
+    if $DBUS_SEND; then
+        kcall /VirtualDesktopManager org.freedesktop.DBus.Properties.Get string:org.kde.KWin.VirtualDesktopManager string:desktops |
+            awk '/^ *struct \{/ { n = 0; next } /^ *string "/ { s = $0; sub(/^ *string "/, "", s); sub(/"$/, "", s); f[++n] = s; if (n == 2) print f[1] "\t" f[2] }'
+    else
+        $QDBUS --literal org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.desktops 2>/dev/null |
+            grep -o '(uss) [0-9]*, "[^"]*", "[^"]*"' | sed 's/^(uss) [0-9]*, "\([^"]*\)", "\(.*\)"$/\1\t\2/'
+    fi
+}
+save_user_desktops() { # [the list of live_desktops, taken earlier]
+    list=${1:-$(live_desktops)}
+    [ -n "$list" ] || return 0
+    old=$(r Klass-mode desktopCount 0)
+    n=0
+    while IFS=$TAB read -r _ name; do
+        n=$((n + 1))
+        w Klass-mode "desktopName_$n" "$name"
+    done <<LIST
+$list
+LIST
+    i=$((n + 1))
+    while [ "$i" -le "$old" ]; do d Klass-mode "desktopName_$i"; i=$((i + 1)); done
+    w Klass-mode desktopCount "$n"
+}
+restore_user_desktops() { # fails when nothing had to change
+    n=$(r Klass-mode desktopCount 0)
+    [ "$n" -gt 0 ] && dynamic_on || return 1
+    # nothing to do when the desktops are the user's already
+    want=
+    i=1
+    while [ "$i" -le "$n" ]; do want="$want$(r Klass-mode "desktopName_$i")
+"; i=$((i + 1)); done
+    have=$(live_desktops | while IFS=$TAB read -r _ name; do printf '%s\n' "$name"; done)
+    [ "$have
+" != "$want" ] || return 1
+    run_desktops_script "$n"
+    if $fast_rc; then load_rc; fi # KWin wrote its desktops to kwinrc
+    return 0
+}
+run_desktops_script() { # count
+    js=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/klass-desktops-XXXXXX.js")
+    {
+        printf 'var want = ['
+        i=1
+        while [ "$i" -le "$1" ]; do
+            [ "$i" -gt 1 ] && printf ', '
+            printf '"%s"' "$(r Klass-mode "desktopName_$i" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+            i=$((i + 1))
+        done
+        printf '];\n'
+        cat <<'JS'
+function windowsOn(d) {
+    return workspace.windowList().filter(function (w) { return w.desktops.length > 0 && w.desktops.indexOf(d) >= 0 && !w.desktopWindow && !w.dock; });
+}
+while (workspace.desktops.length > want.length) {
+    var list = workspace.desktops, pick = null, i;
+    for (i = list.length - 1; i >= 0 && pick === null; i--) {
+        if (list[i] !== workspace.currentDesktop && windowsOn(list[i]).length === 0) { pick = list[i]; }
+    }
+    for (i = list.length - 1; i >= 0 && pick === null; i--) {
+        if (list[i] !== workspace.currentDesktop) { pick = list[i]; }
+    }
+    if (pick === null) { break; }
+    var heir = list[list.indexOf(pick) > 0 ? list.indexOf(pick) - 1 : 1];
+    windowsOn(pick).forEach(function (w) {
+        w.desktops = w.desktops.map(function (d) { return d === pick ? heir : d; }).filter(function (d, k, all) { return all.indexOf(d) === k; });
+    });
+    workspace.removeDesktop(pick);
+}
+while (workspace.desktops.length < want.length) {
+    workspace.createDesktop(workspace.desktops.length, want[workspace.desktops.length]);
+}
+for (var k = 0; k < want.length; k++) {
+    if (workspace.desktops[k].name !== want[k]) { workspace.desktops[k].name = want[k]; }
+}
+// done: klass-mode waits for this script to go
+callDBus("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "klass-restore-desktops");
+JS
+    } >"$js"
+    script_loaded klass-restore-desktops && kcall /Scripting org.kde.kwin.Scripting.unloadScript string:klass-restore-desktops >/dev/null || true
+    wait_until 50 not_loaded klass-restore-desktops || true
+    id=$(kint /Scripting org.kde.kwin.Scripting.loadScript string:"$js" string:klass-restore-desktops)
+    run_script "$id"
+    wait_until 100 not_loaded klass-restore-desktops || kcall /Scripting org.kde.kwin.Scripting.unloadScript string:klass-restore-desktops >/dev/null || true
+    rm -f "$js"
+}
+run_script() { # id from loadScript / loadDeclarativeScript: that script only (Scripting.start looks up every installed one)
+    if [ -n "$1" ] && [ "$1" -ge 0 ] 2>/dev/null && kcall "/Scripting/Script$1" org.kde.kwin.Script.run >/dev/null; then
+        return 0
+    fi
+    kcall /Scripting org.kde.kwin.Scripting.start >/dev/null || true
+}
+
+# the effects: the script does this itself when it starts and stops; this makes sure of it (and covers a script
+# that was stopped without getting to do it). One call for the list of loaded effects, then only what has to change.
+has() { case "$NL$loaded$NL" in *"$NL$1$NL"*) return 0 ;; esac; return 1; }
+NL='
+'
+effects_klass() {
+    loaded=$(loaded_effects) || loaded=
+    for pair in $PLASMA_EFFECTS; do
+        if [ -z "$loaded" ] || has "${pair%%:*}"; then fx unloadEffect "${pair%%:*}" || true; fi
+    done
+    for e in klass_decorations klass_desktop_switch klass_motion klass_swipe klass_mirror klass_overview; do
+        has $e || fx loadEffect $e || true
+    done
+    if ! has klass_motion && ! has klass_animations; then
+        fx isEffectLoaded klass_motion || fx isEffectLoaded klass_animations || fx loadEffect klass_animations || true
+    fi
+    return 0
+}
+effects_plasma() {
+    loaded=$(loaded_effects) || loaded=
+    for e in $KLASS_EFFECTS; do
+        if [ -z "$loaded" ] || has $e; then fx unloadEffect $e || true; fi
+    done
+    for pair in $PLASMA_EFFECTS; do
+        e=${pair%%:*}
+        [ "$(r Plugins "${e}Enabled" "${pair##*:}")" = true ] || continue
+        if [ -n "$loaded" ] && has "$e"; then continue; fi
+        fx isEffectLoaded "$e" || fx loadEffect "$e" || true
+    done
+    return 0
+}
+
+show() { # text
+    $osd || return 0
+    if $DBUS_SEND; then
+        dbus-send --session --print-reply --dest=org.kde.plasmashell /org/kde/osdService org.kde.osdService.showText \
+            string:kwin string:"$1" >/dev/null 2>&1 && return 0
+    elif [ -n "$QDBUS" ]; then
+        $QDBUS org.kde.plasmashell /org/kde/osdService org.kde.osdService.showText kwin "$1" >/dev/null 2>&1 && return 0
+    fi
+    notify-send -i kwin -t 2000 "$1" >/dev/null 2>&1 || true
+}
+
+# The script's main.qml: KWin would load it itself on a reconfigure (Plugins klassEnabled), but a full reconfigure is slow
+# and the settings it applies are not what the layout waits for, so the script is loaded directly, first.
+script_path() {
+    _oldifs=$IFS; IFS=:
+    for _d in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        if [ -f "$_d/kwin/scripts/klass/contents/ui/main.qml" ]; then
+            IFS=$_oldifs
+            echo "$_d/kwin/scripts/klass/contents/ui/main.qml"
+            return 0
+        fi
+    done
+    IFS=$_oldifs
+    return 1
+}
+# KWin's QML engine keeps a compiled main.qml (and main.js, Ring.qml ...) by file URL for as long as the session runs, so
+# after install.sh replaced the script in a running session every later start would run the OLD code (checked: an edited
+# main.qml is ignored until the next login), next to the new klass-mode and effects. The script is therefore started from a
+# copy in a folder named after its content: new content, new URL, fresh code; unchanged content keeps its URL.
+fresh_script_path() { # main.qml path -> path to load
+    _src=$(dirname "$(dirname "$(dirname "$1")")")
+    _sum=$(cat "$_src"/contents/ui/* "$_src"/contents/code/* 2>/dev/null | cksum | cut -d' ' -f1) || _sum=
+    _run=${XDG_RUNTIME_DIR:-/tmp}/klass-script-$_sum
+    [ -n "$_sum" ] || { echo "$1"; return; }
+    if [ ! -f "$_run/contents/ui/main.qml" ]; then
+        rm -rf "$_run.tmp"
+        mkdir -p "$_run.tmp" && cp -r "$_src/contents" "$_run.tmp/" 2>/dev/null && rm -rf "$_run" && mv "$_run.tmp" "$_run" || { rm -rf "$_run.tmp"; echo "$1"; return; }
+        # copies of older content are not needed: KWin has them loaded at most once
+        for _o in "${XDG_RUNTIME_DIR:-/tmp}"/klass-script-*; do [ "$_o" = "$_run" ] || [ ! -d "$_o" ] || rm -rf "$_o"; done
+    fi
+    echo "$_run/contents/ui/main.qml"
+}
+start_script() {
+    _p=$(script_path) || return 1
+    _p=$(fresh_script_path "$_p")
+    _id=$(kint /Scripting org.kde.kwin.Scripting.loadDeclarativeScript string:"$_p" string:klass)
+    [ -n "$_id" ] && [ "$_id" -ge 0 ] 2>/dev/null || return 1
+    run_script "$_id"
+}
+
+# A script KWin lists as loaded is not always running: one that was stopped late (Plasma mode left it behind), or whose
+# start failed, stays in KWin's list and keeps every later switch from starting a new one. A running script has sent its
+# settings to the klass_decorations effect, which says so (debugState); without that effect nothing can tell, so the
+# script counts as running.
+script_alive() {
+    has klass_decorations || return 0
+    wait_until 75 decorations_have_config
+}
+decorations_have_config() { kcall /KlassDecorations org.kde.klass.Decorations.debugState | grep -q '"config"'; }
+unload_script() {
+    kcall /Scripting org.kde.kwin.Scripting.unloadScript string:klass >/dev/null || true
+    wait_until 150 not_loaded klass || true
+}
+
+go_klass() {
+    [ "$(current)" = plasma ] && from_plasma=true
+    # before Klass's dynamic desktops change them (and once when an older Klass mode never saved them)
+    # (not when a Klass mode that was left without go_plasma still has the user's saved)
+    if [ -z "$(r Klass-mode desktopCount)" ]; then save_user_desktops "$(live_desktops)"; fi
+    w Plugins klassEnabled true
+    apply_settings
+    # kwinrc first, in one write: the script reads the settings when it starts and sets them in KWin (see
+    # applyWindowSettings in main.qml), and a script of the mode just left, still being stopped, sees Klass mode is on again
+    flush
+    started=false
+    if script_loaded; then
+        # in Plasma mode no script should be there; in Klass mode one that does not answer is dead
+        loaded=$(loaded_effects) || loaded=
+        if $from_plasma || ! script_alive; then
+            unload_script
+            if start_script; then started=true; else reconfigure; fi
+        elif $settings_changed; then
+            reconfigure # a script that runs already does not set them again
+        fi
+    elif start_script; then
+        started=true
+    else
+        reconfigure # KWin loads the script itself (Plugins klassEnabled)
+    fi
+    apply_rows
+    effects_klass
+    $started || script_loaded || wait_until 150 script_loaded || true
+    show "$(i18n "Klass mode")"
+}
+go_plasma() {
+    w Plugins klassEnabled false
+    # kwinrc first: the script sets the user's settings in KWin again when it stops (applyWindowSettings in main.qml)
+    restore_settings
+    flush
+    back_rows=$(r Desktops Rows) # apply_rows below sets $rows itself
+    [ -z "$user_rows" ] || back_rows=$user_rows
+    was_loaded=false
+    if script_loaded; then
+        was_loaded=true
+        kcall /Scripting org.kde.kwin.Scripting.unloadScript string:klass >/dev/null || true
+        # KWin deletes the script a moment later; it gives back Plasma's effects then. Its dynamic desktops would fight
+        # the user's desktops coming back
+        wait_until 150 not_loaded klass || true
+    fi
+    # without a script that stopped, KWin reads the settings again itself (it holds the compositor for a moment)
+    if ! $was_loaded && $settings_changed; then reconfigure; fi
+    apply_rows
+    restore_user_desktops || true
+    if [ -n "$back_rows" ]; then
+        # KWin saves its desktops to kwinrc when they change, rows and all (written again even when they look the same),
+        # and the script set them to the desktop count: the user's rows go back live and into kwinrc, last
+        live_rows "$back_rows"
+        if rc_var Desktops Rows; then unset "$_var"; fi
+        if [ "$back_rows" = "$UNSET" ]; then d Desktops Rows; else w Desktops Rows "$back_rows"; fi
+        flush
+    fi
+    # the user's own desktops are back (or were never changed): nothing of them is kept in kwinrc until Klass mode starts again
+    n=$(r Klass-mode desktopCount 0)
+    i=1
+    while [ "$i" -le "$n" ]; do d Klass-mode "desktopName_$i"; i=$((i + 1)); done
+    d Klass-mode desktopCount
+    flush
+    effects_plasma
+    show "$(i18n "Plasma mode")"
+}
+
+case $cmd in
+    klass) go_klass ;;
+    plasma) go_plasma ;;
+    toggle) if [ "$(current)" = klass ]; then go_plasma; else go_klass; fi ;;
+    status)
+        mode=$(current)
+        if script_loaded; then sl=true; else sl=false; fi
+        loaded=$(loaded_effects) || loaded=
+        on=
+        for e in $KLASS_EFFECTS slide overview kwin4_effect_geometry_change fade scale glide maximize fullscreen; do
+            if [ -n "$loaded" ]; then has "$e" && on="$on $e"; else fx isEffectLoaded "$e" && on="$on $e"; fi
+        done
+        if $quiet; then
+            :
+        elif $json; then
+            list=
+            for e in $on; do list="$list${list:+,}\"$e\""; done
+            printf '{"mode":"%s","script_loaded":%s,"effects_loaded":[%s]}\n' "$mode" "$sl" "$list"
+        else
+            echo "${B}$mode mode${N}"
+            if [ "$sl" = true ]; then echo "script: loaded"; else echo "script: not loaded"; fi
+            echo "effects:${on:- none}"
+        fi
+        [ "$mode" = klass ] || exit 3
+        ;;
+esac

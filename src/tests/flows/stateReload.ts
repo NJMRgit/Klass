@@ -1,10 +1,10 @@
-// The script is unloaded and loaded again when Kiri mode is left and entered (kiri-mode): the windows stay, and the
+// The script is unloaded and loaded again when Klass mode is left and entered (klass-mode): the windows stay, and the
 // layout state that is not in them comes back from the saved JSON.
 {
     function reload(config: Config, world: World) {
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        return new World(config, null, Kiri.parseState(json));
+        return new World(config, null, Klass.parseState(json));
     }
 
     tests.register("State reload keeps a floated window floating", 5, () => {
@@ -63,7 +63,7 @@
         const json = JSON.stringify(world.captureLayout());
         world.destroy(true);
         Assert.equal(moved, 0, { message: "no frame changed while the world was taken down" });
-        new World(config, null, Kiri.parseState(json));
+        new World(config, null, Klass.parseState(json));
         Assert.equalArrays(clients.map(client => client.getActualFrameGeometry().width), widths);
     });
 

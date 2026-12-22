@@ -119,7 +119,7 @@
         const frames = [a, b, c, d].map(client => client.getActualFrameGeometry());
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        new World(getDefaultConfig(), null, Kiri.parseState(json));
+        new World(getDefaultConfig(), null, Klass.parseState(json));
         [a, b, c, d].forEach((client, index) => Assert.equalRects(client.getActualFrameGeometry(), frames[index], { message: "window " + index }));
     });
 

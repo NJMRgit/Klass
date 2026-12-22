@@ -1,6 +1,6 @@
 // niri's per-workspace and per-output `layout {}`: global layout, then the output's, then the desktop's; the later one
 // wins field by field
-// the settings are JSON objects of Kiri's own config keys: desktopLayouts by desktop name, outputOverrides by output
+// the settings are JSON objects of Klass's own config keys: desktopLayouts by desktop name, outputOverrides by output
 // (connector or "Make Model Serial"); only the keys of niri's LayoutPart count
 interface LayoutProfile {
     desktop: Desktop.Config;

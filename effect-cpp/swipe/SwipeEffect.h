@@ -1,11 +1,11 @@
 /*
-    Kiri touchpad swipe. License: GPL-3.0-or-later.
+    Klass touchpad swipe. License: GPL-3.0-or-later.
 
     KWin hands scripts a swipe only as `progress`, capped at 200 units of finger travel and split per direction.
     This effect spies on the input events instead (InputEventSpy sees every event, uncapped, and does not
     consume it) and keeps the niri state machine: three fingers (horizontal travel) or four (vertical travel, the overview), the axis is chosen once the travel
     reaches 16 units (copied from GNOME Shell by niri), and from then on every horizontal delta is queued.
-    The Kiri script polls `poll()` over D-Bus (scripts cannot receive calls) and drives the view itself, but that
+    The Klass script polls `poll()` over D-Bus (scripts cannot receive calls) and drives the view itself, but that
     takes a round trip and a layout pass per poll, so the effect also paints the windows where the fingers put
     them, every frame, by shifting each tiled window from where the script has put it to where the swipe says it
     belongs (the shift drops to zero as the script catches up). The script tells the effect the scroll per unit
@@ -57,9 +57,9 @@ public:
     void animSettingsChanged();
     bool isActive() const override;
     int requestedEffectChainPosition() const override;
-    void prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL) override;
-    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL) override;
-    KIRI_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) override;
+    void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
+    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL) override;
+    KLASS_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) override;
     void postPaintScreen() override;
 
     void swipeGestureBegin(PointerSwipeGestureBeginEvent *event) override;
@@ -95,11 +95,11 @@ public Q_SLOTS:
     // {"m":"begin","scale":<scroll px per unit of travel, signed>,"ids":[<window ids that scroll>]}
     // {"m":"release","from":F,"to":T,"v":V} (scroll positions in px, V in px/s) or {"m":"cancel"}
     Q_SCRIPTABLE bool command(const QString &json);
-    // {active, id, shift, s0, absolute, x0, ids}: the picture's place for kiri_overview (see the .cpp)
+    // {active, id, shift, s0, absolute, x0, ids}: the picture's place for klass_overview (see the .cpp)
     Q_INVOKABLE QVariantMap viewState();
-    // kiri_desktop_switch asks: is this window carried by the fingers (then it is not slid with the desktop switch, it stays under them)
+    // klass_desktop_switch asks: is this window carried by the fingers (then it is not slid with the desktop switch, it stays under them)
     Q_INVOKABLE bool carries(QObject *window) const;
-    // test hook (like kiri_decorations' debugWheel): runs a synthetic touchpad swipe through the spies and the input
+    // test hook (like klass_decorations' debugWheel): runs a synthetic touchpad swipe through the spies and the input
     // filters. spec: "dx,dy;dx,dy;...;end" (or ";cancel"). Four probe gestures (KWin's own, one per direction) are
     // registered for the finger count; the JSON says which bind the swipe took, what ran, which events the filter
     // consumed.
@@ -137,14 +137,14 @@ private:
         QPointer<EffectWindow> window;
     } m_live;
     static void markGestureRelayout();
-    void liveStart(const KiriGestures::Bind &bind);
+    void liveStart(const KlassGestures::Bind &bind);
     void liveUpdate(double p, std::chrono::microseconds time);
     void liveEnd(bool cancelled, std::chrono::microseconds time);
     double liveVelocity() const; // progress per second
     static double closeVisual(double p, double *slope = nullptr);
     QObject *motion() const;
     // the visual previews: the tile zone (the window leans toward it), a slide (focus and column-move: the view or the
-    // columns follow the fingers up to one step), a lift (the window is painted a little smaller). The window close preview is kiri_motion's.
+    // columns follow the fingers up to one step), a lift (the window is painted a little smaller). The window close preview is klass_motion's.
     struct Tile
     {
         enum class State { Off, Drag, Commit, Cancel } state = State::Off;
@@ -178,7 +178,7 @@ private:
         double since = 0.0;
     } m_drag;
     bool m_dragCancelled = false;
-    bool m_dragInOverview = false; // the drag of this swipe belongs to kiri_overview (a virtual pointer carries a tile)
+    bool m_dragInOverview = false; // the drag of this swipe belongs to klass_overview (a virtual pointer carries a tile)
     void overviewTouch(const char *phase, const QPointF &delta);
     void startDrag();
     void releaseDrag(bool cancelled);
@@ -198,11 +198,11 @@ private:
     void drawZone(const RenderTarget &renderTarget, const RenderViewport &viewport);
     void drawRounded(const QRectF &device, double radius, double inset, double alpha);
     void drawAccent(const RenderTarget &renderTarget, const RenderViewport &viewport, const std::function<void()> &draw);
-    // a pinch: progress from the scale (see KiriGestures::pinchProgress)
+    // a pinch: progress from the scale (see KlassGestures::pinchProgress)
     enum class PinchPhase { Idle, Pending, Locked, Unbound };
     PinchPhase m_pinchPhase = PinchPhase::Idle;
     int m_pinchFingers = 0;
-    std::optional<KiriGestures::Bind> m_pinchBind;
+    std::optional<KlassGestures::Bind> m_pinchBind;
     double m_pinchScale = 1.0;
     enum class Phase { Idle, Pending, Horizontal, Vertical };
     // what the locked swipe does: the polled continuous ones (the script drives them), a discrete bind (this effect runs
@@ -215,7 +215,7 @@ private:
     void replayHeld();
     Action m_action = Action::None;
     Qt::KeyboardModifiers m_mods;
-    std::optional<KiriGestures::Bind> m_bind;
+    std::optional<KlassGestures::Bind> m_bind;
     double m_travel = 0.0;   // discrete: travel along the bind's direction since the swipe began
     double m_nextAt = 0.0;   // discrete: the travel that runs it next
     double m_dirSign = 1.0;
@@ -294,7 +294,7 @@ private:
     double m_since = 0.0; // start of the Held / Settle state
     double m_frameTime = 0.0;
     NiriAnim::Anim m_spring;
-    KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-kiri])
+    KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-klass])
     double m_springFrom = 0.0;
     double m_d0 = 0.0; // reported to the script with the first events
 

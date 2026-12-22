@@ -57,7 +57,7 @@ static void reg(void *d, struct wl_registry *r, uint32_t id, const char *i, uint
 static void regrm(void *d, struct wl_registry *r, uint32_t id) {}
 static const struct wl_registry_listener rl = { reg, regrm };
 int main(int argc, char **argv) {
-    const char *title = "kiri-csd"; int resize_after = 0, rw = 0, rh = 0, minw = 0, minh = 0;
+    const char *title = "klass-csd"; int resize_after = 0, rw = 0, rh = 0, minw = 0, minh = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-s")) S = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-t")) title = argv[++i];
@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     surf = wl_compositor_create_surface(comp);
     xs = xdg_wm_base_get_xdg_surface(wm, surf); xdg_surface_add_listener(xs, &xsl, 0);
     top = xdg_surface_get_toplevel(xs); xdg_toplevel_add_listener(top, &tll, 0);
-    xdg_toplevel_set_title(top, title); xdg_toplevel_set_app_id(top, "kiri-csd");
+    xdg_toplevel_set_title(top, title); xdg_toplevel_set_app_id(top, "klass-csd");
     if (minw) xdg_toplevel_set_min_size(top, minw, minh);
     wl_surface_commit(surf);
     time_t t0 = time(0); int done = 0;

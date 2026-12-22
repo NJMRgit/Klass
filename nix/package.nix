@@ -1,5 +1,5 @@
-# Kiri: the KWin script, the compiled effects (kiri_decorations, kiri_desktop_switch, kiri_motion, kiri_swipe,
-# kiri_overview), the settings page kcm_kiri, the shaders, kiri-mode and niri2kiri.
+# Klass: the KWin script, the compiled effects (klass_decorations, klass_desktop_switch, klass_motion, klass_swipe,
+# klass_overview), the settings page kcm_klass, the shaders, klass-mode and niri2klass.
 # Built like nixpkgs' kde-rounded-corners (effects) and karousel (script). Use it through the flake's overlay or
 # module, so the effects are built against the KWin of your own nixpkgs: an effect built for another KWin can crash it.
 {
@@ -37,7 +37,7 @@ let
   version = if gitRev == null then metadata.KPlugin.Version else "${metadata.KPlugin.Version}+git.${gitRev}";
 in
 stdenv.mkDerivation {
-  pname = "kiri";
+  pname = "klass";
   inherit version;
 
   src = lib.fileset.toSource {
@@ -47,9 +47,9 @@ stdenv.mkDerivation {
       ../package
       ../po
       ../src
-      ../tools/kiri-mode
-      ../tools/kiri-update
-      ../tools/niri2kiri.py
+      ../tools/klass-mode
+      ../tools/klass-update
+      ../tools/niri2klass.py
       ../LICENSE
     ]) (lib.fileset.unions [
       (lib.fileset.maybeMissing ../effect-cpp/build)
@@ -117,28 +117,28 @@ stdenv.mkDerivation {
     pushd ..
 
     # the script, where KWin looks for it in XDG_DATA_DIRS (/run/current-system/sw/share on NixOS)
-    script=$out/share/kwin/scripts/kiri
+    script=$out/share/kwin/scripts/klass
     mkdir -p "$script"
     cp -r package/. "$script/"
     # the settings page by its full path, as install.sh does, so System Settings finds it whatever QT_PLUGIN_PATH is
     substituteInPlace "$script/metadata.json" \
-      --replace-fail '"kwin/effects/configs/kcm_kiri"' "\"$out/${plugins}/kwin/effects/configs/kcm_kiri\""
+      --replace-fail '"kwin/effects/configs/kcm_klass"' "\"$out/${plugins}/kwin/effects/configs/kcm_klass\""
     ${lib.optionalString (gitRev != null) ''
       # the version of a git build, on the About page (the tracked metadata.json keeps the last release)
       substituteInPlace "$script/metadata.json" \
         --replace-fail '"Version": "${metadata.KPlugin.Version}"' '"Version": "${version}"'
     ''}
 
-    # the translations: kiri.mo of every language, found by ki18n through XDG_DATA_DIRS
+    # the translations: klass.mo of every language, found by ki18n through XDG_DATA_DIRS
     for po in po/*.po; do
         lang=$(basename "$po" .po)
         install -d "$out/share/locale/$lang/LC_MESSAGES"
-        msgfmt -o "$out/share/locale/$lang/LC_MESSAGES/kiri.mo" "$po"
+        msgfmt -o "$out/share/locale/$lang/LC_MESSAGES/klass.mo" "$po"
     done
 
-    # kiri-mode loads the effects by name over D-Bus; the tools it runs come after the user's own PATH
-    install -Dm755 tools/kiri-mode $out/bin/kiri-mode
-    wrapProgram $out/bin/kiri-mode --suffix PATH : ${
+    # klass-mode loads the effects by name over D-Bus; the tools it runs come after the user's own PATH
+    install -Dm755 tools/klass-mode $out/bin/klass-mode
+    wrapProgram $out/bin/klass-mode --suffix PATH : ${
       lib.makeBinPath [
         dbus
         kdePackages.kconfig
@@ -152,21 +152,21 @@ stdenv.mkDerivation {
         gettext
       ]
     }
-    # kiri-update only says to update through the flake here (it never builds into the store)
-    install -Dm755 tools/kiri-update $out/bin/kiri-update
-    wrapProgram $out/bin/kiri-update --set KIRI_NIX 1
-    install -Dm755 tools/niri2kiri.py $out/bin/niri2kiri
-    patchShebangs $out/bin/niri2kiri
+    # klass-update only says to update through the flake here (it never builds into the store)
+    install -Dm755 tools/klass-update $out/bin/klass-update
+    wrapProgram $out/bin/klass-update --set KLASS_NIX 1
+    install -Dm755 tools/niri2klass.py $out/bin/niri2klass
+    patchShebangs $out/bin/niri2klass
 
-    # the "Switch Kiri / Plasma" shortcut (Meta+Ctrl+Shift+K), as install.sh writes it
+    # the "Switch Klass / Plasma" shortcut (Meta+Ctrl+Shift+K), as install.sh writes it
     mkdir -p $out/share/applications
-    cat > $out/share/applications/kiri-mode.desktop <<EOF
+    cat > $out/share/applications/klass-mode.desktop <<EOF
     [Desktop Entry]
     Type=Application
-    Name=Switch Kiri / Plasma
-    Comment=Switch between Kiri mode and Plasma mode
-    Icon=kiri
-    Exec=$out/bin/kiri-mode toggle
+    Name=Switch Klass / Plasma
+    Comment=Switch between Klass mode and Plasma mode
+    Icon=klass
+    Exec=$out/bin/klass-mode toggle
     Terminal=false
     StartupNotify=false
     Categories=Utility;
@@ -177,17 +177,17 @@ stdenv.mkDerivation {
     popd
 
     # the settings page is optional in effect-cpp: fail here rather than ship a package without it
-    for f in plugins/kiri_decorations plugins/kiri_desktop_switch plugins/kiri_motion plugins/kiri_swipe plugins/kiri_mirror \
-        plugins/kiri_overview configs/kcm_kiri; do
+    for f in plugins/klass_decorations plugins/klass_desktop_switch plugins/klass_motion plugins/klass_swipe plugins/klass_mirror \
+        plugins/klass_overview configs/kcm_klass; do
       test -f "$out/${plugins}/kwin/effects/$f.so" || { echo "missing $f.so" >&2; exit 1; }
     done
   '';
 
   meta = {
     description = "niri's scrolling tiling for KDE Plasma 6 (KWin script and effects)";
-    homepage = "https://github.com/SeniorMatt/kiri";
+    homepage = "https://github.com/NJMRgit/klass";
     license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;
-    mainProgram = "kiri-mode";
+    mainProgram = "klass-mode";
   };
 }

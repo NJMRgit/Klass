@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kiri vs niri curves per trace. usage: plot.py REF_DIR OUT_DIR NAME=DIR ... (e.g. before=base_accel after=new_chain)
+"""Klass vs niri curves per trace. usage: plot.py REF_DIR OUT_DIR NAME=DIR ... (e.g. before=base_accel after=new_chain)
 Needs matplotlib. Draws the position over time: the finger-following part and the release spring."""
 import json, sys, os, glob
 import matplotlib
@@ -29,7 +29,7 @@ for n in names:
         if k["kind"] != r["kind"]:
             ax.plot([], [], color=palette[i], label=f"{label}: axis {k['kind']}"); continue
         kc = curve(k)
-        ax.plot([t for t, _ in kc], [v for _, v in kc], color=palette[i], lw=1.4, ls="--" if i == 0 else "-", label=f"Kiri {label} (lands on {final(k)})")
+        ax.plot([t for t, _ in kc], [v for _, v in kc], color=palette[i], lw=1.4, ls="--" if i == 0 else "-", label=f"Klass {label} (lands on {final(k)})")
     unit = "screen x of column 0, px" if r["kind"] == "h" else "desktop index"
     ax.set_title(n, fontsize=10); ax.set_xlabel("ms"); ax.set_ylabel(unit); ax.grid(alpha=.25)
     ax.axvline(r.get("frames", [[0]])[-1][0] if r.get("frames") else 0, color="#999", lw=.6)

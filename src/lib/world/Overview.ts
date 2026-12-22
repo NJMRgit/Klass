@@ -1,4 +1,4 @@
-// the script's side of the compiled effect kiri_overview (niri's overview): sends the layout of every desktop, opens and
+// the script's side of the compiled effect klass_overview (niri's overview): sends the layout of every desktop, opens and
 // closes it, follows the 4-finger swipe and applies what the user did in it
 class Overview {
     public static readonly GESTURE_MOVEMENT = 300;

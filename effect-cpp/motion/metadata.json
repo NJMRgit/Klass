@@ -4,19 +4,19 @@
             { "Name": "Senior Matthew" }
         ],
         "Category": "Window Management",
-        "Description": "niri's window animations for Kiri: movement and resize springs, open and close, cross-faded resizes",
-        "Description[zh_CN]": "为 Kiri 提供 niri 的窗口动画：移动与调整大小的弹簧动画、打开与关闭、交叉渐变的大小调整",
+        "Description": "niri's window animations for Klass: movement and resize springs, open and close, cross-faded resizes",
+        "Description[zh_CN]": "为 Klass 提供 niri 的窗口动画：移动与调整大小的弹簧动画、打开与关闭、交叉渐变的大小调整",
         "Description[ru]": "Анимации окон как в niri: пружины перемещения и изменения размера, открытие и закрытие, плавная смена размера",
         "Description[uk]": "Анімації вікон, як у niri: пружини переміщення та зміни розміру, відкриття й закриття, плавна зміна розміру",
         "Description[de]": "Fensteranimationen wie in niri: Federn für Bewegung und Größenänderung, Öffnen und Schließen, übergeblendete Größenänderungen",
         "EnabledByDefault": false,
         "License": "GPL-3.0",
-        "Name": "Kiri motion",
-        "Name[zh_CN]": "Kiri 窗口动画",
-        "Name[ru]": "Kiri: движение окон",
-        "Name[uk]": "Kiri: рух вікон",
-        "Name[de]": "Kiri-Fensterbewegung",
+        "Name": "Klass motion",
+        "Name[zh_CN]": "Klass 窗口动画",
+        "Name[ru]": "Klass: движение окон",
+        "Name[uk]": "Klass: рух вікон",
+        "Name[de]": "Klass-Fensterbewegung",
         "Version": "1.5",
-        "Website": "https://github.com/SeniorMatt/kiri"
+        "Website": "https://github.com/NJMRgit/klass"
     }
 }

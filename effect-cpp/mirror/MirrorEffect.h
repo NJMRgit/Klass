@@ -1,5 +1,5 @@
 /*
-    Kiri screencast mirror. License: GPL-3.0-or-later.
+    Klass screencast mirror. License: GPL-3.0-or-later.
 
     A whole-output screencast (OBS, the portal) makes KWin render the whole scene a second time, in a view of its own
     (FilteredSceneView) and into the PipeWire buffer. With blur that second pass costs as much as the one for the screen,
@@ -45,8 +45,8 @@ class MirrorEffect : public Effect
 public:
     MirrorEffect();
 
-    void prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL) override;
-    KIRI_PAINT_RET paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
+    void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
+    KLASS_PAINT_RET paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
     void postPaintScreen() override;
     int requestedEffectChainPosition() const override { return 0; }
     // only a recording needs the composited frame; otherwise fullscreen windows may go straight to the plane
@@ -83,7 +83,7 @@ private:
     int m_probeNext = 0;
     Probe *m_probe = nullptr;
 
-    KIRI_PAINT_RET paintMirrored(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen);
+    KLASS_PAINT_RET paintMirrored(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen);
     void capture(Mirror &mirror, const RenderTarget &renderTarget, RenderView *view);
     bool mayMirror(const Mirror &mirror, SceneView *cast, const RenderTarget &renderTarget, LogicalOutput *screen) const;
 

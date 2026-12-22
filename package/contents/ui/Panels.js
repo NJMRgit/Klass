@@ -17,7 +17,7 @@ function firstAbove(order, target) {
     } else {
         for (let i = 0; i < order.length; i++) {
             // the overlays are windows too, and KWin keeps them above the panels
-            if ((order[i].normalWindow || order[i].dialog) && !order[i].caption.startsWith("kiri-ring-")) {
+            if ((order[i].normalWindow || order[i].dialog) && !order[i].caption.startsWith("klass-ring-")) {
                 from = i + 1;
             }
         }
@@ -68,7 +68,7 @@ function panelsAbove(order, target, areaOf) {
 // Notifications, on-screen displays, applet popups and menus are above windows and their rings too.
 // KWin counts the rings' own windows as popups, and a ring must not cut itself out.
 function coversRings(w) {
-    if (w.caption.startsWith("kiri-ring-")) {
+    if (w.caption.startsWith("klass-ring-")) {
         return false;
     }
     return w.notification === true || w.criticalNotification === true || w.onScreenDisplay === true ||
@@ -79,7 +79,7 @@ function coversRings(w) {
 // is a window of its own and KWin puts it above the dialogs of a window that is kept below, so the parts under such a window
 // are left out. Only with a target (a ring belongs to one window), and only windows that are on one of the target's desktops.
 function coversTarget(w, target) {
-    if (!target || !(w.normalWindow || w.dialog) || w === target || w.caption.startsWith("kiri-ring-")) {
+    if (!target || !(w.normalWindow || w.dialog) || w === target || w.caption.startsWith("klass-ring-")) {
         return false;
     }
     if (w.onAllDesktops || target.onAllDesktops) {

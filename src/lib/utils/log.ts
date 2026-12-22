@@ -1,9 +1,9 @@
 function log(...args: any[]) {
-    console.log("Kiri:", ...args);
+    console.log("Klass:", ...args);
 }
 
-// Every change of the current desktop goes to the journal: "Kiri: desktop 1 -> 2 (swipe)" when Kiri did it,
-// "(KWin)" when something else did (a KWin gesture, the pager, a shortcut Kiri does not own).
+// Every change of the current desktop goes to the journal: "Klass: desktop 1 -> 2 (swipe)" when Klass did it,
+// "(KWin)" when something else did (a KWin gesture, the pager, a shortcut Klass does not own).
 let desktopCause: string|null = null;
 // the shortcut event being handled ("desktop-next press"), so that the journal says which key signal switched the desktop
 let shortcutEvent: string|null = null;
@@ -19,8 +19,8 @@ function runShortcutEvent(name: string, kind: string, action: () => void) {
         shortcutEvent = null;
     }
 }
-// the output Kiri is switching right now, and the last switch that KWin made on its own (see workspace.ts)
-let kiriSwitchOutput: string|null = null;
+// the output Klass is switching right now, and the last switch that KWin made on its own (see workspace.ts)
+let klassSwitchOutput: string|null = null;
 let kwinSwitch: { output: Output, from: KwinDesktop|undefined, to: KwinDesktop|undefined }|null = null;
 // the desktop each output showed at the last logged change
 const lastDesktopLabels = new Map<string, string>();
@@ -36,24 +36,24 @@ function initDesktopLog() {
     }
 }
 
-// the only way for Kiri to switch the desktop, so that the journal can say why
+// the only way for Klass to switch the desktop, so that the journal can say why
 function gotoDesktop(desktop: KwinDesktop, cause: string, output: Output = Workspace.activeScreen) {
     if (desktop === currentDesktopOn(output)) {
         return;
     }
     desktopCause = cause;
-    kiriSwitchOutput = output.name;
+    klassSwitchOutput = output.name;
     kwinSwitch = null;
     try {
         setCurrentDesktopOn(desktop, output);
     } finally {
         desktopCause = null;
-        kiriSwitchOutput = null;
+        klassSwitchOutput = null;
     }
 }
 
 // Backstop against focus ping-pong: when KWin answers an activation with another one (a modal dialog that takes the focus
-// back from its parent) and Kiri reacts to that, the script's own activation signals back into the script and KWin's
+// back from its parent) and Klass reacts to that, the script's own activation signals back into the script and KWin's
 // main thread never returns (the whole session hangs). Activations nest at most `maxActivationDepth` deep (KWin emits
 // windowActivated inside the assignment), and at most `maxActivations` happen per `activationWindowMs`.
 const activationTimes: number[] = [];

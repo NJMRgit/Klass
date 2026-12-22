@@ -1,5 +1,5 @@
 /*
-    Kiri desktop switch: a vertical desktop switching animation that follows the touchpad swipe 1:1,
+    Klass desktop switch: a vertical desktop switching animation that follows the touchpad swipe 1:1,
     settles fast when the fingers lift, and never blocks: a new swipe or switch retargets from where the
     desktops are on screen right now.
 
@@ -7,7 +7,7 @@
     SPDX-FileCopyrightText: 2007 Lubos Lunak <l.lunak@kde.org>
     SPDX-FileCopyrightText: 2008 Lucas Murray <lmurray@undefinedfire.com>
     SPDX-FileCopyrightText: 2018 Vlad Zahorodnii <vlad.zahorodnii@kde.org>
-    Changes for Kiri: no config, no gaps, a stiffer critically damped spring, gestures that continue from the
+    Changes for Klass: no config, no gaps, a stiffer critically damped spring, gestures that continue from the
     animation in progress, and a debug D-Bus interface. License: GPL-3.0-or-later (GPL-2.0-or-later upstream).
 */
 
@@ -63,11 +63,11 @@ class DesktopSwitchScreen
 public:
     DesktopSwitchScreen(DesktopSwitchEffect *parent, LogicalOutput *screen);
     ~DesktopSwitchScreen();
-    void prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL);
+    void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL);
     void paintScreen();
     void postPaintScreen();
 
-    KIRI_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data);
+    KLASS_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data);
 
     bool isActive() const;
     void desktopChanged(VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with);
@@ -147,7 +147,7 @@ private:
 class DesktopSwitchEffect : public Effect, public InputEventSpy
 {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.kde.kiri.DesktopSwitch")
+    Q_CLASSINFO("D-Bus Interface", "org.kde.klass.DesktopSwitch")
     Q_PROPERTY(int horizontalGap READ horizontalGap)
     Q_PROPERTY(int verticalGap READ verticalGap)
     Q_PROPERTY(bool slideBackground READ slideBackground)
@@ -158,12 +158,12 @@ public:
 
     void reconfigure(ReconfigureFlags) override;
 
-    void prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL) override;
-    KIRI_PAINT_RET paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
+    void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
+    KLASS_PAINT_RET paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
     void postPaintScreen() override;
 
-    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL) override;
-    KIRI_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data) override;
+    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL) override;
+    KLASS_PAINT_RET paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data) override;
 
     bool isActive() const override;
     int requestedEffectChainPosition() const override;

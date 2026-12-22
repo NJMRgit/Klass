@@ -52,14 +52,14 @@ tests.register("NiriImport: layout {} of workspaces and outputs", 1, () => {
 
     let json: any = undefined;
     try {
-        const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2kiri.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
+        const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2klass.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
         json = JSON.parse(out);
     } catch (error: any) {
-        console.log("python3 is not usable here, skipped the tools/niri2kiri.py comparison:", String(error).substring(0, 100));
+        console.log("python3 is not usable here, skipped the tools/niri2klass.py comparison:", String(error).substring(0, 100));
     }
     if (json !== undefined) {
         const sorted = (object: Record<string, any>) => JSON.stringify(Object.keys(object).sort().map(name => [name, object[name]]));
-        Assert.equal(sorted(json.settings), sorted(result.settings), { message: "settings of tools/niri2kiri.py" });
-        Assert.equalArrays(json.skipped.slice().sort(), result.skipped.slice().sort(), { message: "skipped lines of tools/niri2kiri.py" });
+        Assert.equal(sorted(json.settings), sorted(result.settings), { message: "settings of tools/niri2klass.py" });
+        Assert.equalArrays(json.skipped.slice().sort(), result.skipped.slice().sort(), { message: "skipped lines of tools/niri2klass.py" });
     }
 });

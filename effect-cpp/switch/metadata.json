@@ -11,12 +11,12 @@
         "Description[de]": "Wechselt vertikal angeordnete Arbeitsflächen entsprechend der Touchpad-Wischgeste und kommt schnell zur Ruhe, ohne den nächsten Wechsel zu blockieren",
         "EnabledByDefault": false,
         "License": "GPL-3.0",
-        "Name": "Kiri desktop switch",
-        "Name[zh_CN]": "Kiri 桌面切换",
-        "Name[ru]": "Kiri: переключение рабочих столов",
-        "Name[uk]": "Kiri: перемикання стільниць",
-        "Name[de]": "Kiri-Arbeitsflächenwechsel",
+        "Name": "Klass desktop switch",
+        "Name[zh_CN]": "Klass 桌面切换",
+        "Name[ru]": "Klass: переключение рабочих столов",
+        "Name[uk]": "Klass: перемикання стільниць",
+        "Name[de]": "Klass-Arbeitsflächenwechsel",
         "Version": "1.5",
-        "Website": "https://github.com/SeniorMatt/kiri"
+        "Website": "https://github.com/NJMRgit/klass"
     }
 }

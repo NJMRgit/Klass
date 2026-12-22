@@ -1,7 +1,0 @@
-[Unit]
-Description=Check for a new Kiri release
-
-[Service]
-Type=oneshot
-Environment=KIRI_UPDATE_BG=1
-ExecStart=%h/.local/bin/kiri-update check

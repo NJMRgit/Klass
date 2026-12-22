@@ -68,7 +68,7 @@ QtWin.Window {
     onWidthChanged: updateParts()
     onHeightChanged: updateParts()
 
-    title: "kiri-ring-tab-" + tag + "#"
+    title: "klass-ring-tab-" + tag + "#"
     flags: Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus | Qt.Tool
     color: "transparent"
     x: info.x

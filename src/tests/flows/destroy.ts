@@ -52,7 +52,7 @@ tests.register("The script stopping gives back the window's own layering and kee
     workspaceMock.createWindows(below, above, plain, full);
     Assert.equal(below.keepBelow, true);
     Assert.equal(above.keepAbove, false); // tiled windows are not above
-    Assert.equal(plain.keepBelow, true); // Kiri's own layering
+    Assert.equal(plain.keepBelow, true); // Klass's own layering
     full.fullScreen = true;
     world.destroy();
     Assert.equal(below.keepBelow, true);
@@ -102,7 +102,7 @@ tests.register("Ten fast round trips keep the place a window had before it was t
         world.destroy();
         // the clients have not applied the move back yet when the script starts again
         [a, b].forEach((client, index) => { client.frameGeometry = tiles[index]; });
-        world = new World(config, null, Kiri.parseState(json));
+        world = new World(config, null, Klass.parseState(json));
     }
     world.destroy();
     Assert.equalRects(a.getActualFrameGeometry(), new MockQmlRect(100, 120, 400, 300));
@@ -121,7 +121,7 @@ tests.register("The script stopping puts a full-screen window on its screen", 5,
     Assert.equalRects(b.getActualFrameGeometry(), Workspace.clientArea(ClientAreaOption.FullScreenArea, b.output, Workspace.currentDesktop));
 });
 
-tests.register("A window that was quick-tiled before Kiri started joins the layout", 5, () => {
+tests.register("A window that was quick-tiled before Klass started joins the layout", 5, () => {
     const config = getDefaultConfig();
     const { workspaceMock, world } = init(config);
     const quick = new MockKwinClient(new MockQmlRect(960, 0, 960, 1036));

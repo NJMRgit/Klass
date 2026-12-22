@@ -1,4 +1,4 @@
-// turns a niri config.kdl into Kiri settings and keys; keep in step with tools/niri2kiri.py
+// turns a niri config.kdl into Klass settings and keys; keep in step with tools/niri2klass.py
 namespace NiriImport {
     export interface Result {
         settings: Record<string, any>;
@@ -232,7 +232,7 @@ namespace NiriImport {
     }
 
     const UNMAPPED: [RegExp, string][] = [
-        [/^(spawn|spawn-sh)$/, "starts a program: a Plasma command shortcut (tools/niri2kiri.py --apply makes them)"],
+        [/^(spawn|spawn-sh)$/, "starts a program: a Plasma command shortcut (tools/niri2klass.py --apply makes them)"],
         [/^screenshot/, "screenshots are Spectacle's"],
         [/^(quit|suspend|power-off-monitors|power-on-monitors|change-vt|toggle-touchpad|do-screen-transition)$/, "session and hardware actions are Plasma's"],
         [/^switch-layout$/, "keyboard layouts are Plasma's"],
@@ -303,7 +303,7 @@ namespace NiriImport {
                     if (command.name === "release") {
                         skipped.push(`bind ${bind.name} release: release actions cannot be bound (kglobalaccel gets no key release)`);
                     } else if (action === undefined) {
-                        skipped.push(`${description}: ${reason ?? unmappedReason(command.name, args) ?? "Kiri has no such action"}`);
+                        skipped.push(`${description}: ${reason ?? unmappedReason(command.name, args) ?? "Klass has no such action"}`);
                     } else if (key !== undefined) {
                         (binds[action] = binds[action] ?? []).push(key);
                         // niri's hotkey-overlay-title: a title shows the action with it, null hides it; a title wins
@@ -345,9 +345,9 @@ namespace NiriImport {
             return "a modifier on its own cannot be bound";
         }
         if (/^XF86/i.test(trigger)) {
-            return "media and hardware keys are Plasma's (tools/niri2kiri.py --apply makes command shortcuts of the spawn ones)";
+            return "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)";
         }
-        return "key or modifier Kiri does not know";
+        return "key or modifier Klass does not know";
     }
 
     function focusPreviousAction(scope: string|undefined, filter: string|undefined) {
@@ -355,7 +355,7 @@ namespace NiriImport {
         return ["focus-window-previous", ...parts].join("-");
     }
 
-    // the Kiri action for a size: "+10%" uses the step keys, any other size one of the numbered slots
+    // the Klass action for a size: "+10%" uses the step keys, any other size one of the numbered slots
     function sizeAction(niriName: string, value: string, steps: Record<string, any>, slots: Record<string, string[]>) {
         const kind = niriName === "set-window-height" ? "window" : "column";
         const percentStep = /^[+-]\d+%$/.exec(value);
@@ -576,7 +576,7 @@ namespace NiriImport {
         "at-startup": "atStartup",
     };
 
-    // one match or exclude line as a Kiri matcher; undefined for a matcher Kiri does not know
+    // one match or exclude line as a Klass matcher; undefined for a matcher Klass does not know
     function matchOf(node: Kdl.Node, warn: (msg: string) => void): Record<string, any>|undefined {
         const entry: Record<string, any> = {};
         const unknown = Object.keys(node.props).filter(name => !has(MATCHERS, name));
@@ -584,17 +584,17 @@ namespace NiriImport {
             warn(`window-rule/${node.name}: matcher ${unknown.join(", ")} is not supported, a line that uses it is ignored`);
             return undefined;
         }
-        for (const [niri, kiri] of Object.entries(MATCHERS)) {
+        for (const [niri, klass] of Object.entries(MATCHERS)) {
             const value = node.props[niri];
             if (value === undefined) {
                 continue;
             }
-            if (kiri === "appId" || kiri === "title") {
+            if (klass === "appId" || klass === "title") {
                 if (value !== "") {
-                    entry[kiri] = value;
+                    entry[klass] = value;
                 }
             } else {
-                entry[kiri] = value === "true";
+                entry[klass] = value === "true";
             }
         }
         return entry;
@@ -696,23 +696,23 @@ namespace NiriImport {
 
     const POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right", "top", "bottom", "left", "right"];
 
-    // the properties of one window-rule as the keys of a Kiri rule
+    // the properties of one window-rule as the keys of a Klass rule
     function ruleProperties(rule: Kdl.Node, warn: (msg: string) => void, radiusIsGlobal: boolean): Record<string, any> {
         const out: Record<string, any> = {};
         const floating = flag(Kdl.child(rule, "open-floating"));
         if (floating !== undefined) {
             out["tile"] = !floating;
         }
-        for (const [niri, kiri] of [["default-column-width", "width"], ["default-window-height", "height"]]) {
+        for (const [niri, klass] of [["default-column-width", "width"], ["default-window-height", "height"]]) {
             const node = Kdl.child(rule, niri);
             if (node !== undefined) {
-                out[kiri] = size(node) ?? "";
+                out[klass] = size(node) ?? "";
             }
         }
-        for (const [niri, kiri] of [["open-fullscreen", "fullscreen"], ["open-maximized", "maximized"], ["open-maximized-to-edges", "maximizedToEdges"], ["open-focused", "focused"], ["draw-border-with-background", "drawBorderWithBackground"], ["baba-is-float", "babaIsFloat"], ["tiled-state", "tiledState"]]) {
+        for (const [niri, klass] of [["open-fullscreen", "fullscreen"], ["open-maximized", "maximized"], ["open-maximized-to-edges", "maximizedToEdges"], ["open-focused", "focused"], ["draw-border-with-background", "drawBorderWithBackground"], ["baba-is-float", "babaIsFloat"], ["tiled-state", "tiledState"]]) {
             const value = flag(Kdl.child(rule, niri));
             if (value !== undefined) {
-                out[kiri] = value;
+                out[klass] = value;
             }
         }
         const workspace = Kdl.child(rule, "open-on-workspace");
@@ -733,24 +733,24 @@ namespace NiriImport {
                 out["floatingPosition"].relativeTo = relativeTo;
             }
         }
-        for (const [niri, kiri] of [["min-width", "minWidth"], ["min-height", "minHeight"], ["max-width", "maxWidth"], ["max-height", "maxHeight"]]) {
+        for (const [niri, klass] of [["min-width", "minWidth"], ["min-height", "minHeight"], ["max-width", "maxWidth"], ["max-height", "maxHeight"]]) {
             const node = Kdl.child(rule, niri);
             if (node !== undefined && number(node.args) !== undefined) {
-                out[kiri] = Math.max(0, number(node.args) as number);
+                out[klass] = Math.max(0, number(node.args) as number);
             }
         }
         const opacity = Kdl.child(rule, "opacity");
         if (opacity !== undefined && finiteNumber(opacity.args[0]) !== undefined) {
             out["opacity"] = Math.max(0, Math.min(1, finiteNumber(opacity.args[0]) as number));
         }
-        for (const [niri, kiri, convert] of [
+        for (const [niri, klass, convert] of [
             ["focus-ring", "focusRing", ringRule], ["border", "border", ringRule],
             ["shadow", "shadow", shadowRule], ["tab-indicator", "tabIndicator", tabIndicatorRule],
         ] as [string, string, (node: Kdl.Node, warn: (msg: string) => void) => Record<string, any>|undefined][]) {
             const node = Kdl.child(rule, niri);
             const converted = node === undefined ? undefined : convert(node, warn);
             if (converted !== undefined) {
-                out[kiri] = converted;
+                out[klass] = converted;
             }
         }
         const radius = Kdl.child(rule, "geometry-corner-radius");
@@ -823,7 +823,7 @@ namespace NiriImport {
         return (name: string): Kdl.Node|undefined => layout.get(name);
     }
 
-    // the options of niri's LayoutPart as Kiri settings; `base` is the layout below it, `where` names it for messages
+    // the options of niri's LayoutPart as Klass settings; `base` is the layout below it, `where` names it for messages
     function layoutSettings(blocks: Kdl.Node[], out: Record<string, any>, warn: (msg: string) => void, base?: { gaps: number, struts: Kdl.Node|undefined }, where = "layout") {
         const L = layoutLookup(blocks);
 
@@ -851,7 +851,7 @@ namespace NiriImport {
                 out["gapsOuter" + name] = gap + (strut !== undefined ? number(strut.args) ?? 0 : 0);
             }
         } else if (strutsNode !== undefined) {
-            warn("layout/struts: ignored without gaps (Kiri's gaps default is 16, niri's too, so add 'gaps 16' to use them)");
+            warn("layout/struts: ignored without gaps (Klass's gaps default is 16, niri's too, so add 'gaps 16' to use them)");
         }
 
         const center = L("center-focused-column");
@@ -892,10 +892,10 @@ namespace NiriImport {
             } else if (Kdl.child(tab, "on")) {
                 out["tabIndicatorEnabled"] = true;
             }
-            for (const [niri, kiri] of [["width", "tabIndicatorWidth"], ["gap", "tabIndicatorGap"]]) {
+            for (const [niri, klass] of [["width", "tabIndicatorWidth"], ["gap", "tabIndicatorGap"]]) {
                 const node = Kdl.child(tab, niri);
                 if (node !== undefined && number(node.args) !== undefined) {
-                    out[kiri] = number(node.args);
+                    out[klass] = number(node.args);
                 }
             }
             const length = Kdl.child(tab, "length");
@@ -912,10 +912,10 @@ namespace NiriImport {
             if (Kdl.child(tab, "place-within-column")) {
                 out["tabIndicatorPlaceWithinColumn"] = true;
             }
-            for (const [niri, kiri] of [["gaps-between-tabs", "tabIndicatorGapsBetweenTabs"], ["corner-radius", "tabIndicatorCornerRadius"]]) {
+            for (const [niri, klass] of [["gaps-between-tabs", "tabIndicatorGapsBetweenTabs"], ["corner-radius", "tabIndicatorCornerRadius"]]) {
                 const node = Kdl.child(tab, niri);
                 if (node !== undefined && number(node.args) !== undefined) {
-                    out[kiri] = number(node.args);
+                    out[klass] = number(node.args);
                 }
             }
             for (const state of ["Active", "Inactive", "Urgent"]) {
@@ -926,7 +926,7 @@ namespace NiriImport {
         shadowSettings(L("shadow"), out, warn);
         const hint = L("insert-hint");
         if (hint !== undefined && base !== undefined) {
-            warn(`${where}/layout/insert-hint: the insert hint is global in Kiri`);
+            warn(`${where}/layout/insert-hint: the insert hint is global in Klass`);
         } else if (hint !== undefined) {
             if (Kdl.child(hint, "off")) {
                 out["insertHintEnabled"] = false;
@@ -942,7 +942,7 @@ namespace NiriImport {
         colorSetting(L("fullscreen-backdrop-color"), "fullscreenBackdropColor", out, warn);
         colorSetting(L("background-color"), "backgroundColor", out, warn);
         if (base !== undefined && L("empty-workspace-above-first") !== undefined) {
-            warn(`${where}/layout/empty-workspace-above-first: it is global in Kiri`);
+            warn(`${where}/layout/empty-workspace-above-first: it is global in Klass`);
         }
     }
 
@@ -953,7 +953,7 @@ namespace NiriImport {
         const L = layoutLookup(globalBlocks);
 
         out["hideTitlebars"] = Kdl.find(nodes, "prefer-no-csd").length > 0;
-        // niri sets the tiled state together with prefer-no-csd and nothing else, so without it Kiri does not either
+        // niri sets the tiled state together with prefer-no-csd and nothing else, so without it Klass does not either
         out["tiledState"] = out["hideTitlebars"];
         if (L("empty-workspace-above-first") !== undefined) {
             out["emptyDesktopAboveFirst"] = true;
@@ -1214,7 +1214,7 @@ namespace NiriImport {
     ]);
     const LOOKED_INTO = ["layout", "input", "gestures", "window-rule", "overview", "animations", "hotkey-overlay", "debug"];
     const SKIPPED_OPTIONS: Record<string, string> = {
-        "include": "KWin scripts cannot read files (tools/niri2kiri.py follows includes)",
+        "include": "KWin scripts cannot read files (tools/niri2klass.py follows includes)",
         "output": "only its layout, background-color, backdrop-color and hot-corners are mapped; the display setup is Plasma's (Display settings)",
         "spawn-at-startup": "programs start with Plasma's autostart",
         "spawn-sh-at-startup": "programs start with Plasma's autostart",
@@ -1228,8 +1228,8 @@ namespace NiriImport {
         "switch-events": "KWin scripts get no switch events",
         "recent-windows": "Alt+Tab is KWin's Task Switcher",
         "config-notification": "KWin scripts have no config reload notice",
-        "input/keyboard": "Plasma's Keyboard settings (tools/niri2kiri.py --input writes them)",
-        "input/touchpad": "Plasma's Touchpad settings (tools/niri2kiri.py --input writes them)",
+        "input/keyboard": "Plasma's Keyboard settings (tools/niri2klass.py --input writes them)",
+        "input/touchpad": "Plasma's Touchpad settings (tools/niri2klass.py --input writes them)",
         "input/mouse": "Plasma's Mouse settings",
         "input/trackpoint": "Plasma's Mouse settings",
         "input/trackball": "Plasma's Mouse settings",
@@ -1240,10 +1240,10 @@ namespace NiriImport {
         "overview/backdrop-color": "not configurable yet",
         "overview/workspace-shadow": "not configurable yet",
         "animations/config-notification-open-close": "KWin scripts have no config reload notice to animate",
-        "animations/exit-confirmation-open-close": "Kiri has no exit confirmation dialog",
+        "animations/exit-confirmation-open-close": "Klass has no exit confirmation dialog",
         "animations/screenshot-ui-open": "the screenshot UI is Spectacle's",
         "animations/recent-windows-close": "Alt+Tab is KWin's Task Switcher",
-        "window-rule/open-on-output": "Kiri has one layout for all screens",
+        "window-rule/open-on-output": "Klass has one layout for all screens",
         "window-rule/on-xdg-activate": "KWin's focus stealing prevention decides",
         "window-rule/block-out-from": "KWin cannot hide a window from screen casts",
         "window-rule/variable-refresh-rate": "adaptive sync is set per output in Plasma's Display settings",
@@ -1280,7 +1280,7 @@ namespace NiriImport {
     function reportUnmapped(nodes: Kdl.Node[], warn: (msg: string) => void) {
         for (const path of optionPaths(nodes)) {
             if (!MAPPED_OPTIONS.has(path)) {
-                warn(`${path}: ${skippedOptionReason(path) ?? "not supported by Kiri"}`);
+                warn(`${path}: ${skippedOptionReason(path) ?? "not supported by Klass"}`);
             }
         }
     }
@@ -1294,7 +1294,7 @@ namespace NiriImport {
                 if (has(MOD_KEYS, name)) {
                     mod = MOD_KEYS[name];
                 } else {
-                    warn(`input/mod-key ${node.args[0]}: Kiri cannot bind that modifier, Mod stays Super`);
+                    warn(`input/mod-key ${node.args[0]}: Klass cannot bind that modifier, Mod stays Super`);
                 }
             }
         }

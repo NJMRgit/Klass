@@ -124,7 +124,7 @@ const GAINED_DEFAULT_KEYS = new Set([
     "window-height-cycle-presets", "window-height-reset", "column-width-expand", "cycle-preset-widths-reverse",
 ]);
 
-// the kiri-mode switch (tools/install.sh): no Kiri action takes it
+// the klass-mode switch (tools/install.sh): no Klass action takes it
 const RESERVED_KEYS = ["Meta+Ctrl+Shift+K"];
 function withoutReserved(keys: number[]) {
     const reserved = parseKeys(RESERVED_KEYS);
@@ -135,8 +135,8 @@ namespace KGlobalAccel {
     export const path = "/kglobalaccel";
     export const iface = "org.kde.KGlobalAccel";
     export const componentIface = "org.kde.kglobalaccel.Component";
-    export const component = "kiri";
-    export const componentFriendly = "Kiri";
+    export const component = "klass";
+    export const componentFriendly = "Klass";
 
     export const setPresent = 2;
     export const noAutoloading = 4;
@@ -180,20 +180,23 @@ function readShortcutKeys(readConfig: (name: string) => string): Record<string, 
     return result;
 }
 
-// registers Kiri's shortcuts in their own group in Plasma's Shortcuts settings; Plasma shortcuts with the same keys are
-// switched off in memory while Kiri runs
+// registers Klass's shortcuts in their own group in Plasma's Shortcuts settings; Plasma shortcuts with the same keys are
+// switched off in memory while Klass runs
 const SHORTCUT_BATCH = 12;
 
 class KeyBindings {
     private readonly actions = new Map<string, () => void>();
     private readonly activeKeys = new Set<number>();
-    private readonly borrowed = new Map<string, string[]>();
-    private readonly kiriKeys = new Map<string, number[]>();
-    // actions kglobalacceld said have no keys: nothing to let go of when Kiri stops
+    // foreign shortcuts switched off while Klass holds their keys, with the keys to give back when released
+    private readonly borrowed = new Map<string, { actionId: string[], keys: number[] }>();
+    private readonly klassKeys = new Map<string, number[]>();
+    private readonly shortcutIds = new Map<string, string[]>();
+    // actions kglobalacceld said have no keys: nothing to let go of when Klass stops
     private readonly keyless = new Set<string>();
     private world: World | null = null;
     private readonly priorityDelayer: Delayer;
     private destroyed = false;
+    private initialising = true;
     private registerDelayer: Delayer | null = null;
 
     constructor(world: World, config: Actions.Config, shortcutKeys: Record<string, string[]> = {}) {
@@ -218,7 +221,8 @@ class KeyBindings {
                 this.registerShortcut(shortcuts[next], shortcutKeys, () => {
                     pending--;
                     if (pending === 0) {
-                        syncTwins(this.kiriKeys, () => this.destroyed, () => {
+                        this.initialising = false;
+                        syncTwins(this.klassKeys, () => this.destroyed, () => {
                             this.takePriority();
                             this.priorityDelayer.run();
                         });
@@ -234,10 +238,11 @@ class KeyBindings {
 
     private registerShortcut(shortcut: Shortcut, shortcutKeys: Record<string, string[]>, registered: () => void) {
         const actionId = [KGlobalAccel.component, shortcut.name, KGlobalAccel.componentFriendly, shortcut.description];
+        this.shortcutIds.set(shortcut.name, actionId);
         const defaultKeys = withoutReserved(parseKeys(shortcut.defaultKeys));
         KGlobalAccel.call("doRegister", ["as"], [actionId]);
         KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, defaultKeys, KGlobalAccel.isDefault]);
-        // keys typed in Kiri's settings replace the stored ones (NoAutoloading); otherwise stored keys are kept (autoloading)
+        // keys typed in Klass's settings replace the stored ones (NoAutoloading); otherwise stored keys are kept (autoloading)
         const userKeys = withoutReserved(parseKeys(shortcutKeys[shortcut.name] ?? []));
         const unbound = shortcutKeys[shortcut.name]?.length === 0;
         const flags = userKeys.length > 0 || unbound ? KGlobalAccel.setPresent | KGlobalAccel.noAutoloading : KGlobalAccel.setPresent;
@@ -253,23 +258,58 @@ class KeyBindings {
             if (!unbound && userKeys.length === 0 && defaultKeys.length > 0 && keys.length === 0 && GAINED_DEFAULT_KEYS.has(shortcut.name)) {
                 // kglobalacceld stored "no key" for these actions earlier, so the default never took effect: set it once more
                 KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, defaultKeys, KGlobalAccel.setPresent | KGlobalAccel.noAutoloading], (newKeys: number[]|undefined) => {
-                    for (const key of newKeys ?? []) {
-                        this.activeKeys.add(key);
-                    }
                     if (plainKeys(newKeys).length > 0) {
                         this.keyless.delete(shortcut.name);
                     }
                 });
             }
-            for (const key of keys) {
-                this.activeKeys.add(key);
-            }
             if (storedKeys !== undefined && keys.length === 0) {
                 this.keyless.add(shortcut.name);
             }
-            this.kiriKeys.set(shortcut.name, keys);
+            this.setKlassKeys(shortcut.name, keys);
             registered();
         });
+    }
+
+    private setKlassKeys(name: string, keys: number[]) {
+        if (keys.length > 0) {
+            this.klassKeys.set(name, keys);
+        } else {
+            this.klassKeys.set(name, []);
+        }
+        this.activeKeys.clear();
+        for (const actionKeys of this.klassKeys.values()) {
+            for (const key of actionKeys) {
+                this.activeKeys.add(key);
+            }
+        }
+    }
+
+    private refreshShortcutKeys(name: string) {
+        const actionId = this.shortcutIds.get(name) ?? [KGlobalAccel.component, name, KGlobalAccel.componentFriendly, ""];
+        KGlobalAccel.call("shortcut", ["as"], [actionId], (current: number[]|undefined) => {
+            if (this.destroyed) {
+                return;
+            }
+            const keys = plainKeys(current);
+            const previous = this.klassKeys.get(name);
+            if (previous !== undefined && sameKeys(previous, keys)) {
+                return;
+            }
+            this.setKlassKeys(name, keys);
+            this.takePriority();
+        });
+    }
+
+    private restoreBorrowed(id: string) {
+        const borrowed = this.borrowed.get(id);
+        if (borrowed === undefined) {
+            return;
+        }
+        this.borrowed.delete(id);
+        if (borrowed.keys.length > 0) {
+            KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [borrowed.actionId, borrowed.keys, KGlobalAccel.setPresent | KGlobalAccel.noAutoloading]);
+        }
     }
 
     // points the shortcuts at a new world, keeping the registrations
@@ -305,10 +345,13 @@ class KeyBindings {
                 log("shortcut", name, "release");
             }
         };
-        // keys set from outside (the Shortcuts settings): what Kiri knew of that action's keys is no longer true
+        // keys set from outside (the Shortcuts settings): what Klass knew of that action's keys is no longer true
         kglobalaccel.onChanged = (component: string, name: string) => {
             if (component === KGlobalAccel.component) {
                 this.keyless.delete(name);
+                if (!this.initialising) {
+                    this.refreshShortcutKeys(name);
+                }
             }
         };
         return shortcuts;
@@ -318,8 +361,14 @@ class KeyBindings {
         if (this.destroyed) {
             return;
         }
+        // keys Klass no longer holds do not need to keep another action switched off
+        for (const [id, borrowed] of Array.from(this.borrowed)) {
+            if (!borrowed.keys.some(key => this.activeKeys.has(key))) {
+                this.restoreBorrowed(id);
+            }
+        }
         for (const key of this.activeKeys) {
-            KGlobalAccel.call("getGlobalShortcutsByKey", ["i"], [key], (infos: string[][]|undefined) => {
+            KGlobalAccel.call("getGlobalShortcutsByKey", ["i"], [key], (infos: any[][]|undefined) => {
                 if (this.destroyed) {
                     return;
                 }
@@ -329,9 +378,14 @@ class KeyBindings {
                     if (componentUnique === KGlobalAccel.component) {
                         continue;
                     }
-                    const actionId = [componentUnique, actionUnique, "", ""];
+                    const id = componentUnique + "/" + actionUnique;
+                    if (this.borrowed.has(id)) {
+                        continue;
+                    }
+                    const actionId = [componentUnique, actionUnique, String(info[3] ?? ""), String(info[1] ?? "")];
+                    const originalKeys = plainKeys(info[6]);
                     log("taking over", componentUnique, actionUnique);
-                    this.borrowed.set(componentUnique + "/" + actionUnique, actionId);
+                    this.borrowed.set(id, { actionId, keys: originalKeys.length > 0 ? originalKeys : [key] });
                     KGlobalAccel.call("setInactive", ["as"], [actionId]);
                 }
             });
@@ -357,15 +411,15 @@ class KeyBindings {
         kglobalaccel.onReleased = null;
         kglobalaccel.onChanged = null;
         // kglobalacceld runs inside KWin and every call holds KWin's main thread for a moment (~1 ms, more after many
-        // starts): only the actions that hold keys, or whose keys are not known, let them go. Most of Kiri's ~360
+        // starts): only the actions that hold keys, or whose keys are not known, let them go. Most of Klass's ~360
         // actions have none, and a switch to Plasma mode waits for this
         for (const name of this.actions.keys()) {
             if (!this.keyless.has(name)) {
                 KGlobalAccel.call("setInactive", ["as"], [[KGlobalAccel.component, name, "", ""]]);
             }
         }
-        for (const actionId of this.borrowed.values()) {
-            KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, [], KGlobalAccel.setPresent]);
+        for (const id of Array.from(this.borrowed.keys())) {
+            this.restoreBorrowed(id);
         }
     }
 }
@@ -388,7 +442,7 @@ function parseKeys(keySequences: string[]) {
 }
 
 
-// Plasma-mode twins: KWin's own action for what a Kiri action does gets the same keys, so they work after `kiri-mode plasma`
+// Plasma-mode twins: KWin's own action for what a Klass action does gets the same keys, so they work after `klass-mode plasma`
 const KWIN_TWINS: Record<string, string> = {
     "grid-scroll-focused": "Window Move Center",
     "window-close": "Window Close",
@@ -399,12 +453,12 @@ const KWIN_TWINS: Record<string, string> = {
     "overview": "Overview",
 };
 
-function twinOf(kiriName: string): string|undefined {
-    const desktop = /^desktop-(\d+)$/.exec(kiriName);
-    return desktop !== null ? "Switch to Desktop " + desktop[1] : KWIN_TWINS[kiriName];
+function twinOf(klassName: string): string|undefined {
+    const desktop = /^desktop-(\d+)$/.exec(klassName);
+    return desktop !== null ? "Switch to Desktop " + desktop[1] : KWIN_TWINS[klassName];
 }
 
-// what Kiri gave to KWin's actions, kept in ~/.config/kiri-twins.conf: "action name~key.key|action name~key" (Qt key codes)
+// what Klass gave to KWin's actions, kept in ~/.config/klass-twins.conf: "action name~key.key|action name~key" (Qt key codes)
 function readTwinRecord(): Map<string, number[]> {
     const record = new Map<string, number[]>();
     for (const entry of String(twinStore.given ?? "").split("|")) {
@@ -440,15 +494,15 @@ function sameKeys(a: number[], b: number[]) {
 }
 
 // gives the twins their keys; keys that another action uses are never taken
-function syncTwins(kiriKeys: Map<string, number[]>, isDestroyed: () => boolean, done: () => void) {
+function syncTwins(klassKeys: Map<string, number[]>, isDestroyed: () => boolean, done: () => void) {
     kglobalshortcutsrc.sync();
     kglobalaccel.call("/component/kwin", KGlobalAccel.componentIface, "shortcutNames", [], [], (names: string[]|undefined) => {
         const existing = new Set(names ?? []);
         const pairs: [string, string][] = [];
-        for (const [kiriName] of kiriKeys) {
-            const twin = twinOf(kiriName);
+        for (const [klassName] of klassKeys) {
+            const twin = twinOf(klassName);
             if (twin !== undefined && existing.has(twin)) {
-                pairs.push([kiriName, twin]);
+                pairs.push([klassName, twin]);
             }
         }
         const record = readTwinRecord();
@@ -460,7 +514,7 @@ function syncTwins(kiriKeys: Map<string, number[]>, isDestroyed: () => boolean, 
                 done();
                 return;
             }
-            syncTwin(pairs[i][1], plainKeys(kiriKeys.get(pairs[i][0])), record, () => next(i + 1));
+            syncTwin(pairs[i][1], plainKeys(klassKeys.get(pairs[i][0])), record, () => next(i + 1));
         };
         next(0);
     });
@@ -536,7 +590,7 @@ function removeOldShortcuts() {
     }
     kglobalaccel.call("/component/kwin", KGlobalAccel.componentIface, "shortcutNames", [], [], (names: string[]|undefined) => {
         for (const name of names ?? []) {
-            if (name.startsWith("kiri-")) {
+            if (name.startsWith("klass-")) {
                 KGlobalAccel.call("unregister", ["s", "s"], ["kwin", name]);
             }
         }

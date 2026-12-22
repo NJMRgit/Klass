@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Odd and mutated niri configs through tools/niri2kiri.py: it must never raise and never produce non-finite numbers.
+"""Odd and mutated niri configs through tools/niri2klass.py: it must never raise and never produce non-finite numbers.
    niri_fuzz.py [config.kdl ...]      (the TS importer has the same cases in src/tests/units/niri/NiriImportOdd.ts)"""
 import importlib.util, math, os, random, sys, tempfile, traceback
 here = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location('niri2kiri', os.path.join(here, '..', 'niri2kiri.py'))
+spec = importlib.util.spec_from_file_location('niri2klass', os.path.join(here, '..', 'niri2klass.py'))
 n2k = importlib.util.module_from_spec(spec); spec.loader.exec_module(n2k)
 
 odd = ["", " ", "{", "}", "a {", "a }", "\"unterminated", "#\"raw", "/*", "/-", "binds {", "binds { Mod+ { } }", "binds { \"\" { focus-column-left; } }",
@@ -58,5 +58,5 @@ with tempfile.TemporaryDirectory() as d:
                 import re
                 t = re.sub(r'\d+', lambda m: str(rnd.randrange(10**12) - 5 * 10**11) if rnd.random() < 0.3 else m.group(0), src)
             run(t, 'mutation %d/%d of source %d' % (n, k, si))
-print('niri2kiri fuzz:', 'FAIL (%d)' % bad if bad else 'ok')
+print('niri2klass fuzz:', 'FAIL (%d)' % bad if bad else 'ok')
 sys.exit(1 if bad else 0)

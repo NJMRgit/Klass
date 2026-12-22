@@ -16,8 +16,9 @@ ShapeCorners::Animation::Animation() = default;
 void ShapeCorners::Animation::update(Window &window)
 {
     // Fetch the current active and inactive configs from the palette once per update.
-    const auto activeConfig   = WindowConfig::activeWindowConfig();
-    const auto inactiveConfig = WindowConfig::inactiveWindowConfig();
+    const bool urgent = window.isUrgent();
+    const auto activeConfig   = WindowConfig::activeWindowConfig(urgent);
+    const auto inactiveConfig = WindowConfig::inactiveWindowConfig(urgent);
 
     // If not animating, skip update.
     if (!window.isAnimating) {
@@ -82,10 +83,10 @@ void ShapeCorners::Animation::setActiveWindowChanged(Window *window)
     // Disabled animations use the final active and inactive configurations.
     if (Config::animationDuration() == 0) {
         if (currentActiveWindow != nullptr) {
-            currentActiveWindow->currentConfig = WindowConfig::activeWindowConfig();
+            currentActiveWindow->currentConfig = WindowConfig::activeWindowConfig(currentActiveWindow->isUrgent());
         }
         if (lastActiveWindow != nullptr) {
-            lastActiveWindow->currentConfig = WindowConfig::inactiveWindowConfig();
+            lastActiveWindow->currentConfig = WindowConfig::inactiveWindowConfig(lastActiveWindow->isUrgent());
         }
         return;
     }

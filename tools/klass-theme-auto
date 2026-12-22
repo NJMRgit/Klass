@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Apply the scheduled Klass theme mode.
+
+Reads ~/.config/klass-theme-schedule.json (written by Klass's Theme tab), works out the
+mode for the current time (including sunrise/sunset/solar-noon anchors for the
+configured location), invokes the user's klass script with that mode, and maps the
+mode's shadow colours/settings to Klass's own shadows in kwinrc.
+
+Run by the blurswitch-auto timer (or manually with no argument / "auto").
+Options:
+  --config PATH   schedule file to read
+  --now HH:MM     pretend it is this local time (for testing)
+  --print-times   print the resolved schedule as JSON and exit
+  --force         invoke klass even if the mode did not change
+"""
+import argparse
+import datetime as dt
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+DEFAULT_CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config")), "klass-theme-schedule.json")
+
+
+def read_config(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    entries = data.get("entries") or []
+    if not entries:
+        entries = [
+            {"mode": "MORNING", "anchor": "time", "time": "06:00"},
+            {"mode": "NOON", "anchor": "time", "time": "12:00"},
+            {"mode": "AFTERNOON", "anchor": "time", "time": "14:00"},
+            {"mode": "EVENING", "anchor": "time", "time": "17:00"},
+            {"mode": "NIGHT", "anchor": "time", "time": "21:00"},
+        ]
+        data["entries"] = entries
+    return data
+
+
+def parse_hhmm(text):
+    try:
+        h, m = str(text).split(":", 1)
+        return (int(h) % 24) * 60 + int(m)
+    except Exception:
+        return 12 * 60
+
+
+def fmt_minutes(value):
+    value = int(round(value)) % (24 * 60)
+    return "%02d:%02d" % (value // 60, value % 60)
+
+
+def solar_times(lat, lon, now):
+    """Approximate local sunrise, solar noon and sunset in minutes from midnight."""
+    n = now.timetuple().tm_yday
+    gamma = 2.0 * math.pi / 365.0 * (n - 1)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(gamma) - 0.032077 * math.sin(gamma)
+                       - 0.014615 * math.cos(2 * gamma) - 0.040849 * math.sin(2 * gamma))
+    decl = (0.006918 - 0.399912 * math.cos(gamma) + 0.070257 * math.sin(gamma)
+            - 0.006758 * math.cos(2 * gamma) + 0.000907 * math.sin(2 * gamma)
+            - 0.002697 * math.cos(3 * gamma) + 0.00148 * math.sin(3 * gamma))
+    offset = now.astimezone().utcoffset()
+    tz_min = (offset.total_seconds() / 60.0) if offset is not None else 0.0
+    noon = 720.0 - 4.0 * lon - eqtime + tz_min
+    lat_r = math.radians(lat)
+    cos_ha = ((math.cos(math.radians(90.833)) - math.sin(lat_r) * math.sin(decl))
+              / max(1e-6, math.cos(lat_r) * math.cos(decl)))
+    if cos_ha >= 1.0 or cos_ha <= -1.0:
+        sunrise, sunset = 360.0, 1080.0
+    else:
+        ha = math.degrees(math.acos(cos_ha))
+        sunrise = noon - 4.0 * ha
+        sunset = noon + 4.0 * ha
+    return sunrise % 1440.0, noon % 1440.0, sunset % 1440.0
+
+
+def map_time(t, r1, r2, a1, a2):
+    if abs(r2 - r1) < 1e-6:
+        return a1
+    return a1 + (t - r1) * (a2 - a1) / (r2 - r1)
+
+
+def effective_entries(cfg, now):
+    lat = float(cfg.get("latitude", 0.0) or 0.0)
+    lon = float(cfg.get("longitude", 0.0) or 0.0)
+    sunrise, noon, sunset = solar_times(lat, lon, now)
+    entries = cfg.get("entries") or []
+    has_sunrise = any(e.get("anchor") == "sunrise" for e in entries)
+    has_sunset = any(e.get("anchor") == "sunset" for e in entries)
+    has_noon = any(e.get("anchor") == "noon" for e in entries)
+    result = []
+    for entry in entries:
+        anchor = entry.get("anchor") or "time"
+        t = float(parse_hhmm(entry.get("time", "12:00")))
+        if anchor == "sunrise":
+            eff = sunrise
+        elif anchor == "sunset":
+            eff = sunset
+        elif anchor == "noon":
+            eff = noon
+        elif has_sunrise and has_sunset:
+            # Keep the other modes at the same place between sunrise, solar noon and sunset.
+            ref_sr, ref_noon, ref_ss = 6 * 60.0, 12 * 60.0, 18 * 60.0
+            if t < ref_sr:
+                # before reference sunrise: night, mapped from the previous sunset to this sunrise
+                eff = map_time(t + 1440.0, ref_ss, ref_sr + 1440.0, sunset - 1440.0, sunrise)
+            elif t < ref_noon:
+                eff = map_time(t, ref_sr, ref_noon, sunrise, noon)
+            elif t < ref_ss:
+                eff = map_time(t, ref_noon, ref_ss, noon, sunset)
+            else:
+                # night after reference sunset: mapped from this sunset to tomorrow's sunrise
+                eff = map_time(t, ref_ss, ref_sr + 1440.0, sunset, sunrise + 1440.0)
+            eff %= 1440.0
+        elif has_sunrise:
+            eff = (t + (sunrise - 6 * 60.0)) % 1440.0
+        elif has_sunset:
+            eff = (t + (sunset - 18 * 60.0)) % 1440.0
+        elif has_noon:
+            eff = (t + (noon - 12 * 60.0)) % 1440.0
+        else:
+            eff = t
+        result.append({"mode": str(entry.get("mode", "")).upper(), "anchor": anchor,
+                       "configured": fmt_minutes(parse_hhmm(entry.get("time", "12:00"))),
+                       "minutes": eff % 1440.0, "time": fmt_minutes(eff)})
+    result.sort(key=lambda e: e["minutes"])
+    return result, sunrise, noon, sunset
+
+
+def current_entry(cfg, now):
+    entries, sunrise, noon, sunset = effective_entries(cfg, now)
+    if not entries:
+        return None
+    now_minutes = now.hour * 60 + now.minute
+    chosen = entries[-1]
+    for entry in entries:
+        if entry["minutes"] <= now_minutes:
+            chosen = entry
+        else:
+            break
+    return chosen, entries, sunrise, noon, sunset
+
+
+def kread(key, default=""):
+    try:
+        out = subprocess.check_output(["kreadconfig6", "--file", "kwinrc", "--group", "Script-klass", "--key", key],
+                                      stderr=subprocess.DEVNULL, text=True).strip()
+        return out if out else default
+    except Exception:
+        return default
+
+
+def kwrite(key, value, group="Script-klass"):
+    try:
+        subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", group, "--key", key, str(value)],
+                       check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def qdbus_call(method, effect=None):
+    try:
+        args = ["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects." + method]
+        if effect:
+            args.append(effect)
+        subprocess.run(args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        pass
+
+
+def active_effects():
+    try:
+        out = subprocess.check_output(["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.activeEffects"],
+                                      stderr=subprocess.DEVNULL, text=True, timeout=5)
+        return set(out.replace(",", " ").split())
+    except Exception:
+        return set()
+
+
+def parse_rgb(value):
+    parts = [p.strip() for p in str(value).split(",")]
+    if len(parts) < 3:
+        return None
+    try:
+        return tuple(max(0, min(255, int(round(float(x))))) for x in parts[:3])
+    except Exception:
+        return None
+
+
+def with_alpha(rgb, existing, fallback_alpha):
+    if isinstance(rgb, tuple):
+        alpha = fallback_alpha
+        m = re.match(r"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})$", existing or "")
+        if m:
+            alpha = int(m.group(1), 16)
+        return "#%02x%02x%02x%02x" % (rgb[0], rgb[1], rgb[2], alpha)
+    return None
+
+
+def parse_klass_vars(text, mode):
+    prefix = mode.upper() + "_"
+    values = {}
+    for line in text.splitlines():
+        m = re.match(r"^" + re.escape(prefix) + r"([A-Z0-9_]+)=(.*)$", line)
+        if not m:
+            continue
+        value = m.group(2).strip()
+        if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+            value = value[1:-1]
+        values[m.group(1)] = value
+    return values
+
+
+def apply_klass_shadow(script_path, mode):
+    try:
+        with open(script_path, encoding="utf-8") as f:
+            values = parse_klass_vars(f.read(), mode)
+    except Exception:
+        return
+    if not values:
+        return
+    enabled_text = values.get("SHADOW_ENABLED", "").strip().lower()
+    has_shadow = any(values.get(k, "") for k in ("SHADOW_COLOR", "SHADOW_COLOR_INACTIVE", "SHADOW_SOFTNESS",
+                                                 "SHADOW_SPREAD", "SHADOW_OFFSET_X", "SHADOW_OFFSET_Y"))
+    if not enabled_text and not has_shadow:
+        return
+    enabled = enabled_text not in ("false", "0", "off", "no") if enabled_text else True
+    kwrite("shadowEnabled", "true" if enabled else "false")
+    if not enabled:
+        return
+    active_rgb = parse_rgb(values.get("SHADOW_COLOR", ""))
+    inactive_rgb = parse_rgb(values.get("SHADOW_COLOR_INACTIVE", ""))
+    if active_rgb:
+        color = with_alpha(active_rgb, kread("shadowColor", ""), 0x77)
+        if color:
+            kwrite("shadowColor", color)
+    if inactive_rgb:
+        color = with_alpha(inactive_rgb, kread("shadowInactiveColor", ""), 0x50)
+        if color:
+            kwrite("shadowInactiveColor", color)
+    for src, dst in (("SHADOW_SOFTNESS", "shadowSoftness"), ("SHADOW_SPREAD", "shadowSpread"),
+                     ("SHADOW_OFFSET_X", "shadowOffsetX"), ("SHADOW_OFFSET_Y", "shadowOffsetY")):
+        value = values.get(src, "").strip()
+        if value:
+            try:
+                kwrite(dst, str(int(round(float(value)))))
+            except Exception:
+                pass
+    try:
+        subprocess.run(["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "klass_decorations"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        pass
+
+
+def apply_effect_toggles(script_path, mode):
+    try:
+        with open(script_path, encoding="utf-8") as f:
+            values = parse_klass_vars(f.read(), mode)
+    except Exception:
+        return
+    if not values:
+        return
+    active = None
+    for key, plugin in (("GLASS_ENABLED", "glassfix"), ("OUTLINE_ENABLED", "kwin4_effect_shapecorners")):
+        text = values.get(key, "").strip().lower()
+        if not text:
+            continue
+        enabled = text not in ("false", "0", "off", "no")
+        kwrite(plugin + "Enabled", "true" if enabled else "false", "Plugins")
+        if active is None:
+            active = active_effects()
+        if enabled:
+            if plugin == "kwin4_effect_shapecorners":
+                if plugin in active:
+                    qdbus_call("unloadEffect", plugin)
+                qdbus_call("loadEffect", plugin)
+            elif plugin in active:
+                qdbus_call("reconfigureEffect", plugin)
+            else:
+                qdbus_call("loadEffect", plugin)
+        elif plugin in active:
+            qdbus_call("unloadEffect", plugin)
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("action", nargs="?", default="auto")
+    parser.add_argument("--config", default=os.environ.get("KLASS_THEME_SCHEDULE", DEFAULT_CONFIG))
+    parser.add_argument("--now", default="")
+    parser.add_argument("--print-times", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    args, _rest = parser.parse_known_args()
+
+    cfg = read_config(args.config)
+    now = dt.datetime.now()
+    if args.now:
+        try:
+            h, m = args.now.split(":", 1)
+            now = now.replace(hour=int(h) % 24, minute=int(m) % 60, second=0, microsecond=0)
+        except Exception:
+            pass
+    chosen, entries, sunrise, noon, sunset = current_entry(cfg, now)
+    if args.print_times:
+        print(json.dumps({"now": fmt_minutes(now.hour * 60 + now.minute), "sunrise": fmt_minutes(sunrise),
+                          "solarNoon": fmt_minutes(noon), "sunset": fmt_minutes(sunset),
+                          "entries": entries, "active": chosen["mode"] if chosen else ""}, indent=2))
+        return 0
+    if not chosen or not chosen["mode"]:
+        return 0
+    if cfg.get("auto") is False:
+        return 0
+    mode = chosen["mode"]
+    schedule_file = os.path.join(os.path.expanduser("~"), ".klass-schedule")
+    previous = ""
+    try:
+        with open(schedule_file, encoding="utf-8") as f:
+            m = re.search(r"^_MODE=(.+)$", f.read(), re.M)
+            if m:
+                previous = m.group(1).strip().strip('"').upper()
+    except Exception:
+        pass
+    if not args.force and previous == mode.upper():
+        # Keep the schedule file's mode in step but skip re-applying the same theme every minute.
+        return 0
+    script = cfg.get("script") or ""
+    if not script:
+        script = shutil.which("klass") or os.path.expanduser("~/.local/bin/klass")
+    if not script or not os.path.exists(script):
+        script = os.path.expanduser("~/.local/bin/klass")
+    if not os.path.exists(script):
+        print("klass-theme-auto: klass script not found", file=sys.stderr)
+        return 1
+    try:
+        subprocess.run([script, mode.lower()], check=False)
+    except Exception as e:
+        print("klass-theme-auto: could not run %s: %s" % (script, e), file=sys.stderr)
+        return 1
+    apply_klass_shadow(script, mode)
+    apply_effect_toggles(script, mode)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

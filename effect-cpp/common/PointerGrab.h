@@ -2,8 +2,8 @@
     niri's Mod+middle-button drag (input/spatial_movement_grab.rs), the part that two effects share. License: GPL-3.0-or-later.
 
     Mod is the modifier of Plasma's window actions ([MouseBindings] CommandAllKey, Meta unless the user changed it), the same
-    one that makes Mod+left drag move a window. A drag that goes horizontally scrolls the view (kiri_swipe), one that goes
-    vertically switches the workspace (kiri_desktop_switch); the axis is chosen after 8 px of travel, like niri.
+    one that makes Mod+left drag move a window. A drag that goes horizontally scrolls the view (klass_swipe), one that goes
+    vertically switches the workspace (klass_desktop_switch); the axis is chosen after 8 px of travel, like niri.
 */
 #pragma once
 
@@ -33,7 +33,7 @@ inline Qt::KeyboardModifier modifier()
     return Qt::MetaModifier;
 }
 
-// niri checks the binds first: a MouseMiddle bind (kiri's `pointerBinds` setting) for exactly the modifiers held wins over
+// niri checks the binds first: a MouseMiddle bind (klass's `pointerBinds` setting) for exactly the modifiers held wins over
 // the drag, as KWin matches pointer shortcuts on the exact modifiers (Meta+Shift+MouseMiddle leaves Meta+middle to the drag)
 inline bool middleIsBound(const QString &binds, Qt::KeyboardModifiers held)
 {
@@ -74,15 +74,15 @@ inline bool middleIsBound(Qt::KeyboardModifiers held)
 {
     auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
-    return middleIsBound(config->group(QStringLiteral("Script-kiri")).readEntry("pointerBinds", QString()), held);
+    return middleIsBound(config->group(QStringLiteral("Script-klass")).readEntry("pointerBinds", QString()), held);
 }
 
-// kiri's `middleDragScroll` setting (kwinrc [Script-kiri], default on): off gives Mod+middle back to Plasma's window actions
+// klass's `middleDragScroll` setting (kwinrc [Script-klass], default on): off gives Mod+middle back to Plasma's window actions
 inline bool enabled()
 {
     auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
-    return config->group(QStringLiteral("Script-kiri")).readEntry("middleDragScroll", true);
+    return config->group(QStringLiteral("Script-klass")).readEntry("middleDragScroll", true);
 }
 
 // the name of what Plasma does on Mod+middle click ([MouseBindings] CommandAll2)

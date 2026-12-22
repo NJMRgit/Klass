@@ -168,7 +168,7 @@ tests.register("Focus follows mouse: max-scroll-amount stops a big scroll", 1, (
     }
 });
 
-tests.register("Focus follows mouse stops when Kiri is destroyed (the script is unloaded)", 1, () => {
+tests.register("Focus follows mouse stops when Klass is destroyed (the script is unloaded)", 1, () => {
     const config = getDefaultConfig();
     config.focusFollowsMouse = true;
     const { workspaceMock, world } = init(config);
@@ -177,18 +177,18 @@ tests.register("Focus follows mouse stops when Kiri is destroyed (the script is 
     const originalQmlBase = qmlBase;
     qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
     try {
-        const kiri = new Kiri(config, world);
+        const klass = new Klass(config, world);
         workspaceMock.activeWindow = client1;
         const f2 = client2.frameGeometry.clone();
         ffmTestHover(workspaceMock, f2.x + 50, f2.y + 50);
-        Assert.assert(workspaceMock.activeWindow === client2, { message: "hover focuses while Kiri runs" });
+        Assert.assert(workspaceMock.activeWindow === client2, { message: "hover focuses while Klass runs" });
 
-        kiri.destroy();
+        klass.destroy();
         workspaceMock.activeWindow = client1;
         const f1 = client1.getActualFrameGeometry();
         ffmTestHover(workspaceMock, f1.x + 50, f1.y + 50);
         ffmTestHover(workspaceMock, f2.x + 50, f2.y + 50);
-        Assert.assert(workspaceMock.activeWindow === client1, { message: "hover does not focus after Kiri is gone" });
+        Assert.assert(workspaceMock.activeWindow === client1, { message: "hover does not focus after Klass is gone" });
     } finally {
         qmlBase = originalQmlBase;
     }
@@ -409,7 +409,7 @@ tests.register("Focus follows mouse: pressing the held key focuses the window un
     let modifiers = 0;
     const originalQmlBase = qmlBase;
     qmlBase = { queryPointerButtons: (callback: (buttons: number, modifiers?: number) => void) => callback(0, modifiers) } as any;
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     try {
         workspaceMock.activeWindow = client1;
         const f2 = client2.getActualFrameGeometry();
@@ -422,11 +422,11 @@ tests.register("Focus follows mouse: pressing the held key focuses the window un
         Assert.assert(workspaceMock.activeWindow === client2, { message: "the key press focuses the window under the pointer" });
     } finally {
         qmlBase = originalQmlBase;
-        kiri.destroy();
+        klass.destroy();
     }
 });
 
-tests.register("Focus follows mouse: a Kiri keyboard shortcut keeps the focus for 450 ms", 4, () => {
+tests.register("Focus follows mouse: a Klass keyboard shortcut keeps the focus for 450 ms", 4, () => {
     const config = getDefaultConfig();
     config.focusFollowsMouse = true;
     const { qtMock, workspaceMock, world } = init(config);
@@ -436,7 +436,7 @@ tests.register("Focus follows mouse: a Kiri keyboard shortcut keeps the focus fo
     qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
     workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
     workspaceMock.activeWindow = client3;
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     try {
         timeControl(addTime => {
             qtMock.fireShortcut("focus-1");
@@ -446,7 +446,7 @@ tests.register("Focus follows mouse: a Kiri keyboard shortcut keeps the focus fo
             ffmTestHover(workspaceMock, p.x, p.y);
             Assert.assert(workspaceMock.activeWindow === client1, { message: "the pointer does not take the focus during the hold" });
 
-            // every Kiri command restarts the hold
+            // every Klass command restarts the hold
             qtMock.fireShortcut("focus-1");
             addTime(300);
             ffmTestHover(workspaceMock, p.x + 1, p.y);
@@ -457,7 +457,7 @@ tests.register("Focus follows mouse: a Kiri keyboard shortcut keeps the focus fo
         });
     } finally {
         qmlBase = originalQmlBase;
-        kiri.destroy();
+        klass.destroy();
     }
 });
 
@@ -472,7 +472,7 @@ tests.register("Focus follows mouse: the shortcut focus hold is adjustable", 2, 
     qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
     workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
     workspaceMock.activeWindow = client3;
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     try {
         timeControl(addTime => {
             qtMock.fireShortcut("focus-1");
@@ -486,7 +486,7 @@ tests.register("Focus follows mouse: the shortcut focus hold is adjustable", 2, 
         });
     } finally {
         qmlBase = originalQmlBase;
-        kiri.destroy();
+        klass.destroy();
     }
 });
 
@@ -500,7 +500,7 @@ tests.register("Focus follows mouse: mouse commands do not hold the focus, only 
     qmlBase = { queryPointerButtons: (callback: (buttons: number) => void) => callback(0) } as any;
     workspaceMock.cursorPos = new MockQmlPoint(3000, -3000);
     workspaceMock.activeWindow = client3;
-    const kiri = new Kiri(config, world);
+    const klass = new Klass(config, world);
     try {
         // the effects mark pointer binds/gestures by running pointer-shortcut just before the action
         qtMock.fireShortcut("pointer-shortcut");
@@ -520,7 +520,7 @@ tests.register("Focus follows mouse: mouse commands do not hold the focus, only 
         Assert.assert(workspaceMock.activeWindow === client1, { message: "the next keyboard shortcut still holds the focus" });
     } finally {
         qmlBase = originalQmlBase;
-        kiri.destroy();
+        klass.destroy();
     }
 });
 

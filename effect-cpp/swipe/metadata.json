@@ -2,19 +2,19 @@
     "KPlugin": {
         "Authors": [ { "Name": "Senior Matthew" } ],
         "Category": "Tests",
-        "Description": "Hands the raw 3-finger touchpad swipe (uncapped deltas) to the Kiri script, which scrolls like niri's view gesture",
-        "Description[zh_CN]": "将原始的三指触摸板滑动手势（不限制增量）交给 Kiri 脚本，像 niri 的视图手势一样滚动",
-        "Description[ru]": "Передаёт скрипту Kiri необработанный жест тачпада тремя пальцами (без ограничения смещений); вид прокручивается, как жестом в niri",
-        "Description[uk]": "Передає скрипту Kiri необроблений жест тачпада трьома пальцями (без обмеження зсувів); вигляд прокручується, як жестом у niri",
-        "Description[de]": "Gibt die rohe Dreifinger-Wischgeste des Touchpads (ohne Begrenzung der Deltas) an das Kiri-Skript weiter, das wie die Ansichtsgeste in niri scrollt",
+        "Description": "Hands the raw 3-finger touchpad swipe (uncapped deltas) to the Klass script, which scrolls like niri's view gesture",
+        "Description[zh_CN]": "将原始的三指触摸板滑动手势（不限制增量）交给 Klass 脚本，像 niri 的视图手势一样滚动",
+        "Description[ru]": "Передаёт скрипту Klass необработанный жест тачпада тремя пальцами (без ограничения смещений); вид прокручивается, как жестом в niri",
+        "Description[uk]": "Передає скрипту Klass необроблений жест тачпада трьома пальцями (без обмеження зсувів); вигляд прокручується, як жестом у niri",
+        "Description[de]": "Gibt die rohe Dreifinger-Wischgeste des Touchpads (ohne Begrenzung der Deltas) an das Klass-Skript weiter, das wie die Ansichtsgeste in niri scrollt",
         "EnabledByDefault": false,
         "License": "GPL-3.0",
-        "Name": "Kiri touchpad swipe",
-        "Name[zh_CN]": "Kiri 触摸板手势",
-        "Name[ru]": "Kiri: жест тачпада",
-        "Name[uk]": "Kiri: жест тачпада",
-        "Name[de]": "Kiri-Touchpad-Wischgeste",
+        "Name": "Klass touchpad swipe",
+        "Name[zh_CN]": "Klass 触摸板手势",
+        "Name[ru]": "Klass: жест тачпада",
+        "Name[uk]": "Klass: жест тачпада",
+        "Name[de]": "Klass-Touchpad-Wischgeste",
         "Version": "1.5",
-        "Website": "https://github.com/SeniorMatt/kiri"
+        "Website": "https://github.com/NJMRgit/klass"
     }
 }

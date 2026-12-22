@@ -1,36 +1,389 @@
 #include "ThemePanel.h"
 
+#include "EffectPanels.h"
 #include "ReconfigureEffects.h"
 #include "SharedTheme.h"
+#include "SettingsSearch.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include <QButtonGroup>
+#include <QCheckBox>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
+#include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QImage>
 #include <QInputDialog>
-#include <QLabel>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QListWidget>
+#include <QLocale>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSet>
+#include <QSpinBox>
+#include <QStackedWidget>
 #include <QStandardPaths>
+#include <QStyle>
+#include <QTabWidget>
 #include <QTextStream>
+#include <QTimeEdit>
+#include <QTimer>
+#include <QToolButton>
+#include <QUrl>
+#include <QUrlQuery>
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
+#include <tuple>
 #include <utility>
+
+namespace
+{
+constexpr double kPi = 3.14159265358979323846;
+const char *kStandardModes[] = {"MORNING", "NOON", "AFTERNOON", "EVENING", "NIGHT"};
+const int kStandardCount = 5;
+
+// The keys in klass stay upper case (MORNING_TINT); the UI shows them title-cased as the theme script does
+// did ("Noon", "Midnight_Blue"). The key is kept in the item's user data.
+QString modeLabel(const QString &mode)
+{
+    QStringList parts = mode.toLower().split(QLatin1Char('_'));
+    for (QString &p : parts) {
+        if (!p.isEmpty()) {
+            p[0] = p[0].toUpper();
+        }
+    }
+    return parts.join(QLatin1Char('_'));
+}
+
+QString unquote(const QString &v)
+{
+    if (v.size() >= 2 && v.startsWith(QLatin1Char('"')) && v.endsWith(QLatin1Char('"'))) {
+        QString s = v.mid(1, v.size() - 2);
+        s.replace(QStringLiteral("\\\""), QStringLiteral("\""));
+        s.replace(QStringLiteral("\\$"), QStringLiteral("$"));
+        s.replace(QStringLiteral("\\`"), QStringLiteral("`"));
+        s.replace(QStringLiteral("\\\\"), QStringLiteral("\\"));
+        return s;
+    }
+    return v;
+}
+
+QString escape(const QString &s)
+{
+    QString v = s;
+    v.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    v.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    v.replace(QLatin1Char('$'), QStringLiteral("\\$"));
+    v.replace(QLatin1Char('`'), QStringLiteral("\\`"));
+    return v;
+}
+
+QString colorHex(const QColor &c)
+{
+    return QStringLiteral("#%1%2%3%4")
+        .arg(c.alpha(), 2, 16, QLatin1Char('0'))
+        .arg(c.red(), 2, 16, QLatin1Char('0'))
+        .arg(c.green(), 2, 16, QLatin1Char('0'))
+        .arg(c.blue(), 2, 16, QLatin1Char('0'));
+}
+
+QColor parseTint(const QString &text)
+{
+    const QString s = text.trimmed();
+    if (s.startsWith(QLatin1Char('#')) && s.size() == 9) {
+        // the theme script stores the tint as #AARRGGBB (alpha first).
+        bool ok = false;
+        const uint v = s.mid(1).toUInt(&ok, 16);
+        if (ok) {
+            return QColor((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff, (v >> 24) & 0xff);
+        }
+    }
+    const QColor c(s);
+    return c.isValid() ? c : QColor(0, 0, 0, 0x50);
+}
+
+QColor parseRgbText(const QString &text)
+{
+    const QStringList parts = text.split(QLatin1Char(','), Qt::KeepEmptyParts);
+    if (parts.size() >= 3) {
+        bool ok1 = false, ok2 = false, ok3 = false;
+        const int r = std::clamp(parts[0].trimmed().toInt(&ok1), 0, 255);
+        const int g = std::clamp(parts[1].trimmed().toInt(&ok2), 0, 255);
+        const int b = std::clamp(parts[2].trimmed().toInt(&ok3), 0, 255);
+        if (ok1 && ok2 && ok3) {
+            return QColor(r, g, b);
+        }
+    }
+    const QColor c = parseTint(text);
+    return c.isValid() ? QColor(c.red(), c.green(), c.blue()) : QColor(128, 128, 128);
+}
+
+QPixmap colorSwatch(const QColor &color)
+{
+    constexpr int size = 18;
+    QPixmap pix(size, size);
+    pix.fill(Qt::transparent);
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(QPen(QColor(0, 0, 0, 110), 1.0));
+    painter.setBrush(QColor(color.red(), color.green(), color.blue()));
+    painter.drawRoundedRect(QRectF(0.5, 0.5, size - 1.0, size - 1.0), 2.0, 2.0);
+    painter.end();
+    return pix;
+}
+
+void blurImage(QImage &image, int radius)
+{
+    if (image.isNull() || radius <= 0) {
+        return;
+    }
+    image = image.convertToFormat(QImage::Format_ARGB32);
+    const int w = image.width();
+    const int h = image.height();
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    QImage tmp(w, h, image.format());
+    const int span = 2 * radius + 1;
+    const auto pass = [&](const QImage &src, QImage &dst, bool horizontal) {
+        const int outer = horizontal ? h : w;
+        const int inner = horizontal ? w : h;
+        for (int o = 0; o < outer; ++o) {
+            const auto at = [&](int i) -> QRgb {
+                i = std::clamp(i, 0, inner - 1);
+                return horizontal ? src.pixel(i, o) : src.pixel(o, i);
+            };
+            long long sr = 0, sg = 0, sb = 0, sa = 0;
+            for (int i = -radius; i <= radius; ++i) {
+                const QRgb c = at(i);
+                sr += qRed(c);
+                sg += qGreen(c);
+                sb += qBlue(c);
+                sa += qAlpha(c);
+            }
+            for (int i = 0; i < inner; ++i) {
+                const QRgb out = qRgba(int(sr / span), int(sg / span), int(sb / span), int(sa / span));
+                if (horizontal) {
+                    dst.setPixel(i, o, out);
+                } else {
+                    dst.setPixel(o, i, out);
+                }
+                const QRgb leave = at(i - radius);
+                const QRgb enter = at(i + radius + 1);
+                sr += qRed(enter) - qRed(leave);
+                sg += qGreen(enter) - qGreen(leave);
+                sb += qBlue(enter) - qBlue(leave);
+                sa += qAlpha(enter) - qAlpha(leave);
+            }
+        }
+    };
+    pass(image, tmp, true);
+    pass(tmp, image, false);
+}
+
+void adjustImageForGlass(QImage &image, double brightness, double contrast, double saturation, int noiseStrength)
+{
+    if (image.isNull()) {
+        return;
+    }
+    image = image.convertToFormat(QImage::Format_ARGB32);
+    const int w = image.width();
+    const int h = image.height();
+    const double noiseAmount = std::max(0, noiseStrength) * 0.01;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const QRgb c = image.pixel(x, y);
+            double r = qRed(c) / 255.0;
+            double g = qGreen(c) / 255.0;
+            double b = qBlue(c) / 255.0;
+            const double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            r = lum + (r - lum) * saturation;
+            g = lum + (g - lum) * saturation;
+            b = lum + (b - lum) * saturation;
+            r = (r - 0.5) * contrast + 0.5;
+            g = (g - 0.5) * contrast + 0.5;
+            b = (b - 0.5) * contrast + 0.5;
+            r *= brightness;
+            g *= brightness;
+            b *= brightness;
+            if (noiseAmount > 0.0) {
+                const quint32 hash = quint32(x * 73856093) ^ quint32(y * 19349663);
+                const double n = (double(hash & 0xffu) / 255.0 - 0.5) * 2.0 * noiseAmount;
+                r += n;
+                g += n;
+                b += n;
+            }
+            image.setPixel(x, y, qRgba(int(std::clamp(r, 0.0, 1.0) * 255.0), int(std::clamp(g, 0.0, 1.0) * 255.0),
+                                       int(std::clamp(b, 0.0, 1.0) * 255.0), qAlpha(c)));
+        }
+    }
+}
+
+bool parseBoolValue(const QString &text, bool fallback)
+{
+    const QString s = text.trimmed().toLower();
+    if (s.isEmpty()) {
+        return fallback;
+    }
+    return !(s == QLatin1String("false") || s == QLatin1String("0") || s == QLatin1String("off") || s == QLatin1String("no"));
+}
+
+double parseDoubleValue(const QString &text, double fallback)
+{
+    bool ok = false;
+    const double v = text.trimmed().toDouble(&ok);
+    return ok ? v : fallback;
+}
+
+int parseIntValue(const QString &text, int fallback)
+{
+    bool ok = false;
+    const int v = text.trimmed().toInt(&ok);
+    if (ok) {
+        return v;
+    }
+    return int(std::lround(parseDoubleValue(text, fallback)));
+}
+
+double mapTime(double t, double r1, double r2, double a1, double a2)
+{
+    if (std::abs(r2 - r1) < 1e-6) {
+        return a1;
+    }
+    return a1 + (t - r1) * (a2 - a1) / (r2 - r1);
+}
+
+QString configHome()
+{
+    const QString xdg = qEnvironmentVariable("XDG_CONFIG_HOME");
+    return xdg.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : xdg;
+}
+
+QColor colorWithAlpha(const QColor &base, int alpha)
+{
+    QColor c = base;
+    c.setAlpha(alpha);
+    return c;
+}
+
+constexpr int kModePreviewWidth = 280;
+constexpr int kModePreviewHeight = 145;
+
+QIcon makePencilIcon()
+{
+    QIcon icon = QIcon::fromTheme(QStringLiteral("edit"));
+    if (icon.isNull()) {
+        icon = QIcon::fromTheme(QStringLiteral("document-edit"));
+    }
+    if (!icon.isNull()) {
+        return icon;
+    }
+    QPixmap pix(32, 32);
+    pix.fill(Qt::transparent);
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(60, 60, 60));
+    QPainterPath pencil;
+    pencil.moveTo(5, 27);
+    pencil.lineTo(9, 17);
+    pencil.lineTo(23, 3);
+    pencil.lineTo(29, 9);
+    pencil.lineTo(15, 23);
+    pencil.closeSubpath();
+    painter.drawPath(pencil);
+    painter.end();
+    return QIcon(pix);
+}
+
+QIcon darkenedIcon(const QIcon &icon)
+{
+    if (icon.isNull()) {
+        return icon;
+    }
+    const QPixmap pix = icon.pixmap(64, 64);
+    QImage image = pix.toImage().convertToFormat(QImage::Format_ARGB32);
+    QPainter painter(&image);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+    painter.fillRect(image.rect(), QColor(0, 0, 0, 150));
+    painter.end();
+    return QIcon(QPixmap::fromImage(image));
+}
+} // namespace
+
+// The translucent tile at the end of the mode grid that adds a new mode.
+class AddModeTile : public QPushButton
+{
+public:
+    explicit AddModeTile(QWidget *parent = nullptr)
+        : QPushButton(parent)
+    {
+        setObjectName(QStringLiteral("button_ThemeAddMode"));
+        setCursor(Qt::PointingHandCursor);
+        setFlat(true);
+        setFocusPolicy(Qt::NoFocus);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    }
+
+    QSize sizeHint() const override { return QSize(kModePreviewWidth, kModePreviewHeight); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const QRectF box(0.5, 0.5, width() - 1.0, height() - 1.0);
+        QPainterPath path;
+        path.addRoundedRect(box, 9, 9);
+        const bool active = isDown() || isChecked();
+        painter.fillPath(path, QColor(128, 128, 128, active ? 125 : 80));
+        painter.setPen(QPen(QColor(128, 128, 128, active ? 200 : 150), 1.5));
+        painter.drawPath(path);
+        const QPointF centre = box.center();
+        const qreal arm = 16.0;
+        QColor plus = palette().color(QPalette::WindowText);
+        plus.setAlpha(active ? 230 : 190);
+        painter.setPen(QPen(plus, 3.0, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(centre.x() - arm, centre.y()), QPointF(centre.x() + arm, centre.y()));
+        painter.drawLine(QPointF(centre.x(), centre.y() - arm), QPointF(centre.x(), centre.y() + arm));
+    }
+};
 
 WallpaperPreview::WallpaperPreview(QWidget *parent)
     : QLabel(parent)
 {
-    setMinimumSize(300, 160);
-    setFixedHeight(160);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumSize(140, 160);
+    setMaximumHeight(320);
+    QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    policy.setHeightForWidth(true);
+    setSizePolicy(policy);
     setAlignment(Qt::AlignCenter);
     setCursor(Qt::PointingHandCursor);
     setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; color: palette(mid); }"));
@@ -82,15 +435,16 @@ void WallpaperPreview::rescale()
         m_rounded = QPixmap();
         return;
     }
-    const QPixmap scaled = m_full.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    QPixmap rounded(scaled.size());
+    const QPixmap scaled = m_full.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QPixmap rounded(size());
     rounded.fill(Qt::transparent);
     QPainterPath clip;
-    clip.addRoundedRect(QRectF(0, 0, scaled.width(), scaled.height()), 8, 8);
+    clip.addRoundedRect(QRectF(0, 0, width(), height()), 10, 10);
     QPainter p(&rounded);
     p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.setClipPath(clip);
-    p.drawPixmap(0, 0, scaled);
+    p.drawPixmap((width() - scaled.width()) / 2, (height() - scaled.height()) / 2, scaled);
     p.end();
     m_rounded = rounded;
 }
@@ -103,7 +457,7 @@ void WallpaperPreview::paintEvent(QPaintEvent *e)
     }
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.drawPixmap((width() - m_rounded.width()) / 2, (height() - m_rounded.height()) / 2, m_rounded);
+    p.drawPixmap(0, 0, m_rounded);
     p.end();
 }
 
@@ -123,48 +477,273 @@ void WallpaperPreview::mouseReleaseEvent(QMouseEvent *e)
     QLabel::mouseReleaseEvent(e);
 }
 
-namespace
+ThemeModePreview::ThemeModePreview(QWidget *parent)
+    : QWidget(parent)
 {
-const char *kStandardModes[] = {"MORNING", "NOON", "AFTERNOON", "EVENING", "NIGHT"};
-const int kStandardCount = 5;
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumSize(140, 96);
+    setMaximumHeight(145);
+    setCursor(Qt::PointingHandCursor);
+    setToolTip(tr("Click to edit this mode"));
+}
 
-// The keys in blsw stay upper case (MORNING_TINT); the combo shows them title-cased like sttm
-// did ("Noon", "Midnight_Blue"). The key is kept in the item's user data.
-QString modeLabel(const QString &mode)
+void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, const QColor &tint, bool glassOn,
+                               const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
+                               const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options)
 {
-    QStringList parts = mode.toLower().split(QLatin1Char('_'));
-    for (QString &p : parts) {
-        if (!p.isEmpty()) {
-            p[0] = p[0].toUpper();
+    m_name = name;
+    if (wallpaper != m_wallpaperPath) {
+        m_wallpaperPath = wallpaper;
+        m_wallpaper = QPixmap();
+        m_scaled = QPixmap();
+        if (!wallpaper.isEmpty() && QFile::exists(wallpaper)) {
+            QPixmap p(wallpaper);
+            if (!p.isNull()) {
+                m_wallpaper = p;
+            }
         }
     }
-    return parts.join(QLatin1Char('_'));
+    m_tint = tint;
+    m_glassOn = glassOn;
+    m_outlineActive = outlineActive;
+    m_outlineInactive = outlineInactive;
+    m_outlineOn = outlineOn;
+    m_shadow = shadow;
+    m_shadowOn = shadowOn;
+    m_options = options;
+    update();
 }
 
-QString unquote(const QString &v)
+void ThemeModePreview::setSelected(bool selected)
 {
-    if (v.size() >= 2 && v.startsWith(QLatin1Char('"')) && v.endsWith(QLatin1Char('"'))) {
-        QString s = v.mid(1, v.size() - 2);
-        s.replace(QStringLiteral("\\\""), QStringLiteral("\""));
-        s.replace(QStringLiteral("\\$"), QStringLiteral("$"));
-        s.replace(QStringLiteral("\\`"), QStringLiteral("`"));
-        s.replace(QStringLiteral("\\\\"), QStringLiteral("\\"));
-        return s;
+    if (m_selected == selected) {
+        return;
     }
-    return v;
+    m_selected = selected;
+    setProperty("selected", selected);
+    update();
 }
 
-QString escape(const QString &s)
+void ThemeModePreview::setEditMode(bool edit)
 {
-    QString v = s;
-    v.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    v.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-    v.replace(QLatin1Char('$'), QStringLiteral("\\$"));
-    v.replace(QLatin1Char('`'), QStringLiteral("\\`"));
-    return v;
+    if (m_editMode == edit) {
+        return;
+    }
+    m_editMode = edit;
+    setProperty("editMode", edit);
+    setToolTip(edit && !m_selected ? tr("Click the red cross to remove this mode") : tr("Click to edit this mode"));
+    update();
 }
 
-} // namespace
+void ThemeModePreview::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+    const QRectF card(0.5, 0.5, width() - 1.0, height() - 1.0);
+    QPainterPath clip;
+    clip.addRoundedRect(card, 9, 9);
+    p.setClipPath(clip);
+
+    QImage wallpaperLayer(width(), height(), QImage::Format_ARGB32_Premultiplied);
+    wallpaperLayer.fill(Qt::transparent);
+    {
+        QPainter wp(&wallpaperLayer);
+        wp.setRenderHint(QPainter::Antialiasing, true);
+        wp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        if (!m_wallpaper.isNull()) {
+            if (m_scaled.size() != size() || m_scaled.isNull()) {
+                m_scaled = m_wallpaper.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            }
+            const QRect src((m_scaled.width() - width()) / 2, (m_scaled.height() - height()) / 2, width(), height());
+            wp.drawPixmap(QRect(0, 0, width(), height()), m_scaled, src);
+        } else {
+            QLinearGradient grad(card.topLeft(), card.bottomRight());
+            const QColor base = m_glassOn ? m_tint : palette().color(QPalette::Window);
+            grad.setColorAt(0, base.lighter(115));
+            grad.setColorAt(1, base.darker(145));
+            wp.fillRect(QRectF(0, 0, width(), height()), grad);
+        }
+    }
+    p.drawImage(0, 0, wallpaperLayer);
+
+    // Keep the card readable while still showing the wallpaper.
+    p.fillRect(card, QColor(0, 0, 0, 28));
+
+    // Mode name in the top-left corner.
+    QFont f = font();
+    f.setBold(true);
+    p.setFont(f);
+    const QRectF nameBox(8, 7, std::min<double>(width() - 16, p.fontMetrics().horizontalAdvance(m_name) + 16), p.fontMetrics().height() + 5);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 110));
+    p.drawRoundedRect(nameBox, 5, 5);
+    p.setPen(Qt::white);
+    p.drawText(nameBox, Qt::AlignCenter, m_name);
+
+    // The sample window, painted over the wallpaper like a real theme mode.
+    const QRectF window(width() * 0.20, height() * 0.31, width() * 0.60, height() * 0.49);
+    const qreal radius = std::clamp(m_options.cornerRadius * 0.45, 0.0, std::min(window.width(), window.height()) / 2.0);
+
+    if (m_shadowOn) {
+        QColor shadow = m_shadow;
+        shadow.setAlpha(std::max(shadow.alpha(), 110));
+        for (int i = 5; i >= 1; --i) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(colorWithAlpha(shadow, std::max(8, 38 - i * 6)));
+            p.drawRoundedRect(window.translated(0, 2.0 + i * 0.8).adjusted(-i * 0.7, -i * 0.5, i * 0.7, i * 0.5), radius + i, radius + i);
+        }
+    }
+
+    QPainterPath windowPath;
+    windowPath.addRoundedRect(window, radius, radius);
+    if (m_glassOn) {
+        // Blur the actual wallpaper behind the window, then tint it like Glass does.
+        const QRect winRect = window.toAlignedRect().intersected(rect());
+        if (!winRect.isEmpty()) {
+            QImage backdrop = wallpaperLayer.copy(winRect);
+            const double blurScale = std::clamp(m_options.blurStrength / 6.0, 0.15, 3.5);
+            const int blurRadius = std::max(1, int(std::lround((winRect.height() / 10.0) * blurScale)));
+            blurImage(backdrop, blurRadius);
+            adjustImageForGlass(backdrop, m_options.brightness, m_options.contrast, m_options.saturation,
+                                m_options.noiseStrength);
+            p.save();
+            p.setClipPath(windowPath);
+            p.drawImage(winRect.topLeft(), backdrop);
+            QColor tint = m_tint;
+            if (tint.alpha() == 0) {
+                tint.setAlpha(0x50);
+            }
+            p.fillPath(windowPath, tint);
+            p.restore();
+        } else {
+            p.fillPath(windowPath, m_tint);
+        }
+
+        // A soft highlight and rim keep it reading as translucent glass.
+        p.save();
+        p.setClipPath(windowPath);
+        QLinearGradient highlight(window.topLeft(), window.bottomRight());
+        highlight.setColorAt(0, QColor(255, 255, 255, 46));
+        highlight.setColorAt(0.45, QColor(255, 255, 255, 8));
+        highlight.setColorAt(1, QColor(0, 0, 0, 40));
+        p.fillRect(window.adjusted(1, 1, -1, -1), highlight);
+        p.restore();
+    } else {
+        p.fillPath(windowPath, QColor(38, 40, 46, 205));
+    }
+
+    if (m_outlineOn) {
+        QColor primary = m_outlineActive;
+        QColor second = m_outlineInactive;
+        QColor outer = m_outlineActive;
+        if (m_options.hasPanelOutlineColors) {
+            primary = m_options.outlineColor;
+            second = m_options.secondOutlineColor;
+            outer = m_options.outerOutlineColor;
+        } else {
+            second.setAlpha(std::max(second.alpha(), 210));
+        }
+        primary.setAlpha(std::min(255, m_options.hasPanelOutlineColors ? primary.alpha() : 255));
+        const double primaryT = std::clamp(m_options.outlineThickness, 0.0, 12.0);
+        const double secondT = std::clamp(m_options.secondOutlineThickness, 0.0, 12.0);
+        const double outerT = std::clamp(m_options.outerOutlineThickness, 0.0, 12.0);
+        double inset = 0.0;
+        auto drawOutline = [&](double thickness, const QColor &color) {
+            if (thickness <= 0.0 || color.alpha() == 0) {
+                return;
+            }
+            const double t = std::min(thickness, std::min(window.width(), window.height()) / 3.0);
+            const double in = inset + t / 2.0;
+            if (in * 2.0 >= std::min(window.width(), window.height())) {
+                return;
+            }
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(color, t));
+            p.drawRoundedRect(window.adjusted(in, in, -in, -in), std::max(0.0, radius - in), std::max(0.0, radius - in));
+            inset += t;
+        };
+        drawOutline(primaryT, primary);
+        drawOutline(secondT, second);
+        drawOutline(outerT, outer);
+    }
+
+    // Small title bar lines inside the window.
+    p.setPen(QPen(QColor(255, 255, 255, m_glassOn ? 120 : 90), 2.0, Qt::SolidLine, Qt::RoundCap));
+    const qreal x1 = window.left() + 12;
+    p.drawLine(QPointF(x1, window.top() + 13), QPointF(window.right() - 18, window.top() + 13));
+    p.setPen(QPen(QColor(255, 255, 255, 55), 2.0, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(x1, window.top() + 26), QPointF(window.right() - 34, window.top() + 26));
+    p.drawLine(QPointF(x1, window.top() + 36), QPointF(window.right() - 46, window.top() + 36));
+
+    p.setClipping(false);
+    if (m_selected) {
+        const QRectF selection = card.adjusted(2.0, 2.0, -2.0, -2.0);
+        p.setBrush(Qt::NoBrush);
+        // Soft dark halo first, then the crisp white selection line.
+        p.setPen(QPen(QColor(0, 0, 0, 55), 7.0));
+        p.drawRoundedRect(selection, 8, 8);
+        p.setPen(QPen(QColor(0, 0, 0, 150), 4.5));
+        p.drawRoundedRect(selection, 8, 8);
+        p.setPen(QPen(Qt::white, 2.5));
+        p.drawRoundedRect(selection, 8, 8);
+
+        // White check badge with a subtle dark outline.
+        const QPointF center(width() - 15.0, 15.0);
+        p.setPen(QPen(QColor(0, 0, 0, 130), 2.0));
+        p.setBrush(Qt::white);
+        p.drawEllipse(center, 9.0, 9.0);
+        QPainterPath check;
+        check.moveTo(center.x() - 4.0, center.y() + 0.3);
+        check.lineTo(center.x() - 1.2, center.y() + 3.0);
+        check.lineTo(center.x() + 4.2, center.y() - 2.8);
+        p.setPen(QPen(QColor(25, 25, 25), 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(check);
+    } else {
+        p.setPen(QPen(palette().color(QPalette::Mid), 1.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(card, 9, 9);
+        if (m_editMode) {
+            // Edit mode: a red cross on every mode that is not currently active.
+            const QPointF centre(width() - 15.0, 15.0);
+            p.setPen(QPen(QColor(0, 0, 0, 130), 2.0));
+            p.setBrush(QColor(218, 48, 48));
+            p.drawEllipse(centre, 10.0, 10.0);
+            p.setPen(QPen(Qt::white, 2.4, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(QPointF(centre.x() - 4.2, centre.y() - 4.2), QPointF(centre.x() + 4.2, centre.y() + 4.2));
+            p.drawLine(QPointF(centre.x() - 4.2, centre.y() + 4.2), QPointF(centre.x() + 4.2, centre.y() - 4.2));
+        }
+    }
+    p.end();
+}
+
+void ThemeModePreview::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        if (m_editMode && !m_selected) {
+            const QPointF pos = event->position();
+            const double dx = pos.x() - (width() - 15.0);
+            const double dy = pos.y() - 15.0;
+            if (std::hypot(dx, dy) <= 14.0) {
+                Q_EMIT removeRequested();
+                return;
+            }
+        }
+        Q_EMIT clicked();
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void ThemeModePreview::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        Q_EMIT doubleClicked();
+    }
+    QWidget::mouseDoubleClickEvent(event);
+}
 
 ThemePanel::ThemePanel(QObject *parent)
     : QObject(parent)
@@ -172,114 +751,730 @@ ThemePanel::ThemePanel(QObject *parent)
     m_widget = new QWidget;
     auto *top = new QVBoxLayout(m_widget);
     top->setContentsMargins(0, 0, 0, 0);
+    QStyle *style = m_widget->style();
+    const int marginL = style->pixelMetric(QStyle::PM_LayoutLeftMargin, nullptr, m_widget);
+    const int marginT = style->pixelMetric(QStyle::PM_LayoutTopMargin, nullptr, m_widget);
+    const int marginR = style->pixelMetric(QStyle::PM_LayoutRightMargin, nullptr, m_widget);
 
+    auto *search = new QLineEdit(m_widget);
+    search->setObjectName(QStringLiteral("edit_ThemeSearch"));
+    search->setPlaceholderText(tr("Search settings by name, description or key"));
+    search->setClearButtonEnabled(true);
+    auto *searchRow = new QHBoxLayout;
+    searchRow->setContentsMargins(marginL, marginT, marginR, 0);
+    searchRow->addWidget(search);
+    top->addLayout(searchRow);
+
+    // ---- Mode page -------------------------------------------------------------------------
     auto *modes = new QGroupBox(tr("Mode"), m_widget);
-    auto *modeLayout = new QHBoxLayout(modes);
+    auto *modeBox = new QVBoxLayout(modes);
+    auto *modeLayout = new QHBoxLayout;
+    // The current mode is chosen from the previews; this combo only holds the selection state.
     m_modeCombo = new QComboBox(modes);
-    modeLayout->addWidget(m_modeCombo, 1);
-    auto *add = new QPushButton(tr("Add…"), modes);
-    auto *remove = new QPushButton(tr("Remove"), modes);
+    m_modeCombo->setObjectName(QStringLiteral("combo_ThemeMode"));
+    m_modeCombo->hide();
     m_autoButton = new QPushButton(tr("Auto"), modes);
+    m_autoButton->setObjectName(QStringLiteral("button_ThemeAuto"));
     m_autoButton->setCheckable(true);
+    m_autoButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_editButton = new QPushButton(modes);
+    m_editButton->setObjectName(QStringLiteral("button_ThemeEditMode"));
+    m_editButton->setCheckable(true);
+    m_editButton->setFixedSize(30, 28);
+    m_editButton->setIconSize(QSize(16, 16));
+    m_editButton->setToolTip(tr("Edit modes"));
+    m_editButton->setAccessibleName(tr("Edit modes"));
+    m_editIcon = makePencilIcon();
+    m_editIconDark = darkenedIcon(m_editIcon);
+    m_editButton->setIcon(m_editIcon);
     m_setupAuto = new QPushButton(tr("Set up schedule…"), modes);
-    modeLayout->addWidget(add);
-    modeLayout->addWidget(remove);
+    m_setupAuto->setObjectName(QStringLiteral("button_ThemeSetupAuto"));
+    modeLayout->addStretch(1);
     modeLayout->addWidget(m_autoButton);
+    modeLayout->addWidget(m_editButton);
     modeLayout->addWidget(m_setupAuto);
-    top->addWidget(modes);
+    modeLayout->addStretch(1);
+    modeBox->addLayout(modeLayout);
 
+    m_modesHost = new QWidget(modes);
+    m_modesGrid = new QGridLayout(m_modesHost);
+    m_modesGrid->setContentsMargins(0, 6, 0, 0);
+    m_modesGrid->setHorizontalSpacing(8);
+    m_modesGrid->setVerticalSpacing(8);
+    m_modesHost->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    modeBox->addWidget(m_modesHost, 0, Qt::AlignHCenter);
+
+    // ---- Appearance page -------------------------------------------------------------------
     auto *appearance = new QGroupBox(tr("Appearance"), m_widget);
-    auto *form = new QFormLayout(appearance);
-    m_preview = new WallpaperPreview(appearance);
-    form->addRow(m_preview);
+    appearance->setObjectName(QStringLiteral("group_ThemeAppearance"));
+    auto *appearanceBox = new QVBoxLayout(appearance);
+
+    auto *appearanceModeRow = new QHBoxLayout;
+    auto *appearanceModeLabel = new QLabel(tr("Mode"), appearance);
+    m_appearanceModeCombo = new QComboBox(appearance);
+    m_appearanceModeCombo->setObjectName(QStringLiteral("combo_ThemeAppearanceMode"));
+    m_appearanceModeButtons = new QWidget(appearance);
+    m_appearanceModeButtons->setObjectName(QStringLiteral("themeModeButtons"));
+    m_modeButtonsLayout = new QHBoxLayout(m_appearanceModeButtons);
+    m_modeButtonsLayout->setContentsMargins(0, 0, 0, 0);
+    m_modeButtonsLayout->setSpacing(6);
+    m_appearanceModeButtons->setVisible(false);
+    appearanceModeRow->addWidget(appearanceModeLabel);
+    appearanceModeRow->addWidget(m_appearanceModeCombo, 1);
+    appearanceModeRow->addWidget(m_appearanceModeButtons, 1);
+    appearanceBox->addLayout(appearanceModeRow);
+
     const char *labels[FieldCount] = {"Glass tint", "Outline (active)", "Outline (inactive)", "Shadow (active)",
                                       "Shadow (inactive)", "Wallpaper", "Fastfetch logo", "Fastfetch colour",
-                                      "OpenRGB profile", "Keyboard colour"};
+                                      "OpenRGB profile"};
     for (int i = 0; i < FieldCount; ++i) {
         m_fields[i] = new QLineEdit(appearance);
-        form->addRow(tr(labels[i]), m_fields[i]);
+        m_fields[i]->setVisible(false);
     }
-    auto *appearanceButtons = new QHBoxLayout;
-    auto *browse = new QPushButton(tr("Browse wallpaper…"), appearance);
-    auto *generate = new QPushButton(tr("Generate from wallpaper"), appearance);
-    auto *accent = new QPushButton(tr("Pick accent colour…"), appearance);
-    appearanceButtons->addWidget(browse);
-    appearanceButtons->addWidget(generate);
-    appearanceButtons->addWidget(accent);
-    form->addRow(QString(), appearanceButtons);
-    top->addWidget(appearance);
 
+    m_preview = new WallpaperPreview(appearance);
+    m_preview->setObjectName(QStringLiteral("themeWallpaperPreview"));
+    m_appearanceModePreview = new ThemeModePreview(appearance);
+    m_appearanceModePreview->setObjectName(QStringLiteral("themeAppearanceModePreview"));
+    m_appearanceModePreview->setSelected(true);
+
+    m_advancedTabs = new QTabWidget(appearance);
+    m_advancedTabs->setObjectName(QStringLiteral("themeAdvancedTabs"));
+    m_advancedTabs->tabBar()->setUsesScrollButtons(false);
+    m_advancedTabs->tabBar()->setElideMode(Qt::ElideRight);
+    appearanceBox->addWidget(m_advancedTabs);
+
+    const auto makePreviewSlot = [](QWidget *page) {
+        auto *slot = new QWidget(page);
+        slot->setObjectName(QStringLiteral("themePreviewSlot"));
+        slot->setMinimumWidth(140);
+        slot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        auto *layout = new QVBoxLayout(slot);
+        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setSpacing(8);
+        return slot;
+    };
+
+    // General tab: wallpaper and colour controls on the left, live preview on the right.
+    auto *generalTab = new QWidget(m_advancedTabs);
+    generalTab->setObjectName(QStringLiteral("themeGeneralTab"));
+    auto *generalRow = new QHBoxLayout(generalTab);
+    generalRow->setContentsMargins(10, 10, 22, 10);
+    generalRow->setSpacing(12);
+    auto *generalLeft = new QWidget(generalTab);
+    auto *generalLeftLayout = new QVBoxLayout(generalLeft);
+    generalLeftLayout->setContentsMargins(0, 0, 0, 0);
+    generalLeftLayout->setSpacing(8);
+
+    auto *browse = new QPushButton(tr("Select wallpaper"), generalLeft);
+    browse->setObjectName(QStringLiteral("button_ThemeSelectWallpaper"));
+    browse->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    generalLeftLayout->addWidget(browse);
+
+    auto *generateRow = new QHBoxLayout;
+    auto *generate = new QPushButton(tr("Generate"), generalLeft);
+    generate->setObjectName(QStringLiteral("button_ThemeGenerate"));
+    auto *accent = new QPushButton(generalLeft);
+    accent->setObjectName(QStringLiteral("button_ThemeAccent"));
+    QIcon pickerIcon = QIcon::fromTheme(QStringLiteral("color-picker"));
+    if (pickerIcon.isNull()) {
+        pickerIcon = QIcon::fromTheme(QStringLiteral("preferences-desktop-color"));
+    }
+    accent->setIcon(pickerIcon);
+    if (pickerIcon.isNull()) {
+        accent->setText(QStringLiteral("…"));
+    }
+    accent->setIconSize(QSize(18, 18));
+    accent->setFixedSize(30, 28);
+    accent->setFlat(true);
+    accent->setToolTip(tr("Pick accent colour…"));
+    accent->setAccessibleName(tr("Pick accent colour…"));
+    generateRow->addWidget(generate, 1);
+    generateRow->addWidget(accent);
+    generalLeftLayout->addLayout(generateRow);
+
+    auto *methodRow = new QHBoxLayout;
+    methodRow->addWidget(new QLabel(tr("Colour method"), generalLeft));
+    m_generateMethod = new QComboBox(generalLeft);
+    m_generateMethod->setObjectName(QStringLiteral("combo_ThemeGenerateMethod"));
+    m_generateMethod->setToolTip(tr("Method used when generating colours from the wallpaper"));
+    m_generateMethod->addItem(tr("Dominant"), QStringLiteral("dominant"));
+    m_generateMethod->addItem(tr("Average"), QStringLiteral("average"));
+    m_generateMethod->addItem(tr("Vibrant"), QStringLiteral("vibrant"));
+    m_generateMethod->addItem(tr("Muted"), QStringLiteral("muted"));
+    m_generateMethod->addItem(tr("Matugen"), QStringLiteral("matugen"));
+    methodRow->addWidget(m_generateMethod, 1);
+    generalLeftLayout->addLayout(methodRow);
+
+    m_glassToggle = new QCheckBox(tr("Glass"), generalLeft);
+    m_outlineToggle = new QCheckBox(tr("Outlines"), generalLeft);
+    m_shadowToggle = new QCheckBox(tr("Shadows"), generalLeft);
+    m_advanced = new QCheckBox(tr("Advanced"), generalLeft);
+    m_glassToggle->setObjectName(QStringLiteral("check_ThemeGlass"));
+    m_outlineToggle->setObjectName(QStringLiteral("check_ThemeOutline"));
+    m_shadowToggle->setObjectName(QStringLiteral("check_ThemeShadow"));
+    m_advanced->setObjectName(QStringLiteral("check_ThemeAdvanced"));
+    m_glassToggle->setChecked(true);
+    m_outlineToggle->setChecked(true);
+    m_shadowToggle->setChecked(true);
+    m_glassToggle->setToolTip(tr("Apply this mode's Glass tint and enable the Glass effect"));
+    m_outlineToggle->setToolTip(tr("Apply this mode's outline colours and enable the Outlines effect"));
+    m_shadowToggle->setToolTip(tr("Apply this mode's shadow colours and settings to Klass's window shadows"));
+    m_advanced->setToolTip(tr("Show all options for the Glass, Outlines and Shadows effects"));
+
+    auto *colourForm = new QFormLayout;
+    colourForm->setContentsMargins(0, 4, 0, 0);
+    colourForm->setHorizontalSpacing(8);
+    colourForm->setVerticalSpacing(6);
+    const auto addColourRow = [&](Field field, const char *label) {
+        auto *pick = new QPushButton(generalLeft);
+        pick->setToolTip(tr("Pick a colour"));
+        pick->setAccessibleName(tr("Pick a colour"));
+        pick->setFixedSize(30, 24);
+        pick->setIconSize(QSize(18, 18));
+        pick->setFlat(true);
+        colourForm->addRow(tr(label), pick);
+        m_colorButtons.insert(m_fields[field], pick);
+    };
+    // Each effect switch sits on its own row directly above the colours it controls; Advanced comes last.
+    colourForm->addRow(m_glassToggle);
+    addColourRow(Tint, labels[Tint]);
+    colourForm->addRow(m_outlineToggle);
+    addColourRow(OutlineActive, labels[OutlineActive]);
+    addColourRow(OutlineInactive, labels[OutlineInactive]);
+    colourForm->addRow(m_shadowToggle);
+    addColourRow(ShadowActive, labels[ShadowActive]);
+    addColourRow(ShadowInactive, labels[ShadowInactive]);
+    colourForm->addRow(m_advanced);
+    generalLeftLayout->addLayout(colourForm);
+    generalLeftLayout->addStretch(1);
+    generalLeft->setFixedWidth(230);
+    generalRow->addWidget(generalLeft, 0);
+    QWidget *generalPreviewSlot = makePreviewSlot(generalTab);
+    generalRow->addWidget(generalPreviewSlot, 1);
+    m_previewSlots.append(generalPreviewSlot);
+    m_advancedTabs->addTab(generalTab, tr("General"));
+
+    // Misc tab: Fastfetch and OpenRGB options.
+    auto *miscTab = new QWidget(m_advancedTabs);
+    miscTab->setObjectName(QStringLiteral("themeMiscTab"));
+    auto *miscRow = new QHBoxLayout(miscTab);
+    miscRow->setContentsMargins(8, 8, 8, 8);
+    miscRow->setSpacing(12);
+    auto *miscLeft = new QWidget(miscTab);
+    auto *miscLayout = new QVBoxLayout(miscLeft);
+    miscLayout->setContentsMargins(0, 0, 0, 0);
+    auto *miscForm = new QFormLayout;
+    miscForm->setContentsMargins(0, 0, 0, 0);
+    for (Field field : {FfLogo, FfLogoColor, Rgb}) {
+        m_fields[field]->setVisible(true);
+    }
+    miscForm->addRow(tr("Fastfetch logo"), m_fields[FfLogo]);
+    miscForm->addRow(tr("Fastfetch colour"), m_fields[FfLogoColor]);
+    miscForm->addRow(tr("OpenRGB profile"), m_fields[Rgb]);
+    miscLayout->addLayout(miscForm);
+    miscLayout->addStretch(1);
+    miscLeft->setMaximumWidth(360);
+    // No previews on the Misc page for now; the right side is kept free for a future Fastfetch preview.
+    miscRow->addWidget(miscLeft, 0);
+    miscRow->addStretch(1);
+    m_previewSlots.append(nullptr);
+    m_advancedTabs->addTab(miscTab, tr("Misc"));
+
+    // Glass tab: every Glass effect option, with a compact effect preview above it.
+    auto *glassTab = new QWidget(m_advancedTabs);
+    auto *glassColumn = new QVBoxLayout(glassTab);
+    glassColumn->setContentsMargins(0, 0, 0, 0);
+    glassColumn->setSpacing(8);
+    auto *glassPreviewRow = new QHBoxLayout;
+    glassPreviewRow->addStretch(1);
+    QWidget *glassPreviewSlot = makePreviewSlot(glassTab);
+    glassPreviewSlot->setFixedWidth(480);
+    glassPreviewSlot->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    glassPreviewSlot->layout()->setContentsMargins(0, 0, 0, 0);
+    glassPreviewRow->addWidget(glassPreviewSlot);
+    glassPreviewRow->addStretch(1);
+    glassColumn->addLayout(glassPreviewRow);
+    auto *glassLeft = new QWidget(glassTab);
+    auto *glassLayout = new QVBoxLayout(glassLeft);
+    glassLayout->setContentsMargins(0, 0, 0, 0);
+    m_advancedGlass = new GlassSettingsPanel(this, QStringLiteral("themeGlassSidebar"));
+    glassLayout->addWidget(m_advancedGlass->widget());
+    auto *glassScroll = new QScrollArea(glassTab);
+    glassScroll->setObjectName(QStringLiteral("themeGlassScroll"));
+    glassScroll->setFrameShape(QFrame::NoFrame);
+    glassScroll->setWidgetResizable(true);
+    glassScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    glassScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    glassScroll->setWidget(glassLeft);
+    glassColumn->addWidget(glassScroll, 1);
+    m_previewSlots.append(glassPreviewSlot);
+    m_advancedTabs->addTab(glassTab, tr("Glass"));
+    connect(m_advancedGlass, &GlassSettingsPanel::modified, this, [this] {
+        if (!m_loadingFields) {
+            markDirty();
+            updateModePreviews();
+        }
+    });
+
+    // Outlines tab: every Outlines / Rounded Corners effect option, with a compact effect preview above it.
+    auto *outlineTab = new QWidget(m_advancedTabs);
+    auto *outlineColumn = new QVBoxLayout(outlineTab);
+    outlineColumn->setContentsMargins(0, 0, 0, 0);
+    outlineColumn->setSpacing(8);
+    auto *outlinePreviewRow = new QHBoxLayout;
+    outlinePreviewRow->addStretch(1);
+    QWidget *outlinePreviewSlot = makePreviewSlot(outlineTab);
+    outlinePreviewSlot->setFixedWidth(480);
+    outlinePreviewSlot->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    outlinePreviewSlot->layout()->setContentsMargins(0, 0, 0, 0);
+    outlinePreviewRow->addWidget(outlinePreviewSlot);
+    outlinePreviewRow->addStretch(1);
+    outlineColumn->addLayout(outlinePreviewRow);
+    auto *outlineLeft = new QWidget(outlineTab);
+    auto *outlineLayout = new QVBoxLayout(outlineLeft);
+    outlineLayout->setContentsMargins(0, 0, 0, 0);
+    m_advancedRounded = new RoundedCornersSettingsPanel(this, QStringLiteral("themeRoundedSidebar"));
+    outlineLayout->addWidget(m_advancedRounded->widget());
+    auto *outlineScroll = new QScrollArea(outlineTab);
+    outlineScroll->setObjectName(QStringLiteral("themeOutlineScroll"));
+    outlineScroll->setFrameShape(QFrame::NoFrame);
+    outlineScroll->setWidgetResizable(true);
+    outlineScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    outlineScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    outlineScroll->setWidget(outlineLeft);
+    outlineColumn->addWidget(outlineScroll, 1);
+    m_previewSlots.append(outlinePreviewSlot);
+    m_advancedTabs->addTab(outlineTab, tr("Outlines"));
+    connect(m_advancedRounded, &RoundedCornersSettingsPanel::modified, this, [this] {
+        if (!m_loadingFields) {
+            markDirty();
+            updateModePreviews();
+        }
+    });
+
+    // Shadows tab: global Klass shadow options (per-mode values live in General).
+    auto *shadowTab = new QWidget(m_advancedTabs);
+    auto *shadowColumn = new QVBoxLayout(shadowTab);
+    shadowColumn->setContentsMargins(0, 0, 0, 0);
+    shadowColumn->setSpacing(8);
+    auto *shadowPreviewRow = new QHBoxLayout;
+    shadowPreviewRow->addStretch(1);
+    QWidget *shadowPreviewSlot = makePreviewSlot(shadowTab);
+    shadowPreviewSlot->setFixedWidth(480);
+    shadowPreviewSlot->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    shadowPreviewSlot->layout()->setContentsMargins(0, 0, 0, 0);
+    shadowPreviewRow->addWidget(shadowPreviewSlot);
+    shadowPreviewRow->addStretch(1);
+    shadowColumn->addLayout(shadowPreviewRow);
+    auto *shadowLeft = new QWidget(shadowTab);
+    auto *shadowLayout = new QVBoxLayout(shadowLeft);
+    shadowLayout->setContentsMargins(8, 8, 8, 8);
+    auto *shadowHelp = new QLabel(tr("Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."), shadowLeft);
+    shadowHelp->setWordWrap(true);
+    shadowLayout->addWidget(shadowHelp);
+    auto *shadowGeometryForm = new QFormLayout;
+    m_shadowSoftness = new QSpinBox(shadowLeft);
+    m_shadowSoftness->setRange(0, 999);
+    m_shadowSoftness->setSuffix(QStringLiteral(" px"));
+    m_shadowSpread = new QSpinBox(shadowLeft);
+    m_shadowSpread->setRange(-999, 999);
+    m_shadowSpread->setSuffix(QStringLiteral(" px"));
+    m_shadowOffsetX = new QSpinBox(shadowLeft);
+    m_shadowOffsetX->setRange(-999, 999);
+    m_shadowOffsetX->setSuffix(QStringLiteral(" px"));
+    m_shadowOffsetY = new QSpinBox(shadowLeft);
+    m_shadowOffsetY->setRange(-999, 999);
+    m_shadowOffsetY->setSuffix(QStringLiteral(" px"));
+    shadowGeometryForm->addRow(tr("Softness"), m_shadowSoftness);
+    shadowGeometryForm->addRow(tr("Spread"), m_shadowSpread);
+    shadowGeometryForm->addRow(tr("Offset X"), m_shadowOffsetX);
+    shadowGeometryForm->addRow(tr("Offset Y"), m_shadowOffsetY);
+    shadowLayout->addLayout(shadowGeometryForm);
+    m_shadowDrawBehind = new QCheckBox(tr("Draw shadows behind windows"), shadowLeft);
+    m_shadowDrawBehind->setObjectName(QStringLiteral("check_ThemeShadowDrawBehind"));
+    m_shadowUnderTiled = new QCheckBox(tr("Show shadows under tiled windows"), shadowLeft);
+    m_shadowUnderTiled->setObjectName(QStringLiteral("check_ThemeShadowUnderTiled"));
+    shadowLayout->addWidget(m_shadowDrawBehind);
+    shadowLayout->addWidget(m_shadowUnderTiled);
+    shadowLayout->addStretch(1);
+    auto *shadowScroll = new QScrollArea(shadowTab);
+    shadowScroll->setObjectName(QStringLiteral("themeShadowScroll"));
+    shadowScroll->setFrameShape(QFrame::NoFrame);
+    shadowScroll->setWidgetResizable(true);
+    shadowScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    shadowScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    shadowScroll->setWidget(shadowLeft);
+    shadowColumn->addWidget(shadowScroll, 1);
+    m_previewSlots.append(shadowPreviewSlot);
+    m_advancedTabs->addTab(shadowTab, tr("Shadows"));
+    connect(m_shadowDrawBehind, &QCheckBox::toggled, this, [this](bool) {
+        if (!m_loadingFields) {
+            m_shadowGlobalsDirty = true;
+            markDirty();
+        }
+    });
+    connect(m_shadowUnderTiled, &QCheckBox::toggled, this, [this](bool) {
+        if (!m_loadingFields) {
+            m_shadowGlobalsDirty = true;
+            markDirty();
+        }
+    });
+
+    for (int i = 2; i < m_advancedTabs->count(); ++i) {
+        m_advancedTabs->setTabVisible(i, false);
+    }
+    m_advancedTabs->setCurrentIndex(0);
+
+    // ---- Schedule page ---------------------------------------------------------------------
     auto *schedule = new QGroupBox(tr("Schedule"), m_widget);
-    auto *hours = new QHBoxLayout(schedule);
-    const char *hourNames[kStandardCount] = {"Morning", "Noon", "Afternoon", "Evening", "Night"};
-    for (int i = 0; i < kStandardCount; ++i) {
-        m_hours[i] = new QSpinBox(schedule);
-        m_hours[i]->setRange(0, 23);
-        m_hours[i]->setPrefix(QStringLiteral("%1: ").arg(tr(hourNames[i])));
-        hours->addWidget(m_hours[i]);
+    schedule->setObjectName(QStringLiteral("group_ThemeSchedule"));
+    auto *scheduleBox = new QVBoxLayout(schedule);
+    auto *scheduleInfo = new QLabel(tr("Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."), schedule);
+    scheduleInfo->setWordWrap(true);
+    scheduleBox->addWidget(scheduleInfo);
+
+    auto *locationForm = new QFormLayout;
+    m_latitude = new QDoubleSpinBox(schedule);
+    m_latitude->setRange(-90.0, 90.0);
+    m_latitude->setDecimals(2);
+    m_latitude->setSuffix(QStringLiteral("°"));
+    m_longitude = new QDoubleSpinBox(schedule);
+    m_longitude->setRange(-180.0, 180.0);
+    m_longitude->setDecimals(2);
+    m_longitude->setSuffix(QStringLiteral("°"));
+    auto *locationSearchRow = new QWidget(schedule);
+    auto *locationSearchLayout = new QHBoxLayout(locationSearchRow);
+    locationSearchLayout->setContentsMargins(0, 0, 0, 0);
+    m_locationSearch = new QLineEdit(locationSearchRow);
+    m_locationSearch->setObjectName(QStringLiteral("edit_ThemeLocationSearch"));
+    m_locationSearch->setPlaceholderText(tr("Search for a city or place…"));
+    m_locationSearch->setClearButtonEnabled(true);
+    m_locationSearchButton = new QPushButton(tr("Search"), locationSearchRow);
+    m_locationSearchButton->setObjectName(QStringLiteral("button_ThemeLocationSearch"));
+    locationSearchLayout->addWidget(m_locationSearch, 1);
+    locationSearchLayout->addWidget(m_locationSearchButton);
+    locationForm->addRow(tr("Search location"), locationSearchRow);
+    m_locationResults = new QComboBox(schedule);
+    m_locationResults->setObjectName(QStringLiteral("combo_ThemeLocationResults"));
+    m_locationResults->setVisible(false);
+    locationForm->addRow(QString(), m_locationResults);
+    m_locationStatus = new QLabel(schedule);
+    m_locationStatus->setObjectName(QStringLiteral("label_ThemeLocationStatus"));
+    m_locationStatus->setWordWrap(true);
+    m_locationStatus->setVisible(false);
+    locationForm->addRow(QString(), m_locationStatus);
+    locationForm->addRow(tr("Latitude"), m_latitude);
+    locationForm->addRow(tr("Longitude"), m_longitude);
+    m_sunTimes = new QLabel(schedule);
+    m_sunTimes->setWordWrap(false);
+    m_sunTimes->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_sunTimes->setMinimumHeight(m_sunTimes->fontMetrics().lineSpacing() + 6);
+    m_sunTimes->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    locationForm->addRow(tr("Sun times"), m_sunTimes);
+    scheduleBox->addLayout(locationForm);
+
+    m_scheduleRows = new QWidget(schedule);
+    m_scheduleRows->setObjectName(QStringLiteral("scheduleRows"));
+    m_scheduleLayout = new QVBoxLayout(m_scheduleRows);
+    m_scheduleLayout->setContentsMargins(0, 4, 0, 4);
+    m_scheduleLayout->setSpacing(4);
+    scheduleBox->addWidget(m_scheduleRows);
+    auto *addTime = new QPushButton(tr("Add time"), schedule);
+    addTime->setObjectName(QStringLiteral("button_ThemeAddTime"));
+    auto *addTimeRow = new QHBoxLayout;
+    addTimeRow->addWidget(addTime);
+    addTimeRow->addStretch(1);
+    scheduleBox->addLayout(addTimeRow);
+
+    // ---- Sidebar and pages ----------------------------------------------------------------
+    auto *sections = new QListWidget(m_widget);
+    sections->setObjectName(QStringLiteral("sidebar_Theme"));
+    sections->setFrameShape(QFrame::NoFrame);
+    sections->viewport()->setBackgroundRole(QPalette::Window);
+    sections->setSelectionMode(QAbstractItemView::SingleSelection);
+    sections->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *pages = new QStackedWidget(m_widget);
+    pages->setObjectName(QStringLiteral("stack_Theme"));
+    const auto addPage = [&](QGroupBox *group, const QString &title) {
+        auto *pageScroll = new QScrollArea(pages);
+        pageScroll->setObjectName(QStringLiteral("scroll_Theme_") + QString::number(sections->count()));
+        pageScroll->setFrameShape(QFrame::NoFrame);
+        pageScroll->setWidgetResizable(true);
+        pageScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        auto *content = new QWidget(pageScroll);
+        auto *contentLayout = new QVBoxLayout(content);
+        contentLayout->setContentsMargins(0, 0, 8, 0);
+        group->setParent(content);
+        contentLayout->addWidget(group);
+        contentLayout->addStretch(1);
+        pageScroll->setWidget(content);
+        pages->addWidget(pageScroll);
+        sections->addItem(title);
+    };
+    addPage(modes, tr("Mode"));
+    addPage(appearance, tr("Appearance"));
+    addPage(schedule, tr("Schedule"));
+    int widest = 0;
+    for (int i = 0; i < sections->count(); ++i) {
+        widest = std::max(widest, sections->fontMetrics().horizontalAdvance(sections->item(i)->text()));
     }
-    top->addWidget(schedule);
+    sections->setFixedWidth(std::clamp(widest + 34, 130, 280));
+    sections->setCurrentRow(0);
+    pages->setCurrentIndex(0);
+    auto *body = new QHBoxLayout;
+    body->setContentsMargins(marginL, 6, marginR, 0);
+    body->setSpacing(6);
+    body->addWidget(sections);
+    body->addWidget(pages, 1);
+    top->addLayout(body, 1);
 
-    auto *applyRow = new QHBoxLayout;
-    auto *apply = new QPushButton(tr("Apply theme"), m_widget);
-    apply->setDefault(true);
-    applyRow->addWidget(apply);
-    applyRow->addStretch(1);
-    top->addLayout(applyRow);
-    top->addStretch(1);
+    new SettingsSearch(m_widget, sections, pages, search, this);
 
-    auto fieldChanged = [this] { m_dirty = true; };
+    // ---- Signals --------------------------------------------------------------------------
+    auto edited = [this] {
+        if (m_loadingFields) {
+            return;
+        }
+        storeCurrentFields();
+        m_dirty = true;
+        updatePreview();
+        updateModePreviews();
+    };
     for (QLineEdit *e : m_fields) {
-        connect(e, &QLineEdit::textEdited, this, fieldChanged);
+        connect(e, &QLineEdit::textEdited, this, edited);
     }
-    for (QSpinBox *s : m_hours) {
-        connect(s, &QSpinBox::valueChanged, this, fieldChanged);
+    for (auto it = m_colorButtons.constBegin(); it != m_colorButtons.constEnd(); ++it) {
+        QLineEdit *edit = it.key();
+        QPushButton *button = it.value();
+        const bool tint = edit == m_fields[Tint];
+        const auto refreshIcon = [this, edit, button] {
+            const QColor c = edit == m_fields[Tint] ? parseTint(edit->text()) : parseRgbText(edit->text());
+            button->setIcon(QIcon(colorSwatch(c)));
+            button->setText(QString());
+        };
+        connect(edit, &QLineEdit::textChanged, button, refreshIcon);
+        connect(button, &QPushButton::clicked, this, [this, edit, tint] { pickColorFor(edit, tint); });
+        refreshIcon();
     }
-    connect(m_modeCombo, &QComboBox::currentIndexChanged, this, [this] { refreshFields(); });
-    connect(add, &QPushButton::clicked, this, &ThemePanel::addCustomMode);
-    connect(remove, &QPushButton::clicked, this, &ThemePanel::removeCustomMode);
+    connect(m_glassToggle, &QCheckBox::toggled, this, [this, edited](bool) {
+        if (!m_loadingFields) {
+            edited();
+        }
+        updateFieldEnabled();
+    });
+    connect(m_outlineToggle, &QCheckBox::toggled, this, [this, edited](bool) {
+        if (!m_loadingFields) {
+            edited();
+        }
+        updateFieldEnabled();
+    });
+    connect(m_shadowToggle, &QCheckBox::toggled, this, [this, edited](bool) {
+        if (!m_loadingFields) {
+            edited();
+        }
+        updateFieldEnabled();
+    });
+    auto placePreview = [this](int index) {
+        if (!m_appearanceModePreview || !m_preview || index < 0 || index >= m_previewSlots.size()) {
+            return;
+        }
+        for (QWidget *widget : {static_cast<QWidget *>(m_preview), static_cast<QWidget *>(m_appearanceModePreview)}) {
+            if (QWidget *oldParent = widget->parentWidget()) {
+                if (auto *oldLayout = qobject_cast<QVBoxLayout *>(oldParent->layout())) {
+                    oldLayout->removeWidget(widget);
+                }
+            }
+        }
+        m_preview->hide();
+        m_appearanceModePreview->hide();
+        QWidget *slot = m_previewSlots.at(index);
+        if (!slot) {
+            return;
+        }
+        auto *layout = qobject_cast<QVBoxLayout *>(slot->layout());
+        if (index == 0) {
+            // General: both the large wallpaper preview and the separate effect preview.
+            m_preview->setParent(slot);
+            m_appearanceModePreview->setParent(slot);
+            if (layout) {
+                layout->insertWidget(0, m_preview, 0);
+                layout->insertWidget(1, m_appearanceModePreview, 0);
+            }
+            m_preview->show();
+            m_appearanceModePreview->show();
+        } else {
+            // Effect tabs: only the Glass/Outlines/Shadows effect preview.
+            m_appearanceModePreview->setParent(slot);
+            if (layout) {
+                layout->insertWidget(0, m_appearanceModePreview, 0);
+            }
+            m_appearanceModePreview->show();
+        }
+    };
+    connect(m_advancedTabs, &QTabWidget::currentChanged, this, [placePreview](int index) { placePreview(index); });
+    placePreview(0);
+    connect(m_advanced, &QCheckBox::toggled, this, [this, placePreview](bool checked) {
+        for (int i = 2; i < m_advancedTabs->count(); ++i) {
+            m_advancedTabs->setTabVisible(i, checked);
+        }
+        if (!checked && m_advancedTabs->currentIndex() >= 2) {
+            m_advancedTabs->setCurrentIndex(0);
+        }
+        placePreview(m_advancedTabs->currentIndex());
+    });
+    for (QSpinBox *s : {m_shadowSoftness, m_shadowSpread, m_shadowOffsetX, m_shadowOffsetY}) {
+        connect(s, QOverload<int>::of(&QSpinBox::valueChanged), this, edited);
+    }
+    connect(m_modeCombo, &QComboBox::currentIndexChanged, this, [this] {
+        refreshFields();
+    });
+    connect(m_appearanceModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        if (m_loadingFields || index < 0) {
+            return;
+        }
+        const int target = m_modeCombo->findData(m_appearanceModeCombo->itemData(index));
+        if (target >= 0 && target != m_modeCombo->currentIndex()) {
+            m_modeCombo->setCurrentIndex(target);
+        }
+    });
+    connect(m_editButton, &QPushButton::toggled, this, [this](bool enabled) { setEditMode(enabled); });
     connect(m_autoButton, &QPushButton::clicked, this, &ThemePanel::toggleAuto);
     connect(m_setupAuto, &QPushButton::clicked, this, &ThemePanel::setupAuto);
-    connect(apply, &QPushButton::clicked, this, &ThemePanel::apply);
+    connect(sections, &QListWidget::currentRowChanged, this, [this](int) { setEditMode(false); });
+    m_widget->installEventFilter(this);
     auto chooseWallpaper = [this] {
         const QString path = QFileDialog::getOpenFileName(m_widget, tr("Choose wallpaper"), m_fields[Wallpaper]->text());
         if (!path.isEmpty()) {
             m_fields[Wallpaper]->setText(path);
+            storeCurrentFields();
             m_dirty = true;
+            updateModePreviews();
+            updatePreview();
         }
     };
     connect(browse, &QPushButton::clicked, this, chooseWallpaper);
     m_preview->setClicked(chooseWallpaper);
-    connect(m_fields[Wallpaper], &QLineEdit::textChanged, this, [this](const QString &path) { m_preview->setWallpaper(path); });
     connect(generate, &QPushButton::clicked, this, &ThemePanel::generateFromWallpaper);
     connect(accent, &QPushButton::clicked, this, &ThemePanel::pickAccent);
 
+    auto applyLocationResult = [this](int index) {
+        if (index < 0 || !m_locationResults) {
+            return;
+        }
+        const double lat = m_locationResults->itemData(index, Qt::UserRole).toDouble();
+        const double lon = m_locationResults->itemData(index, Qt::UserRole + 1).toDouble();
+        m_latitude->setValue(std::clamp(lat, -90.0, 90.0));
+        m_longitude->setValue(std::clamp(lon, -180.0, 180.0));
+        m_dirty = true;
+        refreshEffectiveTimes();
+        m_locationStatus->setText(tr("Location set: %1").arg(m_locationResults->itemText(index)));
+        m_locationStatus->setVisible(true);
+    };
+    connect(m_locationSearchButton, &QPushButton::clicked, this, &ThemePanel::searchLocation);
+    connect(m_locationSearch, &QLineEdit::returnPressed, this, &ThemePanel::searchLocation);
+    connect(m_locationResults, QOverload<int>::of(&QComboBox::currentIndexChanged), this, applyLocationResult);
+    connect(m_latitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this] {
+        if (!m_loadingFields) {
+            m_dirty = true;
+            refreshEffectiveTimes();
+        }
+    });
+    connect(m_longitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this] {
+        if (!m_loadingFields) {
+            m_dirty = true;
+            refreshEffectiveTimes();
+        }
+    });
+    connect(addTime, &QPushButton::clicked, this, [this] {
+        ScheduleEntry entry;
+        entry.mode = m_modes.isEmpty() ? QStringLiteral("MORNING") : m_modes.first();
+        for (const QString &mode : std::as_const(m_modes)) {
+            bool used = false;
+            for (const ScheduleEntry &e : std::as_const(m_schedule)) {
+                if (e.mode == mode) {
+                    used = true;
+                    break;
+                }
+            }
+            if (!used) {
+                entry.mode = mode;
+                break;
+            }
+        }
+        entry.anchor = QStringLiteral("time");
+        entry.time = QTime(12, 0);
+        m_schedule.append(entry);
+        m_dirty = true;
+        rebuildScheduleRows();
+        refreshEffectiveTimes();
+    });
+
     m_process = new QProcess(this);
     connect(m_process, &QProcess::finished, this, &ThemePanel::onApplyFinished);
+    m_network = new QNetworkAccessManager(this);
+    m_activeModeWatcher = new QFileSystemWatcher(this);
+    connect(m_activeModeWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
+        if (path != activeModePath()) {
+            return;
+        }
+        watchActiveModeFile();
+        syncSelectionToActiveMode();
+        // a writer may still be between truncating and filling the file
+        QTimer::singleShot(30, this, &ThemePanel::syncSelectionToActiveMode);
+    });
+    connect(m_activeModeWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &path) {
+        if (path != QDir::homePath()) {
+            return;
+        }
+        watchActiveModeFile();
+        if (QFile::exists(activeModePath())) {
+            syncSelectionToActiveMode();
+            QTimer::singleShot(30, this, &ThemePanel::syncSelectionToActiveMode);
+        }
+    });
+    watchActiveModeFile();
+    updateAutoButton();
 }
 
 QString ThemePanel::scriptPath() const
 {
-    const QString conf = QDir::homePath() + QStringLiteral("/.config/sttm/sttm.conf");
-    QFile f(conf);
-    if (f.open(QIODevice::ReadOnly)) {
-        const QString text = QString::fromUtf8(f.readAll());
-        static const QRegularExpression re(QStringLiteral("^SCRIPT_PATH=(.*)$"), QRegularExpression::MultilineOption);
-        const QRegularExpressionMatch m = re.match(text);
-        if (m.hasMatch() && QFile::exists(unquote(m.captured(1)))) {
-            return unquote(m.captured(1));
-        }
+    const QString local = QDir::homePath() + QStringLiteral("/.local/bin/klass");
+    if (QFile::exists(local)) {
+        return local;
     }
-    const QString found = QStandardPaths::findExecutable(QStringLiteral("blsw"));
-    return found.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/bin/blsw") : found;
+    const QString found = QStandardPaths::findExecutable(QStringLiteral("klass"));
+    return found.isEmpty() ? local : found;
+}
+
+QString ThemePanel::scheduleConfigPath() const
+{
+    return configHome() + QStringLiteral("/klass-theme-schedule.json");
+}
+
+QString ThemePanel::helperPath() const
+{
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const QString installed = data + QStringLiteral("/klass/klass-theme-auto");
+    if (QFile::exists(installed)) {
+        return installed;
+    }
+    const QString home = QDir::homePath() + QStringLiteral("/.local/share/klass/klass-theme-auto");
+    if (QFile::exists(home)) {
+        return home;
+    }
+    return QStandardPaths::findExecutable(QStringLiteral("klass-theme-auto"));
 }
 
 void ThemePanel::readScript()
 {
     m_script = scriptPath();
     m_vars.clear();
+    m_scriptText.clear();
     QFile f(m_script);
     if (!f.open(QIODevice::ReadOnly)) {
+        m_modes.clear();
+        m_customModes.clear();
         return;
     }
     m_scriptText = QString::fromUtf8(f.readAll());
@@ -312,13 +1507,20 @@ void ThemePanel::readScript()
     m_customModes.sort();
     m_modes += m_customModes;
 
-    // Only the mode keys belong to the theme editor. Everything else in blsw (BLSW_STATE_DIR,
-    // MODE="$_MODE", FF_CONFIG, ...) must stay untouched: it is shell code, not a theme value.
-    // Writing those back quoted/escaped as before corrupted the script and stopped mode switching.
+    // Only the mode keys belong to the theme editor. Everything else in klass (BLUR state, shell
+    // code, ...) stays untouched.
     m_vars.clear();
+    static const char *extras[] = {"SHADOW_SOFTNESS", "SHADOW_SPREAD", "SHADOW_OFFSET_X", "SHADOW_OFFSET_Y",
+                                   "GLASS_ENABLED", "OUTLINE_ENABLED", "SHADOW_ENABLED"};
     for (const QString &mode : std::as_const(m_modes)) {
         for (int f = 0; f < FieldCount; ++f) {
             const QString key = modeKey(mode, static_cast<Field>(f));
+            if (raw.contains(key)) {
+                m_vars.insert(key, raw.value(key));
+            }
+        }
+        for (const char *extra : extras) {
+            const QString key = extraKey(mode, QLatin1String(extra));
             if (raw.contains(key)) {
                 m_vars.insert(key, raw.value(key));
             }
@@ -335,7 +1537,7 @@ void ThemePanel::readScript()
 QString ThemePanel::modeKey(const QString &mode, Field f) const
 {
     static const char *names[FieldCount] = {"TINT", "OUTLINE_COLOR_ACTIVE", "OUTLINE_COLOR_INACTIVE", "SHADOW_COLOR",
-                                            "SHADOW_COLOR_INACTIVE", "WALLPAPER", "FF_LOGO", "FF_LOGO_COLOR", "RGB", "KB_COLOR"};
+                                            "SHADOW_COLOR_INACTIVE", "WALLPAPER", "FF_LOGO", "FF_LOGO_COLOR", "RGB"};
     return mode + QStringLiteral("_") + QString::fromLatin1(names[f]);
 }
 
@@ -349,74 +1551,452 @@ void ThemePanel::setValue(const QString &mode, Field f, const QString &v)
     m_vars.insert(modeKey(mode, f), v);
 }
 
+QString ThemePanel::extraKey(const QString &mode, const QString &name) const
+{
+    return mode + QLatin1Char('_') + name;
+}
+
+QString ThemePanel::extraValue(const QString &mode, const QString &name, const QString &fallback) const
+{
+    const QString key = extraKey(mode, name);
+    return m_vars.contains(key) ? m_vars.value(key) : fallback;
+}
+
+void ThemePanel::setExtraValue(const QString &mode, const QString &name, const QString &v)
+{
+    m_vars.insert(extraKey(mode, name), v);
+}
+
+void ThemePanel::storeCurrentFields()
+{
+    if (m_loadingFields) {
+        return;
+    }
+    const QString mode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+    if (mode.isEmpty()) {
+        return;
+    }
+    for (int i = 0; i < FieldCount; ++i) {
+        if (m_fields[i]) {
+            setValue(mode, static_cast<Field>(i), m_fields[i]->text());
+        }
+    }
+    if (m_glassToggle) {
+        setExtraValue(mode, QStringLiteral("GLASS_ENABLED"), m_glassToggle->isChecked() ? QStringLiteral("true") : QStringLiteral("false"));
+    }
+    if (m_outlineToggle) {
+        setExtraValue(mode, QStringLiteral("OUTLINE_ENABLED"), m_outlineToggle->isChecked() ? QStringLiteral("true") : QStringLiteral("false"));
+    }
+    if (m_shadowToggle) {
+        setExtraValue(mode, QStringLiteral("SHADOW_ENABLED"), m_shadowToggle->isChecked() ? QStringLiteral("true") : QStringLiteral("false"));
+    }
+    if (m_shadowSoftness) {
+        setExtraValue(mode, QStringLiteral("SHADOW_SOFTNESS"), QString::number(m_shadowSoftness->value()));
+        setExtraValue(mode, QStringLiteral("SHADOW_SPREAD"), QString::number(m_shadowSpread->value()));
+        setExtraValue(mode, QStringLiteral("SHADOW_OFFSET_X"), QString::number(m_shadowOffsetX->value()));
+        setExtraValue(mode, QStringLiteral("SHADOW_OFFSET_Y"), QString::number(m_shadowOffsetY->value()));
+    }
+}
+
 void ThemePanel::refreshFields()
 {
     const QString mode = m_modeCombo->currentData().toString();
     if (mode.isEmpty()) {
         return;
     }
+    m_loadingFields = true;
     for (int i = 0; i < FieldCount; ++i) {
         m_fields[i]->blockSignals(true);
         m_fields[i]->setText(value(mode, static_cast<Field>(i)));
         m_fields[i]->blockSignals(false);
     }
-    m_preview->setWallpaper(m_fields[Wallpaper]->text());
-    for (int i = 0; i < kStandardCount; ++i) {
-        m_hours[i]->blockSignals(true);
-        m_hours[i]->setValue(m_vars.value(QStringLiteral("%1_HOUR").arg(QLatin1String(kStandardModes[i]))).toInt());
-        m_hours[i]->blockSignals(false);
+    for (auto it = m_colorButtons.constBegin(); it != m_colorButtons.constEnd(); ++it) {
+        QLineEdit *edit = it.key();
+        QPushButton *button = it.value();
+        const QColor c = edit == m_fields[Tint] ? parseTint(edit->text()) : parseRgbText(edit->text());
+        button->setIcon(QIcon(colorSwatch(c)));
+        button->setText(QString());
     }
+    m_glassToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true));
+    m_outlineToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
+    m_shadowToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true));
+    m_shadowSoftness->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_SOFTNESS")), 30));
+    m_shadowSpread->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_SPREAD")), 5));
+    m_shadowOffsetX->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_OFFSET_X")), 0));
+    m_shadowOffsetY->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_OFFSET_Y")), 5));
+    if (m_appearanceModeCombo) {
+        m_appearanceModeCombo->blockSignals(true);
+        m_appearanceModeCombo->setCurrentIndex(m_modeCombo->currentIndex());
+        m_appearanceModeCombo->blockSignals(false);
+    }
+    for (auto it = m_modeButtons.constBegin(); it != m_modeButtons.constEnd(); ++it) {
+        it.value()->blockSignals(true);
+        it.value()->setChecked(it.key() == mode);
+        it.value()->blockSignals(false);
+    }
+    m_loadingFields = false;
+    updateFieldEnabled();
+    updatePreview();
+    updateModePreviews();
+}
+
+void ThemePanel::updateFieldEnabled()
+{
+    const bool glass = !m_glassToggle || m_glassToggle->isChecked();
+    const bool outline = !m_outlineToggle || m_outlineToggle->isChecked();
+    const bool shadow = !m_shadowToggle || m_shadowToggle->isChecked();
+    if (m_fields[Tint]) {
+        m_fields[Tint]->setEnabled(glass);
+        if (m_colorButtons.contains(m_fields[Tint])) {
+            m_colorButtons.value(m_fields[Tint])->setEnabled(glass);
+        }
+    }
+    for (Field f : {OutlineActive, OutlineInactive}) {
+        if (m_fields[f]) {
+            m_fields[f]->setEnabled(outline);
+            if (m_colorButtons.contains(m_fields[f])) {
+                m_colorButtons.value(m_fields[f])->setEnabled(outline);
+            }
+        }
+    }
+    for (Field f : {ShadowActive, ShadowInactive}) {
+        if (m_fields[f]) {
+            m_fields[f]->setEnabled(shadow);
+            if (m_colorButtons.contains(m_fields[f])) {
+                m_colorButtons.value(m_fields[f])->setEnabled(shadow);
+            }
+        }
+    }
+    for (QSpinBox *s : {m_shadowSoftness, m_shadowSpread, m_shadowOffsetX, m_shadowOffsetY}) {
+        if (s) {
+            s->setEnabled(shadow);
+        }
+    }
+}
+
+void ThemePanel::updatePreview()
+{
+    if (m_preview && m_fields[Wallpaper]) {
+        m_preview->setWallpaper(m_fields[Wallpaper]->text());
+    }
+    updateModePreviews();
+}
+
+void ThemePanel::rebuildAppearanceModeButtons()
+{
+    if (!m_modeButtonsLayout || !m_appearanceModeButtons || !m_appearanceModeCombo) {
+        return;
+    }
+    while (QLayoutItem *item = m_modeButtonsLayout->takeAt(0)) {
+        if (QWidget *widget = item->widget()) {
+            widget->deleteLater();
+        }
+        delete item;
+    }
+    m_modeButtons.clear();
+    if (m_modeButtonGroup) {
+        m_modeButtonGroup->deleteLater();
+        m_modeButtonGroup = nullptr;
+    }
+    const QFontMetrics fm = m_appearanceModeButtons->fontMetrics();
+    QHash<QString, int> widths;
+    int totalWidth = 0;
+    for (const QString &mode : std::as_const(m_modes)) {
+        const int width = std::max(62, fm.horizontalAdvance(modeLabel(mode)) + 22);
+        widths.insert(mode, width);
+        totalWidth += width;
+    }
+    if (!m_modes.isEmpty()) {
+        totalWidth += (m_modes.size() - 1) * m_modeButtonsLayout->spacing();
+    }
+    // A compact row works for the five standard modes; longer or custom themes fall back to the dropdown.
+    const bool useButtons = m_modes.size() <= 5 && totalWidth <= 520;
+    m_appearanceModeButtons->setVisible(useButtons);
+    m_appearanceModeCombo->setVisible(!useButtons);
+    if (!useButtons) {
+        return;
+    }
+    m_modeButtonGroup = new QButtonGroup(this);
+    m_modeButtonGroup->setExclusive(true);
+    for (const QString &mode : std::as_const(m_modes)) {
+        auto *button = new QPushButton(modeLabel(mode), m_appearanceModeButtons);
+        button->setCheckable(true);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFixedSize(widths.value(mode, 70), 28);
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        button->setProperty("mode", mode);
+        m_modeButtonGroup->addButton(button);
+        connect(button, &QPushButton::clicked, this, [this, mode] {
+            const int target = m_modeCombo->findData(mode);
+            if (target >= 0 && target != m_modeCombo->currentIndex()) {
+                m_modeCombo->setCurrentIndex(target);
+            }
+        });
+        m_modeButtons.insert(mode, button);
+        m_modeButtonsLayout->addWidget(button, 0);
+    }
+    m_modeButtonsLayout->addStretch(1);
+    const QString currentMode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+    for (auto it = m_modeButtons.constBegin(); it != m_modeButtons.constEnd(); ++it) {
+        it.value()->setChecked(it.key() == currentMode);
+    }
+    updateAppearanceModeButtonStyles();
+}
+
+void ThemePanel::updateAppearanceModeButtonStyles()
+{
+    for (auto it = m_modeButtons.constBegin(); it != m_modeButtons.constEnd(); ++it) {
+        const QString &mode = it.key();
+        QPushButton *button = it.value();
+        if (!button) {
+            continue;
+        }
+        const QColor tint = parseTint(value(mode, Tint));
+        const QColor outline = parseRgbText(value(mode, OutlineActive));
+        const int alpha = std::clamp(tint.alpha() + 70, 120, 225);
+        const int hoverAlpha = std::clamp(alpha + 35, 160, 250);
+        const QColor textColour = tint.lightnessF() > 0.62 ? QColor(15, 15, 15) : QColor(255, 255, 255);
+        const QColor brightOutline = outline.lighter(125);
+        button->setStyleSheet(QStringLiteral(
+            "QPushButton { background-color: rgba(%1,%2,%3,%4); border: 2px solid rgb(%5,%6,%7);"
+            " border-radius: 6px; padding: 2px 6px; color: %8; }"
+            "QPushButton:hover { background-color: rgba(%1,%2,%3,%9); border-color: rgb(%10,%11,%12); }"
+            "QPushButton:checked { background-color: rgba(%1,%2,%3,%4); border: 3px solid rgb(%10,%11,%12);"
+            " font-weight: 600; }")
+                              .arg(tint.red()).arg(tint.green()).arg(tint.blue()).arg(alpha)
+                              .arg(outline.red()).arg(outline.green()).arg(outline.blue())
+                              .arg(textColour.name()).arg(hoverAlpha)
+                              .arg(brightOutline.red()).arg(brightOutline.green()).arg(brightOutline.blue()));
+    }
+}
+
+void ThemePanel::rebuildModePreviews()
+{
+    if (!m_modesGrid) {
+        return;
+    }
+    while (QLayoutItem *item = m_modesGrid->takeAt(0)) {
+        if (QWidget *w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+    m_modePreviews.clear();
+    const int columns = 2;
+    int col = 0;
+    int row = 0;
+    for (const QString &mode : std::as_const(m_modes)) {
+        auto *preview = new ThemeModePreview(m_modesHost);
+        preview->setProperty("mode", mode);
+        preview->setFixedSize(kModePreviewWidth, kModePreviewHeight);
+        connect(preview, &ThemeModePreview::clicked, this, [this, mode] {
+            const int index = m_modeCombo->findData(mode);
+            if (index >= 0) {
+                m_modeCombo->setCurrentIndex(index);
+            }
+        });
+        connect(preview, &ThemeModePreview::doubleClicked, this, [this, mode] {
+            const int index = m_modeCombo->findData(mode);
+            if (index >= 0) {
+                m_modeCombo->setCurrentIndex(index);
+            }
+            apply();
+        });
+        connect(preview, &ThemeModePreview::removeRequested, this, [this, mode] { removeMode(mode); });
+        m_modePreviews.insert(mode, preview);
+        m_modesGrid->addWidget(preview, row, col, Qt::AlignCenter);
+        if (++col >= columns) {
+            col = 0;
+            ++row;
+        }
+    }
+    auto *addTile = new AddModeTile(m_modesHost);
+    addTile->setFixedSize(kModePreviewWidth, kModePreviewHeight);
+    addTile->setToolTip(tr("Add a new mode"));
+    addTile->setAccessibleName(tr("Add a new mode"));
+    connect(addTile, &QPushButton::clicked, this, &ThemePanel::addCustomMode);
+    m_modesGrid->addWidget(addTile, row, col, Qt::AlignCenter);
+    m_modesHost->setFixedWidth(columns * kModePreviewWidth + (columns - 1) * m_modesGrid->horizontalSpacing());
+    for (ThemeModePreview *preview : std::as_const(m_modePreviews)) {
+        if (preview) {
+            preview->setEditMode(m_editMode);
+        }
+    }
+    updateModePreviews();
+}
+
+void ThemePanel::updateModePreviews()
+{
+    ThemePreviewOptions baseOptions;
+    const bool glassPanelEnabled = !m_advancedGlass || m_advancedGlass->isEnabled();
+    const bool roundedPanelEnabled = !m_advancedRounded || m_advancedRounded->isEnabled();
+    if (m_advancedGlass) {
+        baseOptions.blurStrength = m_advancedGlass->previewBlurStrength();
+        baseOptions.noiseStrength = m_advancedGlass->previewNoiseStrength();
+        baseOptions.brightness = m_advancedGlass->previewBrightness();
+        baseOptions.contrast = m_advancedGlass->previewContrast();
+        baseOptions.saturation = m_advancedGlass->previewSaturation();
+    }
+    if (m_advancedRounded) {
+        baseOptions.cornerRadius = roundedPanelEnabled ? m_advancedRounded->previewCornerRadius() : 0.0;
+        baseOptions.outlineThickness = roundedPanelEnabled ? m_advancedRounded->previewOutlineThickness() : 0.0;
+        baseOptions.secondOutlineThickness = roundedPanelEnabled ? m_advancedRounded->previewSecondOutlineThickness() : 0.0;
+        baseOptions.outerOutlineThickness = roundedPanelEnabled ? m_advancedRounded->previewOuterOutlineThickness() : 0.0;
+        baseOptions.outlineColor = m_advancedRounded->previewOutlineColor();
+        baseOptions.secondOutlineColor = m_advancedRounded->previewSecondOutlineColor();
+        baseOptions.outerOutlineColor = m_advancedRounded->previewOuterOutlineColor();
+    }
+    for (auto it = m_modePreviews.constBegin(); it != m_modePreviews.constEnd(); ++it) {
+        const QString &mode = it.key();
+        ThemeModePreview *preview = it.value();
+        if (!preview) {
+            continue;
+        }
+        const QColor tintCol = parseTint(value(mode, Tint));
+        const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
+        const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
+        const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
+        const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true) && glassPanelEnabled;
+        const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true) && roundedPanelEnabled;
+        const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
+        preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, glassOn,
+                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, baseOptions);
+        preview->setSelected(mode == (m_modeCombo ? m_modeCombo->currentData().toString() : QString()));
+    }
+    if (m_appearanceModePreview && m_modeCombo) {
+        const QString mode = m_modeCombo->currentData().toString();
+        if (!mode.isEmpty()) {
+            ThemePreviewOptions appearanceOptions = baseOptions;
+            if (m_advancedRounded && m_advancedRounded->isDirty()) {
+                appearanceOptions.hasPanelOutlineColors = true;
+            }
+            const QColor tintCol = parseTint(value(mode, Tint));
+            const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
+            const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
+            const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
+            const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true) && glassPanelEnabled;
+            const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true) && roundedPanelEnabled;
+            const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
+            m_appearanceModePreview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, glassOn,
+                                             outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, appearanceOptions);
+            m_appearanceModePreview->setSelected(true);
+        }
+    }
+    updateAppearanceModeButtonStyles();
+}
+
+void ThemePanel::markDirty()
+{
+    m_dirty = true;
 }
 
 void ThemePanel::load()
 {
     m_dirty = false;
+    m_loadingFields = true;
     readScript();
     const QString previous = m_modeCombo->currentData().toString();
     m_modeCombo->blockSignals(true);
     m_modeCombo->clear();
+    m_appearanceModeCombo->blockSignals(true);
+    m_appearanceModeCombo->clear();
     for (const QString &mode : std::as_const(m_modes)) {
         m_modeCombo->addItem(modeLabel(mode), mode);
+        m_appearanceModeCombo->addItem(modeLabel(mode), mode);
     }
+    rebuildAppearanceModeButtons();
 
-    // Preselect the mode blsw is currently running. With time-based auto mode the schedule
-    // holds "auto", so work out the hour from blsw's own thresholds instead.
-    const QString schedule = QDir::homePath() + QStringLiteral("/.blur-schedule");
+    // Preselect the mode klass is currently running.
+    const QString scheduleFile = QDir::homePath() + QStringLiteral("/.klass-schedule");
     QString active;
-    bool autoMode = true;
-    QFile f(schedule);
+    QFile f(scheduleFile);
     if (f.open(QIODevice::ReadOnly)) {
         const QString text = QString::fromUtf8(f.readAll());
         static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
         const QRegularExpressionMatch m = modeRe.match(text);
         if (m.hasMatch()) {
             active = m.captured(1).trimmed().toUpper();
-            autoMode = active == QStringLiteral("AUTO");
+            if (active == QLatin1String("AUTO")) {
+                active.clear();
+            }
         }
     }
-    if (autoMode) {
+    if (active.isEmpty() || m_modeCombo->findData(active) < 0) {
+        int activeIndex = -1;
+        // The schedule is loaded below; if it resolves a mode, use it, otherwise use klass's hours.
+        const QString scheduleConfig = scheduleConfigPath();
+        if (QFile::exists(scheduleConfig)) {
+            // resolvedSchedule uses the schedule widgets/spin boxes; defer the fallback to the
+            // standard hour variables here so load() has no ordering dependency.
+        }
         const int hour = QDateTime::currentDateTime().time().hour();
         for (int i = kStandardCount - 1; i >= 0; --i) {
             const QString mode = QLatin1String(kStandardModes[i]);
-            if (hour >= m_vars.value(mode + QStringLiteral("_HOUR")).toInt()) {
-                active = mode;
+            const QString hourText = m_vars.value(mode + QStringLiteral("_HOUR"));
+            if (!hourText.isEmpty() && hour >= hourText.toInt()) {
+                activeIndex = i;
                 break;
             }
         }
-        if (active.isEmpty()) {
-            active = QLatin1String(kStandardModes[kStandardCount - 1]); // before morning is night
+        if (activeIndex < 0) {
+            active = QString::fromLatin1(kStandardModes[kStandardCount - 1]);
+        } else {
+            active = QString::fromLatin1(kStandardModes[activeIndex]);
         }
     }
     const QString selected = m_modeCombo->findData(active) >= 0 ? active : (m_modeCombo->findData(previous) >= 0 ? previous : QString());
     if (!selected.isEmpty()) {
-        m_modeCombo->setCurrentIndex(m_modeCombo->findData(selected));
+        const int selectedIndex = m_modeCombo->findData(selected);
+        m_modeCombo->setCurrentIndex(selectedIndex);
+        m_appearanceModeCombo->setCurrentIndex(selectedIndex);
     }
     m_modeCombo->blockSignals(false);
-    refreshFields();
+    m_appearanceModeCombo->blockSignals(false);
+    m_loadingFields = false;
 
+    rebuildModePreviews();
+    loadSchedule();
+    migrateScheduleService();
     m_autoButton->blockSignals(true);
-    m_autoButton->setChecked(autoMode);
+    m_autoButton->setChecked(m_autoOn);
     m_autoButton->blockSignals(false);
+    updateAutoButton();
+    updateScheduleControls();
+
+    m_loadingFields = true;
+    if (m_advancedGlass) {
+        m_advancedGlass->load();
+        m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
+        m_advancedGlass->clearDirty();
+    }
+    if (m_advancedRounded) {
+        m_advancedRounded->load();
+        m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
+        m_advancedRounded->clearDirty();
+    }
+    {
+        auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+        KConfigGroup scriptGroup(config, QStringLiteral("Script-klass"));
+        if (m_shadowDrawBehind) {
+            const bool checked = scriptGroup.readEntry(QStringLiteral("shadowDrawBehindWindow"), false);
+            m_shadowDrawBehind->blockSignals(true);
+            m_shadowDrawBehind->setChecked(checked);
+            m_shadowDrawBehind->blockSignals(false);
+        }
+        if (m_shadowUnderTiled) {
+            const bool checked = scriptGroup.readEntry(QStringLiteral("shadowUnderTiled"), false);
+            m_shadowUnderTiled->blockSignals(true);
+            m_shadowUnderTiled->setChecked(checked);
+            m_shadowUnderTiled->blockSignals(false);
+        }
+        m_shadowGlobalsDirty = false;
+    }
+    m_loadingFields = false;
+
+    refreshFields();
+    updatePreview();
+    updateModePreviews();
+    watchActiveModeFile();
 }
 
 void ThemePanel::writeScript()
@@ -426,13 +2006,34 @@ void ThemePanel::writeScript()
     }
     static const QRegularExpression lineRe(QStringLiteral("^([A-Z0-9_]+)=(.*)$"));
     QStringList out;
+    QSet<QString> written;
     const QStringList lines = m_scriptText.split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QRegularExpressionMatch m = lineRe.match(line);
         if (m.hasMatch() && m_vars.contains(m.captured(1))) {
-            out << QStringLiteral("%1=\"%2\"").arg(m.captured(1), escape(m_vars.value(m.captured(1))));
+            const QString key = m.captured(1);
+            out << QStringLiteral("%1=\"%2\"").arg(key, escape(m_vars.value(key)));
+            written.insert(key);
         } else {
             out << line;
+        }
+    }
+    // Extra shadow/toggle keys introduced by this version do not exist in older scripts.
+    QStringList missing;
+    for (auto it = m_vars.constBegin(); it != m_vars.constEnd(); ++it) {
+        if (!written.contains(it.key())) {
+            missing << QStringLiteral("%1=\"%2\"").arg(it.key(), escape(it.value()));
+        }
+    }
+    if (!missing.isEmpty()) {
+        missing.sort();
+        const QString marker = QStringLiteral("#get time");
+        int at = out.indexOf(marker);
+        if (at < 0) {
+            at = out.size();
+        }
+        for (int i = 0; i < missing.size(); ++i) {
+            out.insert(at + i, missing.at(i));
         }
     }
     QFile f(m_script);
@@ -446,18 +2047,108 @@ void ThemePanel::save()
     if (m_script.isEmpty()) {
         readScript();
     }
+    if (m_advancedGlass && m_advancedGlass->isDirty() && m_glassToggle) {
+        m_glassToggle->blockSignals(true);
+        m_glassToggle->setChecked(m_advancedGlass->isEnabled());
+        m_glassToggle->blockSignals(false);
+        updateFieldEnabled();
+    }
+    if (m_advancedRounded && m_advancedRounded->isDirty() && m_outlineToggle) {
+        m_outlineToggle->blockSignals(true);
+        m_outlineToggle->setChecked(m_advancedRounded->isEnabled());
+        m_outlineToggle->blockSignals(false);
+        updateFieldEnabled();
+    }
+    storeCurrentFields();
     const QString mode = m_modeCombo->currentData().toString();
     if (mode.isEmpty()) {
         return;
     }
-    for (int i = 0; i < FieldCount; ++i) {
-        setValue(mode, static_cast<Field>(i), m_fields[i]->text());
-    }
-    for (int i = 0; i < kStandardCount; ++i) {
-        m_vars.insert(QStringLiteral("%1_HOUR").arg(QLatin1String(kStandardModes[i])), QString::number(m_hours[i]->value()));
+    // Persist the schedule and keep klass's legacy hour variables in sync for time entries.
+    for (ScheduleEntry &entry : m_schedule) {
+        if (entry.modeBox) {
+            entry.mode = entry.modeBox->currentData().toString().toUpper();
+        }
+        if (entry.anchorBox) {
+            entry.anchor = entry.anchorBox->currentData().toString();
+        }
+        if (entry.timeEdit) {
+            entry.time = entry.timeEdit->time();
+        }
+        if (entry.anchor == QLatin1String("time")) {
+            for (int k = 0; k < kStandardCount; ++k) {
+                if (entry.mode == QLatin1String(kStandardModes[k])) {
+                    m_vars.insert(entry.mode + QStringLiteral("_HOUR"), QString::number(entry.time.hour()));
+                }
+            }
+        }
     }
     writeScript();
+    saveSchedule();
+    if (m_advancedGlass && m_advancedGlass->isDirty()) {
+        m_advancedGlass->save();
+        m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
+    }
+    if (m_advancedRounded && m_advancedRounded->isDirty()) {
+        m_advancedRounded->save();
+        m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
+    }
     m_dirty = false;
+}
+
+void ThemePanel::defaults()
+{
+    if (m_advancedGlass) {
+        m_advancedGlass->defaults();
+    }
+    if (m_advancedRounded) {
+        m_advancedRounded->defaults();
+    }
+    if (m_shadowDrawBehind) {
+        m_shadowDrawBehind->blockSignals(true);
+        m_shadowDrawBehind->setChecked(false);
+        m_shadowDrawBehind->blockSignals(false);
+    }
+    if (m_shadowUnderTiled) {
+        m_shadowUnderTiled->blockSignals(true);
+        m_shadowUnderTiled->setChecked(false);
+        m_shadowUnderTiled->blockSignals(false);
+    }
+    m_shadowGlobalsDirty = true;
+    m_dirty = true;
+}
+
+void ThemePanel::writeGlobalShadowOptions()
+{
+    if (m_shadowGlobalsDirty == false || (!m_shadowDrawBehind && !m_shadowUnderTiled)) {
+        return;
+    }
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    KConfigGroup scriptGroup(config, QStringLiteral("Script-klass"));
+    if (m_shadowDrawBehind) {
+        scriptGroup.writeEntry(QStringLiteral("shadowDrawBehindWindow"), m_shadowDrawBehind->isChecked(), KConfigBase::Notify);
+    }
+    if (m_shadowUnderTiled) {
+        scriptGroup.writeEntry(QStringLiteral("shadowUnderTiled"), m_shadowUnderTiled->isChecked(), KConfigBase::Notify);
+    }
+    config->sync();
+    m_shadowGlobalsDirty = false;
+}
+
+void ThemePanel::applyGeneratedColors(const QColor &accent)
+{
+    const SharedTheme::Colors c = SharedTheme::derive(accent.rgb());
+    m_loadingFields = true;
+    m_fields[Tint]->setText(QStringLiteral("#%1").arg(c.tint, 8, 16, QLatin1Char('0')));
+    m_fields[OutlineActive]->setText(SharedTheme::rgbList(c.outlineActive));
+    m_fields[OutlineInactive]->setText(SharedTheme::rgbList(c.outlineInactive));
+    m_fields[ShadowActive]->setText(SharedTheme::rgbList(c.shadowActive));
+    m_fields[ShadowInactive]->setText(SharedTheme::rgbList(c.shadowInactive));
+    m_loadingFields = false;
+    storeCurrentFields();
+    m_dirty = true;
+    updatePreview();
+    updateModePreviews();
 }
 
 void ThemePanel::generateFromWallpaper()
@@ -467,45 +2158,115 @@ void ThemePanel::generateFromWallpaper()
         QMessageBox::information(m_widget, tr("Theme"), tr("Choose a wallpaper first."));
         return;
     }
-    const QString script = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("kiri/theme-palette.py"));
-    if (script.isEmpty()) {
-        QMessageBox::warning(m_widget, tr("Theme"), tr("Kiri's wallpaper colour helper is missing (kiri/theme-palette.py)."));
-        return;
+    const QString method = m_generateMethod ? m_generateMethod->currentData().toString() : QStringLiteral("dominant");
+    QColor accent;
+    if (method == QLatin1String("matugen")) {
+        const QString matugen = QStandardPaths::findExecutable(QStringLiteral("matugen"));
+        if (matugen.isEmpty()) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Matugen is not installed."));
+            return;
+        }
+        QString output;
+        const QList<QStringList> attempts = {
+            {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"), QStringLiteral("--dry-run"),
+             QStringLiteral("--mode"), QStringLiteral("dark"), QStringLiteral("--source-color-index"), QStringLiteral("0")},
+            {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"), QStringLiteral("--dry-run"),
+             QStringLiteral("--mode"), QStringLiteral("dark")},
+        };
+        for (const QStringList &args : attempts) {
+            QProcess p;
+            p.start(matugen, args);
+            if (!p.waitForFinished(10000)) {
+                p.kill();
+                continue;
+            }
+            if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) {
+                output = QString::fromUtf8(p.readAllStandardOutput());
+                if (!output.isEmpty()) {
+                    break;
+                }
+            }
+        }
+        const int jsonStart = output.indexOf(QLatin1Char('{'));
+        const int jsonEnd = output.lastIndexOf(QLatin1Char('}'));
+        if (jsonStart >= 0 && jsonEnd > jsonStart) {
+            const QJsonDocument doc = QJsonDocument::fromJson(output.mid(jsonStart, jsonEnd - jsonStart + 1).toUtf8());
+            const QJsonObject colors = doc.object().value(QStringLiteral("colors")).toObject();
+            const auto readColour = [](const QJsonObject &object, const QString &key) {
+                const QJsonValue value = object.value(key);
+                if (value.isString()) {
+                    return QColor(value.toString());
+                }
+                if (value.isObject()) {
+                    return QColor(value.toObject().value(QStringLiteral("color")).toString());
+                }
+                return QColor();
+            };
+            for (const char *variant : {"dark", "default", "light"}) {
+                const QJsonObject scheme = colors.value(QLatin1String(variant)).toObject();
+                for (const char *key : {"source_color", "primary", "tertiary"}) {
+                    const QColor candidate = readColour(scheme, QLatin1String(key));
+                    if (candidate.isValid()) {
+                        accent = candidate;
+                        break;
+                    }
+                }
+                if (accent.isValid()) {
+                    break;
+                }
+            }
+        }
+    } else {
+        const QString script = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("klass/theme-palette.py"));
+        if (script.isEmpty()) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Klass's wallpaper colour helper is missing (klass/theme-palette.py)."));
+            return;
+        }
+        QProcess process;
+        process.start(QStringLiteral("python3"), {script, path, method});
+        if (!process.waitForFinished(5000)) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read colours from the wallpaper."));
+            return;
+        }
+        const QString hex = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        accent = QColor(hex);
     }
-    QProcess p;
-    p.start(QStringLiteral("python3"), {script, path});
-    if (!p.waitForFinished(5000)) {
-        QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read colours from the wallpaper."));
-        return;
-    }
-    const QString hex = QString::fromUtf8(p.readAllStandardOutput()).trimmed();
-    const QColor accent(hex);
     if (!accent.isValid()) {
         QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read colours from the wallpaper."));
         return;
     }
-    const SharedTheme::Colors c = SharedTheme::derive(accent.rgb());
-    m_fields[Tint]->setText(QStringLiteral("#%1").arg(c.tint, 8, 16, QLatin1Char('0')));
-    m_fields[OutlineActive]->setText(SharedTheme::rgbList(c.outlineActive));
-    m_fields[OutlineInactive]->setText(SharedTheme::rgbList(c.outlineInactive));
-    m_fields[ShadowActive]->setText(SharedTheme::rgbList(c.shadowActive));
-    m_fields[ShadowInactive]->setText(SharedTheme::rgbList(c.shadowInactive));
-    m_dirty = true;
+    applyGeneratedColors(accent);
 }
 
 void ThemePanel::pickAccent()
 {
-    const QColor c = QColorDialog::getColor(QColor(m_fields[Tint]->text()), m_widget, tr("Accent colour"));
+    const QColor c = QColorDialog::getColor(parseTint(m_fields[Tint]->text()), m_widget, tr("Accent colour"));
     if (!c.isValid()) {
         return;
     }
-    const SharedTheme::Colors derived = SharedTheme::derive(c.rgb());
-    m_fields[Tint]->setText(QStringLiteral("#%1").arg(derived.tint, 8, 16, QLatin1Char('0')));
-    m_fields[OutlineActive]->setText(SharedTheme::rgbList(derived.outlineActive));
-    m_fields[OutlineInactive]->setText(SharedTheme::rgbList(derived.outlineInactive));
-    m_fields[ShadowActive]->setText(SharedTheme::rgbList(derived.shadowActive));
-    m_fields[ShadowInactive]->setText(SharedTheme::rgbList(derived.shadowInactive));
+    applyGeneratedColors(c);
+}
+
+void ThemePanel::pickColorFor(QLineEdit *target, bool tint)
+{
+    if (!target) {
+        return;
+    }
+    QColor initial = tint ? parseTint(target->text()) : parseRgbText(target->text());
+    const QColor chosen = QColorDialog::getColor(initial, m_widget, tr("Pick a colour"),
+                                                 tint ? QColorDialog::ShowAlphaChannel : QColorDialog::ColorDialogOptions());
+    if (!chosen.isValid()) {
+        return;
+    }
+    if (tint) {
+        target->setText(colorHex(chosen));
+    } else {
+        target->setText(QStringLiteral("%1,%2,%3").arg(chosen.red()).arg(chosen.green()).arg(chosen.blue()));
+    }
+    storeCurrentFields();
     m_dirty = true;
+    updatePreview();
+    updateModePreviews();
 }
 
 void ThemePanel::addCustomMode()
@@ -518,12 +2279,17 @@ void ThemePanel::addCustomMode()
     if (!ok || name.isEmpty() || m_modes.contains(name)) {
         return;
     }
+    storeCurrentFields();
     static const char *keys[FieldCount] = {"TINT", "OUTLINE_COLOR_ACTIVE", "OUTLINE_COLOR_INACTIVE", "SHADOW_COLOR",
-                                           "SHADOW_COLOR_INACTIVE", "WALLPAPER", "FF_LOGO", "FF_LOGO_COLOR", "RGB", "KB_COLOR"};
+                                           "SHADOW_COLOR_INACTIVE", "WALLPAPER", "FF_LOGO", "FF_LOGO_COLOR", "RGB"};
     QString block;
     for (int i = 0; i < FieldCount; ++i) {
         block += QStringLiteral("%1_%2=\"\"\n").arg(name, QLatin1String(keys[i]));
     }
+    block += QStringLiteral("%1_KB_COLOR=\"\"\n").arg(name);
+    block += QStringLiteral("%1_GLASS_ENABLED=\"true\"\n%1_OUTLINE_ENABLED=\"true\"\n%1_SHADOW_ENABLED=\"true\"\n"
+                            "%1_SHADOW_SOFTNESS=\"30\"\n%1_SHADOW_SPREAD=\"5\"\n%1_SHADOW_OFFSET_X=\"0\"\n%1_SHADOW_OFFSET_Y=\"5\"\n")
+                 .arg(name);
     const QString marker = QStringLiteral("#get time");
     const int at = m_scriptText.indexOf(marker);
     m_scriptText.insert(at < 0 ? 0 : at, block);
@@ -539,22 +2305,43 @@ void ThemePanel::addCustomMode()
     }
 }
 
-void ThemePanel::removeCustomMode()
+void ThemePanel::setEditMode(bool enabled)
 {
-    const QString mode = m_modeCombo->currentData().toString();
-    if (!m_customModes.contains(mode)) {
-        QMessageBox::information(m_widget, tr("Theme"), tr("Only custom modes can be removed."));
+    if (m_editMode == enabled) {
+        return;
+    }
+    m_editMode = enabled;
+    if (m_editButton) {
+        const QSignalBlocker block(m_editButton);
+        m_editButton->setChecked(enabled);
+        m_editButton->setIcon(enabled ? m_editIconDark : m_editIcon);
+    }
+    for (ThemeModePreview *preview : std::as_const(m_modePreviews)) {
+        if (preview) {
+            preview->setEditMode(enabled);
+        }
+    }
+}
+
+bool ThemePanel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_widget && event->type() == QEvent::Hide) {
+        setEditMode(false);
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void ThemePanel::removeMode(const QString &mode)
+{
+    if (mode.isEmpty() || !m_modes.contains(mode)) {
+        return;
+    }
+    if (m_modeCombo && mode == m_modeCombo->currentData().toString()) {
         return;
     }
     QStringList out;
     for (const QString &line : m_scriptText.split(QLatin1Char('\n'))) {
-        bool drop = false;
-        for (int i = 0; i < FieldCount; ++i) {
-            if (line.startsWith(modeKey(mode, static_cast<Field>(i)) + QLatin1Char('='))) {
-                drop = true;
-            }
-        }
-        if (!drop) {
+        if (!line.startsWith(mode + QLatin1Char('_'))) {
             out << line;
         }
     }
@@ -568,7 +2355,13 @@ void ThemePanel::removeCustomMode()
             ++i;
         }
     }
+    for (int i = m_schedule.size() - 1; i >= 0; --i) {
+        if (m_schedule.at(i).mode == mode) {
+            m_schedule.removeAt(i);
+        }
+    }
     writeScript();
+    saveSchedule();
     load();
 }
 
@@ -578,7 +2371,9 @@ void ThemePanel::toggleAuto()
         return;
     }
     save();
-    m_process->start(scriptPath(), {QStringLiteral("auto")});
+    const bool next = !m_autoOn;
+    setAutoActive(next);
+    updateAutoButton();
 }
 
 void ThemePanel::apply()
@@ -587,22 +2382,204 @@ void ThemePanel::apply()
         return;
     }
     save();
-    m_process->start(scriptPath(), {m_modeCombo->currentData().toString().toLower()});
+    writeGlobalShadowOptions();
+    m_appliedMode = m_modeCombo->currentData().toString();
+    const QString script = scriptPath();
+    if (script.isEmpty() || !QFile::exists(script)) {
+        QMessageBox::warning(m_widget, tr("Theme"), tr("The current theme script could not be found."));
+        return;
+    }
+    m_process->start(script, {m_appliedMode.toLower()});
 }
 
-// sttm's _setup_auto_timer(), folded in: install the hourly systemd user timer (or a cron
-// entry when there is no user bus) that runs blsw auto, so modes keep following the clock
-// without sttm being open.
+bool ThemePanel::scheduleInstalled() const
+{
+    const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
+    if (QFile::exists(dir + QStringLiteral("/blurswitch-auto.timer")) || QFile::exists(dir + QStringLiteral("/blurswitch-auto.service"))) {
+        return true;
+    }
+    if (QStandardPaths::findExecutable(QStringLiteral("crontab")).isEmpty()) {
+        return false;
+    }
+    QProcess list;
+    list.start(QStringLiteral("crontab"), {QStringLiteral("-l")});
+    if (!list.waitForFinished(1500)) {
+        list.kill();
+        return false;
+    }
+    const QString cron = QString::fromUtf8(list.readAllStandardOutput());
+    return cron.contains(QStringLiteral("klass")) || cron.contains(QStringLiteral("klass-theme-auto"));
+}
+
+bool ThemePanel::autoActive() const
+{
+    return m_autoOn;
+}
+
+bool ThemePanel::setAutoActive(bool on)
+{
+    m_autoOn = on;
+    saveSchedule(false);
+    auto runSystemctl = [](const QStringList &args) {
+        QProcess p;
+        p.start(QStringLiteral("systemctl"), QStringList{QStringLiteral("--user")} + args);
+        p.waitForFinished(3000);
+        return p.exitCode() == 0;
+    };
+    const bool hasSystemdUser = !qgetenv("XDG_RUNTIME_DIR").isEmpty()
+        && runSystemctl({QStringLiteral("status"), QStringLiteral("--quiet")});
+    const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
+    if (hasSystemdUser && QFile::exists(dir + QStringLiteral("/blurswitch-auto.timer"))) {
+        if (on) {
+            runSystemctl({QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")});
+        } else {
+            runSystemctl({QStringLiteral("stop"), QStringLiteral("blurswitch-auto.timer")});
+        }
+    }
+    if (on) {
+        const QString helper = helperPath();
+        if (!helper.isEmpty()) {
+            QProcess::startDetached(helper, {QStringLiteral("--force")});
+        } else {
+            const QString script = scriptPath();
+            if (QFile::exists(script)) {
+                QProcess::startDetached(script, {QStringLiteral("auto")});
+            }
+        }
+    }
+    return true;
+}
+
+void ThemePanel::updateAutoButton()
+{
+    if (!m_autoButton) {
+        return;
+    }
+    const QString offText = tr("Schedule Off");
+    const QString onText = tr("Schedule On");
+    const QFontMetrics fm = m_autoButton->fontMetrics();
+    const int margin = m_autoButton->style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, m_autoButton);
+    const int width = std::max(fm.horizontalAdvance(offText), fm.horizontalAdvance(onText)) + 2 * margin + 14;
+    m_autoButton->setFixedWidth(std::max(width, 200));
+    m_autoButton->blockSignals(true);
+    m_autoButton->setChecked(m_autoOn);
+    m_autoButton->setText(m_autoOn ? onText : offText);
+    m_autoButton->blockSignals(false);
+    m_autoButton->setToolTip(m_autoOn ? tr("Automatic mode is on") : tr("Automatic mode is off"));
+    m_autoButton->setAccessibleName(m_autoOn ? onText : offText);
+}
+
+QString ThemePanel::activeModePath() const
+{
+    return QDir::homePath() + QStringLiteral("/.klass-schedule");
+}
+
+void ThemePanel::watchActiveModeFile()
+{
+    if (!m_activeModeWatcher) {
+        return;
+    }
+    const QString path = activeModePath();
+    if (QFile::exists(path) && !m_activeModeWatcher->files().contains(path)) {
+        m_activeModeWatcher->addPath(path);
+    }
+    const QString home = QDir::homePath();
+    if (QDir().exists(home) && !m_activeModeWatcher->directories().contains(home)) {
+        m_activeModeWatcher->addPath(home);
+    }
+}
+
+void ThemePanel::syncSelectionToActiveMode()
+{
+    if (!m_modeCombo || m_loadingFields) {
+        return;
+    }
+    QFile f(activeModePath());
+    if (!f.open(QIODevice::ReadOnly)) {
+        watchActiveModeFile();
+        return;
+    }
+    const QString text = QString::fromUtf8(f.readAll());
+    static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
+    const QRegularExpressionMatch m = modeRe.match(text);
+    if (!m.hasMatch()) {
+        return;
+    }
+    const QString active = m.captured(1).trimmed().toUpper();
+    if (active == QLatin1String("AUTO")) {
+        return;
+    }
+    const int index = m_modeCombo->findData(active);
+    if (index >= 0 && index != m_modeCombo->currentIndex()) {
+        m_modeCombo->setCurrentIndex(index);
+    }
+}
+
+void ThemePanel::updateScheduleControls()
+{
+    if (m_setupAuto) {
+        m_setupAuto->setVisible(!scheduleInstalled());
+    }
+    updateAutoButton();
+}
+
+void ThemePanel::migrateScheduleService()
+{
+    const QString helper = helperPath();
+    if (helper.isEmpty()) {
+        return;
+    }
+    const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
+    auto rewrite = [&](const QString &name, bool &changed) {
+        QFile f(dir + QLatin1Char('/') + name);
+        if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
+            return;
+        }
+        QString text = QString::fromUtf8(f.readAll());
+        f.close();
+        const QString original = text;
+        if (name == QLatin1String("blurswitch-auto.service")) {
+            text.replace(QRegularExpression(QStringLiteral("^ExecStart=.*$"), QRegularExpression::MultilineOption),
+                         QStringLiteral("ExecStart=\"%1\"").arg(helper));
+        } else if (name == QLatin1String("blurswitch-auto-login.service")) {
+            text.replace(QRegularExpression(QStringLiteral("^ExecStart=.*$"), QRegularExpression::MultilineOption),
+                         QStringLiteral("ExecStart=\"%1\" --force").arg(helper));
+        } else if (name == QLatin1String("blurswitch-auto.timer")) {
+            text.replace(QRegularExpression(QStringLiteral("^OnCalendar=.*$"), QRegularExpression::MultilineOption),
+                         QStringLiteral("OnCalendar=*:*:00"));
+        }
+        if (text != original && f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            QTextStream(&f) << text;
+            f.close();
+            changed = true;
+        }
+    };
+    bool changed = false;
+    rewrite(QStringLiteral("blurswitch-auto.service"), changed);
+    rewrite(QStringLiteral("blurswitch-auto-login.service"), changed);
+    rewrite(QStringLiteral("blurswitch-auto.timer"), changed);
+    if (changed && !qgetenv("XDG_RUNTIME_DIR").isEmpty()) {
+        QProcess p;
+        p.start(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")});
+        p.waitForFinished(3000);
+    }
+}
+
+// The theme schedule installer: install the frequent systemd user timer (or a cron
+// entry when there is no user bus) that runs the schedule helper, so modes keep following the
+// clock without Klass settings being open.
 void ThemePanel::setupAuto()
 {
-    if (QMessageBox::question(m_widget, tr("Theme"), tr("Install an hourly schedule that switches modes automatically?"),
+    if (QMessageBox::question(m_widget, tr("Theme"), tr("Install a schedule that switches modes automatically?"),
                               QMessageBox::Yes | QMessageBox::No)
         != QMessageBox::Yes) {
         return;
     }
     save();
+    const QString helper = helperPath();
     const QString script = scriptPath();
-    const QString escaped = script;
+    const QString command = helper.isEmpty() ? script : helper;
+    const QString args = helper.isEmpty() ? QStringLiteral(" auto") : QString();
     QString env;
     for (const char *var : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"}) {
         const QByteArray v = qgetenv(var);
@@ -626,14 +2603,14 @@ void ThemePanel::setupAuto()
     if (systemd) {
         const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
         QDir().mkpath(dir);
-        const QString service = QStringLiteral("[Unit]\nDescription=BlurSwitch Auto Mode\nAfter=graphical-session.target\n\n[Service]\nType=oneshot\nExecStart=\"%1\" auto\n%2[Install]\nWantedBy=default.target")
-                                    .arg(escaped, env);
-        const QString timer = QStringLiteral("[Unit]\nDescription=BlurSwitch Auto Mode Timer\n\n[Timer]\nOnCalendar=hourly\nPersistent=true\n\n[Install]\nWantedBy=timers.target");
+        const QString service = QStringLiteral("[Unit]\nDescription=Klass Theme Schedule\nAfter=graphical-session.target\n\n[Service]\nType=oneshot\nExecStart=\"%1\"%2\n%3[Install]\nWantedBy=default.target")
+                                    .arg(command, args, env);
+        const QString timer = QStringLiteral("[Unit]\nDescription=Klass Theme Schedule Timer\n\n[Timer]\nOnCalendar=*:*:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target");
         const bool openrgb = QFile::exists(dir + QStringLiteral("/openrgb.service"));
-        QString login = QStringLiteral("[Unit]\nDescription=BlurSwitch Auto Mode (Login)\nAfter=graphical-session.target")
+        QString login = QStringLiteral("[Unit]\nDescription=Klass Theme Schedule (Login)\nAfter=graphical-session.target")
                         + (openrgb ? QStringLiteral(" openrgb.service\nRequires=openrgb.service") : QString())
-                        + QStringLiteral("\n\n[Service]\nType=oneshot\nEnvironmentFile=%h/.blur-schedule\nExecStart=%1 ${_MODE}\n%2[Install]\nWantedBy=graphical-session.target")
-                              .arg(escaped, env);
+                        + QStringLiteral("\n\n[Service]\nType=oneshot\nExecStart=\"%1\"%2\n%3[Install]\nWantedBy=graphical-session.target")
+                              .arg(command, helper.isEmpty() ? QStringLiteral(" auto") : QStringLiteral(" --force"), env);
         auto writeUnit = [&dir](const QString &name, const QString &body) {
             QFile f(dir + QLatin1Char('/') + name);
             if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -644,8 +2621,7 @@ void ThemePanel::setupAuto()
         writeUnit(QStringLiteral("blurswitch-auto.timer"), timer);
         writeUnit(QStringLiteral("blurswitch-auto-login.service"), login);
         run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")});
-        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("blurswitch-auto.timer")});
-        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("blurswitch-auto.timer")});
+        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")});
         run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("blurswitch-auto-login.service")});
 
         QProcess linger;
@@ -658,35 +2634,522 @@ void ThemePanel::setupAuto()
                 run(QStringLiteral("loginctl"), {QStringLiteral("enable-linger")});
             }
         }
-        QMessageBox::information(m_widget, tr("Theme"), tr("Hourly auto mode installed."));
+        m_autoOn = true;
+        saveSchedule();
+        updateScheduleControls();
+        QMessageBox::information(m_widget, tr("Theme"), tr("Theme schedule installed."));
     } else if (!QStandardPaths::findExecutable(QStringLiteral("crontab")).isEmpty()) {
         QProcess list;
         list.start(QStringLiteral("crontab"), {QStringLiteral("-l")});
         list.waitForFinished(3000);
         QString cron = QString::fromUtf8(list.readAllStandardOutput());
-        if (!cron.contains(QStringLiteral("blsw"))) {
+        if (!cron.contains(QStringLiteral("klass")) && !cron.contains(QStringLiteral("klass-theme-auto"))) {
             if (!cron.isEmpty() && !cron.endsWith(QLatin1Char('\n'))) {
                 cron += QLatin1Char('\n');
             }
-            cron += QStringLiteral("0 * * * * \"%1\" auto\n").arg(script);
+            cron += QStringLiteral("* * * * * \"%1\"%2\n").arg(command, args);
             QProcess set;
             set.start(QStringLiteral("crontab"), {QStringLiteral("-")});
-            set.waitForStarted();
-            set.write(cron.toUtf8());
-            set.closeWriteChannel();
-            set.waitForFinished(3000);
+            if (set.waitForStarted()) {
+                set.write(cron.toUtf8());
+                set.closeWriteChannel();
+                set.waitForFinished(3000);
+            }
         }
-        QMessageBox::information(m_widget, tr("Theme"), tr("Hourly auto mode installed via cron."));
+        m_autoOn = true;
+        saveSchedule();
+        updateScheduleControls();
+        QMessageBox::information(m_widget, tr("Theme"), tr("Theme schedule installed via cron."));
     } else {
-        QMessageBox::warning(m_widget, tr("Theme"), tr("No systemd user session or crontab found; auto mode was not installed."));
+        QMessageBox::warning(m_widget, tr("Theme"), tr("No systemd user session or crontab found; the schedule was not installed."));
     }
 }
 
 void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
 {
-    Q_UNUSED(exitCode);
-    Q_UNUSED(status);
-    // blsw has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
-    // tell Kiri's own effects to pick up the same palette now rather than at next login.
+    if (status == QProcess::NormalExit && exitCode == 0) {
+        if (!m_appliedMode.isEmpty()) {
+            applyKlassShadowForMode(m_appliedMode);
+        }
+    }
+    m_appliedMode.clear();
+    // klass has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
+    // tell Klass's own effects to pick up the same palette now rather than at next login.
     ReconfigureEffects::send();
+}
+
+void ThemePanel::applyKlassShadowForMode(const QString &mode)
+{
+    if (mode.isEmpty()) {
+        return;
+    }
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    KConfigGroup script(config, QStringLiteral("Script-klass"));
+    const QString enabledText = m_vars.value(extraKey(mode, QStringLiteral("SHADOW_ENABLED")));
+    const QColor shadowActive = parseRgbText(value(mode, ShadowActive));
+    const QColor shadowInactive = parseRgbText(value(mode, ShadowInactive));
+    const bool hasShadow = !value(mode, ShadowActive).trimmed().isEmpty() || !value(mode, ShadowInactive).trimmed().isEmpty()
+        || !enabledText.isEmpty() || !m_vars.value(extraKey(mode, QStringLiteral("SHADOW_SOFTNESS"))).isEmpty();
+    if (hasShadow) {
+        const bool enabled = parseBoolValue(enabledText, true);
+        if (!enabledText.isEmpty() || !m_vars.value(extraKey(mode, QStringLiteral("SHADOW_SOFTNESS"))).isEmpty()) {
+            script.writeEntry(QStringLiteral("shadowEnabled"), enabled, KConfigBase::Notify);
+        }
+        if (enabled) {
+            auto writeColor = [&](const QString &key, const QColor &base, int fallbackAlpha) {
+                if (value(mode, key == QLatin1String("shadowColor") ? ShadowActive : ShadowInactive).trimmed().isEmpty()) {
+                    return;
+                }
+                int alpha = fallbackAlpha;
+                const QString existing = script.readEntry(key, QString());
+                if (existing.size() == 9 && existing.startsWith(QLatin1Char('#'))) {
+                    bool ok = false;
+                    const uint v = existing.mid(1).toUInt(&ok, 16);
+                    if (ok) {
+                        alpha = v & 0xff;
+                    }
+                }
+                QColor c = base;
+                c.setAlpha(alpha);
+                script.writeEntry(key, QStringLiteral("#%1%2%3%4")
+                                           .arg(c.red(), 2, 16, QLatin1Char('0'))
+                                           .arg(c.green(), 2, 16, QLatin1Char('0'))
+                                           .arg(c.blue(), 2, 16, QLatin1Char('0'))
+                                           .arg(c.alpha(), 2, 16, QLatin1Char('0')),
+                                  KConfigBase::Notify);
+            };
+            writeColor(QStringLiteral("shadowColor"), shadowActive, 0x77);
+            writeColor(QStringLiteral("shadowInactiveColor"), shadowInactive, 0x50);
+            for (const auto &[src, dst] : {std::pair<const char *, const char *>{"SHADOW_SOFTNESS", "shadowSoftness"},
+                                           std::pair<const char *, const char *>{"SHADOW_SPREAD", "shadowSpread"},
+                                           std::pair<const char *, const char *>{"SHADOW_OFFSET_X", "shadowOffsetX"},
+                                           std::pair<const char *, const char *>{"SHADOW_OFFSET_Y", "shadowOffsetY"}}) {
+                const QString v = m_vars.value(extraKey(mode, QLatin1String(src)));
+                if (!v.trimmed().isEmpty()) {
+                    script.writeEntry(QLatin1String(dst), parseIntValue(v, 0), KConfigBase::Notify);
+                }
+            }
+        }
+    }
+
+    KConfigGroup plugins(config, QStringLiteral("Plugins"));
+    const QString glass = m_vars.value(extraKey(mode, QStringLiteral("GLASS_ENABLED")));
+    const QString outline = m_vars.value(extraKey(mode, QStringLiteral("OUTLINE_ENABLED")));
+    if (!glass.trimmed().isEmpty()) {
+        plugins.writeEntry(QStringLiteral("glassfixEnabled"), parseBoolValue(glass, true), KConfigBase::Notify);
+    }
+    if (!outline.trimmed().isEmpty()) {
+        plugins.writeEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), parseBoolValue(outline, true), KConfigBase::Notify);
+    }
+    config->sync();
+
+    const bool glassEnabled = plugins.readEntry(QStringLiteral("glassfixEnabled"), false);
+    const bool roundedEnabled = plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true);
+    ReconfigureEffects::syncExternal(glassEnabled, roundedEnabled);
+}
+
+void ThemePanel::searchLocation()
+{
+    if (!m_network || !m_locationSearch || !m_locationSearchButton) {
+        return;
+    }
+    const QString query = m_locationSearch->text().trimmed();
+    if (query.isEmpty()) {
+        return;
+    }
+    if (m_locationReply) {
+        m_locationReply->abort();
+        m_locationReply->deleteLater();
+        m_locationReply = nullptr;
+    }
+    QUrl url(QStringLiteral("https://nominatim.openstreetmap.org/search"));
+    QUrlQuery params;
+    params.addQueryItem(QStringLiteral("format"), QStringLiteral("json"));
+    params.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+    params.addQueryItem(QStringLiteral("q"), query);
+    params.addQueryItem(QStringLiteral("accept-language"), QLocale::system().name());
+    url.setQuery(params);
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Klass/1.5"));
+    request.setTransferTimeout(10000);
+    m_locationReply = m_network->get(request);
+    m_locationSearchButton->setEnabled(false);
+    m_locationStatus->setText(tr("Searching…"));
+    m_locationStatus->setVisible(true);
+    QNetworkReply *reply = m_locationReply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (m_locationReply == reply) {
+            m_locationReply = nullptr;
+        }
+        reply->deleteLater();
+        m_locationSearchButton->setEnabled(true);
+        if (reply->error() != QNetworkReply::NoError) {
+            m_locationResults->setVisible(false);
+            m_locationStatus->setText(tr("Location search failed: %1").arg(reply->errorString()));
+            m_locationStatus->setVisible(true);
+            return;
+        }
+        const QJsonDocument document = QJsonDocument::fromJson(reply->readAll());
+        const QJsonArray results = document.array();
+        m_locationResults->blockSignals(true);
+        m_locationResults->clear();
+        for (const QJsonValue &value : results) {
+            const QJsonObject object = value.toObject();
+            const QString name = object.value(QStringLiteral("display_name")).toString();
+            bool okLat = false, okLon = false;
+            const double lat = object.value(QStringLiteral("lat")).toString().toDouble(&okLat);
+            const double lon = object.value(QStringLiteral("lon")).toString().toDouble(&okLon);
+            if (name.isEmpty() || !okLat || !okLon) {
+                continue;
+            }
+            const int index = m_locationResults->count();
+            m_locationResults->addItem(name);
+            m_locationResults->setItemData(index, lat, Qt::UserRole);
+            m_locationResults->setItemData(index, lon, Qt::UserRole + 1);
+        }
+        m_locationResults->blockSignals(false);
+        if (m_locationResults->count() > 0) {
+            m_locationResults->setVisible(true);
+            const double lat = m_locationResults->itemData(0, Qt::UserRole).toDouble();
+            const double lon = m_locationResults->itemData(0, Qt::UserRole + 1).toDouble();
+            m_latitude->setValue(std::clamp(lat, -90.0, 90.0));
+            m_longitude->setValue(std::clamp(lon, -180.0, 180.0));
+            m_dirty = true;
+            refreshEffectiveTimes();
+            m_locationResults->setCurrentIndex(0);
+            m_locationStatus->setText(tr("Location set: %1").arg(m_locationResults->itemText(0)));
+            m_locationStatus->setVisible(true);
+        } else {
+            m_locationResults->setVisible(false);
+            m_locationStatus->setText(tr("No locations found"));
+            m_locationStatus->setVisible(true);
+        }
+    });
+}
+
+void ThemePanel::loadSchedule()
+{
+    m_loadingFields = true;
+    QJsonObject root;
+    QFile f(scheduleConfigPath());
+    if (f.open(QIODevice::ReadOnly)) {
+        root = QJsonDocument::fromJson(f.readAll()).object();
+    }
+    double lat = root.value(QStringLiteral("latitude")).toDouble(0.0);
+    double lon = root.value(QStringLiteral("longitude")).toDouble(0.0);
+    m_latitude->blockSignals(true);
+    m_longitude->blockSignals(true);
+    m_latitude->setValue(std::clamp(lat, -90.0, 90.0));
+    m_longitude->setValue(std::clamp(lon, -180.0, 180.0));
+    m_latitude->blockSignals(false);
+    m_longitude->blockSignals(false);
+
+    m_schedule.clear();
+    const QJsonArray entries = root.value(QStringLiteral("entries")).toArray();
+    for (const QJsonValue &v : entries) {
+        const QJsonObject obj = v.toObject();
+        ScheduleEntry entry;
+        entry.mode = obj.value(QStringLiteral("mode")).toString().toUpper();
+        if (entry.mode.isEmpty()) {
+            continue;
+        }
+        entry.anchor = obj.value(QStringLiteral("anchor")).toString(QStringLiteral("time"));
+        if (entry.anchor != QLatin1String("time") && entry.anchor != QLatin1String("sunrise")
+            && entry.anchor != QLatin1String("sunset") && entry.anchor != QLatin1String("noon")) {
+            entry.anchor = QStringLiteral("time");
+        }
+        entry.time = QTime::fromString(obj.value(QStringLiteral("time")).toString(QStringLiteral("12:00")), QStringLiteral("HH:mm"));
+        if (!entry.time.isValid()) {
+            entry.time = QTime(12, 0);
+        }
+        m_schedule.append(entry);
+    }
+    if (m_schedule.isEmpty()) {
+        for (int k = 0; k < kStandardCount; ++k) {
+            const QString mode = QLatin1String(kStandardModes[k]);
+            if (!m_modes.contains(mode)) {
+                continue;
+            }
+            ScheduleEntry entry;
+            entry.mode = mode;
+            entry.anchor = QStringLiteral("time");
+            int hour = m_vars.value(mode + QStringLiteral("_HOUR"), QString::number(k == 0 ? 6 : k == 1 ? 12 : k == 2 ? 14 : k == 3 ? 17 : 21)).toInt();
+            entry.time = QTime(std::clamp(hour, 0, 23), 0);
+            m_schedule.append(entry);
+        }
+    }
+    if (root.contains(QStringLiteral("auto"))) {
+        m_autoOn = root.value(QStringLiteral("auto")).toBool(false);
+    } else {
+        m_autoOn = scheduleInstalled();
+    }
+    m_loadingFields = false;
+    rebuildScheduleRows();
+    refreshEffectiveTimes();
+}
+
+void ThemePanel::saveSchedule(bool rewrite)
+{
+    Q_UNUSED(rewrite);
+    QJsonObject root;
+    root.insert(QStringLiteral("script"), scriptPath());
+    root.insert(QStringLiteral("latitude"), m_latitude ? m_latitude->value() : 0.0);
+    root.insert(QStringLiteral("longitude"), m_longitude ? m_longitude->value() : 0.0);
+    root.insert(QStringLiteral("auto"), m_autoOn);
+    QJsonArray entries;
+    for (const ScheduleEntry &entry : m_schedule) {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("mode"), entry.mode.toUpper());
+        obj.insert(QStringLiteral("anchor"), entry.anchor.isEmpty() ? QStringLiteral("time") : entry.anchor);
+        obj.insert(QStringLiteral("time"), entry.time.toString(QStringLiteral("HH:mm")));
+        entries.append(obj);
+    }
+    root.insert(QStringLiteral("entries"), entries);
+    const QString path = scheduleConfigPath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    }
+}
+
+void ThemePanel::rebuildScheduleRows()
+{
+    if (!m_scheduleLayout || !m_scheduleRows) {
+        return;
+    }
+    while (QLayoutItem *item = m_scheduleLayout->takeAt(0)) {
+        if (QWidget *w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+    m_loadingFields = true;
+    for (int i = 0; i < m_schedule.size(); ++i) {
+        ScheduleEntry &entry = m_schedule[i];
+        auto *row = new QWidget(m_scheduleRows);
+        auto *layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(6);
+        auto *modeBox = new QComboBox(row);
+        for (const QString &mode : std::as_const(m_modes)) {
+            modeBox->addItem(modeLabel(mode), mode);
+        }
+        if (modeBox->findData(entry.mode) < 0) {
+            modeBox->addItem(modeLabel(entry.mode), entry.mode);
+        }
+        modeBox->setCurrentIndex(std::max(0, modeBox->findData(entry.mode)));
+        auto *anchorBox = new QComboBox(row);
+        anchorBox->addItem(tr("At time"), QStringLiteral("time"));
+        anchorBox->addItem(tr("Sunrise"), QStringLiteral("sunrise"));
+        anchorBox->addItem(tr("Sunset"), QStringLiteral("sunset"));
+        anchorBox->addItem(tr("Solar noon"), QStringLiteral("noon"));
+        anchorBox->setCurrentIndex(std::max(0, anchorBox->findData(entry.anchor)));
+        auto *timeEdit = new QTimeEdit(row);
+        timeEdit->setDisplayFormat(QStringLiteral("HH:mm"));
+        timeEdit->setTime(entry.time);
+        timeEdit->setEnabled(entry.anchor == QLatin1String("time"));
+        auto *effective = new QLabel(row);
+        effective->setMinimumWidth(110);
+        auto *remove = new QToolButton(row);
+        remove->setText(QStringLiteral("×"));
+        remove->setToolTip(tr("Remove time"));
+        remove->setAccessibleName(tr("Remove time"));
+        layout->addWidget(modeBox, 1);
+        layout->addWidget(anchorBox);
+        layout->addWidget(timeEdit);
+        layout->addWidget(effective);
+        layout->addWidget(remove);
+        m_scheduleLayout->addWidget(row);
+        entry.row = row;
+        entry.modeBox = modeBox;
+        entry.anchorBox = anchorBox;
+        entry.timeEdit = timeEdit;
+        entry.effective = effective;
+        entry.remove = remove;
+
+        connect(modeBox, &QComboBox::currentIndexChanged, this, [this, i](int) {
+            if (m_loadingFields || i >= m_schedule.size()) {
+                return;
+            }
+            m_schedule[i].mode = m_schedule[i].modeBox->currentData().toString().toUpper();
+            m_dirty = true;
+            refreshEffectiveTimes();
+        });
+        connect(anchorBox, &QComboBox::currentIndexChanged, this, [this, i](int) {
+            if (m_loadingFields || i >= m_schedule.size()) {
+                return;
+            }
+            m_schedule[i].anchor = m_schedule[i].anchorBox->currentData().toString();
+            if (m_schedule[i].timeEdit) {
+                m_schedule[i].timeEdit->setEnabled(m_schedule[i].anchor == QLatin1String("time"));
+            }
+            m_dirty = true;
+            refreshEffectiveTimes();
+        });
+        connect(timeEdit, &QTimeEdit::timeChanged, this, [this, i](const QTime &time) {
+            if (m_loadingFields || i >= m_schedule.size()) {
+                return;
+            }
+            m_schedule[i].time = time;
+            m_dirty = true;
+            refreshEffectiveTimes();
+        });
+        connect(remove, &QToolButton::clicked, this, [this, i] {
+            if (i < 0 || i >= m_schedule.size()) {
+                return;
+            }
+            m_schedule.removeAt(i);
+            m_dirty = true;
+            rebuildScheduleRows();
+            refreshEffectiveTimes();
+        });
+    }
+    m_loadingFields = false;
+}
+
+void ThemePanel::computeSolar(double &sunrise, double &noon, double &sunset) const
+{
+    const double lat = m_latitude ? m_latitude->value() : 0.0;
+    const double lon = m_longitude ? m_longitude->value() : 0.0;
+    const QDateTime now = QDateTime::currentDateTime();
+    const int n = now.date().dayOfYear();
+    const double gamma = 2.0 * kPi / 365.0 * (n - 1);
+    const double eqtime = 229.18 * (0.000075 + 0.001868 * std::cos(gamma) - 0.032077 * std::sin(gamma)
+                                    - 0.014615 * std::cos(2 * gamma) - 0.040849 * std::sin(2 * gamma));
+    const double decl = 0.006918 - 0.399912 * std::cos(gamma) + 0.070257 * std::sin(gamma)
+        - 0.006758 * std::cos(2 * gamma) + 0.000907 * std::sin(2 * gamma)
+        - 0.002697 * std::cos(3 * gamma) + 0.00148 * std::sin(3 * gamma);
+    const double tzMin = now.offsetFromUtc() / 60.0;
+    noon = 720.0 - 4.0 * lon - eqtime + tzMin;
+    const double latR = lat * kPi / 180.0;
+    const double cosHa = (std::cos(90.833 * kPi / 180.0) - std::sin(latR) * std::sin(decl))
+        / std::max(1e-6, std::cos(latR) * std::cos(decl));
+    if (cosHa >= 1.0 || cosHa <= -1.0) {
+        sunrise = 360.0;
+        sunset = 1080.0;
+    } else {
+        const double ha = std::acos(cosHa) * 180.0 / kPi;
+        sunrise = noon - 4.0 * ha;
+        sunset = noon + 4.0 * ha;
+    }
+    const double day = 1440.0;
+    sunrise = std::fmod(std::fmod(sunrise, day) + day, day);
+    noon = std::fmod(std::fmod(noon, day) + day, day);
+    sunset = std::fmod(std::fmod(sunset, day) + day, day);
+}
+
+QVector<double> ThemePanel::resolvedSchedule(int *active) const
+{
+    double sunrise = 360.0, noon = 720.0, sunset = 1080.0;
+    computeSolar(sunrise, noon, sunset);
+    bool hasSunrise = false, hasSunset = false, hasNoon = false;
+    for (const ScheduleEntry &e : m_schedule) {
+        if (e.anchor == QLatin1String("sunrise")) {
+            hasSunrise = true;
+        } else if (e.anchor == QLatin1String("sunset")) {
+            hasSunset = true;
+        } else if (e.anchor == QLatin1String("noon")) {
+            hasNoon = true;
+        }
+    }
+    QVector<double> result;
+    result.reserve(m_schedule.size());
+    const double refSr = 360.0;
+    const double refNoon = 720.0;
+    const double refSs = 1080.0;
+    for (const ScheduleEntry &entry : m_schedule) {
+        const double t = entry.time.hour() * 60.0 + entry.time.minute();
+        double eff = t;
+        const QString &anchor = entry.anchor;
+        if (anchor == QLatin1String("sunrise")) {
+            eff = sunrise;
+        } else if (anchor == QLatin1String("sunset")) {
+            eff = sunset;
+        } else if (anchor == QLatin1String("noon")) {
+            eff = noon;
+        } else if (hasSunrise && hasSunset) {
+            if (t < refSr) {
+                eff = mapTime(t + 1440.0, refSs, refSr + 1440.0, sunset - 1440.0, sunrise);
+            } else if (t < refNoon) {
+                eff = mapTime(t, refSr, refNoon, sunrise, noon);
+            } else if (t < refSs) {
+                eff = mapTime(t, refNoon, refSs, noon, sunset);
+            } else {
+                eff = mapTime(t, refSs, refSr + 1440.0, sunset, sunrise + 1440.0);
+            }
+            eff = std::fmod(std::fmod(eff, 1440.0) + 1440.0, 1440.0);
+        } else if (hasSunrise) {
+            eff = std::fmod(t + (sunrise - refSr) + 1440.0 * 4, 1440.0);
+        } else if (hasSunset) {
+            eff = std::fmod(t + (sunset - refSs) + 1440.0 * 4, 1440.0);
+        } else if (hasNoon) {
+            eff = std::fmod(t + (noon - refNoon) + 1440.0 * 4, 1440.0);
+        }
+        result.append(eff);
+    }
+    if (active) {
+        *active = -1;
+        if (!result.isEmpty()) {
+            const QTime now = QTime::currentTime();
+            const double nowMin = now.hour() * 60.0 + now.minute();
+            double bestPast = -1.0;
+            double latest = -1.0;
+            int latestIndex = 0;
+            for (int i = 0; i < result.size(); ++i) {
+                const double v = result.at(i);
+                if (v <= nowMin && v > bestPast) {
+                    bestPast = v;
+                    *active = i;
+                }
+                if (v > latest) {
+                    latest = v;
+                    latestIndex = i;
+                }
+            }
+            if (*active < 0) {
+                *active = latestIndex;
+            }
+        }
+    }
+    return result;
+}
+
+void ThemePanel::refreshEffectiveTimes()
+{
+    if (!m_sunTimes) {
+        return;
+    }
+    double sunrise = 360.0, noon = 720.0, sunset = 1080.0;
+    computeSolar(sunrise, noon, sunset);
+    const QString sunText = tr("Sunrise %1 · Solar noon %2 · Sunset %3")
+                                .arg(minutesText(sunrise), minutesText(noon), minutesText(sunset));
+    m_sunTimes->setText(sunText);
+    m_sunTimes->setToolTip(sunText);
+    m_sunTimes->setMinimumHeight(m_sunTimes->fontMetrics().lineSpacing() + 6);
+    const QVector<double> times = resolvedSchedule();
+    for (int i = 0; i < m_schedule.size() && i < times.size(); ++i) {
+        if (m_schedule[i].effective) {
+            m_schedule[i].effective->setText(tr("Effective: %1").arg(minutesText(times.at(i))));
+        }
+    }
+}
+
+QString ThemePanel::minutesText(double minutes)
+{
+    int value = int(std::lround(minutes)) % (24 * 60);
+    if (value < 0) {
+        value += 24 * 60;
+    }
+    return QStringLiteral("%1:%2").arg(value / 60, 2, 10, QLatin1Char('0')).arg(value % 60, 2, 10, QLatin1Char('0'));
+}
+
+QColor ThemePanel::tintColor(const QString &text)
+{
+    return parseTint(text);
+}
+
+QColor ThemePanel::rgbColor(const QString &text)
+{
+    return parseRgbText(text);
 }

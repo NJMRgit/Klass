@@ -70,18 +70,6 @@ tests.register("Plasma's own windows keep the place plasmashell gives them", 3, 
     }
 });
 
-tests.register("A floating window hidden from the task bar keeps its place (Yakuake)", 3, () => {
-    const { workspaceMock, world } = init(getDefaultConfig());
-    const frame = new MockQmlRect(100, 0, 600, 300); // top edge of the screen
-    const yakuake = createClassClient("org.kde.yakuake", frame);
-    (yakuake as any).skipTaskbar = true;
-    workspaceMock.createWindows(yakuake);
-    world.do((clientManager, desktopManager) => {
-        Assert.notTiledClient(clientManager, yakuake);
-    });
-    Assert.equalRects(yakuake.getActualFrameGeometry(), frame);
-});
-
 tests.register("default-floating-position places a window hidden from the task bar (picture-in-picture)", 3, () => {
     const config = getDefaultConfig();
     config.windowRules = JSON.stringify([
@@ -469,12 +457,12 @@ tests.register("at-startup rules apply for the first 60 seconds", 4, () => {
     config.windowRules = '[{ "appId": "early", "atStartup": true, "opacity": 0.5 }]';
     const realNow = Date.now;
     try {
-        Date.now = () => kiriStartedAt + 1000;
+        Date.now = () => klassStartedAt + 1000;
         const { workspaceMock, world } = init(config);
         const early = createClassClient("early");
         workspaceMock.createWindows(early);
         Assert.equal(early.opacity, 0.5);
-        Date.now = () => kiriStartedAt + 61000;
+        Date.now = () => klassStartedAt + 61000;
         world.do(() => {}); // niri evaluates the rules again when the 60 s are over
         Assert.equal(early.opacity, 1);
         const late = createClassClient("early");

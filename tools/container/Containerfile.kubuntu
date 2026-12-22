@@ -1,5 +1,5 @@
 # Kubuntu 26.04 LTS (KWin 6.6) build and install-test image:
-#   podman build -t localhost/kiri-kubuntu:26.04 -f tools/container/Containerfile.kubuntu tools/container
+#   podman build -t localhost/klass-kubuntu:26.04 -f tools/container/Containerfile.kubuntu tools/container
 FROM docker.io/library/ubuntu:26.04
 ENV LANG=C.UTF-8
 ENV DEBIAN_FRONTEND=noninteractive
@@ -18,9 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libxcb-shape0-d
 RUN setcap -r /usr/bin/kwin_wayland && rm -f /usr/bin/man && dpkg-divert --remove --rename /usr/bin/man && rm -f /etc/dpkg/dpkg.cfg.d/excludes
 # what KWin's own effects (overview needs milou) and the window decoration load
 RUN apt-get update && apt-get install -y --no-install-recommends breeze milou qml6-module-org-kde-ksvg qml6-module-org-kde-kquickcontrolsaddons qml6-module-org-kde-kwindowsystem && rm -rf /var/lib/apt/lists/*
-# the QML modules Kiri's script imports (org.kde.plasma.workspace.dbus, org.kde.notification, org.kde.plasma.*) and the windows the install test opens
+# the QML modules Klass's script imports (org.kde.plasma.workspace.dbus, org.kde.notification, org.kde.plasma.*) and the windows the install test opens
 RUN apt-get update && apt-get install -y --no-install-recommends plasma-workspace konsole qml6-module-org-kde-notifications && rm -rf /var/lib/apt/lists/*
-# the global shortcut service the Kiri script registers its shortcuts with
+# the global shortcut service the Klass script registers its shortcuts with
 RUN apt-get update && apt-get install -y --no-install-recommends kglobalacceld && rm -rf /var/lib/apt/lists/*
 # without the activity service a window has no activity and the script cannot tile it
 RUN apt-get update && apt-get install -y --no-install-recommends kactivitymanagerd && rm -rf /var/lib/apt/lists/*

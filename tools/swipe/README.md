@@ -12,10 +12,10 @@ workspace position after every event, where it settles, and the release spring s
   libinput's touchpad acceleration forward (what KWin hands to the effects), the effects' Unaccelerate, and the
   workspace gesture. `--accel-only` writes the traces as KWin delivers them, `--events` after the effect undid it.
 - The TypeScript side runs `SWIPE_TRACES=<dir> SWIPE_OUT=<dir> ./run-ts.sh ./src/tests "Gesture swipe: dump"`.
-- `cmp.py REF_DIR KIRI_DIR` lists the differences, `plot.py` draws niri against Kiri per trace (matplotlib),
-  `make_fixtures.py` makes `src/tests/fixtures/swipe/*.json` (the mock test "Gesture swipe: Kiri matches niri").
+- `cmp.py REF_DIR KLASS_DIR` lists the differences, `plot.py` draws niri against Klass per trace (matplotlib),
+  `make_fixtures.py` makes `src/tests/fixtures/swipe/*.json` (the mock test "Gesture swipe: Klass matches niri").
 
-Not here: real libinput recordings (none were available), the real-KWin replay (kiri_gesturesim with a `replay`
+Not here: real libinput recordings (none were available), the real-KWin replay (klass_gesturesim with a `replay`
 method that injects the events with their timestamps).
 
 Run `cpp_swipe --check [--flat] [--speed S] TRACES`: flat at speed 0 and -0.5 must be exact, adaptive at 0.3 within the tolerance printed.

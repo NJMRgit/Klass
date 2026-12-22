@@ -487,7 +487,7 @@ tests.register("Overview: no cursor warps and no focus follows mouse while it is
         qtMock.fireShortcut("overview");
         Assert.assert(base.overviewPolling, { message: "the overview is up" });
 
-        // a drop makes Kiri focus the window: the pointer stays where it is
+        // a drop makes Klass focus the window: the pointer stays where it is
         const before = new MockQmlPoint(workspaceMock.cursorPos.x, workspaceMock.cursorPos.y);
         qtMock.fireShortcut("focus-right");
         Assert.equal(workspaceMock.activeWindow, b);

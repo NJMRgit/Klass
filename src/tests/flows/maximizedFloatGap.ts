@@ -1,14 +1,14 @@
 // owner: with alwaysCenterSingleColumn, floating the neighbour of a maximized window left a gap at the screen edge
-for (const kiriMax of [true, false]) {
+for (const klassMax of [true, false]) {
     for (const floatRight of [true, false]) {
-        tests.register(`Maximized lone column stays on the edges after its neighbour floats (kiri ${kiriMax}, right ${floatRight})`, 5, () => {
+        tests.register(`Maximized lone column stays on the edges after its neighbour floats (klass ${klassMax}, right ${floatRight})`, 5, () => {
             const config = getDefaultConfig();
             config.alwaysCenterSingleColumn = true;
             config.tileMaximized = true;
             const { qtMock, workspaceMock } = init(config);
             const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
             workspaceMock.activeWindow = a;
-            if (kiriMax) {
+            if (klassMax) {
                 qtMock.fireShortcut("column-width-maximize");
             } else {
                 a.setMaximize(true, true);

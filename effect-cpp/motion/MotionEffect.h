@@ -1,5 +1,5 @@
 /*
-    Kiri motion: niri's window animations for KWin. Windows that Kiri moves and resizes follow niri's
+    Klass motion: niri's window animations for KWin. Windows that Klass moves and resizes follow niri's
     window-movement / window-resize springs, new windows open and closing windows close with niri's
     window-open / window-close animations, and a resized window's live contents scale with it on the
     resize spring (no old-picture cross-fade snapshot, which showed double-image ghosting).
@@ -29,7 +29,7 @@
 #include <QStringList>
 #include <QList>
 
-namespace KiriMotion
+namespace KlassMotion
 {
 
 struct WindowState
@@ -57,8 +57,8 @@ struct WindowState
 
     // open (150 ms ease-out-expo) and close (150 ms ease-out-quad)
     double openStart = -1;
-    bool openHold = false; // a new window is not painted until Kiri has placed it
-    bool openAsked = false; // Kiri asked for a geometry while it was held
+    bool openHold = false; // a new window is not painted until Klass has placed it
+    bool openAsked = false; // Klass asked for a geometry while it was held
     bool lateCommit = false; // the hold ran out before the client committed that geometry: its arrival is the placement, not a move
     bool openFadeOnly = false; // an overlay set to fade only: open with opacity, no scale
     bool openDeferred = false; // an overlay added under the overview: held until the overview hands the screen back
@@ -86,16 +86,16 @@ public:
     static bool supported();
 
     void reconfigure(ReconfigureFlags flags) override;
-    void prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL) override;
-    void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KIRI_PT_DECL) override;
-    KIRI_PAINT_RET paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
+    void prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL) override;
+    void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL) override;
+    KLASS_PAINT_RET paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     void postPaintScreen() override;
     // KWin's cross-fade paints the new window whole and the old picture over it, which for a translucent window adds up to
     // far more cover than the window has (dark, nearly opaque, the text twice); here the two layers are weighted so that
     // their cover stays the window's own
-    KIRI_PAINT_RET drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
+    KLASS_PAINT_RET drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
 
-    // The gesture preview of window-close (kiri_swipe drives these through effects->property("kiriMotionObject")): the active
+    // The gesture preview of window-close (klass_swipe drives these through effects->property("klassMotionObject")): the active
     // window follows niri's close animation scrubbed by `v` (0 = open, 1 = closed; scale (1 - v) / 5 + 0.8, opacity 1 - v).
     // On release a commit runs a spring on to 1 and, when the window really closes (onClosed), that very spring goes on as the
     // close animation (same value, same velocity: no restart). A cancel, or a window that does not close in time, springs
@@ -153,7 +153,7 @@ private:
     bool m_screencastPass = false; // the pass being painted is a screencast's, not the output's
     bool m_capturing = false;
     double m_speed = 1;
-    KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-kiri])
+    KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-klass])
     KWin::EffectWindow *m_resizedWindow = nullptr; // the window the user is resizing (or was, until windowDeleted)
     double m_userResizeEnd = -1; // when the last interactive resize ended
     bool resizeSettling(double t) const;
@@ -173,8 +173,8 @@ private:
     };
     Preview m_preview;
     // the clock of what the fingers drive (a gesture's preview and the close that goes on from it): the same with the animations on or off
-    // a gesture ended a moment ago: the windows' moves it causes belong to it (kiri_swipe sets kiriGestureUntil, in ms since the epoch)
-    static bool gestureRelayout() { return KWin::effects->property("kiriGestureUntil").toLongLong() > QDateTime::currentMSecsSinceEpoch(); }
+    // a gesture ended a moment ago: the windows' moves it causes belong to it (klass_swipe sets klassGestureUntil, in ms since the epoch)
+    static bool gestureRelayout() { return KWin::effects->property("klassGestureUntil").toLongLong() > QDateTime::currentMSecsSinceEpoch(); }
     static double gestureSpeed() { return NiriAnim::clockSpeed(NiriAnim::gestureTimeFactor()); }
     double previewValue(double t) const;
     double previewVelocity(double t) const;
@@ -187,4 +187,4 @@ private:
     bool inFamily(KWin::EffectWindow *w) const { return m_preview.state != PreviewState::Off && m_preview.family.contains(w); }
 };
 
-} // namespace KiriMotion
+} // namespace KlassMotion

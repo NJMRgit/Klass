@@ -1,11 +1,11 @@
-# Kiri stress harness
+# Klass stress harness
 
-Drives a real nested KWin (virtual output) with Kiri and the compiled effects, in the podman container with the KDE stack.
+Drives a real nested KWin (virtual output) with Klass and the compiled effects, in the podman container with the KDE stack.
 Real key and pointer events (the `kwin_fake_input` protocol, `inp`), real client windows (`qml6 win.qml`, each paints a
 circle of its own colour), and after every scenario:
 
 - every window exists once, is on the expected desktop, has a sane geometry and opacity, tiled windows do not overlap;
-- the focused window is visible and on the current desktop; no Kiri effect is still active (overview closed);
+- the focused window is visible and on the current desktop; no Klass effect is still active (overview closed);
 - KWin is alive and the log has no script errors or `TRACE other-desktop window painted` lines;
 - the screen (ScreenShot2) shows each uncovered window's colour at its centre;
 - the visual pass: ScreenShot2 frames captured during and after each key burst (14 to 27 fps here) are checked for black

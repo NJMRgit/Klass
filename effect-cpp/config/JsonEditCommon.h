@@ -41,17 +41,17 @@
 #include <cmath>
 #include <functional>
 
-#include "KiriColor.h"
+#include "KlassColor.h"
 #include "ListEditorCommon.h"
 #include <memory>
 #include <vector>
 
-namespace KiriJsonEdit
+namespace KlassJsonEdit
 {
 
 inline QString tr(const char *text)
 {
-    return QCoreApplication::translate("KiriJsonEdit", text);
+    return QCoreApplication::translate("KlassJsonEdit", text);
 }
 
 enum class Kind { Bool, Int, Double, String, Color, Enum, Object };
@@ -244,11 +244,11 @@ struct Editor
 class ObjectRows;
 Editor makeEditor(const Field &f, const QJsonValue &v, const std::function<void()> &changed);
 
-// a colour value as the effects read it (KiriColor::parse) for the swatch; invalid when it does not parse
+// a colour value as the effects read it (KlassColor::parse) for the swatch; invalid when it does not parse
 inline QColor parseColor(const QString &text)
 {
-    [[maybe_unused]] static const bool paletteLoaded = (KiriColor::reload(), true);
-    return KiriColor::parseOr(text, QColor());
+    [[maybe_unused]] static const bool paletteLoaded = (KlassColor::reload(), true);
+    return KlassColor::parseOr(text, QColor());
 }
 
 // a JSON object as rows: a key combo, the editor of its value type, a remove button. Keys outside the schema, and values
@@ -390,7 +390,7 @@ private:
         const QString json = compactJson(v);
         auto *label = new QLabel(tr("kept: %1 = %2").arg(key, json));
         label->setTextFormat(Qt::PlainText);
-        label->setToolTip(tr("Kiri does not edit this value here; it stays as it is"));
+        label->setToolTip(tr("Klass does not edit this value here; it stays as it is"));
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         label->setEnabled(false);
         auto *rm = toolButton("list-remove", QStringLiteral("-"), tr("Remove"));
@@ -702,7 +702,7 @@ public:
         auto *bar = new QHBoxLayout;
         bar->addWidget(m_add);
         bar->addStretch();
-        m_textButton = KiriListEditor::makeEditAsTextButton(text, outer, outer->indexOf(m_cardsHolder), {m_warning, m_cardsHolder, m_add}, false, {},
+        m_textButton = KlassListEditor::makeEditAsTextButton(text, outer, outer->indexOf(m_cardsHolder), {m_warning, m_cardsHolder, m_add}, false, {},
                                                             [this](bool on) {
                                                                 if (!on) {
                                                                     load(); // the cards of what was typed
@@ -974,4 +974,4 @@ inline Schema layoutSchema(QWidget *anyWidgetOfThePage)
     return schema;
 }
 
-} // namespace KiriJsonEdit
+} // namespace KlassJsonEdit

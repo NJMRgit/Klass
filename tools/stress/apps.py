@@ -71,9 +71,9 @@ def cmd(js):
 def show(inv, geos, t0=None):
     if not inv: print('   no inventory'); return
     a = inv['area']
-    print('   area %s cur=%s all=%s' % (a, inv['cur'], [(w['cap'][:12], w['cls'][:8], w['normal'], w['special']) for w in inv['win'] if not w['cap'].startswith('kiri-ring')]))
+    print('   area %s cur=%s all=%s' % (a, inv['cur'], [(w['cap'][:12], w['cls'][:8], w['normal'], w['special']) for w in inv['win'] if not w['cap'].startswith('klass-ring')]))
     for w in inv['win']:
-        if w['cls'] in ('plasmashell', 'krunner') or w['dock'] or w['cap'].startswith('kiri-ring') or (w['special'] and not w['normal']): continue
+        if w['cls'] in ('plasmashell', 'krunner') or w['dock'] or w['cap'].startswith('klass-ring') or (w['special'] and not w['normal']): continue
         n = sum(1 for g in geos if g[1] == w['cap'])
         print('   %-26s %-20s %5d,%-5d %4dx%-4d n=%d d=%d sp=%d fs=%d min=%d tf=%d ka=%d act=%d dk=%s' % (
             w['cap'][:26], w['cls'][:20], w['x'], w['y'], w['w'], w['h'], w['normal'], w['dialog'], w['special'], w['fs'], w['min'], w['tf'], w['ka'], w['act'], w['dk']) + '  geo-changes=%d' % n)
@@ -95,7 +95,7 @@ def survey(name):
         show(last_inv(lines) or inv_cache.get('i'), geos)
         if last_inv(lines): inv_cache['i'] = last_inv(lines)
     if os.environ.get('FSCYCLE', '1') == '1':
-        cur = '(w => w.caption.indexOf("base") !== 0 && w.caption.indexOf("kiri-") !== 0 && w.normalWindow && w.resourceClass !== "plasmashell")'
+        cur = '(w => w.caption.indexOf("base") !== 0 && w.caption.indexOf("klass-") !== 0 && w.normalWindow && w.resourceClass !== "plasmashell")'
         sel = 'workspace.windows.filter(%s).pop()' % cur
         for label, js in (('fullscreen on', 'const w = %s; if (w) { workspace.activeWindow = w; w.fullScreen = true; }' % sel),
                           ('fullscreen off', 'const w = %s; if (w) { w.fullScreen = false; }' % sel),
@@ -109,7 +109,7 @@ def survey(name):
             print('  -- %s' % label)
             show(last_inv(lines) or inv_cache.get('i'), geos)
             if last_inv(lines): inv_cache['i'] = last_inv(lines)
-    errs = [l for l in lines if re.search(r'TypeError|ReferenceError|Kiri: Error|Uncaught|STCMDERR', l)]
+    errs = [l for l in lines if re.search(r'TypeError|ReferenceError|Klass: Error|Uncaught|STCMDERR', l)]
     for l in errs[:5]: print('  ERR', l[:200])
     p.terminate()
     try: p.wait(5)

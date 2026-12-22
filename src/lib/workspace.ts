@@ -2,10 +2,10 @@
 // inside the neighbour: KWin then says the window is on the neighbour. Two things follow, and are corrected here.
 let fixingActivation = false;
 
-// Kiri switched output O and KWin hands the focus to a parked window of another output's strip: O's own last focused window
+// Klass switched output O and KWin hands the focus to a parked window of another output's strip: O's own last focused window
 // gets it instead, or nothing, with O staying the focused output. True when the activation was handled here.
 function refocusOwnWindow(world: World, kwinClient: KwinClient) {
-    const switchedName = kiriSwitchOutput;
+    const switchedName = klassSwitchOutput;
     if (switchedName === null || fixingActivation || !world.isPerScreenDesktops()) {
         return false;
     }
@@ -61,7 +61,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     const manager = new SignalManager();
 
     manager.connect(Workspace.windowAdded, (kwinClient: KwinClient) => {
-        if (Clients.isKiriSettings(kwinClient)) {
+        if (Clients.isKlassSettings(kwinClient)) {
             world.onSettingsWindowAdded();
         }
         world.do((clientManager, desktopManager) => {
@@ -89,7 +89,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
         if (kwinClient === null) {
             focusPasser.activate();
         } else {
-            // taken before Kiri scrolls the window: only while KWin thinks it is on the output it just switched
+            // taken before Klass scrolls the window: only while KWin thinks it is on the output it just switched
             const switched = kwinSwitch !== null && kwinClient.output?.name === kwinSwitch.output.name ? kwinSwitch : null;
             kwinSwitch = null;
             if (refocusOwnWindow(world, kwinClient)) {

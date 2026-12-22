@@ -1,5 +1,5 @@
 /*
-    Kiri desktop switch: a vertical desktop switching animation that follows the touchpad swipe 1:1,
+    Klass desktop switch: a vertical desktop switching animation that follows the touchpad swipe 1:1,
     settles fast when the fingers lift, and never blocks: a new swipe or switch retargets from where the
     desktops are on screen right now.
 
@@ -7,7 +7,7 @@
     SPDX-FileCopyrightText: 2007 Lubos Lunak <l.lunak@kde.org>
     SPDX-FileCopyrightText: 2008 Lucas Murray <lmurray@undefinedfire.com>
     SPDX-FileCopyrightText: 2018 Vlad Zahorodnii <vlad.zahorodnii@kde.org>
-    Changes for Kiri: no config, no gaps, a stiffer critically damped spring, gestures that continue from the
+    Changes for Klass: no config, no gaps, a stiffer critically damped spring, gestures that continue from the
     animation in progress, and a debug D-Bus interface. License: GPL-3.0-or-later (GPL-2.0-or-later upstream).
 */
 
@@ -23,7 +23,7 @@
 
 // KConfigSkeleton
 
-#include "KiriDBus.h"
+#include "KlassDBus.h"
 #include <QDBusConnection>
 #include <QDynamicPropertyChangeEvent>
 #include <QTimer>
@@ -36,7 +36,7 @@
 #include <chrono>
 #include <cmath>
 
-Q_LOGGING_CATEGORY(KIRI_SWITCH, "kiri.switch", QtWarningMsg)
+Q_LOGGING_CATEGORY(KLASS_SWITCH, "klass.switch", QtWarningMsg)
 
 // niri never wraps around: with KWin's wrap setting the rubber band would show the first desktop below the last
 static bool rollOverDesktops()
@@ -56,10 +56,10 @@ DesktopSwitchScreen::DesktopSwitchScreen(DesktopSwitchEffect *parent, LogicalOut
 DesktopSwitchEffect::DesktopSwitchEffect()
 {
     reconfigure(ReconfigureAll);
-    KiriDBus::registerObject(QStringLiteral("/KiriDesktopSwitch"), this);
+    KlassDBus::registerObject(QStringLiteral("/KlassDesktopSwitch"), this);
     input()->installInputEventSpy(this);
 
-#ifdef KIRI_KWIN_66
+#ifdef KLASS_KWIN_66
     // 6.6 switches every screen at once and does not say which screen
     connect(effects, &EffectsHandler::desktopChanged, this, [this](VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with) {
         for (LogicalOutput *screen : effects->screens()) {
@@ -91,7 +91,7 @@ DesktopSwitchEffect::DesktopSwitchEffect()
     connect(effects, &EffectsHandler::desktopGridSizeChanged, this, [this](const QSize &) {
         for (auto it = m_slideEffectScreens.begin(); it != m_slideEffectScreens.end(); ++it) {
             if (it.value().isActive()) {
-                it.value().desktopLayoutChanged(kiriCurrentDesktop(it.key()));
+                it.value().desktopLayoutChanged(klassCurrentDesktop(it.key()));
             }
         }
     });
@@ -115,7 +115,7 @@ DesktopSwitchEffect::DesktopSwitchEffect()
 DesktopSwitchEffect::~DesktopSwitchEffect()
 {
     input()->uninstallInputEventSpy(this);
-    KiriDBus::unregisterObject(QStringLiteral("/KiriDesktopSwitch"), this);
+    KlassDBus::unregisterObject(QStringLiteral("/KlassDesktopSwitch"), this);
     finishedSwitching();
 }
 
@@ -157,18 +157,18 @@ inline Region buildClipRegion(const QPoint &pos, int w, int h)
     return r;
 }
 
-void DesktopSwitchEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
+void DesktopSwitchEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     if (data.screen) {
         if (DesktopSwitchScreen *slideScreen = getDesktopSwitchScreen(data.screen)) {
-            slideScreen->prePaintScreen(data KIRI_PT_ARG);
+            slideScreen->prePaintScreen(data KLASS_PT_ARG);
         }
     }
 
-    effects->prePaintScreen(data KIRI_PT_ARG);
+    effects->prePaintScreen(data KLASS_PT_ARG);
 }
 
-void DesktopSwitchScreen::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
+void DesktopSwitchScreen::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     if (m_state == State::Inactive) {
         return;
@@ -182,7 +182,7 @@ void DesktopSwitchScreen::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
         Q_UNREACHABLE();
 
     case State::ActiveAnimation: {
-        const std::chrono::nanoseconds timeDelta = KIRI_TICK(m_clock, data);
+        const std::chrono::nanoseconds timeDelta = KLASS_TICK(m_clock, data);
 
         m_animElapsed += timeDelta.count() / 1e9;
         m_paintCtx.position = visualPosition();
@@ -224,7 +224,7 @@ void DesktopSwitchScreen::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
     data.mask |= Effect::PAINT_SCREEN_TRANSFORMED;
 }
 
-KIRI_PAINT_RET DesktopSwitchEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+KLASS_PAINT_RET DesktopSwitchEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
 {
     if (DesktopSwitchScreen *slideScreen = getDesktopSwitchScreen(screen)) {
         slideScreen->paintScreen();
@@ -287,13 +287,13 @@ bool DesktopSwitchScreen::willBePainted(const EffectWindow *w) const
     return false;
 }
 
-void DesktopSwitchEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL)
+void DesktopSwitchEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL)
 {
     data.setTransformed();
-    effects->prePaintWindow(view, w, data KIRI_PT_ARG);
+    effects->prePaintWindow(view, w, data KLASS_PT_ARG);
 }
 
-KIRI_PAINT_RET DesktopSwitchEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data)
+KLASS_PAINT_RET DesktopSwitchEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data)
 {
     if (DesktopSwitchScreen *slideScreen = getDesktopSwitchScreen(w->screen())) {
         return slideScreen->paintWindow(renderTarget, viewport, w, mask, deviceGeometry, data);
@@ -302,10 +302,10 @@ KIRI_PAINT_RET DesktopSwitchEffect::paintWindow(const RenderTarget &renderTarget
     }
 }
 
-KIRI_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data)
+KLASS_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data)
 {
     bool carried = false;
-    if (QObject *swipe = effects->property("kiriSwipeObject").value<QObject *>()) {
+    if (QObject *swipe = effects->property("klassSwipeObject").value<QObject *>()) {
         // a window the fingers carry (touchpad window drag) stays under them: it is not slid with the desktops
         QMetaObject::invokeMethod(swipe, "carries", Qt::DirectConnection, Q_RETURN_ARG(bool, carried), Q_ARG(QObject *, w));
     }
@@ -315,7 +315,7 @@ KIRI_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget
     }
 
     if (!willBePainted(w)) {
-        KIRI_RET(true);
+        KLASS_RET(true);
     }
 
     if (!isTranslated(w)) {
@@ -357,19 +357,19 @@ KIRI_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget
             const Rect screenArea = screen->geometry();
             const Rect logicalDamage = screenArea.translated(drawTranslation).intersected(screenArea);
 
-            if (!KIRI_CALL(effects->paintWindow(
+            if (!KLASS_CALL(effects->paintWindow(
                     renderTarget, viewport, w, mask,
                     // Only paint the region that intersects the current screen and desktop.
                     deviceGeometry.intersected(viewport.mapToDeviceCoordinatesAligned(logicalDamage)),
                     data))) {
-                KIRI_RET(false);
+                KLASS_RET(false);
             }
 
             // Undo the translation for the next screen. I know, it hurts me too.
             data += QPoint(-drawTranslation.x(), -drawTranslation.y());
         }
     }
-    KIRI_RET(true);
+    KLASS_RET(true);
 }
 
 void DesktopSwitchEffect::postPaintScreen()
@@ -477,7 +477,7 @@ QPointF DesktopSwitchScreen::visualPosition() const
     case State::ActiveGesture:
         return m_gesturePos;
     default:
-        return QPointF(effects->desktopGridCoords(kiriCurrentDesktop(m_screen)));
+        return QPointF(effects->desktopGridCoords(klassCurrentDesktop(m_screen)));
     }
 }
 
@@ -505,7 +505,7 @@ void DesktopSwitchScreen::prepareSwitching()
 bool DesktopSwitchEffect::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == effects && event->type() == QEvent::DynamicPropertyChange
-        && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "kiriOverviewOpening" && effects->property("kiriOverviewOpening").toBool() && isActive()) {
+        && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "klassOverviewOpening" && effects->property("klassOverviewOpening").toBool() && isActive()) {
         // the first animating screen, and (per-screen desktops) every one by output name
         QVariantMap visuals;
         bool first = true;
@@ -514,13 +514,13 @@ bool DesktopSwitchEffect::eventFilter(QObject *watched, QEvent *event)
                 const QPointF p = screen.visualPosition();
                 const double index = p.y() * effects->desktopGridWidth() + p.x();
                 if (first) {
-                    effects->setProperty("kiriSwitchVisual", index);
+                    effects->setProperty("klassSwitchVisual", index);
                     first = false;
                 }
                 visuals.insert(screen.output()->name(), index);
             }
         }
-        effects->setProperty("kiriSwitchVisuals", visuals);
+        effects->setProperty("klassSwitchVisuals", visuals);
         finishedSwitching(true);
         effects->addRepaintFull();
     }
@@ -724,7 +724,7 @@ void DesktopSwitchScreen::desktopChanging(VirtualDesktop *old, QPointF desktopOf
 void DesktopSwitchEffect::debugGesture(double x, double y)
 {
     LogicalOutput *output = effects->activeScreen();
-    desktopChanging(kiriCurrentDesktop(output), QPointF(x, y), nullptr, output);
+    desktopChanging(klassCurrentDesktop(output), QPointF(x, y), nullptr, output);
 }
 
 void DesktopSwitchEffect::debugRelease()
@@ -763,7 +763,7 @@ void DesktopSwitchScreen::desktopChangingCancelled()
 {
     // only a gesture of ours can be cancelled: KWin sends the cancel at the end of every desktop swipe, also those it ignored
     if (m_state == State::ActiveGesture) {
-        startAnimation(m_gesturePos, QPointF(), kiriCurrentDesktop(m_screen), nullptr, true);
+        startAnimation(m_gesturePos, QPointF(), klassCurrentDesktop(m_screen), nullptr, true);
     }
 }
 
@@ -912,7 +912,7 @@ void DesktopSwitchScreen::niriGesture(double row)
     }
     m_state = State::ActiveGesture;
     m_movingWindow = nullptr;
-    m_gesturePos = QPointF(effects->desktopGridCoords(kiriCurrentDesktop(m_screen)).x(), row);
+    m_gesturePos = QPointF(effects->desktopGridCoords(klassCurrentDesktop(m_screen)).x(), row);
     effects->addRepaint(m_screen->geometry());
 }
 
@@ -925,7 +925,7 @@ void DesktopSwitchScreen::startNiriAnimation(double fromRow, int toRow, double v
     const double factor = NiriAnim::gestureTimeFactor();
     m_animGesture = true;
     const NiriAnim::Spec &spec = NiriAnim::config().workspaceSwitch;
-    const double x = effects->desktopGridCoords(kiriCurrentDesktop(m_screen)).x();
+    const double x = effects->desktopGridCoords(klassCurrentDesktop(m_screen)).x();
     m_animX = NiriAnim::Anim::off(x, x);
     m_animY = factor <= 0 || fromRow == toRow ? NiriAnim::Anim::off(toRow, toRow) : spec.make(fromRow, toRow, velocity, factor);
     m_animElapsed = 0.0;
@@ -945,7 +945,7 @@ void DesktopSwitchEffect::swipeGestureBegin(PointerSwipeGestureBeginEvent *event
     }
     m_swipeCumulative = QPointF();
     m_swipePointer = false;
-    if (KiriGestures::swallowsGesture(event->fingerCount)) {
+    if (KlassGestures::swallowsGesture(event->fingerCount)) {
         m_swipePhase = SwipePhase::Idle; // the rest of a touch that just ended a gesture of ours
         return;
     }
@@ -953,7 +953,7 @@ void DesktopSwitchEffect::swipeGestureBegin(PointerSwipeGestureBeginEvent *event
     m_swipeNatural = config.natural;
     const bool column = effects->desktopGridWidth() == 1 && effects->desktopGridHeight() > 1;
     // no bind (the gestureBinds setting, or switched off): the gesture is left to KWin and other tools
-    const bool wanted = KiriGestures::hasKind(NiriAnim::gestures().binds, event->fingerCount, KiriGestures::Kind::DesktopSwitch);
+    const bool wanted = KlassGestures::hasKind(NiriAnim::gestures().binds, event->fingerCount, KlassGestures::Kind::DesktopSwitch);
     m_swipeFingers = event->fingerCount;
     m_swipePhase = (column && wanted) ? SwipePhase::Pending : SwipePhase::Idle;
 }
@@ -976,17 +976,17 @@ void DesktopSwitchEffect::swipeGestureUpdate(PointerSwipeGestureUpdateEvent *eve
             return;
         }
         // a bind of this direction that is not the desktop switch (with the modifiers held, "Meta+3+SwipeUp=focus-up") takes
-        // the swipe instead, and so does nothing when the desktop switch wants modifiers that are not held; kiri_swipe leaves the modifiers of this swipe in this property
-        const KiriGestures::Bind *taken = KiriGestures::find(NiriAnim::gestures().binds, m_swipeFingers,
-                                                             Qt::KeyboardModifiers(QCoreApplication::instance()->property("kiriGestureMods").toInt()), false, m_swipeCumulative.y() > 0);
-        if (!taken || taken->kind != KiriGestures::Kind::DesktopSwitch) {
+        // the swipe instead, and so does nothing when the desktop switch wants modifiers that are not held; klass_swipe leaves the modifiers of this swipe in this property
+        const KlassGestures::Bind *taken = KlassGestures::find(NiriAnim::gestures().binds, m_swipeFingers,
+                                                             Qt::KeyboardModifiers(QCoreApplication::instance()->property("klassGestureMods").toInt()), false, m_swipeCumulative.y() > 0);
+        if (!taken || taken->kind != KlassGestures::Kind::DesktopSwitch) {
             m_swipePhase = SwipePhase::Other;
             return;
         }
         m_swipePhase = SwipePhase::Vertical;
         m_swipeOutput = PerScreen::gestureOutput();
         LogicalOutput *output = m_swipeOutput;
-        const int row = effects->desktopGridCoords(kiriCurrentDesktop(output)).y();
+        const int row = effects->desktopGridCoords(klassCurrentDesktop(output)).y();
         double current = row;
         if (DesktopSwitchScreen *screen = getDesktopSwitchScreen(output); screen && screen->isActive()) {
             current = screen->visualPosition().y();
@@ -1043,7 +1043,7 @@ void DesktopSwitchEffect::pointerMotion(PointerMotionEvent *event)
         m_swipePhase = SwipePhase::Vertical;
         m_swipeOutput = PerScreen::gestureOutput();
         LogicalOutput *output = m_swipeOutput;
-        const int row = effects->desktopGridCoords(kiriCurrentDesktop(output)).y();
+        const int row = effects->desktopGridCoords(klassCurrentDesktop(output)).y();
         double current = row;
         if (DesktopSwitchScreen *screen = getDesktopSwitchScreen(output); screen && screen->isActive()) {
             current = screen->visualPosition().y();
@@ -1095,9 +1095,9 @@ void DesktopSwitchEffect::swipeFinish(std::chrono::microseconds time)
         m_swipePhase = SwipePhase::Idle;
         return;
     }
-    KiriGestures::markGestureEnd(m_swipeFingers);
+    KlassGestures::markGestureEnd(m_swipeFingers);
     m_swipeRelease = m_swipeGesture.end(time.count() / 1000.0);
-    qCDebug(KIRI_SWITCH) << "swipe end: niri picks row" << m_swipeRelease.target << "from" << m_swipeRelease.from << "current desktop" << effects->desktopGridCoords(kiriCurrentDesktop(m_swipeOutput.data())).y();
+    qCDebug(KLASS_SWITCH) << "swipe end: niri picks row" << m_swipeRelease.target << "from" << m_swipeRelease.from << "current desktop" << effects->desktopGridCoords(klassCurrentDesktop(m_swipeOutput.data())).y();
     m_swipeReleasePending = true;
     // KWin's own release handling runs after the spies; the desktop niri picks is then put right, animating from where the desktops are now
     QTimer::singleShot(60, this, &DesktopSwitchEffect::swipeApplyRelease);
@@ -1113,9 +1113,9 @@ void DesktopSwitchEffect::swipeApplyRelease()
     const auto release = m_swipeRelease;
     LogicalOutput *output = m_swipeOutput ? m_swipeOutput.data() : effects->activeScreen();
     VirtualDesktop *target = effects->desktopAtCoords(QPoint(0, release.target));
-    qCDebug(KIRI_SWITCH) << "apply release: target row" << release.target << "current row" << effects->desktopGridCoords(kiriCurrentDesktop(output)).y();
-    if (target && kiriCurrentDesktop(output) != target) {
-        kiriSetCurrentDesktop(target, output);
+    qCDebug(KLASS_SWITCH) << "apply release: target row" << release.target << "current row" << effects->desktopGridCoords(klassCurrentDesktop(output)).y();
+    if (target && klassCurrentDesktop(output) != target) {
+        klassSetCurrentDesktop(target, output);
     }
     if (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this) {
         return;

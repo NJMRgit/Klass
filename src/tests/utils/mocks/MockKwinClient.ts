@@ -51,7 +51,7 @@ class MockKwinClient {
     public pid = 1;
     // like KWin's X11 modal dialogs: activating this window activates that one instead (right after the signal for this one)
     public modalDialog: MockKwinClient|null = null;
-    public x11 = true; // Kiri asks the compiled effect; tests answer from here
+    public x11 = true; // Klass asks the compiled effect; tests answer from here
 
     private _maximizedVertically = false;
     private _maximizedHorizontally = false;
@@ -294,7 +294,7 @@ class MockKwinClient {
     }
 
     // for assertions
-    // where the window is seen: a full-screen X11 window that Kiri has parked is painted elsewhere by the compiled effect
+    // where the window is seen: a full-screen X11 window that Klass has parked is painted elsewhere by the compiled effect
     public getActualFrameGeometry() {
         const painted = parkedPositions.get(String(this.internalId));
         if (painted !== undefined) {
@@ -371,7 +371,7 @@ class MockKwinClient {
             this.assignedGeometries.push(new MockQmlRect(frameGeometry.x, frameGeometry.y, frameGeometry.width, frameGeometry.height));
         }
         const commit = this.committing;
-        this.committing = false; // only this assignment is the commit, whatever the signal makes Kiri ask for next waits again
+        this.committing = false; // only this assignment is the commit, whatever the signal makes Klass ask for next waits again
         if (this.slowClient && !commit && (Math.round(frameGeometry.width) !== Math.round(this._frameGeometry.width) || Math.round(frameGeometry.height) !== Math.round(this._frameGeometry.height))) {
             const last = this.requestedGeometries[this.requestedGeometries.length - 1];
             if (last === undefined || !rectEquals(last, frameGeometry)) {

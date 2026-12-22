@@ -1,4 +1,4 @@
-// niri's animations block in all its forms: tools/niri2kiri.py and src/lib/niri/import.ts must read it the same way
+// niri's animations block in all its forms: tools/niri2klass.py and src/lib/niri/import.ts must read it the same way
 animations {
     slowdown 2.5
     workspace-switch {

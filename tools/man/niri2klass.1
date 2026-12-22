@@ -1,0 +1,180 @@
+.TH NIRI2KLASS 1 "2026-11-30" "Klass" "Klass Manual"
+.SH NAME
+niri2klass \- turn a niri config.kdl into Klass's shortcuts and settings
+.SH SYNOPSIS
+.B niri2klass
+.RI [ OPTIONS ]
+.RI [ CONFIG
+.RI [ SHORTCUTSRC ]]
+.br
+.B niri2klass \-\-karousel
+.RI [ OPTIONS ]
+.RI [ SHORTCUTSRC ]
+.br
+.B niri2klass \-\-remove\-spawn
+.br
+.B niri2klass \-\-completion
+.IR bash | zsh | fish
+.SH DESCRIPTION
+.B niri2klass
+reads a niri configuration file and converts what Klass can use: key binds,
+layout, focus ring, border, shadow, window rules, animations and more.
+Without options it prints the
+.B [klass]
+section for
+.I kglobalshortcutsrc
+and writes nothing.
+.B \-\-apply
+writes the result with
+.BR kwriteconfig6 (1):
+settings and shortcut keys go to the
+.B [Script-klass]
+group of
+.IR kwinrc ,
+which a running Klass picks up at once, and binds that start programs become
+Plasma command shortcuts
+.RI ( ~/.local/share/applications/klass-bind-*.desktop ).
+.PP
+Things Klass cannot do are listed on standard error, one per line, starting
+with
+.BR "# skipped:" .
+.PP
+Klass's settings page runs
+.B "niri2klass \-\-json"
+for its "Import niri config..." button.
+.SH ARGUMENTS
+.TP
+.I CONFIG
+The niri configuration.
+Default:
+.IR $XDG_CONFIG_HOME/niri/config.kdl .
+.TP
+.I SHORTCUTSRC
+The shortcuts file to read the [klass] section from.
+Default:
+.IR $XDG_CONFIG_HOME/kglobalshortcutsrc .
+.SH OPTIONS
+Options may come before or after the arguments.
+.B \-\-
+ends the options.
+.SS Output
+.TP
+.B \-\-settings
+Print the
+.B [Script-klass]
+settings section.
+.TP
+.B \-\-json
+Print one JSON object with the keys
+.BR settings ,
+.BR shortcutKeys ,
+.B keyFields
+and
+.BR skipped .
+.SS Apply
+.TP
+.B \-\-apply
+Write settings and keys to
+.IR kwinrc ,
+and the Plasma shortcuts for spawn binds.
+.TP
+.B \-\-no\-spawn
+With
+.BR \-\-apply :
+leave the spawn binds out.
+.TP
+.B \-\-remove\-spawn
+Remove the shortcuts made from spawn binds and stop.
+.SS Karousel import
+.TP
+.B \-\-karousel
+Bring your Karousel shortcuts over; no niri config is needed.
+Reads the
+.B karousel-*
+keys of the
+.B [kwin]
+group, imports the ones you changed, shows them and, with
+.BR \-\-apply ,
+writes them.
+.SS Input
+.TP
+.B \-\-input
+Show, or with
+.B \-\-apply
+write, the niri
+.B input
+block for Plasma: touchpad natural-scroll, tap and accel-profile and key repeat
+.RI ( kcminputrc ),
+xkb layouts and options
+.RI ( kxkbrc ).
+.SS General
+.TP
+.BR \-q ", " \-\-quiet
+Do not print the
+.B # skipped
+lines.
+.TP
+.BI \-\-color= WHEN
+Colour the help:
+.BR auto ,
+.B always
+or
+.BR never .
+.TP
+.BI \-\-completion " SHELL"
+Print a completion script for bash, zsh or fish.
+.TP
+.BR \-h ", " \-\-help
+Show the help and exit.
+.TP
+.BR \-V ", " \-\-version
+Show the version and exit.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Runtime failure: a file is missing or unreadable,
+.B kwriteconfig6
+failed, or there is no
+.B [klass]
+section yet (start Klass once first).
+.TP
+.B 2
+Usage error: unknown option or argument.
+.SH FILES
+.TP
+.I ~/.config/niri/config.kdl
+The default input.
+.TP
+.I ~/.config/kglobalshortcutsrc
+Read for the [klass] section.
+.TP
+.I ~/.config/kwinrc
+Written by \fB\-\-apply\fR.
+.TP
+.I ~/.local/share/applications/klass-bind-*.desktop
+The command shortcuts made from spawn binds.
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Base of the default paths.
+.TP
+.B NO_COLOR
+Disables colour with \fB\-\-color=auto\fR.
+.SH EXAMPLES
+.nf
+$ niri2klass \-\-settings
+$ niri2klass \-\-apply
+$ niri2klass \-\-json my\-config.kdl
+$ niri2klass \-\-input \-\-apply
+$ niri2klass \-\-karousel \-\-apply
+$ niri2klass \-\-remove\-spawn
+.fi
+.SH SEE ALSO
+.BR klass\-mode (1),
+.BR klass\-update (1),
+.BR kwriteconfig6 (1)
+.PP
+https://github.com/NJMRgit/klass

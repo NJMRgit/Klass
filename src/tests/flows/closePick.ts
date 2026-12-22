@@ -34,5 +34,5 @@ tests.register("Close: a window the user focused stays focused when another one 
     Assert.equal(workspaceMock.activeWindow, a);
     workspaceMock.windows.splice(workspaceMock.windows.indexOf(b), 1);
     workspaceMock.windowRemoved.fire(b);
-    Assert.equal(workspaceMock.activeWindow, a, { message: "a was focused by Kiri, so it is the user's choice" });
+    Assert.equal(workspaceMock.activeWindow, a, { message: "a was focused by Klass, so it is the user's choice" });
 });

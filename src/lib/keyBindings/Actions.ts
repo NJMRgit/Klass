@@ -277,7 +277,7 @@ class Actions {
     public readonly focusWindowPrevious = (cm: ClientManager, dm: DesktopManager, scope: "all"|"output"|"workspace" = "all", appOnly = false) => {
         const previous = cm.findPreviousFocused(scope, appOnly);
         if (previous !== null) {
-            KiriFocus.mark(previous);
+            KlassFocus.mark(previous);
             activateWindow(previous, "actions");
         }
     };
@@ -285,7 +285,7 @@ class Actions {
     public readonly focusFloating = (cm: ClientManager, dm: DesktopManager) => {
         const floating = cm.findLastFocusedFloating();
         if (floating !== null) {
-            KiriFocus.mark(floating);
+            KlassFocus.mark(floating);
             activateWindow(floating, "actions");
         }
     };

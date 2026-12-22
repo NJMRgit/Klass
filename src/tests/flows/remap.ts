@@ -1,4 +1,4 @@
-// SDL on X11 unmaps and maps its window again on full-screen: Kiri treats that as one window
+// SDL on X11 unmaps and maps its window again on full-screen: Klass treats that as one window
 {
     function setup() {
         const config = getDefaultConfig();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kiri stress harness driver. Runs INSIDE the container against the nested KWin that start.sh started.
+"""Klass stress harness driver. Runs INSIDE the container against the nested KWin that start.sh started.
 
     start.sh stress.py [--list] [scenario ...]        (see run.sh for the host side)
 
@@ -213,7 +213,7 @@ class Harness:
         return out
 
     ERR = re.compile(r'(TypeError|ReferenceError|RangeError|SyntaxError|Uncaught|is not a function|Cannot read|undefined is not|'
-                     r'Segmentation|SIGSEGV|SIGABRT|Kiri: Error|Kiri:.*\bat .*main\.js|\.stack|Binding loop|STCMDERR|crash|'
+                     r'Segmentation|SIGSEGV|SIGABRT|Klass: Error|Klass:.*\bat .*main\.js|\.stack|Binding loop|STCMDERR|crash|'
                      r'TRACE other-desktop window painted: .* running=false|Qt Quick.*(error|fail)|file:///.*(Error|error)|Failed to|failed to run|unhandled)', re.I)
     IGNORE = re.compile(r'(Failed to (open|create).*(wayland-|xcb)|bad file descriptor|QFileSystemWatcher|failed to open drm|libEGL|MESA|'
                         r'kwin_scripting: .*?The ts|Failed to connect to kglobalaccel|XDG_SESSION|ksplash|powerdevil|qt\.qpa|'
@@ -234,7 +234,7 @@ class Harness:
                 if m:
                     sec = m.group(1)
                     continue
-                if sec == 'kiri' and '=' in l:
+                if sec == 'klass' and '=' in l:
                     k, v = l.split('=', 1)
                     cur = re.split(r'\\t|\t', re.split(r'(?<!\\\\),', v)[0])[0].replace('\\\\,', ',')
                     if cur and cur != 'none':
@@ -386,10 +386,10 @@ class Harness:
         r = qd('org.kde.KWin', '/Effects', 'org.kde.kwin.Effects.activeEffects')
         return [x for x in r.split('\n') if x]
 
-    BUSY = ('kiri_overview', 'kiri_desktop_switch', 'kiri_swipe')
+    BUSY = ('klass_overview', 'klass_desktop_switch', 'klass_swipe')
 
     def settle(self, timeout=8.0, quiet=0.35, overview_ok=False):
-        """wait until no Kiri effect is active and no window geometry changed for `quiet` seconds; returns seconds waited
+        """wait until no Klass effect is active and no window geometry changed for `quiet` seconds; returns seconds waited
         or None (and records a failure) when it never settles"""
         t0 = time.time()
         calm_since = None
@@ -398,7 +398,7 @@ class Harness:
             self.tail()
             g = self.geo[-1][0] if self.geo else 0
             ae = self.active_effects()
-            busy = [e for e in ae if e in self.BUSY and not (overview_ok and e == 'kiri_overview')]
+            busy = [e for e in ae if e in self.BUSY and not (overview_ok and e == 'klass_overview')]
             if g != last or busy:
                 last = g
                 calm_since = None
@@ -448,8 +448,8 @@ class Harness:
         if not self.alive():
             self.fail(tag, 'KWIN IS DEAD')
             return self.fails[n0:]
-        if not kiri_loaded():
-            self.fail(tag, 'the Kiri script is not loaded')
+        if not klass_loaded():
+            self.fail(tag, 'the Klass script is not loaded')
         d = self.fresh()
         wins = d['win']
         ours = {w['cap']: w for w in wins if w['cap'] in self.wins}
@@ -523,7 +523,7 @@ class Harness:
         if expect_desktop is not None and cur != expect_desktop:
             self.fail(tag, 'current desktop %d, expected %d' % (cur, expect_desktop))
         ae = self.active_effects()
-        if not expect_overview and 'kiri_overview' in ae:
+        if not expect_overview and 'klass_overview' in ae:
             self.fail(tag, 'overview effect still active: %s' % ae)
         # the screen shows what KWin reports
         if screen and not expect_overview:
@@ -588,9 +588,9 @@ class Harness:
 
     # ---------------------------------------------------------------- reset
     def reset(self):
-        if not kiri_loaded():
-            print('  (Kiri was not loaded; loading it)', flush=True)
-            load_kiri()
+        if not klass_loaded():
+            print('  (Klass was not loaded; loading it)', flush=True)
+            load_klass()
             time.sleep(3)
         self.inp.warp(960, 540)
         self.tap('Escape')
@@ -886,7 +886,7 @@ def s_ovleak(h):
             c, bb = find_color(read_raw(path), rgb)
             if c > 3 and t is not None and t >= ts[0]:
                 bad.append((t - t_end, c, bb))
-        final_open = 'kiri_overview' in h.active_effects()
+        final_open = 'klass_overview' in h.active_effects()
         print('  gap=%dms presses=%d (%s at the end, overview effect active=%s): %d of %d shots show desktop 2\'s window' % (
             gap, cnt, 'odd' if cnt % 2 else 'even', final_open, len(bad), len(info)), flush=True)
         for b in bad[:6]:
@@ -905,7 +905,7 @@ def s_ovleak(h):
         if bad and not (final_open and cnt % 2):
             h.fail('ovleak', 'gap=%d presses=%d: desktop 2 window painted on desktop 1 in %d shots' % (gap, cnt, len(bad)))
         # close it again if it ended open
-        if 'kiri_overview' in h.active_effects():
+        if 'klass_overview' in h.active_effects():
             h.tap('overview'); h.inp.flush(); time.sleep(1.2)
         h.settle(4)
         h.check('after gap=%d n=%d' % (gap, cnt), screen=False)
@@ -933,7 +933,7 @@ def populate(h, per_desktop):
 def finish_overview(h):
     """close the overview if the burst left it open, and say whether it was open"""
     h.settle(5, overview_ok=True)
-    was = 'kiri_overview' in h.active_effects()
+    was = 'klass_overview' in h.active_effects()
     if was:
         h.tap('overview'); h.inp.flush(); time.sleep(1.2)
         h.settle(5)
@@ -955,7 +955,7 @@ def s_ov_spam(h):
     for cnt in (4, 5):
         h.human('overview', cnt, 450)
         time.sleep(1.5)
-        open_ = 'kiri_overview' in h.active_effects()
+        open_ = 'klass_overview' in h.active_effects()
         if open_ != bool(cnt % 2):
             h.fail('parity', 'human-speed Meta+O x%d left the overview %s' % (cnt, 'open' if open_ else 'closed'))
         finish_overview(h)
@@ -1138,7 +1138,7 @@ def s_hotcorner(h):
 
 @scn
 def s_settings(h):
-    """change Kiri settings (gaps, widths, animations, focus follows mouse, centering) in the middle of key spam"""
+    """change Klass settings (gaps, widths, animations, focus follows mouse, centering) in the middle of key spam"""
     h.launch_n(8)
     h.settle(5)
     stop = threading.Event()
@@ -1156,7 +1156,7 @@ def s_settings(h):
         rnd = random.Random(3)
         while not stop.is_set():
             k, v = rnd.choice(changes)
-            sh(['kwriteconfig6', '--file', 'kwinrc', '--group', 'Script-kiri', '--key', k, v])
+            sh(['kwriteconfig6', '--file', 'kwinrc', '--group', 'Script-klass', '--key', k, v])
             if rnd.random() < 0.5:
                 qd('org.kde.KWin', '/KWin', 'reconfigure')
             time.sleep(rnd.random() * 0.4)
@@ -1174,27 +1174,27 @@ def s_settings(h):
 
 @scn
 def s_mode_switch(h):
-    """kiri-mode plasma / kiri while keys spam and animations run"""
+    """klass-mode plasma / klass while keys spam and animations run"""
     h.launch_n(6)
     h.settle(5)
     for i in range(3):
         h.spam(['focus-left', 'column-width-increase', 'overview', 'overview'], 4, 15, hold=False)
-        r = sh([ST + '/kiri-mode', 'plasma', '--no-osd'], timeout=60)
+        r = sh([ST + '/klass-mode', 'plasma', '--no-osd'], timeout=60)
         h.spam(['focus-left', 'focus-right'], 4, 15, hold=False)
         time.sleep(2)
-        r2 = sh([ST + '/kiri-mode', 'kiri', '--no-osd'], timeout=60)
+        r2 = sh([ST + '/klass-mode', 'klass', '--no-osd'], timeout=60)
         time.sleep(3)
         h.vis_pending = None  # the frames predate the mode change
         h.check('mode round %d' % i, overlap=False)
-    h.check('back in kiri mode')
+    h.check('back in klass mode')
 
 
-def kiri_loaded():
-    return qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.isScriptLoaded', 'kiri') == 'true'
+def klass_loaded():
+    return qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.isScriptLoaded', 'klass') == 'true'
 
 
-def load_kiri():
-    qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadDeclarativeScript', '/tmp/sthome/.local/share/kwin/scripts/kiri/contents/ui/main.qml', 'kiri')
+def load_klass():
+    qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadDeclarativeScript', '/tmp/sthome/.local/share/kwin/scripts/klass/contents/ui/main.qml', 'klass')
     qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.start')
 
 
@@ -1204,9 +1204,9 @@ def s_reload(h):
     h.launch_n(6)
     h.settle(5)
     for i in range(3):
-        qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'kiri')
+        qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'klass')
         h.spam(['focus-left'], 3, 20, hold=False)
-        load_kiri()
+        load_klass()
         time.sleep(3)
         h.spam(['focus-right', 'column-width-increase'], 4, 20, hold=False)
         h.vis_pending = None
@@ -1442,18 +1442,18 @@ def s_lag(h):
             if ev:
                 h.lag.append(('%d win %s' % (count, name), min(ev), max(ev), len(ev)))
             h.settle(5, overview_ok=True)
-            if 'kiri_overview' in h.active_effects():
+            if 'klass_overview' in h.active_effects():
                 h.tap('overview'); h.inp.flush(); time.sleep(1.2)
     h.check('end')
 
 
 def sim(method, *a):
-    return qd('org.kde.KWin', '/KiriGestureSim', 'org.kde.kwin.KWin.GestureSim.' + method, *[str(x) for x in a])
+    return qd('org.kde.KWin', '/KlassGestureSim', 'org.kde.kwin.KWin.GestureSim.' + method, *[str(x) for x in a])
 
 
 @scn
 def s_swipe(h):
-    """touchpad swipes simulated by the test-only kiri_gesturesim effect (3 and 4 fingers, all directions, slow and flicks), alone and
+    """touchpad swipes simulated by the test-only klass_gesturesim effect (3 and 4 fingers, all directions, slow and flicks), alone and
     over key spam"""
     populate(h, [3, 2, 2])
     h.vis_other_desktop = False

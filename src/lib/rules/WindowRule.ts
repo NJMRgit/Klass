@@ -1,5 +1,5 @@
 // what a rule or an exclude line matches (niri's match / exclude lines); all conditions of one line must hold; `class`
-// and `caption` are Kiri's own regexes, `appId` and `title` are Rust regexes (see RustRegex)
+// and `caption` are Klass's own regexes, `appId` and `title` are Rust regexes (see RustRegex)
 interface WindowMatch {
     class?: string | undefined;
     caption?: string | undefined;
@@ -21,7 +21,7 @@ interface FloatingPositionRule {
     relativeTo?: "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top" | "bottom" | "left" | "right";
 }
 
-// the look fields are those of WindowDecorationRule (Kiri.ts); a missing field means the global setting
+// the look fields are those of WindowDecorationRule (Klass.ts); a missing field means the global setting
 interface WindowRule extends WindowMatch, WindowDecorationRule {
     tile?: boolean;
     width?: string;

@@ -1,7 +1,7 @@
 tests.register("NiriImport accounts for every bind and option of real configs", 1, () => {
     const fs = require("fs");
-    const kiriActions = new Set(getShortcuts({} as any, {} as any).map(shortcut => shortcut.name));
-    const generic = ["Kiri has no such action", "key or modifier Kiri does not know", "not supported by Kiri"];
+    const klassActions = new Set(getShortcuts({} as any, {} as any).map(shortcut => shortcut.name));
+    const generic = ["Klass has no such action", "key or modifier Klass does not know", "not supported by Klass"];
 
     for (const file of ["niri-custom.kdl", "niri-default.kdl"]) {
         const path = "src/tests/fixtures/" + file;
@@ -52,22 +52,22 @@ tests.register("NiriImport accounts for every bind and option of real configs", 
         }
         Assert.assert(binds > 50, { message: where + "binds were found" });
 
-        // everything that is mapped is an action Kiri has
+        // everything that is mapped is an action Klass has
         for (const action of Object.keys(result.shortcutKeys)) {
-            Assert.assert(kiriActions.has(action), { message: where + action + " is a Kiri action" });
+            Assert.assert(klassActions.has(action), { message: where + action + " is a Klass action" });
         }
         for (const entry of pointerEntries) {
-            Assert.assert(kiriActions.has(entry.substring(entry.indexOf("=") + 1).split("@")[0]), { message: where + entry + " is a Kiri action" });
+            Assert.assert(klassActions.has(entry.substring(entry.indexOf("=") + 1).split("@")[0]), { message: where + entry + " is a Klass action" });
         }
         console.log(file + ":", binds, "binds,", Object.keys(result.shortcutKeys).length, "actions,", pointerEntries.length, "pointer binds,", paths.length, "options,", result.skipped.length, "skipped");
 
-        // tools/niri2kiri.py comes to the same result
+        // tools/niri2klass.py comes to the same result
         let json: any = undefined;
         try {
-            const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2kiri.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
+            const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2klass.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
             json = JSON.parse(out);
         } catch (error: any) {
-            console.log("python3 is not usable here, skipped the tools/niri2kiri.py comparison:", String(error).substring(0, 100));
+            console.log("python3 is not usable here, skipped the tools/niri2klass.py comparison:", String(error).substring(0, 100));
         }
         if (json !== undefined) {
             const rules = JSON.parse(json.settings["windowRules"] ?? "[]");
@@ -77,17 +77,17 @@ tests.register("NiriImport accounts for every bind and option of real configs", 
             const settings = Object.assign({}, result.settings);
             delete settings["windowRules"];
             const sorted = (object: Record<string, any>) => JSON.stringify(Object.keys(object).sort().map(name => [name, object[name]]));
-            Assert.equal(sorted(json.settings), sorted(settings), { message: where + "settings of tools/niri2kiri.py" });
-            Assert.equal(sorted(json.shortcutKeys), sorted(result.shortcutKeys), { message: where + "keys of tools/niri2kiri.py" });
+            Assert.equal(sorted(json.settings), sorted(settings), { message: where + "settings of tools/niri2klass.py" });
+            Assert.equal(sorted(json.shortcutKeys), sorted(result.shortcutKeys), { message: where + "keys of tools/niri2klass.py" });
             const withoutInclude = (lines: string[]) => lines.filter(line => !line.startsWith("include")).sort();
-            Assert.equalArrays(withoutInclude(json.skipped), withoutInclude(result.skipped), { message: where + "skipped lines of tools/niri2kiri.py" });
+            Assert.equalArrays(withoutInclude(json.skipped), withoutInclude(result.skipped), { message: where + "skipped lines of tools/niri2klass.py" });
 
             // and tells what it skipped on stderr (the spawn binds are made into Plasma shortcuts by --apply, not
             // skipped there)
-            const run = require("child_process").spawnSync("python3", ["-I", "tools/niri2kiri.py", path, "--settings"], { encoding: "utf8", env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
+            const run = require("child_process").spawnSync("python3", ["-I", "tools/niri2klass.py", path, "--settings"], { encoding: "utf8", env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
             const told = new Set((run.stderr as string).split("\n"));
             for (const line of json.skipped) {
-                Assert.assert(line.includes(": starts a program") || told.has("# skipped: " + line), { message: where + "tools/niri2kiri.py tells on stderr: " + line });
+                Assert.assert(line.includes(": starts a program") || told.has("# skipped: " + line), { message: where + "tools/niri2klass.py tells on stderr: " + line });
             }
         }
     }
@@ -109,7 +109,7 @@ tests.register("NiriImport accounts for every bind and option of real configs", 
     Assert.equal(mine.shortcutKeys["window-height-decrease"].join(), "Meta+Shift+-");
     Assert.equal(mine.settings["columnWidthStep"], 10);
     Assert.equal(mine.settings["windowHeightStep"], 10);
-    Assert.equal(mine.settings["pointerBinds"], getConfigDef().find(entry => entry.name === "pointerBinds")!.default, { message: "the wheel binds are niri's default ones, like Kiri's default" });
+    Assert.equal(mine.settings["pointerBinds"], getConfigDef().find(entry => entry.name === "pointerBinds")!.default, { message: "the wheel binds are niri's default ones, like Klass's default" });
 });
 
 tests.register("NiriImport: size binds, focus=false, mod-key, pointer binds", 1, () => {
@@ -235,7 +235,7 @@ tests.register("NiriImport: size binds, focus=false, mod-key, pointer binds", 1,
     Assert.equal((lots.settings["columnWidthSet"] as string).split(",").length, 12);
     Assert.equal(lots.skipped.filter(line => line.includes("more than 12 different sizes")).length, 2);
 
-    // a mod-key Kiri cannot bind, and none at all: Super
+    // a mod-key Klass cannot bind, and none at all: Super
     const odd = NiriImport.parse('input { mod-key "ISO_Level3_Shift" }\nbinds { Mod+H { focus-column-left; } }');
     Assert.equal(odd.shortcutKeys["focus-left"].join(), "Meta+H");
     Assert.assert(odd.skipped.some(line => line.startsWith("input/mod-key ISO_Level3_Shift: ")));

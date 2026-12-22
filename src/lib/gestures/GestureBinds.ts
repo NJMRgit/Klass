@@ -20,7 +20,7 @@ namespace GestureBinds {
         fingers: number;
         modifiers: string[];
         trigger: string;           // Left, Right, Up, Down, Horizontal, Vertical, "" (any direction) for swipes, PinchIn, PinchOut
-        action: string;            // what runs: a continuous name or a Kiri key action
+        action: string;            // what runs: a continuous name or a Klass key action
         continuous: Continuous | null;
         step: number;              // discrete: repeat every this many units of travel (0: once per swipe)
     }

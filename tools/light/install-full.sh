@@ -1,27 +1,27 @@
 #!/bin/sh
-# Part of the KDE Store (light) build of Kiri only: turns it into the full install. The script's popup runs
+# Part of the KDE Store (light) build of Klass only: turns it into the full install. The script's popup runs
 #   sh install-full.sh status    prints "light VERSION", or "full" when a full install is on this machine
 #   sh install-full.sh launch    opens a terminal that runs "install-full.sh run" (the releases page when there is none)
-# and "run" is what the terminal shows, step by step: it downloads kiri_X.tar.gz of the release that matches this script's
-# version from github.com/SeniorMatt/kiri, checks its sha256 against the one GitHub publishes with the release, unpacks it
+# and "run" is what the terminal shows, step by step: it downloads klass_X.tar.gz of the release that matches this script's
+# version from github.com/NJMRgit/klass, checks its sha256 against the one GitHub publishes with the release, unpacks it
 # to a temporary folder and runs its install.sh (which builds the effects and asks for sudo itself, only for build packages).
 # Nothing is done before the user presses the popup's button, and "run" waits for Enter before it downloads anything.
-# Test hooks: KIRI_FULL_TARBALL=/path/kiri_X.tar.gz uses that file instead of downloading, KIRI_FULL_SHA256 is its checksum,
-# KIRI_FULL_INSTALL_ARGS are extra options for install.sh (--yes --no-sudo).
+# Test hooks: KLASS_FULL_TARBALL=/path/klass_X.tar.gz uses that file instead of downloading, KLASS_FULL_SHA256 is its checksum,
+# KLASS_FULL_INSTALL_ARGS are extra options for install.sh (--yes --no-sudo).
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$here/../../metadata.json" 2>/dev/null | head -1)
 version=${version%%+*}   # a git build of the script says 1.3+git.abc1234; the release it matches is 1.3
-repo=SeniorMatt/kiri
+repo=NJMRgit/klass
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 page=https://github.com/$repo/releases
 
 full_installed() {
-    [ -e "$data/kiri/release/install.sh" ] && return 0
+    [ -e "$data/klass/release/install.sh" ] && return 0
     # the installer's place, then the system's (a distro or AUR package, Nix profiles)
     [ -n "$(find "$HOME/.local/lib/qt6/plugins/kwin" /usr/lib/qt6/plugins/kwin /usr/lib64/qt6/plugins/kwin /usr/lib/*/qt6/plugins/kwin \
-        "$HOME/.nix-profile/lib/qt-6/plugins/kwin" /run/current-system/sw/lib/qt-6/plugins/kwin -name 'kiri_*.so' 2>/dev/null | head -1)" ]
+        "$HOME/.nix-profile/lib/qt-6/plugins/kwin" /run/current-system/sw/lib/qt-6/plugins/kwin -name 'klass_*.so' 2>/dev/null | head -1)" ]
 }
 
 case ${1:-} in
@@ -64,22 +64,22 @@ run)
     die() { echo "install-full: $*" >&2; pause; exit 1; }
     [ -n "$version" ] || die "can't read the version of this script"
     tag=v$version
-    asset=kiri_$(printf '%s' "$version" | tr . _).tar.gz
+    asset=klass_$(printf '%s' "$version" | tr . _).tar.gz
     work=$(mktemp -d) || die "no temporary folder"
     trap 'rm -rf "$work"' EXIT
-    echo "Kiri $version, the full version"
+    echo "Klass $version, the full version"
     echo
     echo "This will:"
     echo "  1. download $asset from $page/tag/$tag"
     echo "  2. check it against the sha256 GitHub lists for that release"
-    echo "  3. unpack it in a temporary folder and run its install.sh, which builds Kiri's effects for your KWin"
+    echo "  3. unpack it in a temporary folder and run its install.sh, which builds Klass's effects for your KWin"
     echo "     (it asks before it uses sudo, for build packages only) and replaces this light version"
     echo "Nothing else is changed. Stop now with Ctrl+C."
     printf '\nPress Enter to go on. '
     { read -r _ </dev/tty; } 2>/dev/null || read -r _ || exit 1
-    if [ -n "${KIRI_FULL_TARBALL:-}" ]; then
-        cp "$KIRI_FULL_TARBALL" "$work/$asset" || die "can't read $KIRI_FULL_TARBALL"
-        want=${KIRI_FULL_SHA256:-}
+    if [ -n "${KLASS_FULL_TARBALL:-}" ]; then
+        cp "$KLASS_FULL_TARBALL" "$work/$asset" || die "can't read $KLASS_FULL_TARBALL"
+        want=${KLASS_FULL_SHA256:-}
     else
         command -v curl >/dev/null 2>&1 || die "curl is needed"
         command -v python3 >/dev/null 2>&1 || die "python3 is needed"
@@ -123,10 +123,10 @@ PY
     [ -n "$dir" ] && [ -f "$dir/install.sh" ] || die "$asset has no install.sh"
     echo
     # shellcheck disable=SC2086
-    sh "$dir/install.sh" ${KIRI_FULL_INSTALL_ARGS:-}
+    sh "$dir/install.sh" ${KLASS_FULL_INSTALL_ARGS:-}
     rc=$?
     echo
-    if [ $rc -eq 0 ]; then echo "Kiri $version is installed."; else echo "install.sh stopped (exit $rc); the light version is still there."; fi
+    if [ $rc -eq 0 ]; then echo "Klass $version is installed."; else echo "install.sh stopped (exit $rc); the light version is still there."; fi
     pause
     exit $rc
     ;;

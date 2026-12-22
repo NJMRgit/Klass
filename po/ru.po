@@ -1,15 +1,15 @@
-# Russian translations for kiri package.
-# Copyright (C) 2026 Kiri
-# This file is distributed under the same license as the kiri package.
+# Russian translations for klass package.
+# Copyright (C) 2026 Klass
+# This file is distributed under the same license as the klass package.
 # Translators: texts like "Focus: column left" are "group: what it does"; keep the colon and the space after the group.
 # Texts with {} get a number there. Never translate niri words (focus-workspace, set-workspace-name ...), %1 and the like.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: kiri 1.3\n"
-"Report-Msgid-Bugs-To: https://github.com/SeniorMatt/kiri/issues\n"
+"Project-Id-Version: klass 1.3\n"
+"Report-Msgid-Bugs-To: https://github.com/NJMRgit/klass/issues\n"
 "PO-Revision-Date: 2026-12-05 12:00+0000\n"
-"Last-Translator: Kiri contributors\n"
+"Last-Translator: Klass contributors\n"
 "Language-Team: ru\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
@@ -18,40 +18,94 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: JsonEditCommon.h:428 JsonEditCommon.h:611
-#: effect-cpp/config/JsonEditCommon.h:396 effect-cpp/config/ThemePanel.cpp:181
+#: effect-cpp/config/JsonEditCommon.h:396
 msgid "Remove"
 msgstr "Удалить"
 
-#: KiriConfig.cpp:461 effect-cpp/config/KiriConfig.cpp:421
+#: KlassConfig.cpp:905 ThemePanel.cpp:759 effect-cpp/config/KlassConfig.cpp:591
+msgid "Search settings by name, description or key"
+msgstr "Поиск настроек по названию, описанию или ключу"
+
+#: KlassConfig.cpp:915 ThemePanel.cpp:907
+#: effect-cpp/config/EffectPanels.cpp:191 effect-cpp/config/ThemePanel.cpp:1010
+msgid "Glass"
+msgstr "Стекло"
+
+#: KlassConfig.cpp:984 effect-cpp/config/KlassConfig.cpp:849
 msgid "Error loading the settings page: %1"
 msgstr "Не удалось загрузить страницу настроек: %1"
 
 #: PointerBindEditor.h:368 effect-cpp/config/GestureEditor.h:325
-msgid "This row could not be written as a valid line (%1), so Kiri ignores it."
-msgstr "Эту строку не удалось записать как правильную строку (%1), поэтому Kiri её пропускает."
+msgid "This row could not be written as a valid line (%1), so Klass ignores it."
+msgstr "Эту строку не удалось записать как правильную строку (%1), поэтому Klass её пропускает."
 
-#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:517
+#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:551
 msgid " ms"
 msgstr " мс"
+
+#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:800
+msgid "No settings match"
+msgstr "Нет подходящих настроек"
 
 #: SimpleRuleEditors.h:254 effect-cpp/config/SimpleRuleEditors.h:100
 msgid "Window class or regular expression"
 msgstr "Класс окна или регулярное выражение"
 
-#: ThemePanel.cpp:49 ThemePanel.cpp:69 effect-cpp/config/ThemePanel.cpp:37
+#: ThemePanel.cpp:400 ThemePanel.cpp:420 effect-cpp/config/ThemePanel.cpp:388
 msgid "No Wallpaper Selected"
 msgstr "Обои не выбраны"
 
-#: ThemePanel.cpp:467 ThemePanel.cpp:472 ThemePanel.cpp:478 ThemePanel.cpp:546
-#: ThemePanel.cpp:598 ThemePanel.cpp:655 ThemePanel.cpp:679 ThemePanel.cpp:681
-#: effect-cpp/config/KiriConfig.cpp:429 effect-cpp/config/ThemePanel.cpp:484
-#: effect-cpp/config/ThemePanel.cpp:661
-msgid "Theme"
-msgstr "Тема"
+#: ThemePanel.cpp:532 effect-cpp/config/ThemePanel.cpp:485
+msgid "Click to edit this mode"
+msgstr "Нажмите, чтобы изменить этот режим"
 
-#: ThemePanel.cpp:484 effect-cpp/config/ThemePanel.cpp:478
+#: ThemePanel.cpp:784 effect-cpp/config/ThemePanel.cpp:783
+msgid "Edit modes"
+msgstr "Редактировать режимы"
+
+#: ThemePanel.cpp:811 ThemePanel.cpp:1213 effect-cpp/config/ThemePanel.cpp:767
+msgid "Mode"
+msgstr "Режим"
+
+#: ThemePanel.cpp:889 effect-cpp/config/ThemePanel.cpp:888
+msgid "Pick accent colour…"
+msgstr "Выбрать цвет акцента…"
+
+#: ThemePanel.cpp:908 ThemePanel.cpp:1046 effect-cpp/config/KlassConfig.cpp:916
+msgid "Outlines"
+msgstr "Контуры"
+
+#: ThemePanel.cpp:930 ThemePanel.cpp:2232 effect-cpp/config/ThemePanel.cpp:929
+msgid "Pick a colour"
+msgstr "Выбрать цвет"
+
+#: ThemePanel.cpp:954 effect-cpp/config/KlassConfig.cpp:612
+msgid "General"
+msgstr "Общие"
+
+#: ThemePanel.cpp:1108 effect-cpp/config/ThemePanel.cpp:909
+msgid "Shadows"
+msgstr "Тени"
+
+#: ThemePanel.cpp:1215 effect-cpp/config/ThemePanel.cpp:1128
+msgid "Schedule"
+msgstr "Расписание"
+
+#: ThemePanel.cpp:1793 effect-cpp/config/ThemePanel.cpp:1792
+msgid "Add a new mode"
+msgstr "Добавить новый режим"
+
+#: ThemePanel.cpp:2211 effect-cpp/config/ThemePanel.cpp:2204
 msgid "Could not read colours from the wallpaper."
 msgstr "Не удалось прочитать цвета из обоев."
+
+#: ThemePanel.cpp:2750 effect-cpp/config/ThemePanel.cpp:1369
+msgid "Location set: %1"
+msgstr "Местоположение задано: %1"
+
+#: ThemePanel.cpp:2887 effect-cpp/config/ThemePanel.cpp:2886
+msgid "Remove time"
+msgstr "Удалить время"
 
 #: WindowRulesEditor.h:82 effect-cpp/config/WindowRulesEditor.h:70
 msgid "Enabled"
@@ -73,65 +127,117 @@ msgstr "Добавить правило"
 msgid "Click to play the animation again"
 msgstr "Нажмите, чтобы воспроизвести анимацию ещё раз"
 
-#: effect-cpp/config/AnimationEditor.h:271
+#: effect-cpp/config/AnimationEditor.h:273
 msgid "No animation: it ends at once"
 msgstr "Без анимации: завершается сразу"
 
-#: effect-cpp/config/AnimationEditor.h:294
+#: effect-cpp/config/AnimationEditor.h:296
 msgid "%1 ms"
 msgstr "%1 мс"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Custom curve"
 msgstr "Своя кривая"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (cubic)"
 msgstr "Замедление (кубич.)"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (expo)"
 msgstr "Замедление (экспон.)"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (quad)"
 msgstr "Замедление (квадр.)"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Linear"
 msgstr "Линейная"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Off"
 msgstr "Выкл."
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Spring"
 msgstr "Пружина"
 
-#: effect-cpp/config/AnimationEditor.h:502
+#: effect-cpp/config/AnimationEditor.h:536
 msgid "Bounciness"
 msgstr "Упругость"
 
-#: effect-cpp/config/AnimationEditor.h:506
+#: effect-cpp/config/AnimationEditor.h:540
 msgid "The damping ratio: 1 is no bounce at all, lower values bounce more"
 msgstr "Коэффициент затухания: 1 — без отскока, чем меньше, тем сильнее отскок"
 
-#: effect-cpp/config/AnimationEditor.h:507
+#: effect-cpp/config/AnimationEditor.h:541
 msgid "Stiffness"
 msgstr "Жёсткость"
 
-#: effect-cpp/config/AnimationEditor.h:512
+#: effect-cpp/config/AnimationEditor.h:546
 msgid "How fast the spring pulls: higher is quicker"
 msgstr "Насколько сильно пружина тянет: чем больше, тем быстрее"
 
-#: effect-cpp/config/AnimationEditor.h:513
+#: effect-cpp/config/AnimationEditor.h:547
 msgid "Duration"
 msgstr "Длительность"
 
-#: effect-cpp/config/AnimationEditor.h:544
+#: effect-cpp/config/AnimationEditor.h:578
 msgid "This is not an animation in niri's format, so the default is used. Edit it here (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) or use Reset."
 msgstr "Это не анимация в формате niri, поэтому используется значение по умолчанию. Измените её здесь (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) или нажмите «Сбросить»."
+
+#: effect-cpp/config/EffectPanels.cpp:150
+msgid "Enable the Glass effect"
+msgstr "Включить эффект стекла"
+
+#: effect-cpp/config/EffectPanels.cpp:184
+msgid "<p>Specify one window class per line.</p><p>Use <code>$blank</code> to match empty window classes.<br/>Use <code>$$</code> for literal dollar sign.</p>"
+msgstr "<p>Укажите по одному классу окна в строке.</p><p>Используйте <code>$blank</code> для пустых классов окон.<br/>Используйте <code>$$</code> для обозначения знака доллара.</p>"
+
+#: effect-cpp/config/EffectPanels.cpp:196
+msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
+msgstr "<p>Размытие, преломление и тонирование стекла (патченный эффект стекла).</p>"
+
+#: effect-cpp/config/EffectPanels.cpp:311
+msgid "Enable the Rounded Corners effect"
+msgstr "Включить эффект закруглённых углов"
+
+#: effect-cpp/config/EffectPanels.cpp:352
+msgid "Urgent window outline"
+msgstr "Контур срочного окна"
+
+#: effect-cpp/config/EffectPanels.cpp:354
+msgid "Use the urgent colour for windows that demand attention"
+msgstr "Использовать цвет срочности для окон, требующих внимания"
+
+#: effect-cpp/config/EffectPanels.cpp:373
+msgid "Urgent colour"
+msgstr "Цвет срочности"
+
+#: effect-cpp/config/EffectPanels.cpp:374
+msgid "Urgent transparency"
+msgstr "Прозрачность срочности"
+
+#: effect-cpp/config/EffectPanels.cpp:376
+msgid "Second colour"
+msgstr "Второй цвет"
+
+#: effect-cpp/config/EffectPanels.cpp:377
+msgid "Gradient angle"
+msgstr "Угол градиента"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Caption"
+msgstr "Заголовок"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Class 1"
+msgstr "Класс 1"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Class 2"
+msgstr "Класс 2"
 
 #: effect-cpp/config/GestureEditor.h:31
 msgid "Swipe down"
@@ -234,8 +340,8 @@ msgid "kept: %1 = %2"
 msgstr "сохранено: %1 = %2"
 
 #: effect-cpp/config/JsonEditCommon.h:393
-msgid "Kiri does not edit this value here; it stays as it is"
-msgstr "Kiri не изменяет это значение здесь; оно остаётся как есть"
+msgid "Klass does not edit this value here; it stays as it is"
+msgstr "Klass не изменяет это значение здесь; оно остаётся как есть"
 
 #: effect-cpp/config/JsonEditCommon.h:476
 msgid "no"
@@ -273,119 +379,119 @@ msgstr "Начать заново (очистит)"
 msgid "kept: "
 msgstr "сохранено: "
 
-#: effect-cpp/config/KiriConfig.cpp:397
-msgid "Could not locate the Kiri package"
-msgstr "Не удалось найти пакет Kiri"
+#: effect-cpp/config/KlassConfig.cpp:825
+msgid "Could not locate the Klass package"
+msgstr "Не удалось найти пакет Klass"
 
-#: effect-cpp/config/KiriConfig.cpp:404
+#: effect-cpp/config/KlassConfig.cpp:832
 msgid ""
 "Could not read %1\n"
 "\n"
-"This happens when Kiri is installed from the source code instead of a release.\n"
-"Install kiri_<version>.tar.gz from https://github.com/SeniorMatt/kiri/releases with ./install.sh."
+"This happens when Klass is installed from the source code instead of a release.\n"
+"Install klass_<version>.tar.gz from https://github.com/NJMRgit/klass/releases with ./install.sh."
 msgstr ""
 "Не удалось прочитать %1\n"
 "\n"
-"Так бывает, когда Kiri установлен из исходного кода, а не из выпуска.\n"
-"Установите kiri_<версия>.tar.gz с https://github.com/SeniorMatt/kiri/releases с помощью ./install.sh."
+"Так бывает, когда Klass установлен из исходного кода, а не из выпуска.\n"
+"Установите klass_<версия>.tar.gz с https://github.com/NJMRgit/klass/releases с помощью ./install.sh."
 
-#: effect-cpp/config/KiriConfig.cpp:955
+#: effect-cpp/config/KlassConfig.cpp:1484
 msgid "No shortcut matches"
 msgstr "Нет подходящих сочетаний"
 
-#: effect-cpp/config/KiriConfig.cpp:957
+#: effect-cpp/config/KlassConfig.cpp:1486
 msgid "%1 more matches, type more to narrow them down"
 msgstr "Ещё совпадений: %1, уточните запрос"
 
-#: effect-cpp/config/KiriConfig.cpp:1140
+#: effect-cpp/config/KlassConfig.cpp:1669
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "Программы с сочетанием клавиш в системных параметрах. В списке горячих клавиш те из них, у которых есть Meta, показаны как «Запустить <имя>»; отметьте или снимите отметку, чтобы это изменить."
 
-#: effect-cpp/config/KiriConfig.cpp:1145
+#: effect-cpp/config/KlassConfig.cpp:1674
 msgid "Program"
 msgstr "Программа"
 
-#: effect-cpp/config/KiriConfig.cpp:1170
+#: effect-cpp/config/KlassConfig.cpp:1699
 msgid "Programs"
 msgstr "Программы"
 
-#: effect-cpp/config/KiriConfig.cpp:1240
+#: effect-cpp/config/KlassConfig.cpp:1769
 msgid "Windows of these classes are never tiled."
 msgstr "Окна этих классов никогда не размещаются в мозаике."
 
-#: effect-cpp/config/KiriConfig.cpp:1243
+#: effect-cpp/config/KlassConfig.cpp:1772
 msgid "Windows of these classes are always tiled."
 msgstr "Окна этих классов всегда размещаются в мозаике."
 
-#: effect-cpp/config/KiriConfig.cpp:1247
+#: effect-cpp/config/KlassConfig.cpp:1776
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "Рабочие столы, которые существуют всегда, сверху, в этом порядке."
 
-#: effect-cpp/config/KiriConfig.cpp:1250
+#: effect-cpp/config/KlassConfig.cpp:1779
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "Первое имя — то, на которое переходит «Рабочий стол: перейти на именованный 1», второе — для 2 и так далее."
 
-#: effect-cpp/config/KiriConfig.cpp:1330
+#: effect-cpp/config/KlassConfig.cpp:1859
 msgid "Import niri config..."
 msgstr "Импорт конфигурации niri…"
 
-#: effect-cpp/config/KiriConfig.cpp:1331
-msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Kiri has no use for are listed afterwards."
-msgstr "Один раз преобразует config.kdl из niri в настройки, сочетания клавиш и правила окон этого окна. Ничего не сохраняется, пока вы не нажмёте «Применить». Всё, что Kiri не использует, будет перечислено после."
+#: effect-cpp/config/KlassConfig.cpp:1860
+msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
+msgstr "Один раз преобразует config.kdl из niri в настройки, сочетания клавиш и правила окон этого окна. Ничего не сохраняется, пока вы не нажмёте «Применить». Всё, что Klass не использует, будет перечислено после."
 
-#: effect-cpp/config/KiriConfig.cpp:1366
-msgid "The converter niri2kiri was not found. It is installed by Kiri's install.sh (as ~/.local/bin/niri2kiri); run ./install.sh again from the release, or copy tools/niri2kiri.py to ~/.local/bin/niri2kiri."
-msgstr "Преобразователь niri2kiri не найден. Его устанавливает install.sh из Kiri (как ~/.local/bin/niri2kiri); запустите ./install.sh из выпуска ещё раз или скопируйте tools/niri2kiri.py в ~/.local/bin/niri2kiri."
+#: effect-cpp/config/KlassConfig.cpp:1895
+msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
+msgstr "Преобразователь niri2klass не найден. Его устанавливает install.sh из Klass (как ~/.local/bin/niri2klass); запустите ./install.sh из выпуска ещё раз или скопируйте tools/niri2klass.py в ~/.local/bin/niri2klass."
 
-#: effect-cpp/config/KiriConfig.cpp:1374
+#: effect-cpp/config/KlassConfig.cpp:1903
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "Импортировать конфигурацию, вставленную в поле ниже (Да), или выбрать файл (Нет)?"
 
-#: effect-cpp/config/KiriConfig.cpp:1383
+#: effect-cpp/config/KlassConfig.cpp:1912
 msgid "Choose a niri config"
 msgstr "Выберите конфигурацию niri"
 
-#: effect-cpp/config/KiriConfig.cpp:1384
+#: effect-cpp/config/KlassConfig.cpp:1913
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "Конфигурация niri (*.kdl);;Все файлы (*)"
 
-#: effect-cpp/config/KiriConfig.cpp:1392
+#: effect-cpp/config/KlassConfig.cpp:1921
 msgid ""
-"niri2kiri failed:\n"
+"niri2klass failed:\n"
 "%1"
 msgstr ""
-"Ошибка niri2kiri:\n"
+"Ошибка niri2klass:\n"
 "%1"
 
-#: effect-cpp/config/KiriConfig.cpp:1398
-msgid "niri2kiri printed something unexpected (%1)."
-msgstr "niri2kiri вернул что-то неожиданное (%1)."
+#: effect-cpp/config/KlassConfig.cpp:1927
+msgid "niri2klass printed something unexpected (%1)."
+msgstr "niri2klass вернул что-то неожиданное (%1)."
 
-#: effect-cpp/config/KiriConfig.cpp:1475
+#: effect-cpp/config/KlassConfig.cpp:2004
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "В этом окне заполнено настроек: %1, клавиш сочетаний: %2 (из них уже имели это значение: %3). Нажмите «Применить», чтобы сохранить."
 
-#: effect-cpp/config/KiriConfig.cpp:1478
+#: effect-cpp/config/KlassConfig.cpp:2007
 msgid ""
 "\n"
 "\n"
-"%1 binds that start programs were not imported. To turn them into Plasma shortcuts, run: niri2kiri --apply <your config.kdl>"
+"%1 binds that start programs were not imported. To turn them into Plasma shortcuts, run: niri2klass --apply <your config.kdl>"
 msgstr ""
 "\n"
 "\n"
-"Программы, запускаемые привязками (%1), не импортированы. Чтобы сделать из них сочетания клавиш Plasma, выполните: niri2kiri --apply <ваш config.kdl>"
+"Программы, запускаемые привязками (%1), не импортированы. Чтобы сделать из них сочетания клавиш Plasma, выполните: niri2klass --apply <ваш config.kdl>"
 
-#: effect-cpp/config/KiriConfig.cpp:1480
+#: effect-cpp/config/KlassConfig.cpp:2009
 msgid ""
 "\n"
 "\n"
-"Skipped: %1 things Kiri has no use for (details below)."
+"Skipped: %1 things Klass has no use for (details below)."
 msgstr ""
 "\n"
 "\n"
-"Пропущено: %1 (Kiri они не нужны), подробности ниже."
+"Пропущено: %1 (Klass они не нужны), подробности ниже."
 
-#: effect-cpp/config/KiriConfig.cpp:1481
+#: effect-cpp/config/KlassConfig.cpp:2010
 msgid ""
 "\n"
 "\n"
@@ -395,39 +501,39 @@ msgstr ""
 "\n"
 "Параметр «Использовать эту конфигурацию niri» был выключен, поэтому вставленный текст больше не переопределяет ваши настройки."
 
-#: effect-cpp/config/KiriConfig.cpp:1485
+#: effect-cpp/config/KlassConfig.cpp:2014
 msgid "%1: no setting on this page"
 msgstr "%1: на этой странице нет такой настройки"
 
-#: effect-cpp/config/KiriConfig.cpp:1509
+#: effect-cpp/config/KlassConfig.cpp:2038
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false только для номеров до %1"
 
-#: effect-cpp/config/KiriConfig.cpp:1513
+#: effect-cpp/config/KlassConfig.cpp:2042
 msgid "more than %1 different sizes"
 msgstr "больше %1 разных размеров"
 
-#: effect-cpp/config/KiriConfig.cpp:1643
+#: effect-cpp/config/KlassConfig.cpp:2172
 msgid "The key System Settings has for this action"
 msgstr "Клавиша для этого действия в системных параметрах"
 
-#: effect-cpp/config/KiriConfig.cpp:1753
+#: effect-cpp/config/KlassConfig.cpp:2282
 msgid "%1 is also %2"
 msgstr "%1 также используется для «%2»"
 
-#: effect-cpp/config/KiriConfig.cpp:1769
+#: effect-cpp/config/KlassConfig.cpp:2298
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "Эту клавишу используют оба действия; она достанется только одному. Измените одно из них в «Системные параметры» > «Сочетания клавиш»."
 
-#: effect-cpp/config/KiriConfig.cpp:1861
+#: effect-cpp/config/KlassConfig.cpp:2390
 msgid "Reset page"
 msgstr "Сбросить страницу"
 
-#: effect-cpp/config/KiriConfig.cpp:1862
+#: effect-cpp/config/KlassConfig.cpp:2391
 msgid "Reset every setting on this page to its default"
 msgstr "Сбросить все настройки на этой странице к значениям по умолчанию"
 
-#: effect-cpp/config/KiriConfig.cpp:1888
+#: effect-cpp/config/KlassConfig.cpp:2421
 msgid "Reset to default"
 msgstr "Сбросить к значению по умолчанию"
 
@@ -703,89 +809,229 @@ msgstr "Имя"
 msgid "Remove this name"
 msgstr "Удалить это имя"
 
-#: effect-cpp/config/ThemePanel.cpp:176
-msgid "Mode"
-msgstr "Режим"
+#: effect-cpp/config/ThemePanel.cpp:532
+msgid "Click the red cross to remove this mode"
+msgstr "Нажмите на красный крестик, чтобы удалить этот режим"
 
-#: effect-cpp/config/ThemePanel.cpp:180
-msgid "Add…"
-msgstr "Добавить…"
-
-#: effect-cpp/config/ThemePanel.cpp:182
+#: effect-cpp/config/ThemePanel.cpp:774
 msgid "Auto"
 msgstr "Авто"
 
-#: effect-cpp/config/ThemePanel.cpp:184
+#: effect-cpp/config/ThemePanel.cpp:788
 msgid "Set up schedule…"
 msgstr "Настроить расписание…"
 
-#: effect-cpp/config/ThemePanel.cpp:203
-msgid "Browse wallpaper…"
-msgstr "Выбрать обои…"
+#: effect-cpp/config/ThemePanel.cpp:867
+msgid "Select wallpaper"
+msgstr "Выбрать обои"
 
-#: effect-cpp/config/ThemePanel.cpp:204
-msgid "Generate from wallpaper"
-msgstr "Создать из обоев"
+#: effect-cpp/config/ThemePanel.cpp:873
+msgid "Generate"
+msgstr "Создать"
 
-#: effect-cpp/config/ThemePanel.cpp:205
-msgid "Pick accent colour…"
-msgstr "Выбрать цвет акцента…"
+#: effect-cpp/config/ThemePanel.cpp:895
+msgid "Colour method"
+msgstr "Метод цветов"
 
-#: effect-cpp/config/ThemePanel.cpp:212
-msgid "Schedule"
-msgstr "Расписание"
+#: effect-cpp/config/ThemePanel.cpp:898
+msgid "Method used when generating colours from the wallpaper"
+msgstr "Метод создания цветов из обоев"
 
-#: effect-cpp/config/ThemePanel.cpp:224
-msgid "Apply theme"
-msgstr "Применить тему"
+#: effect-cpp/config/ThemePanel.cpp:899
+msgid "Dominant"
+msgstr "Доминирующий"
 
-#: effect-cpp/config/ThemePanel.cpp:245
+#: effect-cpp/config/ThemePanel.cpp:900
+msgid "Average"
+msgstr "Средний"
+
+#: effect-cpp/config/ThemePanel.cpp:901
+msgid "Vibrant"
+msgstr "Яркий"
+
+#: effect-cpp/config/ThemePanel.cpp:902
+msgid "Muted"
+msgstr "Приглушённый"
+
+#: effect-cpp/config/ThemePanel.cpp:903
+msgid "Matugen"
+msgstr "Matugen"
+
+#: effect-cpp/config/ThemePanel.cpp:918
+msgid "Apply this mode's Glass tint and enable the Glass effect"
+msgstr "Применить оттенок Glass этого режима и включить эффект Glass"
+
+#: effect-cpp/config/ThemePanel.cpp:919
+msgid "Apply this mode's outline colours and enable the Outlines effect"
+msgstr "Применить цвета контура этого режима и включить эффект контуров"
+
+#: effect-cpp/config/ThemePanel.cpp:920
+msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
+msgstr "Применить цвета и параметры теней этого режима к теням окон Klass"
+
+#: effect-cpp/config/ThemePanel.cpp:921
+msgid "Show all options for the Glass, Outlines and Shadows effects"
+msgstr "Показать все параметры эффектов Glass, контуров и теней"
+
+#: effect-cpp/config/ThemePanel.cpp:970
+msgid "Fastfetch logo"
+msgstr "Логотип Fastfetch"
+
+#: effect-cpp/config/ThemePanel.cpp:971
+msgid "Fastfetch colour"
+msgstr "Цвет Fastfetch"
+
+#: effect-cpp/config/ThemePanel.cpp:972
+msgid "OpenRGB profile"
+msgstr "Профиль OpenRGB"
+
+#: effect-cpp/config/ThemePanel.cpp:1071
+msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
+msgstr "Геометрия теней и глобальные параметры применяются к теням окон Klass. Цвета теней для каждого режима находятся на вкладке «Общие»."
+
+#: effect-cpp/config/ThemePanel.cpp:1092
+msgid "Draw shadows behind windows"
+msgstr "Рисовать тени за окнами"
+
+#: effect-cpp/config/ThemePanel.cpp:1094
+msgid "Show shadows under tiled windows"
+msgstr "Показывать тени под плиточными окнами"
+
+#: effect-cpp/config/ThemePanel.cpp:1131
+msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
+msgstr "Режимы переключаются в заданное время. Привязки рассвета, заката и полудня следуют за солнцем для указанного ниже местоположения; остальные запланированные режимы сохраняют относительное положение между ними."
+
+#: effect-cpp/config/ThemePanel.cpp:1149
+msgid "Search for a city or place…"
+msgstr "Найти город или место…"
+
+#: effect-cpp/config/ThemePanel.cpp:1151
+msgid "Search"
+msgstr "Найти"
+
+#: effect-cpp/config/ThemePanel.cpp:1155
+msgid "Search location"
+msgstr "Поиск местоположения"
+
+#: effect-cpp/config/ThemePanel.cpp:1165
+msgid "Latitude"
+msgstr "Широта"
+
+#: effect-cpp/config/ThemePanel.cpp:1166
+msgid "Longitude"
+msgstr "Долгота"
+
+#: effect-cpp/config/ThemePanel.cpp:1172
+msgid "Sun times"
+msgstr "Время солнца"
+
+#: effect-cpp/config/ThemePanel.cpp:1181
+msgid "Add time"
+msgstr "Добавить время"
+
+#: effect-cpp/config/ThemePanel.cpp:1345
 msgid "Choose wallpaper"
 msgstr "Выбрать обои"
 
-#: effect-cpp/config/ThemePanel.cpp:467
+#: effect-cpp/config/ThemePanel.cpp:2134
 msgid "Choose a wallpaper first."
 msgstr "Сначала выберите обои."
 
-#: effect-cpp/config/ThemePanel.cpp:472
-msgid "Kiri's wallpaper colour helper is missing (kiri/theme-palette.py)."
-msgstr "Вспомогательная программа Kiri для цветов обоев отсутствует (kiri/theme-palette.py)."
+#: effect-cpp/config/ThemePanel.cpp:2142
+msgid "Matugen is not installed."
+msgstr "Matugen не установлен."
 
-#: effect-cpp/config/ThemePanel.cpp:498
+#: effect-cpp/config/ThemePanel.cpp:2198
+msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
+msgstr "Вспомогательная программа Klass для цветов обоев отсутствует (klass/theme-palette.py)."
+
+#: effect-cpp/config/ThemePanel.cpp:2219
 msgid "Accent colour"
 msgstr "Цвет акцента"
 
-#: effect-cpp/config/ThemePanel.cpp:514
+#: effect-cpp/config/ThemePanel.cpp:2251
 msgid "Mode name:"
 msgstr "Название режима:"
 
-#: effect-cpp/config/ThemePanel.cpp:514
+#: effect-cpp/config/ThemePanel.cpp:2251
 msgid "New mode"
 msgstr "Новый режим"
 
-#: effect-cpp/config/ThemePanel.cpp:546
-msgid "Only custom modes can be removed."
-msgstr "Удалять можно только пользовательские режимы."
+#: effect-cpp/config/ThemePanel.cpp:2365
+msgid "The current theme script could not be found."
+msgstr "Не удалось найти текущий скрипт темы."
 
-#: effect-cpp/config/ThemePanel.cpp:598
-msgid "Install an hourly schedule that switches modes automatically?"
-msgstr "Установить почасовое расписание, автоматически переключающее режимы?"
+#: effect-cpp/config/ThemePanel.cpp:2434
+msgid "Schedule Off"
+msgstr "Расписание выкл."
 
-#: effect-cpp/config/ThemePanel.cpp:655
+#: effect-cpp/config/ThemePanel.cpp:2435
+msgid "Schedule On"
+msgstr "Расписание вкл."
+
+#: effect-cpp/config/ThemePanel.cpp:2444
+msgid "Automatic mode is off"
+msgstr "Автоматический режим выключен"
+
+#: effect-cpp/config/ThemePanel.cpp:2444
+msgid "Automatic mode is on"
+msgstr "Автоматический режим включён"
+
+#: effect-cpp/config/ThemePanel.cpp:2503
+msgid "Install a schedule that switches modes automatically?"
+msgstr "Установить расписание, автоматически переключающее режимы?"
+
+#: effect-cpp/config/ThemePanel.cpp:2561
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "Для автоматического режима нужен lingering, чтобы таймер работал после выхода из системы. Включить?"
 
-#: effect-cpp/config/ThemePanel.cpp:661
-msgid "Hourly auto mode installed."
-msgstr "Почасовой автоматический режим установлен."
+#: effect-cpp/config/ThemePanel.cpp:2570
+msgid "Theme schedule installed."
+msgstr "Расписание темы установлено."
 
-#: effect-cpp/config/ThemePanel.cpp:679
-msgid "Hourly auto mode installed via cron."
-msgstr "Почасовой автоматический режим установлен через cron."
+#: effect-cpp/config/ThemePanel.cpp:2592
+msgid "Theme schedule installed via cron."
+msgstr "Расписание темы установлено через cron."
 
-#: effect-cpp/config/ThemePanel.cpp:681
-msgid "No systemd user session or crontab found; auto mode was not installed."
-msgstr "Не найдены пользовательская сессия systemd или crontab; автоматический режим не установлен."
+#: effect-cpp/config/ThemePanel.cpp:2594
+msgid "No systemd user session or crontab found; the schedule was not installed."
+msgstr "Не найдено пользовательской сессии systemd или crontab; расписание не установлено."
+
+#: effect-cpp/config/ThemePanel.cpp:2707
+msgid "Searching…"
+msgstr "Поиск…"
+
+#: effect-cpp/config/ThemePanel.cpp:2718
+msgid "Location search failed: %1"
+msgstr "Не удалось найти местоположение: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:2754
+msgid "No locations found"
+msgstr "Места не найдены"
+
+#: effect-cpp/config/ThemePanel.cpp:2873
+msgid "At time"
+msgstr "В указанное время"
+
+#: effect-cpp/config/ThemePanel.cpp:2874
+msgid "Sunrise"
+msgstr "Рассвет"
+
+#: effect-cpp/config/ThemePanel.cpp:2875
+msgid "Sunset"
+msgstr "Закат"
+
+#: effect-cpp/config/ThemePanel.cpp:2876
+msgid "Solar noon"
+msgstr "Солнечный полдень"
+
+#: effect-cpp/config/ThemePanel.cpp:3055
+msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
+msgstr "Рассвет %1 · Солнечный полдень %2 · Закат %3"
+
+#: effect-cpp/config/ThemePanel.cpp:3063
+msgid "Effective: %1"
+msgstr "Действует: %1"
 
 #: effect-cpp/config/WindowRulesEditor.h:18
 msgid "Regular expression for the whole window class"
@@ -796,8 +1042,8 @@ msgid "Window class (regex)"
 msgstr "Класс окна (regex)"
 
 #: effect-cpp/config/WindowRulesEditor.h:19
-msgid "Kiri's own regex for the whole caption"
-msgstr "Собственное регулярное выражение Kiri для всего заголовка"
+msgid "Klass's own regex for the whole caption"
+msgstr "Собственное регулярное выражение Klass для всего заголовка"
 
 #: effect-cpp/config/WindowRulesEditor.h:19
 msgid "Window title, whole (regex)"
@@ -848,8 +1094,8 @@ msgid "Is a screen cast target"
 msgstr "Цель трансляции экрана"
 
 #: effect-cpp/config/WindowRulesEditor.h:28
-msgid "Only within the first 60 seconds after Kiri starts"
-msgstr "Только в первые 60 секунд после запуска Kiri"
+msgid "Only within the first 60 seconds after Klass starts"
+msgstr "Только в первые 60 секунд после запуска Klass"
 
 #: effect-cpp/config/WindowRulesEditor.h:28
 msgid "Opened at startup"
@@ -955,6 +1201,14 @@ msgstr "Максимальная высота"
 msgid "Opacity (0 to 1)"
 msgstr "Непрозрачность (от 0 до 1)"
 
+#: effect-cpp/config/WindowRulesEditor.h:123
+msgid "Focus ring"
+msgstr "Рамка фокуса"
+
+#: effect-cpp/config/WindowRulesEditor.h:124
+msgid "Border"
+msgstr "Граница"
+
 #: effect-cpp/config/WindowRulesEditor.h:128
 msgid "Clip to geometry"
 msgstr "Обрезать по границам"
@@ -1049,10 +1303,10 @@ msgstr "Нет подходящих клавиш"
 msgid "No hotkeys"
 msgstr "Нет горячих клавиш"
 
-#. i18n: the title of the popup in the KDE Store version of Kiri
+#. i18n: the title of the popup in the KDE Store version of Klass
 #: package/contents/ui/LightInstall.qml:151
-msgid "This is the light version of Kiri"
-msgstr "Это лёгкая версия Kiri"
+msgid "This is the light version of Klass"
+msgstr "Это лёгкая версия Klass"
 
 #. i18n: the popup of the KDE Store version; the full version has these effects, built for the user's KWin
 #: package/contents/ui/LightInstall.qml:160
@@ -1061,8 +1315,8 @@ msgstr "В ней нет обзора, жестов тачпада и оформ
 
 #. i18n: the popup of the KDE Store version; %1 is a version number such as 1.3. A terminal opens, so the user sees every step
 #: package/contents/ui/LightInstall.qml:168
-msgid "A terminal opens that downloads Kiri %1 from GitHub, checks it and runs its installer."
-msgstr "Откроется терминал: он скачает Kiri %1 с GitHub, проверит загрузку и запустит установщик."
+msgid "A terminal opens that downloads Klass %1 from GitHub, checks it and runs its installer."
+msgstr "Откроется терминал: он скачает Klass %1 с GitHub, проверит загрузку и запустит установщик."
 
 #. i18n: a button of the popup of the KDE Store version: install the full version now
 #: package/contents/ui/LightInstall.qml:177
@@ -1132,12 +1386,8 @@ msgid "Advanced"
 msgstr "Дополнительно"
 
 #: package/contents/ui/config.ui
-msgid "After a Kiri keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window"
-msgstr "После горячей клавиши Kiri фокус остаётся на окне, которое она сфокусировала или переместила, в течение указанного времени, вместо того чтобы focus-follows-mouse перехватил его, когда указатель находится над другим окном"
-
-#: package/contents/ui/config.ui
-msgid "All animations"
-msgstr "Все анимации"
+msgid "After a Klass keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window"
+msgstr "После горячей клавиши Klass фокус остаётся на окне, которое она сфокусировала или переместила, в течение указанного времени, вместо того чтобы focus-follows-mouse перехватил его, когда указатель находится над другим окном"
 
 #: package/contents/ui/config.ui
 msgid "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)"
@@ -1184,10 +1434,6 @@ msgid "Always tile"
 msgstr "Всегда в мозаике"
 
 #: package/contents/ui/config.ui
-msgid "Always-visible border, drawn inside the window frame"
-msgstr "Постоянная граница, рисуется внутри рамки окна"
-
-#: package/contents/ui/config.ui
 msgid "Animations"
 msgstr "Анимации"
 
@@ -1222,22 +1468,6 @@ msgstr "Радиус размытия тени"
 #: package/contents/ui/config.ui
 msgid "Blurred wallpaper behind the desktops (instead of the plain backdrop color)"
 msgstr "Размытые обои позади рабочих столов (вместо обычного цвета фона)"
-
-#: package/contents/ui/config.ui
-msgid "Border"
-msgstr "Граница"
-
-#: package/contents/ui/config.ui
-msgid "Border color of a window that asks for attention"
-msgstr "Цвет границы окна, требующего внимания"
-
-#: package/contents/ui/config.ui
-msgid "Border color of other windows"
-msgstr "Цвет границы остальных окон"
-
-#: package/contents/ui/config.ui
-msgid "Border color of the focused window"
-msgstr "Цвет границы окна в фокусе"
 
 #: package/contents/ui/config.ui
 msgid "Bottom"
@@ -1280,16 +1510,8 @@ msgid "Center visible columns"
 msgstr "По центру видимых столбцов"
 
 #: package/contents/ui/config.ui
-msgid "Centering"
-msgstr "Центрирование"
-
-#: package/contents/ui/config.ui
 msgid "Close"
 msgstr "Закрыть"
-
-#: package/contents/ui/config.ui
-msgid "Closing windows"
-msgstr "Закрытие окон"
 
 #: package/contents/ui/config.ui
 msgid "Color"
@@ -1500,10 +1722,6 @@ msgid "Dragging windows"
 msgstr "Перетаскивание окон"
 
 #: package/contents/ui/config.ui
-msgid "Draw a ring around the focused window"
-msgstr "Рисовать кольцо вокруг окна в фокусе"
-
-#: package/contents/ui/config.ui
 msgid "Draw behind the window too"
 msgstr "Рисовать и позади окна"
 
@@ -1536,16 +1754,12 @@ msgid "Empty uses the focus ring colors"
 msgstr "Если пусто, используются цвета рамки фокуса"
 
 #: package/contents/ui/config.ui
-msgid "Enjoying Kiri? <a href=\"https://ko-fi.com/seniormatthew\">Support it on Ko-fi</a> &lt;3"
-msgstr "Нравится Kiri? <a href=\"https://ko-fi.com/seniormatthew\">Поддержите его на Ko-fi</a> &lt;3"
+msgid "Enabled theme tab"
+msgstr "Включить вкладку «Тема»"
 
 #: package/contents/ui/config.ui
 msgid "Equalize visible columns"
 msgstr "Выровнять видимые столбцы"
-
-#: package/contents/ui/config.ui
-msgid "Every color can be #RRGGBB[AA], a CSS color, or a role of the Plasma color scheme that follows it: accent, highlight, text, window, link, focus, positive... An opacity can follow: text 20%"
-msgstr "Любой цвет может быть #RRGGBB[AA], цветом CSS или ролью цветовой схемы Plasma, которая следует за ней: accent, highlight, text, window, link, focus, positive... Можно добавить непрозрачность: text 20%"
 
 #: package/contents/ui/config.ui
 msgid "Every tiled window's shadow is drawn below all tiled windows, so it falls only on the gaps and the wallpaper, not on the neighbouring windows (niri lets the focused window's shadow fall on them). Floating windows still cast onto tiled ones"
@@ -1632,10 +1846,6 @@ msgid "Focus right"
 msgstr "Фокус на экран справа"
 
 #: package/contents/ui/config.ui
-msgid "Focus ring"
-msgstr "Рамка фокуса"
-
-#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "Фокус на экран выше"
 
@@ -1670,10 +1880,6 @@ msgstr "Промежуток между окнами и верхним крае�
 #: package/contents/ui/config.ui
 msgid "Gap to column"
 msgstr "Отступ до столбца"
-
-#: package/contents/ui/config.ui
-msgid "Gaps"
-msgstr "Промежутки"
 
 #: package/contents/ui/config.ui
 msgid "Gather all columns here"
@@ -1946,16 +2152,16 @@ msgid "Key step"
 msgstr "Шаг клавиш"
 
 #: package/contents/ui/config.ui
-msgid "Keys set here override Shortcuts > Kiri in System Settings. An empty row uses the keys System Settings has for it (shown in grey)."
-msgstr "Клавиши, заданные здесь, переопределяют «Сочетания клавиш» > Kiri в системных параметрах. Пустая строка использует клавиши из системных параметров (показаны серым)."
+msgid "Keys set here override Shortcuts > Klass in System Settings. An empty row uses the keys System Settings has for it (shown in grey)."
+msgstr "Клавиши, заданные здесь, переопределяют «Сочетания клавиш» > Klass в системных параметрах. Пустая строка использует клавиши из системных параметров (показаны серым)."
 
 #: package/contents/ui/config.ui
-msgid "Kiri"
-msgstr "Kiri"
+msgid "Klass"
+msgstr "Klass"
 
 #: package/contents/ui/config.ui
-msgid "Kiri applies the pasted config on top of the other tabs."
-msgstr "Kiri применяет вставленный конфиг поверх остальных вкладок."
+msgid "Klass applies the pasted config on top of the other tabs."
+msgstr "Klass применяет вставленный конфиг поверх остальных вкладок."
 
 #: package/contents/ui/config.ui
 msgid "Last column"
@@ -2026,16 +2232,16 @@ msgid "Like niri's hotkey-overlay hide-not-bound: actions without a key are left
 msgstr "Как hotkey-overlay hide-not-bound в niri: действия без клавиши не попадают в список горячих клавиш вместо надписи «not bound»"
 
 #: package/contents/ui/config.ui
-msgid "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Kiri's first start; off, it shows every time Kiri starts. The overlay's \"Show at startup\" box changes this too"
-msgstr "Как hotkey-overlay skip-at-startup в niri: включено — список важных горячих клавиш (Meta+Shift+/) показывается только один раз, при первом запуске Kiri; выключено — при каждом запуске Kiri. Флажок «Показывать при запуске» в самом списке тоже меняет это"
+msgid "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Klass's first start; off, it shows every time Klass starts. The overlay's \"Show at startup\" box changes this too"
+msgstr "Как hotkey-overlay skip-at-startup в niri: включено — список важных горячих клавиш (Meta+Shift+/) показывается только один раз, при первом запуске Klass; выключено — при каждом запуске Klass. Флажок «Показывать при запуске» в самом списке тоже меняет это"
 
 #: package/contents/ui/config.ui
 msgid "Like niri's max-scroll-amount: do not focus a window that needs more scrolling than this to be fully shown, in percent of the screen width"
 msgstr "Как max-scroll-amount в niri: не давать фокус окну, для полного показа которого нужна прокрутка больше этой, в процентах от ширины экрана"
 
 #: package/contents/ui/config.ui
-msgid "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Kiri's corners and ring look the same on every window. Needs the Kiri decorations effect; a window rule can set it per window"
-msgstr "Как tiled-state в niri: сообщать окнам, что они в мозаике, чтобы у приложений с собственным заголовком (GTK, libadwaita) были прямые углы и без собственной тени, а углы и кольцо Kiri выглядели одинаково на всех окнах. Нужен эффект Kiri decorations; правило окна может задать это для отдельного окна"
+msgid "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Klass's corners and ring look the same on every window. Needs the Klass decorations effect; a window rule can set it per window"
+msgstr "Как tiled-state в niri: сообщать окнам, что они в мозаике, чтобы у приложений с собственным заголовком (GTK, libadwaita) были прямые углы и без собственной тени, а углы и кольцо Klass выглядели одинаково на всех окнах. Нужен эффект Klass decorations; правило окна может задать это для отдельного окна"
 
 #: package/contents/ui/config.ui
 msgid "Like niri's workspaces: there is always one empty desktop at the bottom, and empty desktops are removed when you leave them. Moving a window or column down from the last desktop opens a new one"
@@ -2054,12 +2260,12 @@ msgid "Like niri: pushing the pointer into a hot corner of the screen toggles th
 msgstr "Как в niri: перемещение указателя в активный угол экрана включает и выключает обзор. Если выключено, все углы отключены"
 
 #: package/contents/ui/config.ui
-msgid "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Kiri sets KWin's focus policy to \"Click to focus\" when installing"
-msgstr "Как в niri: окно под мышью получает фокус, кроме случаев, когда открыто всплывающее окно Plasma, например меню запуска. При установке Kiri задаёт в KWin политику фокуса «Фокус по щелчку»"
+msgid "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Klass sets KWin's focus policy to \"Click to focus\" when installing"
+msgstr "Как в niri: окно под мышью получает фокус, кроме случаев, когда открыто всплывающее окно Plasma, например меню запуска. При установке Klass задаёт в KWin политику фокуса «Фокус по щелчку»"
 
 #: package/contents/ui/config.ui
-msgid "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Kiri stops"
-msgstr "Как в niri: окна в мозаике теряют заголовок и рамку (контуром служит рамка фокуса). Они возвращаются, когда окно становится плавающим или Kiri останавливается"
+msgid "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Klass stops"
+msgstr "Как в niri: окна в мозаике теряют заголовок и рамку (контуром служит рамка фокуса). Они возвращаются, когда окно становится плавающим или Klass останавливается"
 
 #: package/contents/ui/config.ui
 msgid "Make a single column full width"
@@ -2076,6 +2282,10 @@ msgstr "Meta"
 #: package/contents/ui/config.ui
 msgid "Minimize"
 msgstr "Минимальная"
+
+#: package/contents/ui/config.ui
+msgid "Misc"
+msgstr "Разное"
 
 #: package/contents/ui/config.ui
 msgid "Mod+middle drag scrolls the view"
@@ -2410,10 +2620,6 @@ msgid "Other"
 msgstr "Прочее"
 
 #: package/contents/ui/config.ui
-msgid "Outer gaps"
-msgstr "Внешние промежутки"
-
-#: package/contents/ui/config.ui
 msgid "Overlay"
 msgstr "В списке"
 
@@ -2466,12 +2672,16 @@ msgid "Paints the desktop in one color instead of the wallpaper. Empty keeps the
 msgstr "Заливает рабочий стол одним цветом вместо обоев. Если пусто, остаются обои"
 
 #: package/contents/ui/config.ui
-msgid "Paste your niri config.kdl; Kiri applies it on top of the other tabs"
-msgstr "Вставьте свой niri config.kdl; Kiri применяет его поверх остальных вкладок"
+msgid "Paste your niri config.kdl; Klass applies it on top of the other tabs"
+msgstr "Вставьте свой niri config.kdl; Klass применяет его поверх остальных вкладок"
 
 #: package/contents/ui/config.ui
 msgid "Place it inside the column"
 msgstr "Поместить внутрь столбца"
+
+#: package/contents/ui/config.ui
+msgid "Place the Theme tab first in the tab bar"
+msgstr "Размещать вкладку «Тема» первой в панели вкладок"
 
 #: package/contents/ui/config.ui
 msgid "Position"
@@ -2555,28 +2765,12 @@ msgid "Right"
 msgstr "Справа"
 
 #: package/contents/ui/config.ui
-msgid "Ring color of a window that asks for attention"
-msgstr "Цвет рамки окна, требующего внимания"
-
-#: package/contents/ui/config.ui
-msgid "Ring color on the active screen"
-msgstr "Цвет рамки на активном экране"
-
-#: package/contents/ui/config.ui
-msgid "Ring color when the screen is not active"
-msgstr "Цвет рамки, когда экран не активен"
-
-#: package/contents/ui/config.ui
 msgid "Rounding of each tab. At 0 the tab bar is rounded like the windows"
 msgstr "Скругление каждой вкладки. При 0 панель вкладок скругляется как окна"
 
 #: package/contents/ui/config.ui
 msgid "Rounds the corners of each desktop in the overview: its wallpaper and its shadow, and a full-screen window on it. In pixels of the normal view, so it shrinks with the zoom like the windows' corners; 0 keeps them square"
 msgstr "Скругляет в обзоре углы каждого рабочего стола: его обои и его тень, а также полноэкранное окно на нём. В пикселях обычного вида, поэтому он уменьшается вместе с масштабом, как углы окон; 0 оставляет их прямыми"
-
-#: package/contents/ui/config.ui
-msgid "Rounds window corners, needs the Kiri decorations effect (0 = square, like niri's default)"
-msgstr "Скругляет углы окон, нужен эффект Kiri decorations (0 = прямые, как в niri по умолчанию)"
 
 #: package/contents/ui/config.ui
 msgid "Rules"
@@ -2617,10 +2811,6 @@ msgstr "Скорость прокрутки у самого края"
 #: package/contents/ui/config.ui
 msgid "Scroll the columns with a three-finger horizontal swipe"
 msgstr "Прокручивать столбцы свайпом тремя пальцами по горизонтали"
-
-#: package/contents/ui/config.ui
-msgid "Scrolling"
-msgstr "Прокрутка"
 
 #: package/contents/ui/config.ui
 msgid "Search shortcuts by name or key"
@@ -2695,20 +2885,16 @@ msgid "Shortcuts"
 msgstr "Сочетания клавиш"
 
 #: package/contents/ui/config.ui
-msgid "Show a border around every window"
-msgstr "Показывать границу вокруг каждого окна"
-
-#: package/contents/ui/config.ui
-msgid "Show a focus ring around the focused window"
-msgstr "Показывать рамку фокуса вокруг окна в фокусе"
-
-#: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
 msgstr "Показать список горячих клавиш"
 
 #: package/contents/ui/config.ui
 msgid "Show in the hotkey overlay (Meta+Shift+/)"
 msgstr "Показывать в списке горячих клавиш (Meta+Shift+/)"
+
+#: package/contents/ui/config.ui
+msgid "Show the Theme tab in Klass's settings page"
+msgstr "Показывать вкладку «Тема» на странице настроек Klass"
 
 #: package/contents/ui/config.ui
 msgid "Show the insert hint"
@@ -2777,6 +2963,10 @@ msgstr "Мягкость"
 #: package/contents/ui/config.ui
 msgid "Space between the tabs of the indicator"
 msgstr "Промежуток между вкладками индикатора"
+
+#: package/contents/ui/config.ui
+msgid "Spacing"
+msgstr "Отступы"
 
 #: package/contents/ui/config.ui
 msgid "Spread"
@@ -2883,16 +3073,20 @@ msgid "Tell tiled windows they are tiled (square corners, no app shadows)"
 msgstr "Сообщать окнам в мозаике, что они в мозаике (прямые углы, без собственных теней приложений)"
 
 #: package/contents/ui/config.ui
-msgid "The active color follows the accent color chosen in System Settings. A gradient below still wins"
-msgstr "Цвет активного следует акцентному цвету из системных параметров. Градиент ниже всё равно важнее"
-
-#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr "Цвет следует акцентному цвету из системных параметров, сохраняя заданную ниже прозрачность. Градиент ниже всё равно важнее"
 
 #: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "Имена, на которые ведут сочетания «Рабочий стол: перейти на именованный N», N-е имя для N (JSON-список). Заполняется при импорте из niri"
+
+#: package/contents/ui/config.ui
+msgid "Theme"
+msgstr "Тема"
+
+#: package/contents/ui/config.ui
+msgid "Theme tab first"
+msgstr "Вкладка «Тема» первой"
 
 #: package/contents/ui/config.ui
 msgid "They stay in their column and fill the screen; you can scroll past them"
@@ -2907,16 +3101,8 @@ msgid "Thickness"
 msgstr "Толщина"
 
 #: package/contents/ui/config.ui
-msgid "Thickness of the border"
-msgstr "Толщина границы"
-
-#: package/contents/ui/config.ui
 msgid "Thickness of the indicator strip"
 msgstr "Толщина полосы индикатора"
-
-#: package/contents/ui/config.ui
-msgid "Thickness of the ring"
-msgstr "Толщина кольца"
 
 #: package/contents/ui/config.ui
 msgid "Thin strip"
@@ -3143,8 +3329,8 @@ msgid "Window classes can be regular expressions. To find a window's class, run:
 msgstr "Классы окон могут быть регулярными выражениями. Чтобы узнать класс окна, выполните: qdbus6 org.kde.KWin /KWin org.kde.KWin.queryWindowInfo и щёлкните по окну"
 
 #: package/contents/ui/config.ui
-msgid "Window classes that are always tiled, even if Kiri would float them. One per line"
-msgstr "Классы окон, которые всегда размещаются в мозаике, даже если Kiri сделал бы их плавающими. По одному в строке"
+msgid "Window classes that are always tiled, even if Klass would float them. One per line"
+msgstr "Классы окон, которые всегда размещаются в мозаике, даже если Klass сделал бы их плавающими. По одному в строке"
 
 #: package/contents/ui/config.ui
 msgid "Window classes that are never tiled. One per line, regular expressions are allowed"
@@ -3181,10 +3367,6 @@ msgstr "Окно вниз, фокус остаётся"
 #: package/contents/ui/config.ui
 msgid "Window down, keep the focus in place"
 msgstr "Окно вниз, фокус остаётся"
-
-#: package/contents/ui/config.ui
-msgid "Window height"
-msgstr "Высота окна"
 
 #: package/contents/ui/config.ui
 msgid "Window left"
@@ -3325,12 +3507,12 @@ msgid "same as color"
 msgstr "как цвет"
 
 #: package/contents/ui/config.ui
-msgid "the \"Heights to set\" list in Kiri's Layout settings"
-msgstr "список «Высоты для установки» в настройках раскладки Kiri"
+msgid "the \"Heights to set\" list in Klass's Layout settings"
+msgstr "список «Высоты для установки» в настройках раскладки Klass"
 
 #: package/contents/ui/config.ui
-msgid "the \"Widths to set\" list in Kiri's Layout settings"
-msgstr "список «Ширины для установки» в настройках раскладки Kiri"
+msgid "the \"Widths to set\" list in Klass's Layout settings"
+msgstr "список «Ширины для установки» в настройках раскладки Klass"
 
 #: package/contents/ui/config.ui
 msgid "wallpaper"
@@ -3340,20 +3522,20 @@ msgstr "обои"
 msgid "window's own width"
 msgstr "собственная ширина окна"
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1198
-msgid "Your Tiled Desktops regex is malformed, please review your Kiri configuration"
-msgstr "Регулярное выражение в параметре «Рабочие столы с мозаикой» некорректно. Проверьте настройки Kiri."
+msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
+msgstr "Регулярное выражение в параметре «Рабочие столы с мозаикой» некорректно. Проверьте настройки Klass."
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1209
-msgid "Your Window Rules JSON is malformed, please review your Kiri configuration"
-msgstr "JSON в параметре «Правила окон» некорректен. Проверьте настройки Kiri."
+msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
+msgstr "JSON в параметре «Правила окон» некорректен. Проверьте настройки Klass."
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1220
-msgid "Your preset widths are malformed, please review your Kiri configuration"
-msgstr "Заданные ширины столбцов некорректны. Проверьте настройки Kiri."
+msgid "Your preset widths are malformed, please review your Klass configuration"
+msgstr "Заданные ширины столбцов некорректны. Проверьте настройки Klass."
 
 #: src/lib/hotkeyOverlay/hotkeyOverlay.ts:25
 msgid "Show Important Hotkeys"
@@ -3433,44 +3615,44 @@ msgid "Window: toggle floating"
 msgstr "Окно: плавающее или в мозаике"
 
 #: src/lib/keyBindings/definition.ts:13
-msgid "Kiri internal: insert hint of a gesture (consume left, don't bind)"
-msgstr "Kiri (служебное): подсказка жеста (втянуть влево, не назначать клавиши)"
+msgid "Klass internal: insert hint of a gesture (consume left, don't bind)"
+msgstr "Klass (служебное): подсказка жеста (втянуть влево, не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:18
-msgid "Kiri internal: insert hint of a gesture (consume right, don't bind)"
-msgstr "Kiri (служебное): подсказка жеста (втянуть вправо, не назначать клавиши)"
+msgid "Klass internal: insert hint of a gesture (consume right, don't bind)"
+msgstr "Klass (служебное): подсказка жеста (втянуть вправо, не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:23
-msgid "Kiri internal: insert hint of a gesture (move up, don't bind)"
-msgstr "Kiri (служебное): подсказка жеста (вверх, не назначать клавиши)"
+msgid "Klass internal: insert hint of a gesture (move up, don't bind)"
+msgstr "Klass (служебное): подсказка жеста (вверх, не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:28
-msgid "Kiri internal: insert hint of a gesture (move down, don't bind)"
-msgstr "Kiri (служебное): подсказка жеста (вниз, не назначать клавиши)"
+msgid "Klass internal: insert hint of a gesture (move down, don't bind)"
+msgstr "Klass (служебное): подсказка жеста (вниз, не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:33
-msgid "Kiri internal: insert hint of a gesture (clear, don't bind)"
-msgstr "Kiri (служебное): подсказка жеста (убрать, не назначать клавиши)"
+msgid "Klass internal: insert hint of a gesture (clear, don't bind)"
+msgstr "Klass (служебное): подсказка жеста (убрать, не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:38
-msgid "Kiri internal: toggle floating while dragging (don't bind)"
-msgstr "Kiri (служебное): плавающий режим при перетаскивании (не назначать клавиши)"
+msgid "Klass internal: toggle floating while dragging (don't bind)"
+msgstr "Klass (служебное): плавающий режим при перетаскивании (не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:43
-msgid "Kiri internal: a click on an output focuses it (don't bind)"
-msgstr "Kiri (служебное): щелчок по монитору даёт ему фокус (не назначать клавиши)"
+msgid "Klass internal: a click on an output focuses it (don't bind)"
+msgstr "Klass (служебное): щелчок по монитору даёт ему фокус (не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:48
-msgid "Kiri internal: focus the window under the pointer (don't bind)"
-msgstr "Kiri внутреннее: сфокусировать окно под указателем (не привязывать)"
+msgid "Klass internal: focus the window under the pointer (don't bind)"
+msgstr "Klass внутреннее: сфокусировать окно под указателем (не привязывать)"
 
 #: src/lib/keyBindings/definition.ts:53
-msgid "Kiri internal: a shortcut invoked by the mouse (don't bind)"
-msgstr "Kiri внутреннее: команда ярлыка, вызванная мышью (не привязывать)"
+msgid "Klass internal: a shortcut invoked by the mouse (don't bind)"
+msgstr "Klass внутреннее: команда ярлыка, вызванная мышью (не привязывать)"
 
 #: src/lib/keyBindings/definition.ts:58
-msgid "Kiri internal: pointer drag of the view (don't bind)"
-msgstr "Kiri (служебное): прокрутка вида указателем (не назначать клавиши)"
+msgid "Klass internal: pointer drag of the view (don't bind)"
+msgstr "Klass (служебное): прокрутка вида указателем (не назначать клавиши)"
 
 #: src/lib/keyBindings/definition.ts:63
 msgid "Focus: switch between floating and tiled"
@@ -4069,12 +4251,12 @@ msgid "Overview: toggle"
 msgstr "Обзор: открыть или закрыть"
 
 #: src/lib/keyBindings/definition.ts:897
-msgid "Kiri: Toggle settings"
-msgstr "Kiri: открыть или закрыть настройки"
+msgid "Klass: Toggle settings"
+msgstr "Klass: открыть или закрыть настройки"
 
 #: src/lib/keyBindings/definition.ts:903
-msgid "Kiri: Show hotkey overlay"
-msgstr "Kiri: показать список горячих клавиш"
+msgid "Klass: Show hotkey overlay"
+msgstr "Klass: показать список горячих клавиш"
 
 #: src/lib/keyBindings/definition.ts:909
 msgid "Overview: open"
@@ -4113,12 +4295,12 @@ msgid "Desktop: move window to {}"
 msgstr "Рабочий стол: окно на {}"
 
 #: src/lib/keyBindings/definition.ts:1028
-msgid "Width: preset {} (the \"Widths to set\" list in Kiri's Layout settings)"
-msgstr "Ширина: вариант {} (список «Ширины для установки» в настройках раскладки Kiri)"
+msgid "Width: preset {} (the \"Widths to set\" list in Klass's Layout settings)"
+msgstr "Ширина: вариант {} (список «Ширины для установки» в настройках раскладки Klass)"
 
 #: src/lib/keyBindings/definition.ts:1038
-msgid "Height: preset {} (the \"Heights to set\" list in Kiri's Layout settings)"
-msgstr "Высота: вариант {} (список «Высоты для установки» в настройках раскладки Kiri)"
+msgid "Height: preset {} (the \"Heights to set\" list in Klass's Layout settings)"
+msgstr "Высота: вариант {} (список «Высоты для установки» в настройках раскладки Klass)"
 
 #: src/lib/keyBindings/definition.ts:1048
 msgid "Move: column to position {}, keep the focus in place"
@@ -4161,318 +4343,310 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "ru"
 
-#: tools/kiri-mode:1081
-msgid "Kiri mode"
-msgstr "Режим Kiri"
+#: tools/klass-mode:1081
+msgid "Klass mode"
+msgstr "Режим Klass"
 
-#: tools/kiri-mode:1117
+#: tools/klass-mode:1117
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 
-#: tools/kiri-update:523
-msgid "Support"
-msgstr "Поддержать"
-
-#: tools/kiri-update:525
+#: tools/klass-update:490
 msgid "Later"
 msgstr "Позже"
 
-#: tools/kiri-update:525
+#: tools/klass-update:490
 msgid "Update"
 msgstr "Обновить"
 
-#: tools/kiri-update:531
-msgid "Run: kiri-update install"
-msgstr "Выполните: kiri-update install"
+#: tools/klass-update:492
+msgid "Run: klass-update install"
+msgstr "Выполните: klass-update install"
 
-#: tools/kiri-update:591
+#: tools/klass-update:551
 msgid "%1. Log: %2"
 msgstr "%1. Журнал: %2"
 
-#: tools/kiri-update:591
-msgid "Kiri update failed"
-msgstr "Не удалось обновить Kiri"
+#: tools/klass-update:551
+msgid "Klass update failed"
+msgstr "Не удалось обновить Klass"
 
-#: tools/kiri-update:615
-msgid "Kiri %1 needs install.sh"
-msgstr "Для Kiri %1 нужен install.sh"
+#: tools/klass-update:575
+msgid "Klass %1 needs install.sh"
+msgstr "Для Klass %1 нужен install.sh"
 
-#: tools/kiri-update:615
-msgid "Kiri %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
-msgstr "Для Kiri %1 нужны пакеты или разовая очистка с правами sudo. Выполните: cd %2 && ./install.sh"
+#: tools/klass-update:575
+msgid "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
+msgstr "Для Klass %1 нужны пакеты или разовая очистка с правами sudo. Выполните: cd %2 && ./install.sh"
 
-#: tools/kiri-update:622
-msgid "Kiri %1 is installed. Log out and in so KWin loads the new effects."
-msgstr "Kiri %1 установлен. Завершите сеанс и войдите снова, чтобы KWin загрузил новые эффекты."
+#: tools/klass-update:582
+msgid "Klass %1 is installed. Log out and in so KWin loads the new effects."
+msgstr "Klass %1 установлен. Завершите сеанс и войдите снова, чтобы KWin загрузил новые эффекты."
 
-#: tools/kiri-update:622
-msgid "Kiri updated"
-msgstr "Kiri обновлён"
+#: tools/klass-update:582
+msgid "Klass updated"
+msgstr "Klass обновлён"
 
-#: tools/kiri-update:640
+#: tools/klass-update:600
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "Для KWin %1 нужны пакеты, требующие sudo. Выполните: %2"
 
-#: tools/kiri-update:640
-msgid "Kiri's effects need a rebuild"
-msgstr "Эффекты Kiri нужно пересобрать"
+#: tools/klass-update:600
+msgid "Klass's effects need a rebuild"
+msgstr "Эффекты Klass нужно пересобрать"
 
-#: tools/kiri-update:645
-msgid "Kiri's effects were not rebuilt"
-msgstr "Не удалось пересобрать эффекты Kiri"
+#: tools/klass-update:605
+msgid "Klass's effects were not rebuilt"
+msgstr "Не удалось пересобрать эффекты Klass"
 
-#: tools/kiri-update:645
+#: tools/klass-update:605
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "Не удалось пересобрать под KWin %1. Журнал: %2"
 
-#: tools/kiri-update:654
-msgid "Kiri's effects were rebuilt"
-msgstr "Эффекты Kiri пересобраны"
+#: tools/klass-update:614
+msgid "Klass's effects were rebuilt"
+msgstr "Эффекты Klass пересобраны"
 
-#: tools/kiri-update:654
-msgid "Kiri's effects were rebuilt for KWin %1, log out and in"
-msgstr "Эффекты Kiri пересобраны под KWin %1. Завершите сеанс и войдите снова."
+#: tools/klass-update:614
+msgid "Klass's effects were rebuilt for KWin %1, log out and in"
+msgstr "Эффекты Klass пересобраны под KWin %1. Завершите сеанс и войдите снова."
 
-#: tools/kiri-update:669
-msgid "Its script is gone, so Kiri's effects, commands and updater are being removed too."
-msgstr "Его скрипта больше нет, поэтому эффекты, команды и средство обновления Kiri тоже удаляются."
+#: tools/klass-update:629
+msgid "Its script is gone, so Klass's effects, commands and updater are being removed too."
+msgstr "Его скрипта больше нет, поэтому эффекты, команды и средство обновления Klass тоже удаляются."
 
-#: tools/kiri-update:669
-msgid "Kiri was removed"
-msgstr "Kiri удалён"
+#: tools/klass-update:629
+msgid "Klass was removed"
+msgstr "Klass удалён"
 
-#: tools/kiri-update:676
-msgid "Kiri could not be removed completely"
-msgstr "Kiri не удалось удалить полностью"
+#: tools/klass-update:636
+msgid "Klass could not be removed completely"
+msgstr "Klass не удалось удалить полностью"
 
-#: tools/kiri-update:676
+#: tools/klass-update:636
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "Запустите деинсталлятор сами. Журнал: %1"
 
-#: tools/kiri-update:680
-msgid "Kiri was removed completely"
-msgstr "Kiri удалён полностью"
+#: tools/klass-update:640
+msgid "Klass was removed completely"
+msgstr "Klass удалён полностью"
 
-#: tools/kiri-update:680
-msgid "Log out and in so KWin lets go of Kiri's effects."
-msgstr "Выйдите из сеанса и войдите снова, чтобы KWin отпустил эффекты Kiri."
+#: tools/klass-update:640
+msgid "Log out and in so KWin lets go of Klass's effects."
+msgstr "Выйдите из сеанса и войдите снова, чтобы KWin отпустил эффекты Klass."
 
-#: tools/kiri-update:701
-msgid "If you enjoyed using Kiri, consider supporting us! <3"
-msgstr "Если вам нравится Kiri, поддержите нас! <3"
+#: tools/klass-update:655
+msgid "Klass %1 is out"
+msgstr "Вышел Klass %1"
 
-#: tools/kiri-update:730
-msgid "Kiri %1 is out"
-msgstr "Вышел Kiri %1"
+#: tools/klass-update:655
+msgid "You have Klass %1. Update now?"
+msgstr "У вас Klass %1. Обновить сейчас?"
 
-#: tools/kiri-update:730
-msgid "You have Kiri %1. Update now?"
-msgstr "У вас Kiri %1. Обновить сейчас?"
+#: tools/niri2klass.py:231
+msgid "starts a program: a Plasma command shortcut (tools/niri2klass.py --apply makes them)"
+msgstr "запускает программу: команда-сочетание Plasma (их создаёт tools/niri2klass.py --apply)"
 
-#: tools/niri2kiri.py:231
-msgid "starts a program: a Plasma command shortcut (tools/niri2kiri.py --apply makes them)"
-msgstr "запускает программу: команда-сочетание Plasma (их создаёт tools/niri2kiri.py --apply)"
-
-#: tools/niri2kiri.py:232 tools/niri2kiri.py:1148
+#: tools/niri2klass.py:232 tools/niri2klass.py:1148
 msgid "screenshots are Spectacle's"
 msgstr "снимки экрана — задача Spectacle"
 
-#: tools/niri2kiri.py:233
+#: tools/niri2klass.py:233
 msgid "session and hardware actions are Plasma's"
 msgstr "действия сеанса и оборудования относятся к Plasma"
 
-#: tools/niri2kiri.py:234
+#: tools/niri2klass.py:234
 msgid "keyboard layouts are Plasma's"
 msgstr "раскладки клавиатуры относятся к Plasma"
 
-#: tools/niri2kiri.py:235
+#: tools/niri2klass.py:235
 msgid "KWin has its own shortcut inhibit key"
 msgstr "у KWin есть собственная клавиша блокировки сочетаний"
 
-#: tools/niri2kiri.py:236
+#: tools/niri2klass.py:236
 msgid "screencast targets are Plasma's"
 msgstr "цели трансляции экрана относятся к Plasma"
 
-#: tools/niri2kiri.py:237
+#: tools/niri2klass.py:237
 msgid "niri renderer debugging"
 msgstr "отладка отрисовки niri"
 
-#: tools/niri2kiri.py:238
+#: tools/niri2klass.py:238
 msgid "monitors are numbered by position, not named, and workspaces are not tied to a monitor (the nearest are focus-monitor-*, move-*-to-monitor-* and screen-switch)"
 msgstr "мониторы нумеруются по положению, а не по имени, и рабочие столы не привязаны к монитору (ближайшие — focus-monitor-*, move-*-to-monitor-* и screen-switch)"
 
-#: tools/niri2kiri.py:239
+#: tools/niri2klass.py:239
 msgid "this workspace reference is not mapped (a name with focus=false, or more than 12 names)"
 msgstr "эта ссылка на рабочий стол не отображается (имя с focus=false или больше 12 имён)"
 
-#: tools/niri2kiri.py:240
+#: tools/niri2klass.py:240
 msgid "IPC and window switcher actions cannot be bound"
 msgstr "действия IPC и переключателя окон нельзя привязать"
 
-#: tools/niri2kiri.py:245
-msgid "Kiri has no such action"
-msgstr "в Kiri нет такого действия"
+#: tools/niri2klass.py:245
+msgid "Klass has no such action"
+msgstr "в Klass нет такого действия"
 
-#: tools/niri2kiri.py:251
+#: tools/niri2klass.py:251
 msgid "touchpad scrolling gives KWin no ticks to bind"
 msgstr "прокрутка тачпадом не даёт KWin событий для привязки"
 
-#: tools/niri2kiri.py:253
+#: tools/niri2klass.py:253
 msgid "stylus buttons have no KWin hook"
 msgstr "у кнопок стилуса нет зацепки в KWin"
 
-#: tools/niri2kiri.py:255
+#: tools/niri2klass.py:255
 msgid "a modifier on its own cannot be bound"
 msgstr "модификатор сам по себе привязать нельзя"
 
-#: tools/niri2kiri.py:257
-msgid "media and hardware keys are Plasma's (tools/niri2kiri.py --apply makes command shortcuts of the spawn ones)"
-msgstr "мультимедийные и аппаратные клавиши относятся к Plasma (для запускающих программы tools/niri2kiri.py --apply создаёт команды-сочетания)"
+#: tools/niri2klass.py:257
+msgid "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)"
+msgstr "мультимедийные и аппаратные клавиши относятся к Plasma (для запускающих программы tools/niri2klass.py --apply создаёт команды-сочетания)"
 
-#: tools/niri2kiri.py:258
-msgid "key or modifier Kiri does not know"
-msgstr "клавиша или модификатор, которых Kiri не знает"
+#: tools/niri2klass.py:258
+msgid "key or modifier Klass does not know"
+msgstr "клавиша или модификатор, которых Klass не знает"
 
-#: tools/niri2kiri.py:501
+#: tools/niri2klass.py:501
 msgid "release actions cannot be bound (kglobalaccel gets no key release)"
 msgstr "привязки на отпускание клавиши невозможны (kglobalaccel не получает отпускание клавиши)"
 
-#: tools/niri2kiri.py:1144
-msgid "KWin scripts cannot read files (tools/niri2kiri.py follows includes)"
-msgstr "KWin-скрипты не могут читать файлы (tools/niri2kiri.py обрабатывает include)"
+#: tools/niri2klass.py:1144
+msgid "KWin scripts cannot read files (tools/niri2klass.py follows includes)"
+msgstr "KWin-скрипты не могут читать файлы (tools/niri2klass.py обрабатывает include)"
 
-#: tools/niri2kiri.py:1145
+#: tools/niri2klass.py:1145
 msgid "only its layout, background-color, backdrop-color and hot-corners are mapped; the display setup is Plasma's (Display settings)"
 msgstr "отображаются только layout, background-color, backdrop-color и hot-corners; настройка экранов — дело Plasma («Параметры экрана»)"
 
-#: tools/niri2kiri.py:1146 tools/niri2kiri.py:1147
+#: tools/niri2klass.py:1146 tools/niri2klass.py:1147
 msgid "programs start with Plasma's autostart"
 msgstr "программы запускаются автозапуском Plasma"
 
-#: tools/niri2kiri.py:1149
+#: tools/niri2klass.py:1149
 msgid "layer-shell surfaces (panels, wallpapers) are Plasma's"
 msgstr "поверхности layer-shell (панели, обои) относятся к Plasma"
 
-#: tools/niri2kiri.py:1150
+#: tools/niri2klass.py:1150
 msgid "niri debug options"
 msgstr "отладочные параметры niri"
 
-#: tools/niri2kiri.py:1151
+#: tools/niri2klass.py:1151
 msgid "environment variables belong to Plasma (~/.config/plasma-workspace/env)"
 msgstr "переменные окружения относятся к Plasma (~/.config/plasma-workspace/env)"
 
-#: tools/niri2kiri.py:1152
+#: tools/niri2klass.py:1152
 msgid "the cursor theme is Plasma's"
 msgstr "тема курсора относится к Plasma"
 
-#: tools/niri2kiri.py:1153
+#: tools/niri2klass.py:1153
 msgid "the clipboard is Klipper's"
 msgstr "буфер обмена — задача Klipper"
 
-#: tools/niri2kiri.py:1154
+#: tools/niri2klass.py:1154
 msgid "KWin runs XWayland itself"
 msgstr "XWayland запускает сам KWin"
 
-#: tools/niri2kiri.py:1155
+#: tools/niri2klass.py:1155
 msgid "KWin scripts get no switch events"
 msgstr "KWin-скрипты не получают событий переключателей"
 
-#: tools/niri2kiri.py:1156 tools/niri2kiri.py:1172
+#: tools/niri2klass.py:1156 tools/niri2klass.py:1172
 msgid "Alt+Tab is KWin's Task Switcher"
 msgstr "Alt+Tab — это переключатель задач KWin"
 
-#: tools/niri2kiri.py:1157
+#: tools/niri2klass.py:1157
 msgid "KWin scripts have no config reload notice"
 msgstr "у KWin-скриптов нет уведомления о перезагрузке конфигурации"
 
-#: tools/niri2kiri.py:1158
-msgid "Plasma's Keyboard settings (tools/niri2kiri.py --input writes them)"
-msgstr "настройки клавиатуры Plasma (их записывает tools/niri2kiri.py --input)"
+#: tools/niri2klass.py:1158
+msgid "Plasma's Keyboard settings (tools/niri2klass.py --input writes them)"
+msgstr "настройки клавиатуры Plasma (их записывает tools/niri2klass.py --input)"
 
-#: tools/niri2kiri.py:1159
-msgid "Plasma's Touchpad settings (tools/niri2kiri.py --input writes them)"
-msgstr "настройки тачпада Plasma (их записывает tools/niri2kiri.py --input)"
+#: tools/niri2klass.py:1159
+msgid "Plasma's Touchpad settings (tools/niri2klass.py --input writes them)"
+msgstr "настройки тачпада Plasma (их записывает tools/niri2klass.py --input)"
 
-#: tools/niri2kiri.py:1160 tools/niri2kiri.py:1161 tools/niri2kiri.py:1162
+#: tools/niri2klass.py:1160 tools/niri2klass.py:1161 tools/niri2klass.py:1162
 msgid "Plasma's Mouse settings"
 msgstr "настройки мыши Plasma"
 
-#: tools/niri2kiri.py:1163
+#: tools/niri2klass.py:1163
 msgid "Plasma's Touchscreen settings"
 msgstr "настройки сенсорного экрана Plasma"
 
-#: tools/niri2kiri.py:1164
+#: tools/niri2klass.py:1164
 msgid "Plasma's Drawing Tablet settings"
 msgstr "настройки графического планшета Plasma"
 
-#: tools/niri2kiri.py:1165
+#: tools/niri2klass.py:1165
 msgid "only used when niri runs inside another window"
 msgstr "используется, только когда niri работает внутри другого окна"
 
-#: tools/niri2kiri.py:1166 tools/niri2kiri.py:1167 tools/niri2kiri.py:1168
+#: tools/niri2klass.py:1166 tools/niri2klass.py:1167 tools/niri2klass.py:1168
 msgid "not configurable yet"
 msgstr "пока не настраивается"
 
-#: tools/niri2kiri.py:1169
+#: tools/niri2klass.py:1169
 msgid "KWin scripts have no config reload notice to animate"
 msgstr "у KWin-скриптов нет уведомления о перезагрузке конфигурации, которое можно было бы анимировать"
 
-#: tools/niri2kiri.py:1170
-msgid "Kiri has no exit confirmation dialog"
-msgstr "в Kiri нет окна подтверждения выхода"
+#: tools/niri2klass.py:1170
+msgid "Klass has no exit confirmation dialog"
+msgstr "в Klass нет окна подтверждения выхода"
 
-#: tools/niri2kiri.py:1171
+#: tools/niri2klass.py:1171
 msgid "the screenshot UI is Spectacle's"
 msgstr "интерфейс снимков экрана — задача Spectacle"
 
-#: tools/niri2kiri.py:1173
-msgid "Kiri has one layout for all screens"
-msgstr "в Kiri одна раскладка на все экраны"
+#: tools/niri2klass.py:1173
+msgid "Klass has one layout for all screens"
+msgstr "в Klass одна раскладка на все экраны"
 
-#: tools/niri2kiri.py:1174
+#: tools/niri2klass.py:1174
 msgid "KWin's focus stealing prevention decides"
 msgstr "решает защита KWin от перехвата фокуса"
 
-#: tools/niri2kiri.py:1175
+#: tools/niri2klass.py:1175
 msgid "KWin cannot hide a window from screen casts"
 msgstr "KWin не умеет скрывать окно от трансляций экрана"
 
-#: tools/niri2kiri.py:1176
+#: tools/niri2klass.py:1176
 msgid "adaptive sync is set per output in Plasma's Display settings"
 msgstr "адаптивная синхронизация настраивается для каждого экрана в параметрах экрана Plasma"
 
-#: tools/niri2kiri.py:1177
+#: tools/niri2klass.py:1177
 msgid "Plasma's input settings; KWin has no per-window scroll scaling"
 msgstr "входные параметры Plasma; у KWin нет масштабирования прокрутки для отдельных окон"
 
-#: tools/niri2kiri.py:1178
+#: tools/niri2klass.py:1178
 msgid "Plasma's input settings"
 msgstr "входные параметры Plasma"
 
-#: tools/niri2kiri.py:1179
+#: tools/niri2klass.py:1179
 msgid "KWin gives scripts no xdg tiled state"
 msgstr "KWin не передаёт скриптам состояние xdg tiled"
 
-#: tools/niri2kiri.py:1180
+#: tools/niri2klass.py:1180
 msgid "the blur effect has no per-window script setting"
 msgstr "у эффекта размытия нет настройки для отдельных окон в скрипте"
 
-#: tools/niri2kiri.py:1181
+#: tools/niri2klass.py:1181
 msgid "KWin draws popups itself"
 msgstr "всплывающие окна рисует сам KWin"
 
-#: tools/niri2kiri.py:1191
-msgid "not supported by Kiri"
-msgstr "не поддерживается Kiri"
+#: tools/niri2klass.py:1191
+msgid "not supported by Klass"
+msgstr "не поддерживается Klass"
 
-#: tools/niri2kiri.py:1298
-msgid "layout/struts: ignored without gaps (Kiri's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
-msgstr "layout/struts: игнорируется без промежутков (по умолчанию в Kiri промежутки 16, как и в niri, поэтому добавьте «gaps 16», чтобы их использовать)"
+#: tools/niri2klass.py:1298
+msgid "layout/struts: ignored without gaps (Klass's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
+msgstr "layout/struts: игнорируется без промежутков (по умолчанию в Klass промежутки 16, как и в niri, поэтому добавьте «gaps 16», чтобы их использовать)"
 
-#: tools/niri2kiri.py:1378
+#: tools/niri2klass.py:1378
 msgid "workspace blocks: open-on-output is not mapped (the names are)"
 msgstr "workspace blocks: open-on-output не отображается (имена отображаются)"
 
-#: tools/niri2kiri.py:1500
-msgid "could not read Kiri's default windowRules, yours replace them"
-msgstr "не удалось прочитать windowRules Kiri по умолчанию, ваши заменяют их"
+#: tools/niri2klass.py:1500
+msgid "could not read Klass's default windowRules, yours replace them"
+msgstr "не удалось прочитать windowRules Klass по умолчанию, ваши заменяют их"

@@ -104,7 +104,7 @@
     tests.register("Perf: layout passes of a single operation", 1, () => {
         const { qtMock, workspaceMock, world, clients } = setup(40, 3);
         try {
-            withoutKiriLog(() => {
+            withoutKlassLog(() => {
                 probe("focus-right", clients, () => qtMock.fireShortcut("focus-right"));
                 probe("focus-left", clients, () => qtMock.fireShortcut("focus-left"));
                 probe("window-move-right", clients, () => qtMock.fireShortcut("window-move-right"));
@@ -119,15 +119,15 @@
     });
 
     tests.register("Perf: operations with 60 windows on 10 desktops", 1, () => {
-        withoutKiriLog(() => scenario(60, true, 10));
+        withoutKlassLog(() => scenario(60, true, 10));
     });
 
     tests.register("Perf: operations with 40 windows on 3 desktops", 1, () => {
-        const results = withoutKiriLog(() => scenario(40, true));
+        const results = withoutKlassLog(() => scenario(40, true));
         // a quadratic operation shows when the windows are four times as many: a linear one costs about 4 times as much,
         // a quadratic one 16 times
-        const small = withoutKiriLog(() => scenario(20, false));
-        const large = withoutKiriLog(() => scenario(80, false));
+        const small = withoutKlassLog(() => scenario(20, false));
+        const large = withoutKlassLog(() => scenario(80, false));
         for (const name of Object.keys(results)) {
             const ratio = small[name] > 0.01 ? large[name] / small[name] : 0;
             console.log(`perf: scaling 20 -> 80 windows, ${name.padEnd(30)} x${ratio.toFixed(1)}`);

@@ -1,5 +1,5 @@
-// Translation of the texts the script shows. The lookup itself is done by main.qml (KWin's i18nd with Kiri's own
-// domain "kiri", messages in po/ and installed as kiri.mo); until it sets a translator (tests, the docs generators) the
+// Translation of the texts the script shows. The lookup itself is done by main.qml (KWin's i18nd with Klass's own
+// domain "klass", messages in po/ and installed as klass.mo); until it sets a translator (tests, the docs generators) the
 // English text is used as it is. %1, %2, ... in a text are filled with the arguments here, so the translation can move
 // them around. tools/i18n-extract.sh reads the texts from these calls: write them as plain string literals.
 type Translator = (context: string, text: string, plural: string, count: number) => string;
@@ -37,7 +37,7 @@ function trNoop(text: string): string {
     return text;
 }
 
-// the language the texts are in now: "en" when there is no translation of Kiri for the user's language
+// the language the texts are in now: "en" when there is no translation of Klass for the user's language
 function trLanguage(): string {
     return trc("The ISO code of the language of this translation, two letters, keep it as it is in English only", "en");
 }

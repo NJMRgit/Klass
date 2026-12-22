@@ -1,8 +1,8 @@
 // A seeded random stress test with invariants checked after every operation; `FUZZ_SEEDS=2000 make fuzz`, `FUZZ_ONLY=<seed>` replays one seed
-// Kiri's journal lines ("Kiri: desktop 1 -> 2 (KWin)") are not wanted in the output of a stress run
-function withoutKiriLog<T>(f: () => T): T {
+// Klass's journal lines ("Klass: desktop 1 -> 2 (KWin)") are not wanted in the output of a stress run
+function withoutKlassLog<T>(f: () => T): T {
     const original = console.log;
-    console.log = (...args: any[]) => { if (args[0] !== "Kiri:" || process.env.FUZZ_KIRI_LOG !== undefined) { original(...args); } };
+    console.log = (...args: any[]) => { if (args[0] !== "Klass:" || process.env.FUZZ_KLASS_LOG !== undefined) { original(...args); } };
     try {
         return f();
     } finally {
@@ -47,7 +47,7 @@ function withoutKiriLog<T>(f: () => T): T {
         private secondOutput = true;
         private readonly extended: boolean; // the second set of actions (special windows, desktops, activities, panels, flags of the clients)
         private extraCounter = 0;
-        private readonly selfResized = new Set<MockKwinClient>(); // asked to change by the app: a client that answers with another size keeps it (niri's tile that does not fit), Kiri does not fight it
+        private readonly selfResized = new Set<MockKwinClient>(); // asked to change by the app: a client that answers with another size keeps it (niri's tile that does not fit), Klass does not fight it
         private readonly changedHidden = new Set<MockKwinClient>(); // resized or moved by the app while its desktop was not shown: the layout catches up when it is shown
 
         private signature() {
@@ -310,7 +310,7 @@ function withoutKiriLog<T>(f: () => T): T {
                 const json = JSON.stringify(this.world.captureLayout());
                 this.world.destroy();
                 this.gestureOpen = null;
-                this.world = new World(this.config, null, Kiri.parseState(json));
+                this.world = new World(this.config, null, Klass.parseState(json));
             } else {
                 description = "pointer";
             }
@@ -633,7 +633,7 @@ function withoutKiriLog<T>(f: () => T): T {
         }
 
         // known and left alone: a window that is as big as the screen after the screen shrank (it left full-screen mode with
-        // its old windowed size) looks like full-screen geometry to Kiri, which then leaves its frame to KWin
+        // its old windowed size) looks like full-screen geometry to Klass, which then leaves its frame to KWin
         private coversScreen(client: MockKwinClient) {
             const frame = client.getRealFrameGeometry();
             return frame.width >= screen.width && frame.height >= screen.height;
@@ -742,7 +742,7 @@ function withoutKiriLog<T>(f: () => T): T {
                 }
             }
 
-            // what Kiri tells the effect is dropped with the window
+            // what Klass tells the effect is dropped with the window
             const liveIds = new Set(wm.windows.map(w => String(w.internalId)));
             const stale: [string, Iterable<string>][] = [
                 ["decorations", windowDecorations.keys()], ["urgent", urgentWindows], ["floating", floatingWindows], ["visual", visualPositions.keys()],
@@ -776,7 +776,7 @@ function withoutKiriLog<T>(f: () => T): T {
                     // not content
                     const slack = column.getOverflow().reduce((a, b) => a + b, 0);
                     if (column.getWidth() <= range.getWidth() && (column.getLeft() < range.getLeft() - slack || column.getRight() > range.getRight() + slack)) {
-                        fail(`the focused column of ${active} as ${tiled.client.kwinClient} (${column.getWindows().map(w => w.client.kwinClient)}) [${column.getLeft()}, ${column.getRight()}] is outside the view [${range.getLeft()}, ${range.getRight()}] (Kiri thinks the focus is on ${currentDesktop.grid.getLastFocusedColumn()?.getWindows().map(w => w.client.kwinClient)})`);
+                        fail(`the focused column of ${active} as ${tiled.client.kwinClient} (${column.getWindows().map(w => w.client.kwinClient)}) [${column.getLeft()}, ${column.getRight()}] is outside the view [${range.getLeft()}, ${range.getRight()}] (Klass thinks the focus is on ${currentDesktop.grid.getLastFocusedColumn()?.getWindows().map(w => w.client.kwinClient)})`);
                     }
                 }
             }
@@ -805,7 +805,7 @@ function withoutKiriLog<T>(f: () => T): T {
         const originalNow = Date.now;
         Math.random = mulberry32(seed);
         MockWorkspace.pressClock = 0; // so that a single seed replays like it ran in the series
-        // a clock of its own: Kiri's rate limits and "the screen is settling" windows depend on the time between events
+        // a clock of its own: Klass's rate limits and "the screen is settling" windows depend on the time between events
         let clock = 1.7e12;
         Date.now = () => clock;
         let run: FuzzRun | null = null;
@@ -819,7 +819,7 @@ function withoutKiriLog<T>(f: () => T): T {
             for (step = 0; step < steps; step++) {
                 last = "?";
                 const r = Math.random();
-                // a person is not quicker than the 200 ms in which Kiri treats a focus change as KWin's pick of a
+                // a person is not quicker than the 200 ms in which Klass treats a focus change as KWin's pick of a
                 // closing window
                 clock += r < 0.7 ? 300 : r < 0.95 ? 700 : 5000;
                 if (process.env.FUZZ_LEAKS !== undefined) { console.log(`STEP ${step}`); }
@@ -858,11 +858,11 @@ function withoutKiriLog<T>(f: () => T): T {
         const steps = env("FUZZ_STEPS", 300);
         const only = process.env.FUZZ_ONLY;
         if (only !== undefined && only !== "") {
-            withoutKiriLog(() => runSeed(Number(only), steps));
+            withoutKlassLog(() => runSeed(Number(only), steps));
             return;
         }
         for (let seed = env("FUZZ_FROM", 1); seed <= seeds; seed++) {
-            withoutKiriLog(() => runSeed(seed, steps));
+            withoutKlassLog(() => runSeed(seed, steps));
         }
         console.log(`fuzz: ${seeds} seeds x ${steps} steps passed`);
     });

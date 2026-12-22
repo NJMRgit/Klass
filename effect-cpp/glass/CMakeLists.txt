@@ -1,4 +1,4 @@
-# Glass: Kiri's folded-in fork of the kwin-effects-glass blur effect (plugin id stays
+# Glass: Klass's folded-in fork of the kwin-effects-glass blur effect (plugin id stays
 # "glassfix", config group stays [Effect-blurplus]). The sources match upstream Glass 1.6.3
 # with the surface-region fix from commit 9545af6; only the build glue lives here.
 find_package(Qt6 REQUIRED COMPONENTS Gui Core DBus Widgets OpenGL Network Xml)
@@ -95,4 +95,5 @@ if(GLASS_KWIN_68)
 endif()
 install(TARGETS glassfix DESTINATION "${KDE_INSTALL_QTPLUGINDIR}/kwin/effects/plugins")
 
-add_subdirectory(kcm)
+# The settings of this effect are embedded in Klass's Appearance tab (effect-cpp/config/EffectPanels.cpp);
+# no separate KDE settings page is installed, so the effect is controlled from Klass only.

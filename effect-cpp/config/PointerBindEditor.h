@@ -12,17 +12,17 @@
 
 #include "ListEditorCommon.h"
 
-namespace KiriPointerEditor
+namespace KlassPointerEditor
 {
 
-using KiriListEditor::ModsButton;
-using KiriListEditor::Named;
-using KiriListEditor::RowFrame;
-using KiriListEditor::modifierTable;
+using KlassListEditor::ModsButton;
+using KlassListEditor::Named;
+using KlassListEditor::RowFrame;
+using KlassListEditor::modifierTable;
 
 inline QString tr(const char *s)
 {
-    return QCoreApplication::translate("KiriPointerEditor", s);
+    return QCoreApplication::translate("KlassPointerEditor", s);
 }
 
 inline const QList<Named> &triggerTable()
@@ -216,7 +216,7 @@ protected:
         if (isWheel(m_trigger)) {
             p.setPen(QPen(ink, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             const QPointF c(body.center().x(), body.top() + 8);
-            using KiriListEditor::drawArrow;
+            using KlassListEditor::drawArrow;
             if (m_trigger == QLatin1String("WheelScrollUp")) {
                 drawArrow(p, QPointF(body.right() + 9, c.y() + 8), QPointF(body.right() + 9, c.y() - 8));
             } else if (m_trigger == QLatin1String("WheelScrollDown")) {
@@ -289,7 +289,7 @@ public:
     }
 };
 
-class Editor : public KiriListEditor::ListEditorBase
+class Editor : public KlassListEditor::ListEditorBase
 {
 public:
     explicit Editor(QPlainTextEdit *text, QWidget *parent = nullptr)
@@ -353,7 +353,7 @@ protected:
 
     void beforeEditAsText() override { syncLines(); }
 
-    // a bind that repeats an earlier one is ignored by Kiri; a row whose line does not parse back is shown, never dropped quietly
+    // a bind that repeats an earlier one is ignored by Klass; a row whose line does not parse back is shown, never dropped quietly
     void refreshWarnings() override
     {
         QSet<QString> seen;
@@ -365,7 +365,7 @@ protected:
             seen.insert(row->id());
             const bool bad = !lineValid(row->line());
             markDuplicate(row, dup || bad,
-                          bad ? tr("This row could not be written as a valid line (%1), so Kiri ignores it.").arg(row->line())
+                          bad ? tr("This row could not be written as a valid line (%1), so Klass ignores it.").arg(row->line())
                               : tr("Same modifiers and trigger as a bind above: both would run."));
         }
     }
@@ -393,7 +393,7 @@ private:
         for (const Named &t : triggerTable()) {
             row->triggerBox->addItem(tr(t.label), QLatin1String(t.name));
         }
-        row->actionBox = KiriListEditor::makeActionCombo(false);
+        row->actionBox = KlassListEditor::makeActionCombo(false);
         row->cooldownSpin = new QSpinBox;
         row->cooldownSpin->setRange(0, 10000);
         row->cooldownSpin->setSingleStep(50);
@@ -440,7 +440,7 @@ private:
             if (row->loading) {
                 return;
             }
-            const QString name = KiriListEditor::typedAction(row->actionBox);
+            const QString name = KlassListEditor::typedAction(row->actionBox);
             row->loading = true;
             if (!name.isEmpty() && name != row->action) {
                 row->action = name;
@@ -448,7 +448,7 @@ private:
                 edited(row);
                 return;
             }
-            KiriListEditor::setActionCombo(row->actionBox, row->action); // not an action: back to the old one
+            KlassListEditor::setActionCombo(row->actionBox, row->action); // not an action: back to the old one
             row->loading = false;
         };
         connect(row->actionBox, &QComboBox::activated, row, commitAction);
@@ -466,7 +466,7 @@ private:
         row->triggerBox->setCurrentIndex(qMax(0, row->triggerBox->findData(row->trigger)));
         row->modsButton->setMods(row->mods);
         row->modsButton->setAllowed(allowedMods(row->trigger));
-        KiriListEditor::setActionCombo(row->actionBox, row->action);
+        KlassListEditor::setActionCombo(row->actionBox, row->action);
         row->cooldownSpin->setValue(row->cooldown);
         row->glyph->set(row->trigger, row->mods.filter(QStringLiteral("Mouse")));
         row->loading = was;
@@ -480,4 +480,4 @@ private:
     }
 };
 
-} // namespace KiriPointerEditor
+} // namespace KlassPointerEditor

@@ -1,8 +1,8 @@
 import QtQuick 6.0
 import org.kde.plasma.workspace.dbus as DBus
 
-// Talks to kglobalaccel, KDE's global shortcut service. Kiri registers its shortcuts there itself
-// (instead of through KWin's ShortcutHandler) so they get their own "Kiri" group in the Shortcuts settings.
+// Talks to kglobalaccel, KDE's global shortcut service. Klass registers its shortcuts there itself
+// (instead of through KWin's ShortcutHandler) so they get their own "Klass" group in the Shortcuts settings.
 QtObject {
     id: bridge
 
@@ -10,7 +10,7 @@ QtObject {
     // key auto-repeat of a held shortcut: KWin (6.5+) sends it to kglobalacceld, which emits globalShortcutRepeated
     property var onRepeated: null
     property var onReleased: null
-    // keys of one of Kiri's actions changed from outside (the Shortcuts settings): (component, action)
+    // keys of one of Klass's actions changed from outside (the Shortcuts settings): (component, action)
     property var onChanged: null
 
     function wrap(type, value) {
@@ -25,7 +25,7 @@ QtObject {
     }
 
     function call(path, iface, member, types, args, resolve) {
-        // self-contained: replies can arrive after this object is gone (Kiri unloaded), when `bridge` is null
+        // self-contained: replies can arrive after this object is gone (Klass unloaded), when `bridge` is null
         const unwrap = (value) => {
             if (Array.isArray(value)) {
                 return value.map(unwrap);
@@ -46,7 +46,7 @@ QtObject {
             },
             (reply) => resolve(unwrap(reply.value)),
             (error) => {
-                console.log("Kiri: kglobalaccel", member, "failed:", error && error.error ? error.error.message : error);
+                console.log("Klass: kglobalaccel", member, "failed:", error && error.error ? error.error.message : error);
                 resolve(undefined);
             },
         );
@@ -55,7 +55,7 @@ QtObject {
     property DBus.SignalWatcher watcher: DBus.SignalWatcher {
         busType: DBus.BusType.Session
         service: "org.kde.kglobalaccel"
-        path: "/component/kiri"
+        path: "/component/klass"
         iface: "org.kde.kglobalaccel.Component"
 
         function dbusglobalShortcutPressed(component, shortcut, timestamp) {

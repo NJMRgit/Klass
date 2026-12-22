@@ -3,14 +3,14 @@
 #   sh tools/container/kdelinux.sh [KDE_LINUX_VERSION]     (default: the newest testing image, e.g. 202612110721)
 # Downloads the official live ISO from KDE's S3 bucket (what files.kde.org/kde-linux redirects to, ~8 GB), checks it against
 # the published SHA256SUMS, extracts the root filesystem (an erofs partition inside the ISO) with fsck.erofs in a throwaway
-# Ubuntu container, imports it as localhost/kiri-kdelinux:base and adds what the nested-KWin test (tools/test-mode.sh) needs
-# on top (Containerfile.kdelinux). The result is localhost/kiri-kdelinux:latest: KDE Linux's own userland (KWin from KDE git,
+# Ubuntu container, imports it as localhost/klass-kdelinux:base and adds what the nested-KWin test (tools/test-mode.sh) needs
+# on top (Containerfile.kdelinux). The result is localhost/klass-kdelinux:latest: KDE Linux's own userland (KWin from KDE git,
 # 6.8.80 in the 2026-12-11 image, with its headers, cmake and g++ in /usr) and nothing else. About 10 GB of disk (during the build up to 40 GB: the import copies the tree twice); the ISO and
-# the extracted tree are deleted at the end (KIRI_KEEP_DL=1 keeps them).
+# the extracted tree are deleted at the end (KLASS_KEEP_DL=1 keeps them).
 # The PGP signature SHA256SUMS.gpg is not checked (KDE's signing key is on no key server); the sums file comes from the same bucket.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-work=${KIRI_KDL_WORK:-$HOME/.local/state/kiri-wt/kdl-dl}
+work=${KLASS_KDL_WORK:-$HOME/.local/state/klass-wt/kdl-dl}
 bucket=https://kde-linux-images.s3.kde.org/testing
 mkdir -p "$work/root"
 cd "$work"
@@ -44,11 +44,11 @@ podman run --rm --ulimit core=0 --cpus=3 -v "$work:/dl" docker.io/library/ubuntu
 # the tree holds files of the container's subuids: work on it from inside the user namespace. Drop what a test never needs
 # (4 GB of preinstalled flatpaks, firmware, kernel modules, wallpapers, container and Rust tooling): 15 GB become 9 GB
 podman unshare sh -c 'cd root/r && rm -rf usr/share/factory/var/lib/flatpak usr/lib/firmware usr/lib/modules usr/lib/rustlib usr/lib/incus usr/lib/docker usr/share/wallpapers'
-podman unshare tar --numeric-owner -C root/r -cf - . | podman import --change 'ENV LANG=C.UTF-8' --change 'CMD ["/bin/sh"]' - localhost/kiri-kdelinux:base
-podman build --ulimit core=0 -t localhost/kiri-kdelinux:latest -f "$here/Containerfile.kdelinux" "$here"
-if [ -z "$KIRI_KEEP_DL" ]; then
+podman unshare tar --numeric-owner -C root/r -cf - . | podman import --change 'ENV LANG=C.UTF-8' --change 'CMD ["/bin/sh"]' - localhost/klass-kdelinux:base
+podman build --ulimit core=0 -t localhost/klass-kdelinux:latest -f "$here/Containerfile.kdelinux" "$here"
+if [ -z "$KLASS_KEEP_DL" ]; then
     podman unshare rm -rf root
     rm -f "$iso"
-    podman rmi localhost/kiri-kdelinux:base >/dev/null 2>&1 || true
+    podman rmi localhost/klass-kdelinux:base >/dev/null 2>&1 || true
 fi
-podman run --rm --ulimit core=0 localhost/kiri-kdelinux:latest sh -c '. /etc/os-release; echo "$PRETTY_NAME $VERSION_ID"; kwin_wayland --version'
+podman run --rm --ulimit core=0 localhost/klass-kdelinux:latest sh -c '. /etc/os-release; echo "$PRETTY_NAME $VERSION_ID"; kwin_wayland --version'

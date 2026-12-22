@@ -170,7 +170,7 @@ tests.register("Lone column stays centered through consume, expel and width chan
 });
 
 // KWin stops the pointer's geometry at the client's minimum width, but the doubled travel of a centered resize then asks
-// for less: the frame Kiri hands back must never go below the minimum (the window was painted narrower than it can be
+// for less: the frame Klass hands back must never go below the minimum (the window was painted narrower than it can be
 // and jumped when the pointer was let go)
 tests.register("A flick past the minimum width never shrinks the frame below it", 4, () => {
     for (const leftSide of [false, true]) {

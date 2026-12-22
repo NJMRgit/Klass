@@ -1,5 +1,5 @@
-// Replays a recorded or generated 3-finger swipe (tools/swipe) through Kiri's script side, the way the effect
-// kiri_swipe and the poll in main.qml deliver it, and returns what Kiri did: the scroll position after every
+// Replays a recorded or generated 3-finger swipe (tools/swipe) through Klass's script side, the way the effect
+// klass_swipe and the poll in main.qml deliver it, and returns what Klass did: the scroll position after every
 // event, the column that got the focus, and the release animation sampled every 2 ms. The result has the
 // shape of the JSON that the niri reference harness (tools/swipe/ref) prints for the same trace.
 namespace SwipeTrace {
@@ -70,7 +70,7 @@ namespace SwipeTrace {
         workspaceMock.activeWindow = clients[t.startCol];
         const desktop = getClientManager(world) && (world as any).desktopManager.getCurrentDesktop() as Desktop;
         const marginLeft = config.gapsOuterLeft;
-        // niri's view position v: the column at screen x = p has v = gridX - p; Kiri's scroll is v + marginLeft
+        // niri's view position v: the column at screen x = p has v = gridX - p; Klass's scroll is v + marginLeft
         desktop.setScroll(t.startViewPos + marginLeft, true);
 
         const out: any = { name: t.name, kind: "none", frames: [] as any[] };

@@ -2,14 +2,14 @@
 //
 // The store download is only the script, it has no compiled effects. A setting that does nothing without them must not be
 // shown there. tools/gen_config_ui.py marks the rows of those settings (EFFECT_ONLY) with the dynamic property
-// kiriEffectOnly on their widgets; this removes every marked row, then the group boxes and tabs that are left without a
+// klassEffectOnly on their widgets; this removes every marked row, then the group boxes and tabs that are left without a
 // setting, the connections to removed widgets, and puts a notice with the link to the full version at the top.
 // The full page (package/contents/ui/config.ui) is not changed by this.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const MARK = "kiriEffectOnly";
-const RELEASES = "https://github.com/SeniorMatt/kiri/releases";
-const NOTICE = "This is the KDE Store version of Kiri, the script without its compiled effects. Settings that need "
+const MARK = "klassEffectOnly";
+const RELEASES = "https://github.com/NJMRgit/klass/releases";
+const NOTICE = "This is the KDE Store version of Klass, the script without its compiled effects. Settings that need "
     + "the effects (animations, shadows, rounded corners, the overview and a few more) are hidden. "
     + `The full version has them all: <a href="${RELEASES}">${RELEASES}</a>, or press the button below and Apply.`;
 

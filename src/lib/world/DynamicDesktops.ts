@@ -68,7 +68,7 @@ class DynamicDesktops {
             kwinClient.desktops.length > 0 && kwinClient.desktops.includes(kwinDesktop));
     }
 
-    // niri's has_windows_or_name, negated; windows Kiri does not manage count too
+    // niri's has_windows_or_name, negated; windows Klass does not manage count too
     private isEmpty(kwinDesktop: KwinDesktop) {
         return !this.named.has(kwinDesktop.id) && !this.hasWindows(kwinDesktop);
     }

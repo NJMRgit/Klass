@@ -1,8 +1,8 @@
 /*
-    Kiri overview scene. License: GPL-3.0-or-later.
+    Klass overview scene. License: GPL-3.0-or-later.
 
-    Draws niri's overview: every desktop zoomed out and stacked vertically, windows where Kiri placed them (the layout
-    JSON comes from the Kiri script through the effect). The geometry follows niri's src/layout/monitor.rs:
+    Draws niri's overview: every desktop zoomed out and stacked vertically, windows where Klass placed them (the layout
+    JSON comes from the Klass script through the effect). The geometry follows niri's src/layout/monitor.rs:
       workspace size = view size * zoom, gap = view height * 0.1 * zoom, the active one centred, the backdrop #262626,
       zoom goes from 1 to 0.5 with the open/close spring (run by the effect, `progress`).
     The search field and the wallpaper under each desktop are Plasma's.
@@ -107,7 +107,7 @@ FocusScope {
         }
     }
 
-    // The window shadow of the normal view, drawn the same (kiri_decorations' shader, its size, offset and spread scaled with the
+    // The window shadow of the normal view, drawn the same (klass_decorations' shader, its size, offset and spread scaled with the
     // tile): it is there in every frame of the opening and closing, so the hand-over has nothing to pop in. Put in an item that
     // has the window's frame size; it lies under the item's other children.
     component WinShadow: Loader {
@@ -194,6 +194,152 @@ FocusScope {
         }
     }
 
+    // KWin's dual Kawase blur over a screen-sized overview layer. Every overview blur (wallpapers,
+    // wallpapers + tiled windows, every window behind a dragged one) runs the same passes and exposes
+    // level 1 plus the Glass look parameters the tile shader reads.
+    component OverviewBlur: Item {
+        id: ob
+        property Item sourceItem: null
+        property bool hideSource: false
+        property bool live: true
+        property bool active: true
+        property bool convertInput: false
+        readonly property var passes: { root.effect.blurRevision; return root.effect.blurPasses() }
+        readonly property int iterations: passes.iterations
+        readonly property real passOffset: passes.offset * passes.radiusScale
+        readonly property size size0: Qt.size(Math.max(1, Math.round(root.width * root.dpr)),
+                                               Math.max(1, Math.round(root.height * root.dpr)))
+        function sizeAt(i) {
+            return Qt.size(Math.max(1, Math.floor(size0.width / (1 << i))), Math.max(1, Math.floor(size0.height / (1 << i))));
+        }
+        readonly property var info: ({ size1: sizeAt(1), offset: passOffset, saturation: passes.saturation, noise: passes.noise,
+                                       brightness: passes.brightness, contrast: passes.contrast, oklabSaturation: passes.oklabSaturation,
+                                       tintR: passes.tintR, tintG: passes.tintG, tintB: passes.tintB,
+                                       tintStrength: passes.tintStrength, tintGray: passes.tintGray,
+                                       glassKernel: passes.glassKernel,
+                                       autoTintAlpha: passes.autoTintAlpha, autoTintAlphaMin: passes.autoTintAlphaMin,
+                                       autoTintAlphaMax: passes.autoTintAlphaMax, edgeLighting: passes.edgeLighting,
+                                       edgeSize: passes.edgeSize, refractionNormalPow: passes.refractionNormalPow })
+        readonly property Item level1: iterations === 1 ? down1.tex : up1.tex
+        readonly property bool ready: active && sourceItem !== null
+        readonly property alias sourceTex: copy
+        ShaderEffectSource {
+            id: copy
+            sourceItem: ob.active ? ob.sourceItem : null
+            hideSource: ob.hideSource
+            textureSize: ob.size0
+            visible: false
+            live: ob.active && ob.live
+        }
+        KawasePass { id: down1; live: ob.active && ob.live; on: ob.active; offset: ob.passOffset; convertToBlend: ob.convertInput; glassKernel: ob.passes.glassKernel; input: copy; inSize: ob.size0; outSize: ob.sizeAt(1) }
+        KawasePass { id: down2; live: ob.active && ob.live; on: ob.active && ob.iterations >= 2; offset: ob.passOffset; glassKernel: ob.passes.glassKernel; input: down1.tex; inSize: ob.sizeAt(1); outSize: ob.sizeAt(2) }
+        KawasePass { id: down3; live: ob.active && ob.live; on: ob.active && ob.iterations >= 3; offset: ob.passOffset; glassKernel: ob.passes.glassKernel; input: down2.tex; inSize: ob.sizeAt(2); outSize: ob.sizeAt(3) }
+        KawasePass { id: down4; live: ob.active && ob.live; on: ob.active && ob.iterations >= 4; offset: ob.passOffset; glassKernel: ob.passes.glassKernel; input: down3.tex; inSize: ob.sizeAt(3); outSize: ob.sizeAt(4) }
+        KawasePass { id: up3; live: ob.active && ob.live; up: true; on: ob.active && ob.iterations >= 4; offset: ob.passOffset; glassKernel: ob.passes.glassKernel; input: down4.tex; inSize: ob.sizeAt(4); outSize: ob.sizeAt(3) }
+        KawasePass {
+            id: up2; live: ob.active && ob.live; up: true; on: ob.active && ob.iterations >= 3; offset: ob.passOffset; glassKernel: ob.passes.glassKernel
+            input: ob.iterations >= 4 ? up3.tex : down3.tex; inSize: ob.sizeAt(3); outSize: ob.sizeAt(2)
+        }
+        KawasePass {
+            id: up1; live: ob.active && ob.live; up: true; on: ob.active && ob.iterations >= 2; offset: ob.passOffset; glassKernel: ob.passes.glassKernel
+            saturationCompensation: ob.passes.saturationCompensation
+            input: ob.iterations >= 3 ? up2.tex : down2.tex; inSize: ob.sizeAt(2); outSize: ob.sizeAt(1)
+        }
+    }
+
+    // A window redrawn in a hidden overview backdrop layer so the blur behind windows above it sees it.
+    // It mirrors the live tile's geometry, opacity and tile shader, but takes its blur from the layer beneath.
+    component BackdropGhost: Item {
+        id: ghost
+        required property string wid
+        readonly property var tile: { root.modelTick; return wid !== "" ? root.tileOf(wid) : null; }
+        property bool blurReady: false
+        property Item blurTex: null
+        property var blurInfo: null
+        readonly property bool blurOn: tile !== null && tile.blur && blurReady && blurTex !== null
+        visible: tile !== null && tile.visible && tile.opacity > 0.001
+        x: tile ? tile.x : 0
+        y: tile ? tile.y : 0
+        width: tile ? tile.width : 0
+        height: tile ? tile.height : 0
+        opacity: tile ? tile.opacity : 0
+        WinShadow {
+            shown: ghost.tile !== null && ghost.tile.shadow
+            litActive: ghost.tile !== null && ghost.tile.active
+            radius: ghost.tile ? ghost.tile.rad : 0
+        }
+        KWinComponents.WindowThumbnail {
+            id: gthumb
+            anchors.fill: parent
+            wId: root.thumbsLive && ghost.tile ? ghost.tile.wid : ""
+            visible: false
+        }
+        Loader {
+            x: ghost.tile ? -ghost.tile.padL : 0
+            y: ghost.tile ? -ghost.tile.padT : 0
+            width: ghost.width + (ghost.tile ? ghost.tile.padL + ghost.tile.padR : 0)
+            height: ghost.height + (ghost.tile ? ghost.tile.padT + ghost.tile.padB : 0)
+            active: ghost.tile !== null
+            sourceComponent: ShaderEffect {
+                property var source: gthumb
+                property var blurred: ghost.blurOn ? ghost.blurTex : null
+                property vector2d tileSize: Qt.vector2d(ghost.width, ghost.height)
+                property vector2d pad: ghost.tile ? Qt.vector2d(ghost.tile.padL, ghost.tile.padT) : Qt.vector2d(0, 0)
+                property vector2d itemSize: Qt.vector2d(width, height)
+                property real nativeShadow: ghost.tile && ghost.tile.nativeShadow ? 1 : 0
+                property real outlineWidth: Math.ceil(root.dpr) / root.dpr * root.zm
+                property real radius: ghost.tile ? ghost.tile.rad : 0
+                property real blurMix: ghost.blurOn ? 1 : 0
+                readonly property var info: ghost.blurOn ? ghost.blurInfo : null
+                property vector2d halfpixel: info ? Qt.vector2d(0.5 / info.size1.width, 0.5 / info.size1.height) : Qt.vector2d(0, 0)
+                property real offset: info ? info.offset : 0
+                property real saturation: info ? info.saturation : 1
+                property real noise: info ? info.noise : 0
+                property real brightness: info ? info.brightness : 1
+                property real contrast: info ? info.contrast : 1
+                property real oklabSaturation: info && info.oklabSaturation ? 1 : 0
+                property vector3d tintColor: info ? Qt.vector3d(info.tintR, info.tintG, info.tintB) : Qt.vector3d(0, 0, 0)
+                property real tintStrength: info ? info.tintStrength : 0
+                property real tintGray: info ? info.tintGray : 0
+                property real autoTintAlpha: info && info.autoTintAlpha ? 1 : 0
+                property vector2d autoTintAlphaRange: info ? Qt.vector2d(info.autoTintAlphaMin, info.autoTintAlphaMax) : Qt.vector2d(0, 1)
+                property real edgeLighting: info && info.edgeLighting ? 1 : 0
+                property real edgeSize: info ? info.edgeSize * root.zm / root.dpr : 0
+                property real refractionNormalPow: info ? info.refractionNormalPow : 1
+                property real targetSrgb: root.effect.targetSrgb ? 1 : 0
+                readonly property var sc: ghost.tile && ghost.tile.shapeStyle && ghost.tile.outline ? ghost.tile.shapeStyle : null
+                property real shapeSquircle: ghost.tile && ghost.tile.shapeStyle && ghost.tile.shapeStyle.squircle ? 1 : 0
+                property real shapeSquircleBlend: ghost.tile && ghost.tile.shapeStyle ? ghost.tile.shapeStyle.blend : 0
+                property real outline1Thickness: sc ? sc.o1t * root.zm : 0
+                property vector4d outline1Color1: sc ? Qt.vector4d(sc.o1c1.r, sc.o1c1.g, sc.o1c1.b, sc.o1c1.a) : Qt.vector4d(0, 0, 0, 0)
+                property vector4d outline1Color2: sc ? Qt.vector4d(sc.o1c2.r, sc.o1c2.g, sc.o1c2.b, sc.o1c2.a) : Qt.vector4d(0, 0, 0, 0)
+                property real outline1Angle: sc ? sc.o1a : 0
+                property real outline2Thickness: sc ? sc.o2t * root.zm : 0
+                property vector4d outline2Color1: sc ? Qt.vector4d(sc.o2c1.r, sc.o2c1.g, sc.o2c1.b, sc.o2c1.a) : Qt.vector4d(0, 0, 0, 0)
+                property vector4d outline2Color2: sc ? Qt.vector4d(sc.o2c2.r, sc.o2c2.g, sc.o2c2.b, sc.o2c2.a) : Qt.vector4d(0, 0, 0, 0)
+                property real outline2Angle: sc ? sc.o2a : 0
+                property vector4d toBlend0: root.toBlend0
+                property vector4d toBlend1: root.toBlend1
+                property vector4d toBlend2: root.toBlend2
+                property vector4d toBlend3: root.toBlend3
+                property vector4d toScreen0: root.toScreen0
+                property vector4d toScreen1: root.toScreen1
+                property vector4d toScreen2: root.toScreen2
+                property vector4d toScreen3: root.toScreen3
+                property real srcOffset: root.colorSrcOffset
+                property real srcScale: root.colorSrcScale
+                property real dstOffset: root.colorDstOffset
+                property real dstScale: root.colorDstScale
+                property real maxWhite: root.colorMaxWhite
+                property vector4d blurRect: ghost.blurOn
+                    ? Qt.vector4d(ghost.x / root.width, ghost.y / root.height, ghost.width / root.width, ghost.height / root.height)
+                    : Qt.vector4d(0, 0, 1, 1)
+                property vector4d crop: ghost.tile ? Qt.vector4d(ghost.tile.cx, ghost.tile.cy, ghost.tile.cw, ghost.tile.ch) : Qt.vector4d(0, 0, 1, 1)
+                fragmentShader: "tile.frag.qsb"
+            }
+        }
+    }
+
     // Converts a layer from the QML scene's sRGB encoding to the output's blending color space. The view's surface is
     // declared as that blending space, so ordinary QML content (wallpapers, panels, controls) goes through this once;
     // the tile shader already computes in blend space directly.
@@ -208,92 +354,6 @@ FocusScope {
         property real dstScale: root.colorDstScale
         property real maxWhite: root.colorMaxWhite
         fragmentShader: "dst.frag.qsb"
-    }
-
-    // A window on the normal desktop, composed at normal-view size and position into the backdrop of a floating
-    // tile: the wallpaper with the same rounded corners, ShapeCorners outline and Glass blur/tint/grading the window
-    // has on the real desktop. The floating tile's Glass then blurs this picture, the way KWin's Glass blurs the
-    // already rendered windows behind a floating window, instead of seeing only the bare wallpaper.
-    component BackdropWindow: Item {
-        id: bw
-        property var win: null
-        property Item row: null
-        x: win ? win.rx : 0
-        y: win ? win.ry : 0
-        width: win ? win.rw : 0
-        height: win ? win.rh : 0
-        visible: win !== null
-
-        readonly property var shapeStyle: win !== null && root.effect.shapeLoaded && win.shape ? (win.active ? root.effect.shapeActive : root.effect.shapeInactive) : null
-        readonly property real baseRadius: shapeStyle ? shapeStyle.radius : root.effect.cornerRadius
-        readonly property real rad: win !== null && win.round ? Math.min(baseRadius, Math.min(width, height) / 2) : 0
-        readonly property bool blurOn: win !== null && win.blur && row !== null && row.blurReady
-        readonly property var info: blurOn ? row.blurInfo : null
-
-        KWinComponents.WindowThumbnail {
-            id: bthumb
-            anchors.fill: parent
-            wId: root.thumbsLive && bw.win ? bw.win.wid : ""
-            visible: false
-        }
-        ShaderEffect {
-            anchors.fill: parent
-            property var source: bthumb
-            property var blurred: bw.blurOn ? bw.row.blurTex : null
-            property vector2d tileSize: Qt.vector2d(bw.width, bw.height)
-            property vector2d pad: Qt.vector2d(0, 0)
-            property vector2d itemSize: Qt.vector2d(width, height)
-            property real nativeShadow: 0
-            property real outlineWidth: 1
-            property real radius: bw.rad
-            property real blurMix: bw.blurOn ? 1 : 0
-            readonly property var info: bw.info
-            property vector2d halfpixel: info ? Qt.vector2d(0.5 / info.size1.width, 0.5 / info.size1.height) : Qt.vector2d(0, 0)
-            property real offset: info ? info.offset : 0
-            property real saturation: info ? info.saturation : 1
-            property real noise: info ? info.noise : 0
-            property real brightness: info ? info.brightness : 1
-            property real contrast: info ? info.contrast : 1
-            property real oklabSaturation: info && info.oklabSaturation ? 1 : 0
-            property vector3d tintColor: info ? Qt.vector3d(info.tintR, info.tintG, info.tintB) : Qt.vector3d(0, 0, 0)
-            property real tintStrength: info ? info.tintStrength : 0
-            property real tintGray: info ? info.tintGray : 0
-            property real autoTintAlpha: info && info.autoTintAlpha ? 1 : 0
-            property vector2d autoTintAlphaRange: info ? Qt.vector2d(info.autoTintAlphaMin, info.autoTintAlphaMax) : Qt.vector2d(0, 1)
-            property real edgeLighting: info && info.edgeLighting ? 1 : 0
-            property real edgeSize: info ? info.edgeSize / root.dpr : 0
-            property real refractionNormalPow: info ? info.refractionNormalPow : 1
-            property real targetSrgb: root.effect.targetSrgb ? 1 : 0
-            readonly property var sc: bw.shapeStyle && bw.win && bw.win.outline ? bw.shapeStyle : null
-            property real shapeSquircle: bw.shapeStyle && bw.shapeStyle.squircle ? 1 : 0
-            property real shapeSquircleBlend: bw.shapeStyle ? bw.shapeStyle.blend : 0
-            property real outline1Thickness: sc ? sc.o1t : 0
-            property vector4d outline1Color1: sc ? Qt.vector4d(sc.o1c1.r, sc.o1c1.g, sc.o1c1.b, sc.o1c1.a) : Qt.vector4d(0, 0, 0, 0)
-            property vector4d outline1Color2: sc ? Qt.vector4d(sc.o1c2.r, sc.o1c2.g, sc.o1c2.b, sc.o1c2.a) : Qt.vector4d(0, 0, 0, 0)
-            property real outline1Angle: sc ? sc.o1a : 0
-            property real outline2Thickness: sc ? sc.o2t : 0
-            property vector4d outline2Color1: sc ? Qt.vector4d(sc.o2c1.r, sc.o2c1.g, sc.o2c1.b, sc.o2c1.a) : Qt.vector4d(0, 0, 0, 0)
-            property vector4d outline2Color2: sc ? Qt.vector4d(sc.o2c2.r, sc.o2c2.g, sc.o2c2.b, sc.o2c2.a) : Qt.vector4d(0, 0, 0, 0)
-            property real outline2Angle: sc ? sc.o2a : 0
-            property vector4d toBlend0: root.toBlend0
-            property vector4d toBlend1: root.toBlend1
-            property vector4d toBlend2: root.toBlend2
-            property vector4d toBlend3: root.toBlend3
-            property vector4d toScreen0: root.toScreen0
-            property vector4d toScreen1: root.toScreen1
-            property vector4d toScreen2: root.toScreen2
-            property vector4d toScreen3: root.toScreen3
-            property real srcOffset: root.colorSrcOffset
-            property real srcScale: root.colorSrcScale
-            property real dstOffset: root.colorDstOffset
-            property real dstScale: root.colorDstScale
-            property real maxWhite: root.colorMaxWhite
-            property vector4d blurRect: bw.blurOn && bw.win
-                ? Qt.vector4d(bw.win.rx / root.width, bw.win.ry / root.height, bw.win.rw / root.width, bw.win.rh / root.height)
-                : Qt.vector4d(0, 0, 1, 1)
-            property vector4d crop: bw.win ? Qt.vector4d(bw.win.cx, bw.win.cy, bw.win.cw, bw.win.ch) : Qt.vector4d(0, 0, 1, 1)
-            fragmentShader: "tile.frag.qsb"
-        }
     }
 
     property var lay: ({ screen: { x: 0, y: 0, w: 1, h: 1 }, current: 0, active: "", desktops: [] })
@@ -387,24 +447,26 @@ FocusScope {
         target: root.effect
         function onWindowLookChanged(windowId) {
             const key = windowId.replace(/[{}]/g, "");
-            for (let i = 0; i < winModel.count; i++) {
-                const w = winModel.get(i);
-                if (w.wid.replace(/[{}]/g, "") !== key) {
-                    continue;
-                }
-                const k = root.effect.tileLook(w.wid);
-                const c = k.crop || [0, 0, 1, 1];
-                if (w.cx !== c[0] || w.cy !== c[1] || w.cw !== c[2] || w.ch !== c[3] || w.bare !== (k.bare === true)
-                    || w.shape !== (k.shape === true) || w.outline !== (k.outline === true)) {
-                    winModel.set(i, { cx: c[0], cy: c[1], cw: c[2], ch: c[3], bare: k.bare === true, shadow: k.shadow === true,
-                                      shape: k.shape === true, outline: k.outline === true });
+            for (const model of [tiledModel, floatingModel]) {
+                for (let i = 0; i < model.count; i++) {
+                    const w = model.get(i);
+                    if (w.wid.replace(/[{}]/g, "") !== key) {
+                        continue;
+                    }
+                    const k = root.effect.tileLook(w.wid);
+                    const c = k.crop || [0, 0, 1, 1];
+                    if (w.cx !== c[0] || w.cy !== c[1] || w.cw !== c[2] || w.ch !== c[3] || w.bare !== (k.bare === true)
+                        || w.shape !== (k.shape === true) || w.outline !== (k.outline === true)) {
+                        model.set(i, { cx: c[0], cy: c[1], cw: c[2], ch: c[3], bare: k.bare === true, shadow: k.shadow === true,
+                                       shape: k.shape === true, outline: k.outline === true });
+                    }
                 }
             }
         }
     }
 
     // The tiles' springs. A number that follows its target with niri's spring when the layout moves it (window-movement for a
-    // position, window-resize for a size). Like niri's animate_move_*_from and kiri_motion, a retarget starts from the value
+    // position, window-resize for a size). Like niri's animate_move_*_from and klass_motion, a retarget starts from the value
     // it has now, at rest. `live` false (or animations off) makes it jump. The effect steps all of them once per frame, on
     // the clock of the view's scroll, and only while one is moving.
     component Glider: QtObject {
@@ -517,21 +579,16 @@ FocusScope {
         Component.onDestruction: stop()
     }
 
-    ListModel { id: winModel }
-    property var modelIndex: ({})
-
-    // the desktops (by index) that have a window to blur behind
-    property var blurDesktops: []
-    // the desktops that have a blurred floating window (needs the backdrop with the windows beneath it)
-    property var floatBlurDesktops: []
-    // per desktop: the tiled windows as the normal desktop shows them, for a floating window's glass backdrop
-    property var deskBackdrops: []
+    // Tiled and floating windows live in separate layers so the overview-wide blur can sample the
+    // wallpapers, then the tiled windows, then floating windows (the layers beneath each other).
+    ListModel { id: tiledModel }
+    ListModel { id: floatingModel }
+    property int modelTick: 0
+    property bool anyTiledBlur: false
+    property bool anyFloatBlur: false
 
     function flatten(l) {
         const out = [];
-        const blurs = [];
-        const floatBlurs = [];
-        const backdrops = [];
         const look = w => {
             const k = effect.tileLook(w.id);
             const c = k.crop || [0, 0, 1, 1];
@@ -549,15 +606,6 @@ FocusScope {
                         colw: c.w, floating: false, shown: shown, active: w.id === l.active, title: w.t || "", cls: w.c || "",
                         blur: k.blur, round: k.round, bare: k.bare, shadow: k.shadow, shape: k.shape, outline: k.outline,
                         cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
-                    if (shown) {
-                        if (!backdrops[di]) {
-                            backdrops[di] = [];
-                        }
-                        backdrops[di].push({ wid: w.id, rx: rx, ry: ry, rw: w.w, rh: w.h, active: w.id === l.active,
-                            title: w.t || "", cls: w.c || "", blur: k.blur, round: k.round, shape: k.shape, outline: k.outline,
-                            cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
-                    }
-                    blurs[di] = blurs[di] || (k.blur && shown);
                 });
             });
             (d.floats || []).forEach((w, wi) => {
@@ -567,96 +615,106 @@ FocusScope {
                     colw: 0, floating: true, shown: true, active: w.id === l.active, title: w.t || "", cls: w.c || "",
                     blur: k.blur, round: k.round, bare: k.bare, shadow: k.shadow, shape: k.shape, outline: k.outline,
                     cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
-                blurs[di] = blurs[di] || k.blur;
-                if (k.blur) {
-                    floatBlurs[di] = true;
-                }
             });
         });
-        blurDesktops = blurs;
-        floatBlurDesktops = floatBlurs;
-        deskBackdrops = backdrops;
         return out;
     }
 
     function syncModel() {
         const want = flatten(lay);
-        const seen = {};
-        want.forEach(w => { seen[w.wid] = true; });
-        for (let i = winModel.count - 1; i >= 0; i--) {
-            const row = winModel.get(i);
-            if (seen[row.wid]) {
-                continue;
+        const byId = {};
+        want.forEach(w => { byId[w.wid] = w; });
+        for (const model of [tiledModel, floatingModel]) {
+            const isFloat = model === floatingModel;
+            for (let i = model.count - 1; i >= 0; i--) {
+                const row = model.get(i);
+                const w = byId[row.wid];
+                if (w !== undefined && w.floating === isFloat) {
+                    continue;
+                }
+                // a window that was closed (not moved elsewhere) plays niri's window-close where it was; its tile removes itself
+                // when that is over, and the rest of the layout slides meanwhile
+                if (w === undefined && root.effect.running && effect.windowGone(row.wid) && effect.closeDuration() > 0) {
+                    closeTile(row.wid);
+                } else if (!row.closing || !root.effect.running) {
+                    model.remove(i);
+                }
             }
-            // a window that was closed (not moved elsewhere) plays niri's window-close where it was; its tile removes itself
-            // when that is over, and the rest of the layout slides meanwhile
-            if (root.effect.running && effect.windowGone(row.wid) && effect.closeDuration() > 0) {
-                closeTile(row.wid);
-            } else if (!row.closing || !root.effect.running) {
-                winModel.remove(i);
-            }
-        }
-        const idx = {};
-        for (let i = 0; i < winModel.count; i++) {
-            idx[winModel.get(i).wid] = i;
         }
         want.forEach(w => {
-            if (idx[w.wid] === undefined) {
-                winModel.append(Object.assign({ closing: false }, w));
+            const model = w.floating ? floatingModel : tiledModel;
+            let at = -1;
+            for (let i = 0; i < model.count; i++) {
+                if (model.get(i).wid === w.wid) {
+                    at = i;
+                    break;
+                }
+            }
+            if (at < 0) {
+                model.append(Object.assign({ closing: false }, w));
             } else {
-                winModel.set(idx[w.wid], w);
+                model.set(at, w);
             }
         });
+        anyTiledBlur = want.some(w => w.blur && w.shown && !w.floating);
+        anyFloatBlur = want.some(w => w.blur && w.floating);
+        modelTick++;
     }
 
     function closeTile(wid) {
-        for (let i = 0; i < winModel.count; i++) {
-            if (winModel.get(i).wid === wid) {
-                if (!winModel.get(i).closing) {
-                    winModel.setProperty(i, "closing", true);
+        for (const model of [tiledModel, floatingModel]) {
+            for (let i = 0; i < model.count; i++) {
+                if (model.get(i).wid === wid) {
+                    if (!model.get(i).closing) {
+                        model.setProperty(i, "closing", true);
+                    }
+                    return;
                 }
-                return;
             }
         }
     }
 
     function removeRow(wid) {
-        for (let i = 0; i < winModel.count; i++) {
-            if (winModel.get(i).wid === wid) {
-                winModel.remove(i);
-                return;
+        for (const model of [tiledModel, floatingModel]) {
+            for (let i = 0; i < model.count; i++) {
+                if (model.get(i).wid === wid) {
+                    model.remove(i);
+                    modelTick++;
+                    return;
+                }
+            }
+        }
+    }
+
+    // every tile item, in both the tiled and the floating layer
+    function eachTile(fn) {
+        for (const rep of [tiledTiles, floatingTiles]) {
+            if (!rep) {
+                continue;
+            }
+            for (let i = 0; i < rep.count; i++) {
+                const t = rep.itemAt(i);
+                if (t) {
+                    fn(t);
+                }
             }
         }
     }
 
     function applyStartRects() {
         const r = effect.startRects;
-        for (let i = 0; i < tiles.count; i++) {
-            const t = tiles.itemAt(i);
-            if (t && r[t.wid] !== undefined) {
-                t.startFrom(r[t.wid]);
-            }
-        }
+        eachTile(t => { if (r[t.wid] !== undefined) { t.startFrom(r[t.wid]); } });
     }
 
     function tileOf(wid) {
-        for (let i = 0; i < tiles.count; i++) {
-            const t = tiles.itemAt(i);
-            if (t && t.wid === wid) {
-                return t;
-            }
-        }
-        return null;
+        let found = null;
+        eachTile(t => { if (found === null && t.wid === wid) { found = t; } });
+        return found;
     }
 
     // whether the tiles animate layout changes
     function setTilesReady(on) {
-        for (let i = 0; i < tiles.count; i++) {
-            const t = tiles.itemAt(i);
-            if (t) {
-                t.ready = on;
-            }
-        }
+        eachTile(t => { t.ready = on; });
     }
 
     function reload() {
@@ -726,7 +784,7 @@ FocusScope {
                 updateHint();
             }
         } catch (e) {
-            console.warn("kiri overview: bad layout", e);
+            console.warn("klass overview: bad layout", e);
         }
         if (held && dropPending) {
             held.settleAnim = false;
@@ -788,7 +846,7 @@ FocusScope {
                 }
             }
         }
-        // the touchpad's window-drag (kiri_swipe): a virtual pointer carries a tile, the drag is the mouse's own
+        // the touchpad's window-drag (klass_swipe): a virtual pointer carries a tile, the drag is the mouse's own
         function onTouchBegan() { root.touchBegin(); }
         function onTouchMoved() { root.touchMoved(); }
         function onTouchEnded(cancelled) { root.touchEnded(cancelled); }
@@ -1297,15 +1355,24 @@ FocusScope {
         property: "dragAlphaMs"
         from: 0
     }
-    // a window the blur effect blurs is held: every desktop it can be dragged over keeps its blurred wallpaper ready
+    // a window the blur effect blurs is held: the backdrop behind it includes all windows on all desktops
     readonly property bool dragBlur: grabbed.src !== null && grabbed.src.blur
-    // blurring tiles that are away from the desktop they belong to (on their way to another desktop): every desktop keeps its
-    // blurred wallpaper ready for them, like for a dragged window
-    property int strayN: 0
+    // keep the blurred overview layers alive through the closing hand-over (p can reach 0 a frame before the scene goes away)
+    readonly property bool blurLive: root.p > 0 || root.effect.running
+    // overview-wide blurred backdrops, in screen space (see the loaders below the tile layers)
+    readonly property Item wallBlurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
+    readonly property var wallBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+    readonly property bool wallBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
+    readonly property Item tiledBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.level1 : null
+    readonly property var tiledBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.info : null
+    readonly property bool tiledBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.ready
+    readonly property Item dragBlurTex: fullBlurLoader.item ? fullBlurLoader.item.level1 : null
+    readonly property var dragBlurInfo: fullBlurLoader.item ? fullBlurLoader.item.info : null
+    readonly property bool dragBlurReady: fullBlurLoader.item !== null && fullBlurLoader.item.ready
     property bool lastClosing: effect.closing
     function dlog(msg) {
         if (effect.debugDrag) {
-            console.warn("kiri overview " + outName + " drag: " + msg + " (ws " + wsIndex.toFixed(2) + ", pointer " + dragX.toFixed(0) + "," + dragY.toFixed(0) + ")");
+            console.warn("klass overview " + outName + " drag: " + msg + " (ws " + wsIndex.toFixed(2) + ", pointer " + dragX.toFixed(0) + "," + dragY.toFixed(0) + ")");
         }
     }
     // the drag ends without a drop (the overview closed or opened again): the window goes back
@@ -1484,10 +1551,9 @@ FocusScope {
         const px = p.x - g.x, py = p.y - g.y;
         const inside = px >= 0 && py >= 0 && px < width && py < height;
         let under = null, active = null;
-        for (let i = 0; i < tiles.count; i++) {
-            const t = tiles.itemAt(i);
-            if (!t || !t.visible || t.closing || t.wid === "") {
-                continue;
+        eachTile(t => {
+            if (!t.visible || t.closing || t.wid === "") {
+                return;
             }
             if (inside && px >= t.x && px < t.x + t.width && py >= t.y && py < t.y + t.height && (under === null || t.z >= under.z)) {
                 under = t;
@@ -1495,7 +1561,7 @@ FocusScope {
             if (t.active) {
                 active = t;
             }
-        }
+        });
         const tile = under !== null ? under : active;
         if (tile === null) {
             if (inside) {
@@ -1700,6 +1766,9 @@ FocusScope {
         layer.enabled: !root.effect.targetSrgb
         layer.smooth: true
         layer.effect: DstConvert {}
+        Item {
+            id: baseLayerContent
+            anchors.fill: parent
 
         // The real desktop, the base of everything: the backdrop fades in over it, so no frame of the opening or closing shows
         // the black screen through a half-faded backdrop (the picture went dark in between and jumped back at the end).
@@ -1727,59 +1796,72 @@ FocusScope {
             active: root.effect.backdropBlur && root.mine
             opacity: root.pc
             sourceComponent: Item {
+                // At 0 px there is nothing to blur: leave the sharp full-resolution wallpaper from the base layer showing
+                // through the tint instead of scaling the quarter-size blur texture up to the screen (very pixelated).
+                readonly property bool blurred: root.effect.backdropBlurRadius > 0
                 // a quarter of the screen size, so the blur is cheap and happens once
                 readonly property real quarter: 0.25
                 // the picture is blurred on a larger canvas that repeats its edges, so the blur is the same all the way to the screen
                 // edges and the picture itself keeps its size and place: it lies exactly on the sharp one under it
                 readonly property real grow: 1.2
-                Item {
-                    id: wall
-                    width: root.width
-                    height: root.height
-                    DeskWall {
-                        anchors.fill: parent
-                        desk: root.currentDesktop
+                Loader {
+                    anchors.fill: parent
+                    active: parent.blurred
+                    sourceComponent: Item {
+                        width: root.width
+                        height: root.height
+                        readonly property real quarter: 0.25
+                        readonly property real grow: 1.2
+                        Item {
+                            id: wall
+                            width: root.width
+                            height: root.height
+                            DeskWall {
+                                anchors.fill: parent
+                                desk: root.currentDesktop
+                            }
+                        }
+                        ShaderEffectSource {
+                            id: wallTex
+                            sourceItem: wall
+                            hideSource: true
+                            textureSize: Qt.size(Math.max(1, root.width * quarter), Math.max(1, root.height * quarter))
+                            visible: false
+                        }
+                        ShaderEffect {
+                            id: canvas
+                            anchors.centerIn: parent
+                            width: parent.width * grow
+                            height: parent.height * grow
+                            property var src: wallTex
+                            property real grow: parent.grow
+                            fragmentShader: "pad.frag.qsb"
+                        }
+                        ShaderEffectSource {
+                            id: snapshot
+                            sourceItem: canvas
+                            // Live while the overview is on screen, frozen otherwise (nothing renders the view then, so the wallpaper
+                            // cannot be followed anyway). A live source only draws again when its picture changes, so a still wallpaper
+                            // costs nothing, and one that changes while the overview is open (Plasma fades to a new one over about a
+                            // second, and loads it late) is followed instead of staying at the picture of the opening, and the first
+                            // frame of an opening draws the current wallpaper, not the one of the last opening.
+                            live: root.p > 0
+                            hideSource: true
+                            textureSize: Qt.size(Math.max(1, root.width * grow * quarter), Math.max(1, root.height * grow * quarter))
+                        }
+                        MultiEffect {
+                            anchors.fill: canvas
+                            source: snapshot
+                            blurEnabled: true
+                            blurMax: 64
+                            blur: Math.min(1, root.effect.backdropBlurRadius / 64)
+                            autoPaddingEnabled: false
+                            // the blurred result is kept as one small texture, so nothing is blurred again while the overview animates
+                            layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: snapshot.textureSize
+                        }
                     }
-                }
-                ShaderEffectSource {
-                    id: wallTex
-                    sourceItem: wall
-                    hideSource: true
-                    textureSize: Qt.size(Math.max(1, root.width * quarter), Math.max(1, root.height * quarter))
-                    visible: false
-                }
-                ShaderEffect {
-                    id: canvas
-                    anchors.centerIn: parent
-                    width: parent.width * grow
-                    height: parent.height * grow
-                    property var src: wallTex
-                    property real grow: parent.grow
-                    fragmentShader: "pad.frag.qsb"
-                }
-                ShaderEffectSource {
-                    id: snapshot
-                    sourceItem: canvas
-                    // Live while the overview is on screen, frozen otherwise (nothing renders the view then, so the wallpaper
-                    // cannot be followed anyway). A live source only draws again when its picture changes, so a still wallpaper
-                    // costs nothing, and one that changes while the overview is open (Plasma fades to a new one over about a
-                    // second, and loads it late) is followed instead of staying at the picture of the opening, and the first
-                    // frame of an opening draws the current wallpaper, not the one of the last opening.
-                    live: root.p > 0
-                    hideSource: true
-                    textureSize: Qt.size(Math.max(1, root.width * grow * quarter), Math.max(1, root.height * grow * quarter))
-                }
-                MultiEffect {
-                    anchors.fill: canvas
-                    source: snapshot
-                    blurEnabled: true
-                    blurMax: 64
-                    blur: Math.min(1, root.effect.backdropBlurRadius / 64)
-                    autoPaddingEnabled: false
-                    // the blurred result is kept as one small texture, so nothing is blurred again while the overview animates
-                    layer.enabled: true
-                    layer.smooth: true
-                    layer.textureSize: snapshot.textureSize
                 }
                 // the backdrop colour on top: a tint when it has an alpha, nothing when it is fully transparent
                 Rectangle {
@@ -1851,140 +1933,6 @@ FocusScope {
                         property vector2d itemSize: Qt.vector2d(wallpaper.width, wallpaper.height)
                         property real radius: root.deskRadius
                         fragmentShader: "desk.frag.qsb"
-                    }
-                }
-                // The wallpaper of this desktop blurred the way KWin's blur effect blurs what is behind a window, for the windows it
-                // blurs in the normal view: each of their tiles shows its part of it. The passes are KWin's (dual Kawase at the
-                // screen's full size, see plugins/blur/blur.cpp), so the blur looks the same at every zoom; the last upsample pass,
-                // the saturation and the noise are in tile.frag. Live, so it is there from the first frame and never swaps to a
-                // later capture.
-                // Not created at all while no tile needs it.
-                property Item blurTex: blurLoader.item ? blurLoader.item.level1 : null
-                property var blurInfo: blurLoader.item ? blurLoader.item.info : null
-                readonly property bool blurReady: blurLoader.status === Loader.Ready
-                // the normal desktop (wallpaper plus the tiled windows) blurred for the floating tiles' glass
-                property Item floatBlurTex: floatBlurLoader.item ? floatBlurLoader.item.level1 : null
-                readonly property bool floatBlurReady: floatBlurLoader.status === Loader.Ready
-                Loader {
-                    id: blurLoader
-                    active: root.mine && (root.blurDesktops[ws.index] === true || root.dragBlur || root.strayN > 0)
-                    sourceComponent: Item {
-                        id: blurSet
-                        readonly property var passes: { root.effect.blurRevision; return root.effect.blurPasses() }
-                        readonly property int iterations: passes.iterations
-                        readonly property real passOffset: passes.offset * passes.radiusScale
-                        // the screen's size in device pixels, KWin's level 0
-                        readonly property size size0: Qt.size(Math.max(1, Math.round(root.width * root.dpr)),
-                                                               Math.max(1, Math.round(root.height * root.dpr)))
-                        function sizeAt(i) {
-                            return Qt.size(Math.max(1, Math.floor(size0.width / (1 << i))), Math.max(1, Math.floor(size0.height / (1 << i))));
-                        }
-                        // what tile.frag needs for KWin's onscreen pass, which reads level 1 (plus the glass look)
-                        readonly property var info: ({ size1: sizeAt(1), offset: passOffset, saturation: passes.saturation, noise: passes.noise,
-                                                       brightness: passes.brightness, contrast: passes.contrast, oklabSaturation: passes.oklabSaturation,
-                                                       tintR: passes.tintR, tintG: passes.tintG, tintB: passes.tintB,
-                                                       tintStrength: passes.tintStrength, tintGray: passes.tintGray,
-                                                       glassKernel: passes.glassKernel,
-                                                       autoTintAlpha: passes.autoTintAlpha, autoTintAlphaMin: passes.autoTintAlphaMin,
-                                                       autoTintAlphaMax: passes.autoTintAlphaMax, edgeLighting: passes.edgeLighting,
-                                                       edgeSize: passes.edgeSize, refractionNormalPow: passes.refractionNormalPow })
-                        // level 1 after the upsample passes (or the only downsample when there is one iteration)
-                        readonly property Item level1: iterations === 1 ? down1.tex : up1.tex
-                        // the wallpaper at the screen's size, not the row's: its picture only changes when the wallpaper does, so
-                        // the passes run again only then, not on every frame of a zoom
-                        DeskWall {
-                            id: fullWall
-                            width: root.width
-                            height: root.height
-                            desk: ws.desktop
-                        }
-                        ShaderEffectSource {
-                            id: copy
-                            sourceItem: fullWall
-                            hideSource: true
-                            textureSize: blurSet.size0
-                            visible: false
-                            live: root.refreshingBlur
-                        }
-                        KawasePass { id: down1; live: root.refreshingBlur; offset: blurSet.passOffset; convertToBlend: true; glassKernel: blurSet.passes.glassKernel; input: copy; inSize: blurSet.size0; outSize: blurSet.sizeAt(1) }
-                        KawasePass { id: down2; live: root.refreshingBlur; offset: blurSet.passOffset; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 2; input: down1.tex; inSize: blurSet.sizeAt(1); outSize: blurSet.sizeAt(2) }
-                        KawasePass { id: down3; live: root.refreshingBlur; offset: blurSet.passOffset; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 3; input: down2.tex; inSize: blurSet.sizeAt(2); outSize: blurSet.sizeAt(3) }
-                        KawasePass { id: down4; live: root.refreshingBlur; offset: blurSet.passOffset; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 4; input: down3.tex; inSize: blurSet.sizeAt(3); outSize: blurSet.sizeAt(4) }
-                        KawasePass { id: up3; live: root.refreshingBlur; offset: blurSet.passOffset; up: true; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 4; input: down4.tex; inSize: blurSet.sizeAt(4); outSize: blurSet.sizeAt(3) }
-                        KawasePass {
-                            id: up2; live: root.refreshingBlur; up: true; offset: blurSet.passOffset; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 3
-                            input: blurSet.iterations >= 4 ? up3.tex : down3.tex; inSize: blurSet.sizeAt(3); outSize: blurSet.sizeAt(2)
-                        }
-                        KawasePass {
-                            id: up1; live: root.refreshingBlur; up: true; offset: blurSet.passOffset; glassKernel: blurSet.passes.glassKernel; on: blurSet.iterations >= 2
-                            saturationCompensation: blurSet.passes.saturationCompensation
-                            input: blurSet.iterations >= 3 ? up2.tex : down2.tex; inSize: blurSet.sizeAt(2); outSize: blurSet.sizeAt(1)
-                        }
-                    }
-                }
-                // The picture behind a floating tile: the wallpaper plus the tiled windows (rendered as the normal
-                // desktop shows them, with their own Glass), blurred the same way as the wallpaper above. A
-                // floating window can overlap tiled ones, and KWin's Glass blurs those windows behind it; the
-                // wallpaper-only blur would show the bare background instead. Rebuilt only for desktops with a
-                // blurred floating window; live while the overview is open so the windows behind it can change.
-                Loader {
-                    id: floatBlurLoader
-                    active: root.mine && (root.floatBlurDesktops[ws.index] === true || (root.dragBlur && root.dragFloating)) && ws.blurReady
-                    sourceComponent: Item {
-                        id: floatSet
-                        readonly property var passes: { root.effect.blurRevision; return root.effect.blurPasses() }
-                        readonly property int iterations: passes.iterations
-                        readonly property real passOffset: passes.offset * passes.radiusScale
-                        readonly property size size0: Qt.size(Math.max(1, Math.round(root.width * root.dpr)),
-                                                               Math.max(1, Math.round(root.height * root.dpr)))
-                        function sizeAt(i) {
-                            return Qt.size(Math.max(1, Math.floor(size0.width / (1 << i))), Math.max(1, Math.floor(size0.height / (1 << i))));
-                        }
-                        readonly property Item level1: iterations === 1 ? fdown1.tex : fup1.tex
-                        Item {
-                            id: floatContent
-                            width: root.width
-                            height: root.height
-                            Item {
-                                anchors.fill: parent
-                                layer.enabled: !root.effect.targetSrgb
-                                layer.smooth: true
-                                layer.effect: DstConvert {}
-                                DeskWall {
-                                    anchors.fill: parent
-                                    desk: ws.desktop
-                                }
-                            }
-                            Repeater {
-                                model: root.deskBackdrops[ws.index] || []
-                                BackdropWindow {
-                                    win: modelData
-                                    row: ws
-                                }
-                            }
-                        }
-                        ShaderEffectSource {
-                            id: floatCopy
-                            sourceItem: floatContent
-                            hideSource: true
-                            textureSize: floatSet.size0
-                            visible: false
-                            live: root.p > 0
-                        }
-                        KawasePass { id: fdown1; live: root.p > 0; offset: floatSet.passOffset; convertToBlend: false; glassKernel: floatSet.passes.glassKernel; input: floatCopy; inSize: floatSet.size0; outSize: floatSet.sizeAt(1) }
-                        KawasePass { id: fdown2; live: root.p > 0; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 2; input: fdown1.tex; inSize: floatSet.sizeAt(1); outSize: floatSet.sizeAt(2) }
-                        KawasePass { id: fdown3; live: root.p > 0; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 3; input: fdown2.tex; inSize: floatSet.sizeAt(2); outSize: floatSet.sizeAt(3) }
-                        KawasePass { id: fdown4; live: root.p > 0; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 4; input: fdown3.tex; inSize: floatSet.sizeAt(3); outSize: floatSet.sizeAt(4) }
-                        KawasePass { id: fup3; live: root.p > 0; up: true; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 4; input: fdown4.tex; inSize: floatSet.sizeAt(4); outSize: floatSet.sizeAt(3) }
-                        KawasePass {
-                            id: fup2; live: root.p > 0; up: true; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 3
-                            input: floatSet.iterations >= 4 ? fup3.tex : fdown3.tex; inSize: floatSet.sizeAt(3); outSize: floatSet.sizeAt(2)
-                        }
-                        KawasePass {
-                            id: fup1; live: root.p > 0; up: true; offset: floatSet.passOffset; glassKernel: floatSet.passes.glassKernel; on: floatSet.iterations >= 2
-                            saturationCompensation: floatSet.passes.saturationCompensation
-                            input: floatSet.iterations >= 3 ? fup2.tex : fdown2.tex; inSize: floatSet.sizeAt(2); outSize: floatSet.sizeAt(1)
-                        }
                     }
                 }
                 MouseArea {
@@ -2223,13 +2171,12 @@ FocusScope {
                 }
             }
         }
-
+        }
     }
 
-    Repeater {
-        id: tiles
-        model: winModel
-        delegate: Item {
+    Component {
+        id: tileComponent
+        Item {
             id: tile
             required property string wid
             required property string did
@@ -2259,30 +2206,18 @@ FocusScope {
             required property real cw
             required property real ch
 
-            // ShapeCorners (KDE-Rounded-Corners) settings when that effect is loaded, else Kiri's cornerRadius
+            // ShapeCorners (KDE-Rounded-Corners) settings when that effect is loaded, else Klass's cornerRadius
             readonly property var shapeStyle: root.effect.shapeLoaded && tile.shape ? (tile.active ? root.effect.shapeActive : root.effect.shapeInactive) : null
             readonly property real baseRadius: shapeStyle ? shapeStyle.radius : root.effect.cornerRadius
             // the corner radius of the normal view; the tile is a plain thumbnail (no extra pass) with neither a radius nor a blur
             readonly property real rad: round ? Math.min(baseRadius * root.zm, Math.min(width, height) / 2) : 0
-            // the desktop's row the tile is painted over, which is its own one except while it glides to another desktop: the
-            // blur behind it is that row's wallpaper, and the tile's place in it is where it is painted
-            readonly property int paintDi: Math.max(0, Math.round(gdi.value / 1000))
-            readonly property Item wsRow: { wsRows.count; return wsRows.itemAt(Math.min(paintDi, wsRows.count - 1)); }
-            readonly property bool straying: blur && Math.abs(gdi.value / 1000 - di) > 0.001
-            property bool strayCounted: false
-            onStrayingChanged: {
-                if (straying !== strayCounted) {
-                    strayCounted = straying;
-                    root.strayN += straying ? 1 : -1;
-                }
-            }
-            Component.onDestruction: {
-                if (strayCounted) {
-                    root.strayN -= 1;
-                }
-            }
-            readonly property bool blurOn: blur && wsRow !== null && ((floating && wsRow.floatBlurReady) || wsRow.blurReady)
-            // the window's own (decoration) shadow, in the thumbnail's texture around the frame: drawn when Kiri's is off, as the
+            // The blur behind the window comes from the whole overview: tiled windows sit on the
+            // wallpapers/desktop layer, floating windows on the layer with all tiled windows added.
+            // The backdrop is in screen space, so it is right across desktop boundaries too.
+            readonly property bool blurOn: blur && (floating ? root.tiledBlurReady : root.wallBlurReady)
+            readonly property Item blurTexture: floating ? root.tiledBlurTex : root.wallBlurTex
+            readonly property var blurParameters: floating ? root.tiledBlurInfo : root.wallBlurInfo
+            // the window's own (decoration) shadow, in the thumbnail's texture around the frame: drawn when Klass's is off, as the
             // normal view shows it, instead of cropping it away
             readonly property bool nativeShadow: !shadow && !bare && (cw < 0.9999 || ch < 0.9999)
             readonly property real padL: nativeShadow ? cx / cw * width : 0
@@ -2306,11 +2241,11 @@ FocusScope {
                 }
             }
             // A window that opens while the overview is on screen maps at its own size and gets its tile's size a few frames
-            // later: the tile waits for that (half a second at most, like kiri_motion's open hold) and then plays niri's
+            // later: the tile waits for that (half a second at most, like klass_motion's open hold) and then plays niri's
             // window-open animation (it grows from half its size and fades in), instead of showing the window squeezed into
             // the tile for a frame and then jumping to the tile's size
             property bool openHold: false
-            // window-open and window-close run on the effect's frame clock, like the springs below and like kiri_motion's open and
+            // window-open and window-close run on the effect's frame clock, like the springs below and like klass_motion's open and
             // close of a real window: the same curve, on the same frames, from the frame they start on
             Timed { id: openTm; kind: 2 }
             // alpha follows the clamped value, the scale the raw one (niri's opening_window.rs)
@@ -2496,7 +2431,7 @@ FocusScope {
                 active: true
                 sourceComponent: ShaderEffect {
                     property var source: thumb
-                    property var blurred: tile.blurOn ? ((tile.floating && tile.wsRow.floatBlurReady) ? tile.wsRow.floatBlurTex : tile.wsRow.blurTex) : null
+                    property var blurred: tile.blurOn ? tile.blurTexture : null
                     property vector2d tileSize: Qt.vector2d(tile.width, tile.height)
                     property vector2d pad: Qt.vector2d(tile.padL, tile.padT)
                     property vector2d itemSize: Qt.vector2d(width, height)
@@ -2504,7 +2439,7 @@ FocusScope {
                     property real outlineWidth: Math.ceil(root.dpr) / root.dpr * root.zm
                     property real radius: tile.rad
                     property real blurMix: tile.blurOn ? 1 : 0
-                    readonly property var info: tile.blurOn ? tile.wsRow.blurInfo : null
+                    readonly property var info: tile.blurOn ? tile.blurParameters : null
                     property vector2d halfpixel: info ? Qt.vector2d(0.5 / info.size1.width, 0.5 / info.size1.height) : Qt.vector2d(0, 0)
                     property real offset: info ? info.offset : 0
                     property real saturation: info ? info.saturation : 1
@@ -2545,10 +2480,9 @@ FocusScope {
                     property real dstOffset: root.colorDstOffset
                     property real dstScale: root.colorDstScale
                     property real maxWhite: root.colorMaxWhite
-                    // where this tile is in the desktop's texture
+                    // where this tile is in the overview-wide blur texture
                     property vector4d blurRect: tile.blurOn
-                        ? Qt.vector4d((tile.x - tile.wsRow.x) / tile.wsRow.width, (tile.y - tile.wsRow.y) / tile.wsRow.height,
-                                      tile.width / tile.wsRow.width, tile.height / tile.wsRow.height)
+                        ? Qt.vector4d(tile.x / root.width, tile.y / root.height, tile.width / root.width, tile.height / root.height)
                         : Qt.vector4d(0, 0, 1, 1)
                     property vector4d crop: Qt.vector4d(tile.cx, tile.cy, tile.cw, tile.ch)
                     fragmentShader: "tile.frag.qsb"
@@ -2605,6 +2539,130 @@ FocusScope {
             DragHandler {
                 target: null
                 acceptedButtons: Qt.LeftButton
+            }
+        }
+    }
+
+    // tiled windows below floating ones; both layers are part of the overview-wide blur backdrop
+    Repeater { id: tiledTiles; model: tiledModel; delegate: tileComponent }
+    Repeater { id: floatingTiles; model: floatingModel; delegate: tileComponent }
+
+    // ---- Overview-wide blur layers --------------------------------------------------------------
+    // The blur behind a window is rendered from the whole overview in screen space instead of one
+    // desktop's wallpaper: every desktop, gap and both sides of a desktop boundary are in the picture.
+
+    // 1. Wallpapers and desktops (everything in baseLayer, no windows). Used behind tiled windows.
+    Loader {
+        id: wallBlurLoader
+        active: root.mine && root.blurLive && (root.anyTiledBlur || root.anyFloatBlur || root.dragBlur)
+        sourceComponent: Item {
+            readonly property Item sourceTex: wallChain.sourceTex
+            readonly property Item level1: wallChain.level1
+            readonly property var info: wallChain.info
+            readonly property bool ready: wallChain.ready
+            OverviewBlur {
+                id: wallChain
+                sourceItem: baseLayerContent
+                hideSource: false
+                live: root.blurLive
+                active: true
+                convertInput: true
+            }
+        }
+    }
+
+    // 2. Wallpapers + all tiled windows: what lies behind floating windows, across every desktop.
+    Loader {
+        id: tiledBlurLoader
+        active: root.mine && root.blurLive && (root.anyFloatBlur || root.dragBlur)
+        sourceComponent: Item {
+            readonly property Item level1: tiledChain.level1
+            readonly property var info: tiledChain.info
+            readonly property bool ready: tiledChain.ready
+            Item {
+                id: tiledBackdropScene
+                width: root.width
+                height: root.height
+                Item {
+                    anchors.fill: parent
+                    layer.enabled: !root.effect.targetSrgb
+                    layer.smooth: true
+                    layer.effect: DstConvert {}
+                    ShaderEffect {
+                        anchors.fill: parent
+                        property var src: wallBlurLoader.item ? wallBlurLoader.item.sourceTex : null
+                        property real grow: 1
+                        fragmentShader: "pad.frag.qsb"
+                    }
+                }
+                Repeater {
+                    model: tiledModel
+                    delegate: BackdropGhost {
+                        blurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
+                        blurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
+                        blurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                    }
+                }
+            }
+            OverviewBlur {
+                id: tiledChain
+                sourceItem: tiledBackdropScene
+                hideSource: true
+                live: root.blurLive
+                active: true
+            }
+        }
+    }
+
+    // 3. Every window except the one being dragged: wallpapers + tiled + floating windows. The
+    // dragged tile is drawn above everything and samples this, so windows behind each other show
+    // up when dragging a tiled window or moving one from one desktop to another.
+    Loader {
+        id: fullBlurLoader
+        active: root.mine && root.blurLive && root.dragBlur
+        sourceComponent: Item {
+            readonly property Item level1: fullChain.level1
+            readonly property var info: fullChain.info
+            readonly property bool ready: fullChain.ready
+            Item {
+                id: fullBackdropScene
+                width: root.width
+                height: root.height
+                Item {
+                    anchors.fill: parent
+                    layer.enabled: !root.effect.targetSrgb
+                    layer.smooth: true
+                    layer.effect: DstConvert {}
+                    ShaderEffect {
+                        anchors.fill: parent
+                        property var src: wallBlurLoader.item ? wallBlurLoader.item.sourceTex : null
+                        property real grow: 1
+                        fragmentShader: "pad.frag.qsb"
+                    }
+                }
+                Repeater {
+                    model: tiledModel
+                    delegate: BackdropGhost {
+                        blurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
+                        blurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
+                        blurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                    }
+                }
+                Repeater {
+                    model: floatingModel
+                    delegate: BackdropGhost {
+                        blurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.ready
+                        blurTex: tiledBlurLoader.item ? tiledBlurLoader.item.level1 : null
+                        blurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.info : null
+                    }
+                }
+            }
+            OverviewBlur {
+                id: fullChain
+                sourceItem: fullBackdropScene
+                hideSource: true
+                live: root.blurLive
+                active: true
             }
         }
     }
@@ -2731,13 +2789,12 @@ FocusScope {
                 return;
             }
             let hit = null;
-            for (let i = 0; i < tiles.count; i++) {
-                const t = tiles.itemAt(i);
-                if (t && t.visible && px >= t.x && px < t.x + t.width && py >= t.y && py < t.y + t.height
+            eachTile(t => {
+                if (t.visible && px >= t.x && px < t.x + t.width && py >= t.y && py < t.y + t.height
                     && (hit === null || t.z >= hit.z)) {
                     hit = t;
                 }
-            }
+            });
             let key = "";
             if (hit !== null) {
                 key = "w" + hit.wid;
@@ -2773,15 +2830,10 @@ FocusScope {
         property real grabX: 0
         property real grabY: 0
         readonly property string wid: root.dragWid !== "" ? root.dragWid : root.pressWid
-        readonly property Item src: { tiles.count; return wid !== "" ? root.tileOf(wid) : null; }
+        readonly property Item src: { root.modelTick; return wid !== "" ? root.tileOf(wid) : null; }
         readonly property bool shaded: src !== null && (src.rad > 0 || src.outline || blurOn || src.nativeShadow)
-        // the desktop under the window's middle: its blurred wallpaper is what is behind the window, as in the normal view
-        readonly property Item under: {
-            wsRows.count;
-            const i = Math.round((y + height / 2 - root.height / 2) / (root.wsH + root.gap) + root.wsIndex);
-            return wsRows.itemAt(Math.max(0, Math.min(wsRows.count - 1, i)));
-        }
-        readonly property bool blurOn: src !== null && src.blur && under !== null && ((src.floating && under.floatBlurReady) || under.blurReady)
+        // the whole overview behind the held window (wallpapers, tiled and floating windows, all desktops)
+        readonly property bool blurOn: src !== null && src.blur && root.dragBlurReady
         x: root.dragWid !== "" ? root.dragX - grabX : root.pressX0 + root.pressOffX
         y: root.dragWid !== "" ? root.dragY - grabY + root.newDeskResistY : root.pressY0 + root.pressOffY
         visible: wid !== "" && root.mine && x < root.width && x + width > 0 && y < root.height && y + height > 0
@@ -2811,7 +2863,7 @@ FocusScope {
                     active: true
                     sourceComponent: ShaderEffect {
                         property var source: heldThumb
-                        property var blurred: grabbed.blurOn ? ((grabbed.src && grabbed.src.floating && grabbed.under.floatBlurReady) ? grabbed.under.floatBlurTex : grabbed.under.blurTex) : null
+                        property var blurred: grabbed.blurOn ? root.dragBlurTex : null
                         property vector2d tileSize: Qt.vector2d(grabbed.width, grabbed.height)
                         property vector2d pad: grabbed.src ? Qt.vector2d(grabbed.src.padL, grabbed.src.padT) : Qt.vector2d(0, 0)
                         property vector2d itemSize: Qt.vector2d(width, height)
@@ -2820,10 +2872,9 @@ FocusScope {
                         property real radius: grabbed.src ? grabbed.src.rad : 0
                         property real blurMix: grabbed.blurOn ? 1 : 0
                         property vector4d blurRect: grabbed.blurOn
-                            ? Qt.vector4d((grabbed.x - grabbed.under.x) / grabbed.under.width, (grabbed.y - grabbed.under.y) / grabbed.under.height,
-                                          grabbed.width / grabbed.under.width, grabbed.height / grabbed.under.height)
+                            ? Qt.vector4d(grabbed.x / root.width, grabbed.y / root.height, grabbed.width / root.width, grabbed.height / root.height)
                             : Qt.vector4d(0, 0, 1, 1)
-                        readonly property var info: grabbed.blurOn ? grabbed.under.blurInfo : null
+                        readonly property var info: grabbed.blurOn ? root.dragBlurInfo : null
                         property vector2d halfpixel: info ? Qt.vector2d(0.5 / info.size1.width, 0.5 / info.size1.height) : Qt.vector2d(0, 0)
                         property real offset: info ? info.offset : 0
                         property real saturation: info ? info.saturation : 1
@@ -3111,25 +3162,30 @@ FocusScope {
             }
             event.accepted = true;
         } else if (event.key === Qt.Key_Left && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
-            root.effect.invokeKiriAction("focus-left");
+            root.effect.invokeKlassAction("focus-left");
             event.accepted = true;
         } else if (event.key === Qt.Key_Right && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
-            root.effect.invokeKiriAction("focus-right");
+            root.effect.invokeKlassAction("focus-right");
             event.accepted = true;
         } else if (event.key === Qt.Key_Up && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
-            root.effect.invokeKiriAction("focus-window-or-desktop-up");
+            root.effect.invokeKlassAction("focus-window-or-desktop-up");
             event.accepted = true;
         } else if (event.key === Qt.Key_Down && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
-            root.effect.invokeKiriAction("focus-window-or-desktop-down");
+            root.effect.invokeKlassAction("focus-window-or-desktop-down");
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             const a = root.lay.active;
             let activated = false;
-            for (let i = 0; i < winModel.count; i++) {
-                const w = winModel.get(i);
-                if (w.wid === a && (root.query === "" || w.title.toLowerCase().indexOf(root.query) !== -1)) {
-                    root.effect.activateWindow(w.wid, w.did, w.di, root.outName);
-                    activated = true;
+            for (const model of [tiledModel, floatingModel]) {
+                for (let i = 0; i < model.count; i++) {
+                    const w = model.get(i);
+                    if (w.wid === a && (root.query === "" || w.title.toLowerCase().indexOf(root.query) !== -1)) {
+                        root.effect.activateWindow(w.wid, w.did, w.di, root.outName);
+                        activated = true;
+                        break;
+                    }
+                }
+                if (activated) {
                     break;
                 }
             }

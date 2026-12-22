@@ -1,7 +1,0 @@
-[Unit]
-Description=Rebuild Kiri's effects if KWin changed
-
-[Service]
-Type=oneshot
-Environment=KIRI_UPDATE_BG=1
-ExecStart=%h/.local/bin/kiri-update kwin --settle

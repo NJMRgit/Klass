@@ -36,7 +36,7 @@
         world.do((clientManager) => Assert.assert(clientManager.isFloating(c), { message: "invalid test setup: the dragged window floats" }));
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        const reloaded = new World(config, null, Kiri.parseState(json)); // the dragged window is tiled again
+        const reloaded = new World(config, null, Klass.parseState(json)); // the dragged window is tiled again
         assertFocusedColumnInView(reloaded, workspaceMock);
         reloaded.destroy();
     });
@@ -51,7 +51,7 @@
         Assert.assert(workspaceMock.activeWindow === a);
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        const reloaded = new World(config, null, Kiri.parseState(json));
+        const reloaded = new World(config, null, Klass.parseState(json));
         assertFocusedColumnInView(reloaded, workspaceMock);
         reloaded.destroy();
     });

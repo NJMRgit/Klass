@@ -13,7 +13,7 @@ namespace PerScreen
 
 inline bool enabled()
 {
-#ifdef KIRI_KWIN_66
+#ifdef KLASS_KWIN_66
     return false; // KWin 6.6 has no per-screen desktops
 #else
     const VirtualDesktopManager *manager = VirtualDesktopManager::self();

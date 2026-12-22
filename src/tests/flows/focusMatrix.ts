@@ -125,7 +125,7 @@
             ctx.world.do(clientManager => { cm = clientManager; });
             const manager = cm as unknown as ClientManager;
             if ((manager as any).lastFocusedClient !== kwin) {
-                problems.push(`Kiri's last focused client is ${(manager as any).lastFocusedClient}`);
+                problems.push(`Klass's last focused client is ${(manager as any).lastFocusedClient}`);
             }
             const tiled = manager.findTiledWindow(kwin);
             const frame = kwin.getActualFrameGeometry();
@@ -606,7 +606,7 @@
         Assert.assert(failures.size === 0, { message: `${failures.size} focus problems, see above` });
     });
 
-    // The focus ring and the borders (package/contents/ui/Ring.qml and the kiri_decorations effect) are hidden while
+    // The focus ring and the borders (package/contents/ui/Ring.qml and the klass_decorations effect) are hidden while
     // the window's frame covers its whole output, like niri's full-screen and maximize-window-to-edges, and are back
     // when it shrinks. Both go by the frame geometry, which has to be exact in every state, with and without title bars.
     tests.register("Ring rule: maximized and full-screen frames cover the screen", 5, () => {

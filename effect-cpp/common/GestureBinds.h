@@ -1,5 +1,5 @@
 /*
-    The touchpad gesture binds (kwinrc [Script-kiri] gestureBinds), parsed like src/lib/gestures/GestureBinds.ts does
+    The touchpad gesture binds (kwinrc [Script-klass] gestureBinds), parsed like src/lib/gestures/GestureBinds.ts does
     (keep both in step): one bind per line, "<modifiers>+<fingers>+Swipe<trigger>=<action>[@<step>|@once]"
     (modifiers: Meta Ctrl Alt Shift MouseLeft MouseRight MouseMiddle MouseBack MouseForward).
     License: GPL-3.0-or-later.
@@ -15,7 +15,7 @@
 #include <Qt>
 #include <chrono>
 
-namespace KiriGestures
+namespace KlassGestures
 {
 
 // A held mouse button as a modifier ("MouseBack+3+SwipeLeft=focus-left"): the button's bit is kept in the modifier set
@@ -45,7 +45,7 @@ struct Bind
     Qt::KeyboardModifiers modifiers;
     Trigger trigger = Trigger::Horizontal;
     Kind kind = Kind::Discrete;
-    QString action; // the Kiri shortcut name a discrete bind runs
+    QString action; // the Klass shortcut name a discrete bind runs
     int step = 0;   // discrete: run again every this many units of travel (0: once per swipe)
     bool immediate = false; // discrete: "@N" or "@once": runs as the travel crosses the threshold, not cancellable
 };
@@ -292,8 +292,8 @@ inline double pinchProgress(bool in, double scale, double threshold)
 }
 
 // When a finger lifts early, libinput cancels the gesture and starts a new one with the fingers that are left. A gesture of
-// ours that has ended (or was cancelled) leaves its time and finger count in application properties, shared by kiri_swipe and
-// kiri_desktop_switch (whichever order their spies run in): a gesture with fewer fingers that begins within SwallowMs of
+// ours that has ended (or was cancelled) leaves its time and finger count in application properties, shared by klass_swipe and
+// klass_desktop_switch (whichever order their spies run in): a gesture with fewer fingers that begins within SwallowMs of
 // that is the rest of the same touch, and is swallowed (consumed, nothing runs).
 inline constexpr qint64 SwallowMs = 300;
 
@@ -304,17 +304,17 @@ inline qint64 steadyMs()
 
 inline void markGestureEnd(int fingers)
 {
-    QCoreApplication::instance()->setProperty("kiriGestureEndMs", steadyMs());
-    QCoreApplication::instance()->setProperty("kiriGestureEndFingers", fingers);
+    QCoreApplication::instance()->setProperty("klassGestureEndMs", steadyMs());
+    QCoreApplication::instance()->setProperty("klassGestureEndFingers", fingers);
 }
 
 inline bool swallowsGesture(int fingers)
 {
-    const QVariant at = QCoreApplication::instance()->property("kiriGestureEndMs");
+    const QVariant at = QCoreApplication::instance()->property("klassGestureEndMs");
     if (!at.isValid()) {
         return false;
     }
-    return fingers < QCoreApplication::instance()->property("kiriGestureEndFingers").toInt() && steadyMs() - at.toLongLong() < SwallowMs;
+    return fingers < QCoreApplication::instance()->property("klassGestureEndFingers").toInt() && steadyMs() - at.toLongLong() < SwallowMs;
 }
 
-} // namespace KiriGestures
+} // namespace KlassGestures

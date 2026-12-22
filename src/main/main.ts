@@ -1,5 +1,5 @@
-// `savedState` is what the previous run of the script saved (see Kiri.saveState); empty on a first start
+// `savedState` is what the previous run of the script saved (see Klass.saveState); empty on a first start
 function init(savedState = "") {
     const config = loadConfig();
-    return new Kiri(config, new World(config, null, Kiri.parseState(savedState)));
+    return new Klass(config, new World(config, null, Klass.parseState(savedState)));
 }

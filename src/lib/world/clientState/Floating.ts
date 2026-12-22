@@ -4,7 +4,7 @@ namespace ClientState {
         private readonly config: ClientManager.Config;
         private readonly signalManager: SignalManager;
         private readonly recoverDelayer: Delayer | null = null;
-        private raisedKeepAbove = false; // Kiri set keepAbove, so it takes it back
+        private raisedKeepAbove = false; // Klass set keepAbove, so it takes it back
 
         constructor(world: World, client: ClientWrapper, config: ClientManager.Config, limitHeight: boolean, tileAfterFullScreen = false, recoverTiling = false) {
             this.client = client;
@@ -62,7 +62,7 @@ namespace ClientState {
             }
 
             if (tileAfterFullScreen) {
-                // floating only because Kiri could not tile it when it appeared (games that are not resizable
+                // floating only because Klass could not tile it when it appeared (games that are not resizable
                 // until they go full-screen, or leave it): try again whenever full-screen mode changes
                 manager.connect(kwinClient.fullScreenChanged, () => {
                     world.do((clientManager, desktopManager) => {

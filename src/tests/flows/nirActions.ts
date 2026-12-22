@@ -1,4 +1,4 @@
-// niri's focus and move actions that Kiri added later
+// niri's focus and move actions that Klass added later
 tests.register("niri focus actions", 10, () => {
     const config = getDefaultConfig();
     const { qtMock, workspaceMock, world } = init(config);

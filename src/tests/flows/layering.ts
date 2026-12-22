@@ -209,7 +209,7 @@ tests.register("keepAbove that the user sets on a tiled window stays when the fo
         Assert.assert(first.keepAbove, { message: "still above after the focus came back" });
     }
 
-    first.keepAbove = false; // the user turns it off: Kiri's own layering again
+    first.keepAbove = false; // the user turns it off: Klass's own layering again
     Assert.assert(first.keepBelow && !first.keepAbove);
     workspaceMock.activeWindow = second;
     Assert.assert(first.keepBelow && !first.keepAbove);

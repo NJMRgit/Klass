@@ -1,4 +1,4 @@
-// like niri, every output has a strip of columns of its own; a desktop of Kiri is a KWin desktop on one output
+// like niri, every output has a strip of columns of its own; a desktop of Klass is a KWin desktop on one output
 class DesktopManager {
     private readonly desktops: Map<string, Desktop>;
     private forcedOutputName: string | null = null;
@@ -168,7 +168,7 @@ class DesktopManager {
         }
         // KWin on 6.8 can start before kactivitymanagerd is up and then leaves every window's activities empty for the
         // session (workspace.currentActivity is ""): treat that like a window on all activities, which is the current one.
-        // Requiring activities.length === 1 here left every window without a desktop and Kiri tiled nothing after login.
+        // Requiring activities.length === 1 here left every window without a desktop and Klass tiled nothing after login.
         const activity = kwinClient.activities.length === 1 ? kwinClient.activities[0] : kwinClient.activities.length === 0 ? Workspace.currentActivity : undefined;
         if (activity === undefined) {
             return undefined;

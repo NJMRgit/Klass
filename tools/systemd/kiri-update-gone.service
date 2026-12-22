@@ -1,7 +1,0 @@
-[Unit]
-Description=Remove the rest of Kiri if its script was deleted (System Settings > KWin Scripts)
-
-[Service]
-Type=oneshot
-Environment=KIRI_UPDATE_BG=1
-ExecStart=%h/.local/bin/kiri-update gone

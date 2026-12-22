@@ -1,7 +1,7 @@
 {
     "KPackageStructure": "KWin/Script",
     "KPlugin": {
-        "Name": "Kiri",
+        "Name": "Klass",
         "Description": "Scrollable tiling like niri, a fork of Karousel",
         "Description[zh_CN]": "类似 niri 的滚动平铺，Karousel 的分支",
         "Description[ru]": "Прокручиваемая мозаика окон, как в niri (форк Karousel)",
@@ -14,14 +14,14 @@
         }, {
             "Name": "Senior Matthew"
         }],
-        "Id": "kiri",
+        "Id": "klass",
         "Version": "1.5",
         "License": "GPLv3",
-        "Website": "https://github.com/SeniorMatt/kiri",
-        "BugReportUrl": "https://github.com/SeniorMatt/kiri/issues"
+        "Website": "https://github.com/NJMRgit/klass",
+        "BugReportUrl": "https://github.com/NJMRgit/klass/issues"
     },
     "X-Plasma-API": "declarativescript",
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-MainScript": "ui/main.qml",
-    "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kiri"
+    "X-KDE-ConfigModule": "kwin/effects/configs/kcm_klass"
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates package/contents/ui/config.ui (Kiri's settings page) from the two definition files.
+"""Generates package/contents/ui/config.ui (Klass's settings page) from the two definition files.
 
     python3 tools/gen_config_ui.py          # run from the repository root
 
@@ -31,10 +31,6 @@ PATH = "package/contents/ui/config.ui"
 CONFIG_DEF = "src/lib/config/definition.ts"
 KEYS_DEF = "src/lib/keyBindings/definition.ts"
 
-# The support link at the bottom of the page. One place for the address (tools/kiri-update, README.md and the po files have it too).
-SUPPORT_URL = "https://ko-fi.com/seniormatthew"
-SUPPORT_TEXT = f'Enjoying Kiri? <a href="{SUPPORT_URL}">Support it on Ko-fi</a> &lt;3'
-
 # "&" is a mnemonic marker in Qt tab titles, "&&" shows one
 TABS = ["Layout", "Focus & Mouse", "Animations", "Appearance", "Gestures & Overview", "Window Rules", "Shortcuts", "Advanced"]
 LABEL_WIDTH = 170  # px, the same in every group so the fields line up from group to group
@@ -56,7 +52,7 @@ AUTO_TABS = [
 def F(key, tab, group, label, tip="", **o):
     return (key, tab, group, label, tip, o)
 
-# Settings that do nothing without the compiled effects (kiri_decorations, overview, motion, swipe, switch): the
+# Settings that do nothing without the compiled effects (klass_decorations, overview, motion, swipe, switch): the
 # KDE Store version has no effects, so tools/store-config-ui.mjs drops the rows of these keys from its copy of the page.
 # The full page (this file's output) keeps them. A key not in this list is shown in both. Why each one is here:
 #   animations: only the effects play them (and the raw 3-finger swipe); the script moves windows without animation
@@ -83,55 +79,51 @@ EFFECT_ONLY = {
     "overviewShadowEnabled", "overviewShadowSoftness", "overviewShadowSpread", "overviewShadowOffsetX", "overviewShadowOffsetY", "overviewShadowColor",
 }
 # a dynamic property on the widgets (and labels) of such a row
-EFFECT_ONLY_MARK = '<property name="kiriEffectOnly" stdset="0"><bool>true</bool></property>'
+EFFECT_ONLY_MARK = '<property name="klassEffectOnly" stdset="0"><bool>true</bool></property>'
 
 def mark(widget_xml):
     return widget_xml[:-len("</widget>")] + EFFECT_ONLY_MARK + "</widget>"
 
-# the accent check boxes grey out the active color button next to them
-ACCENT_LINKS = "".join(
-    f"<connection><sender>kcfg_{b}UseAccent</sender><signal>toggled(bool)</signal>"
-    f"<receiver>kcfg_{b}ActiveColor</receiver><slot>setDisabled(bool)</slot></connection>"
-    for b in ("focusRing", "border"))
-ACCENT_LINKS += (
+# the accent check box greys out the colour button next to it
+ACCENT_LINKS = (
     "<connection><sender>kcfg_insertHintUseAccent</sender><signal>toggled(bool)</signal>"
     "<receiver>kcfg_insertHintColor</receiver><slot>setDisabled(bool)</slot></connection>")
 
 
 FIELDS = [
     # Layout
-    F("gapsInnerHorizontal", "Layout", "Gaps", "Between columns", "Horizontal gap between neighbouring columns", suffix="px", hi=999),
-    F("gapsInnerVertical", "Layout", "Gaps", "Between windows", "Vertical gap between windows in a column", suffix="px", hi=999),
-    F("gapsOuterTop", "Layout", "Outer gaps", "Top", "Gap between the windows and the top screen edge", suffix="px", hi=999),
-    F("gapsOuterBottom", "Layout", "Outer gaps", "Bottom", "Gap between the windows and the bottom screen edge", suffix="px", hi=999),
-    F("gapsOuterLeft", "Layout", "Outer gaps", "Left", "Gap between the windows and the left screen edge", suffix="px", hi=999),
-    F("gapsOuterRight", "Layout", "Outer gaps", "Right", "Gap between the windows and the right screen edge", suffix="px", hi=999),
-    F("defaultColumnWidth", "Layout", "Column width", "Default width", "Width of new columns, like 50% or 800px. Empty keeps the window's own width", placeholder="window's own width"),
-    F("presetWidths", "Layout", "Column width", "Preset widths", "Widths used when cycling the column width. Comma-separated, units: px and %", placeholder="33.333%, 50%, 66.667%"),
-    F("columnWidthStep", "Layout", "Column width", "Key step", "Share of the screen a column grows or shrinks by with the width keys (niri: set-column-width \"+10%\")", suffix="%", lo=1, hi=100),
-    F("presetHeights", "Layout", "Window height", "Preset heights", "Heights used when cycling the window height. Comma-separated, units: px and %", placeholder="33.333%, 50%, 66.667%"),
-    F("columnWidthSet", "Layout", "Column width", "Widths to set", "Sizes for the \"Width: preset N\" keys", placeholder="50%, 800, +10%"),
-    F("windowHeightSet", "Layout", "Window height", "Heights to set", "Sizes for the \"Height: preset N\" keys", placeholder="50%, 400, +10%"),
-    F("windowHeightStep", "Layout", "Window height", "Key step", "Share of the screen a window grows or shrinks by with the height keys", suffix="%", lo=1, hi=100),
-    F("verticalResizeStep", "Layout", "Window height", "Fine key step", "Step when making a window taller or shorter with the up/down resize keys", suffix="px", lo=1, hi=999),
-    F("scrollingLazy", "Layout", "Centering", "Focused column", "Move the view just enough to show the focused column (niri: never)", radio=True, label_text="Scroll only as needed (niri)"),
-    F("scrollingCentered", "Layout", "Centering", "", "Keep the focused column in the middle of the screen (niri: always)", radio=True, label_text="Always center it"),
-    F("scrollingOnOverflow", "Layout", "Centering", "", "No scrolling while the focused column fits next to its neighbours, otherwise center it (niri: on-overflow)", radio=True, label_text="Center it when columns overflow"),
-    F("scrollingGrouped", "Layout", "Centering", "", "Center the group of columns that fit on screen", radio=True, label_text="Center all visible columns"),
-    F("centerGridWhenFits", "Layout", "Centering", "", "If every column fits on screen, center them instead of aligning to the left", label_text="Center all columns when they fit"),
-    F("alwaysCenterSingleColumn", "Layout", "Centering", "", "A lone column is centered even if the other settings would not", label_text="Always center a single column"),
-    F("maximizeSingleColumn", "Layout", "Centering", "", "A lone column fills the width of the screen; it goes back to its own width when another column appears. Columns you resized yourself are left alone", label_text="Make a single column full width"),
-    F("manualScrollStep", "Layout", "Scrolling", "Scroll key distance", "Distance moved by the scroll left/right keys", suffix="px", lo=1, hi=99999),
-    F("tabbedColumnsByDefault", "Layout", "Windows", "", "New columns start in tabbed display (only the active window is visible)", label_text="New columns are tabbed"),
-    F("tileMaximized", "Layout", "Windows", "", "They stay in their column and fill the work area; they stay maximized when focus moves away", label_text="Keep maximized windows in the grid"),
-    F("tileFullScreen", "Layout", "Windows", "", "They stay in their column and fill the screen; you can scroll past them", label_text="Keep full-screen windows in the grid"),
-    F("reMaximize", "Layout", "Windows", "", "Re-maximize and re-fullscreen tiled windows when they are focused again", label_text="Restore maximized and full-screen state on focus"),
+    F("gapsInnerHorizontal", "Layout", "Spacing", "Between columns", "Horizontal gap between neighbouring columns", suffix="px", hi=999),
+    F("gapsInnerVertical", "Layout", "Spacing", "Between windows", "Vertical gap between windows in a column", suffix="px", hi=999),
+    F("gapsOuterTop", "Layout", "Spacing", "Top", "Gap between the windows and the top screen edge", suffix="px", hi=999),
+    F("gapsOuterBottom", "Layout", "Spacing", "Bottom", "Gap between the windows and the bottom screen edge", suffix="px", hi=999),
+    F("gapsOuterLeft", "Layout", "Spacing", "Left", "Gap between the windows and the left screen edge", suffix="px", hi=999),
+    F("gapsOuterRight", "Layout", "Spacing", "Right", "Gap between the windows and the right screen edge", suffix="px", hi=999),
+    F("defaultColumnWidth", "Layout", "Spacing", "Default width", "Width of new columns, like 50% or 800px. Empty keeps the window's own width", placeholder="window's own width"),
+    F("presetWidths", "Layout", "Spacing", "Preset widths", "Widths used when cycling the column width. Comma-separated, units: px and %", placeholder="33.333%, 50%, 66.667%"),
+    F("columnWidthStep", "Layout", "Spacing", "Key step", "Share of the screen a column grows or shrinks by with the width keys (niri: set-column-width \"+10%\")", suffix="%", lo=1, hi=100),
+    F("presetHeights", "Layout", "Spacing", "Preset heights", "Heights used when cycling the window height. Comma-separated, units: px and %", placeholder="33.333%, 50%, 66.667%"),
+    F("columnWidthSet", "Layout", "Spacing", "Widths to set", "Sizes for the \"Width: preset N\" keys", placeholder="50%, 800, +10%"),
+    F("windowHeightSet", "Layout", "Spacing", "Heights to set", "Sizes for the \"Height: preset N\" keys", placeholder="50%, 400, +10%"),
+    F("windowHeightStep", "Layout", "Spacing", "Key step", "Share of the screen a window grows or shrinks by with the height keys", suffix="%", lo=1, hi=100),
+    F("verticalResizeStep", "Layout", "Spacing", "Fine key step", "Step when making a window taller or shorter with the up/down resize keys", suffix="px", lo=1, hi=999),
+    F("scrollingLazy", "Layout", "Misc", "Focused column", "Move the view just enough to show the focused column (niri: never)", radio=True, label_text="Scroll only as needed (niri)"),
+    F("scrollingCentered", "Layout", "Misc", "", "Keep the focused column in the middle of the screen (niri: always)", radio=True, label_text="Always center it"),
+    F("scrollingOnOverflow", "Layout", "Misc", "", "No scrolling while the focused column fits next to its neighbours, otherwise center it (niri: on-overflow)", radio=True, label_text="Center it when columns overflow"),
+    F("scrollingGrouped", "Layout", "Misc", "", "Center the group of columns that fit on screen", radio=True, label_text="Center all visible columns"),
+    F("centerGridWhenFits", "Layout", "Misc", "", "If every column fits on screen, center them instead of aligning to the left", label_text="Center all columns when they fit"),
+    F("alwaysCenterSingleColumn", "Layout", "Misc", "", "A lone column is centered even if the other settings would not", label_text="Always center a single column"),
+    F("maximizeSingleColumn", "Layout", "Misc", "", "A lone column fills the width of the screen; it goes back to its own width when another column appears. Columns you resized yourself are left alone", label_text="Make a single column full width"),
+    F("manualScrollStep", "Layout", "Misc", "Scroll key distance", "Distance moved by the scroll left/right keys", suffix="px", lo=1, hi=99999),
+    F("tabbedColumnsByDefault", "Layout", "Misc", "", "New columns start in tabbed display (only the active window is visible)", label_text="New columns are tabbed"),
+    F("tileMaximized", "Layout", "Misc", "", "They stay in their column and fill the work area; they stay maximized when focus moves away", label_text="Keep maximized windows in the grid"),
+    F("tileFullScreen", "Layout", "Misc", "", "They stay in their column and fill the screen; you can scroll past them", label_text="Keep full-screen windows in the grid"),
+    F("reMaximize", "Layout", "Misc", "", "Re-maximize and re-fullscreen tiled windows when they are focused again", label_text="Restore maximized and full-screen state on focus"),
 
     # Focus & Mouse
-    F("focusFollowsMouse", "Focus & Mouse", "Focus", "", "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Kiri sets KWin's focus policy to \"Click to focus\" when installing", label_text="Focus follows mouse"),
+    F("focusFollowsMouse", "Focus & Mouse", "Focus", "", "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Klass sets KWin's focus policy to \"Click to focus\" when installing", label_text="Focus follows mouse"),
     F("focusFollowsMouseModifier", "Focus & Mouse", "Focus", "Only while holding", "Focus follows the mouse and scroll at the screen edges only while this key is held, so that crossing a window on the way to a screen-edge bar does not change the focus. Needs the compiled effects (not in the store version): without them focus always follows the mouse and the edges always scroll. Meta alone, pressed and released, also opens Plasma's launcher", labels=["Always", "Meta", "Alt", "Ctrl", "Shift"]),
     F("focusFollowsMouseMaxScroll", "Focus & Mouse", "Focus", "Max scroll", "Like niri's max-scroll-amount: do not focus a window that needs more scrolling than this to be fully shown, in percent of the screen width", suffix="%", hi=100),
-    F("focusFollowsMouseShortcutDelay", "Focus & Mouse", "Focus", "Shortcut hold", "After a Kiri keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window", suffix="ms", lo=0, hi=5000),
+    F("focusFollowsMouseShortcutDelay", "Focus & Mouse", "Focus", "Shortcut hold", "After a Klass keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window", suffix="ms", lo=0, hi=5000),
     F("edgeScroll", "Focus & Mouse", "Focus", "", "Not in niri. Pushing the pointer against the left or right edge of the screen focuses the neighbouring column, so the view scrolls to windows that are off screen. Only at an edge no other monitor continues past, not while a button is held, in the overview or with a full-screen window focused; with Only while holding set, only while that key is held", label_text="Scroll at the screen edges"),
     F("edgeScrollInner", "Focus & Mouse", "Focus", "", "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)", label_text="Also at edges between screens"),
     F("edgeScrollDelay", "Focus & Mouse", "Focus", "Edge delay", "How long the pointer must rest at the edge before the first step", suffix="ms", lo=0, hi=5000),
@@ -146,10 +138,7 @@ FIELDS = [
     F("resizeNeighborColumn", "Focus & Mouse", "Dragging windows", "", "When dragging a column's edge, inversely resize the column on the other side", label_text="Resize the neighbouring column too"),
 
     # Animations
-    F("closeRelayoutDelay", "Animations", "Closing windows", "Delay before the gap closes", "Wait this long before the other columns close the gap, so the closing animation can finish", suffix="ms", hi=5000, special="None"),
 
-    F("animationsOff", "Animations", "All animations", "", "Like niri's `off` in the animations block: every animation ends at once", label_text="Turn off all animations"),
-    F("animationsSlowdown", "Animations", "All animations", "Slow down by", "Like niri's `slowdown`: all animations take this many times as long. Below 1 they are faster. It comes on top of Plasma's animation speed", lo=0.0, hi=100.0, step=0.1, decimals=2, suffix="x"),
     F("animWindowOpen", "Animations", "Windows", "Window opens", "How a new window appears", placeholder="ease-out-expo 150"),
     F("animWindowClose", "Animations", "Windows", "Window closes", "How a closing window disappears", placeholder="ease-out-quad 150"),
     F("animWindowMovement", "Animations", "Windows", "Windows move", "How windows move to a new place", placeholder="spring 1 800 0.0001"),
@@ -163,30 +152,14 @@ FIELDS = [
     F("animWorkspaceSwitch", "Animations", "View and desktops", "Desktop switch", "How the desktops switch", placeholder="spring 1 1000 0.0001"),
     F("desktopSwitchSlideWallpaper", "Animations", "View and desktops", "", "When off, the wallpaper stays still and only the windows slide while the desktops switch", label_text="Slide the wallpaper with the desktops"),
     F("animOverviewOpenClose", "Animations", "View and desktops", "Overview opens and closes", "How the overview opens and closes", placeholder="spring 1 800 0.0001"),
+    F("closeRelayoutDelay", "Animations", "Misc", "Delay before the gap closes", "Wait this long before the other columns close the gap, so the closing animation can finish", suffix="ms", hi=5000, special="None"),
+    F("animationsOff", "Animations", "Misc", "", "Like niri's `off` in the animations block: every animation ends at once", label_text="Turn off all animations"),
+    F("animationsSlowdown", "Animations", "Misc", "Slow down by", "Like niri's `slowdown`: all animations take this many times as long. Below 1 they are faster. It comes on top of Plasma's animation speed", lo=0.0, hi=100.0, step=0.1, decimals=2, suffix="x"),
 
     # Appearance
-    F("hideTitlebars", "Appearance", "Windows", "", "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Kiri stops", label_text="Hide title bars of tiled windows"),
-    F("tiledState", "Appearance", "Windows", "", "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Kiri's corners and ring look the same on every window. Needs the Kiri decorations effect; a window rule can set it per window", label_text="Tell tiled windows they are tiled (square corners, no app shadows)"),
-    F("cornerRadius", "Appearance", "Windows", "Corner radius", "Rounds window corners, needs the Kiri decorations effect (0 = square, like niri's default)", suffix="px", hi=99),
+    F("hideTitlebars", "Appearance", "Windows", "", "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Klass stops", label_text="Hide title bars of tiled windows"),
+    F("tiledState", "Appearance", "Windows", "", "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Klass's corners and ring look the same on every window. Needs the Klass decorations effect; a window rule can set it per window", label_text="Tell tiled windows they are tiled (square corners, no app shadows)"),
     F("offScreenOpacity", "Appearance", "Windows", "Off-screen opacity", "Opacity of windows that are not fully visible", suffix="%", hi=100),
-    F("focusRingEnabled", "Appearance", "Focus ring", "", "Draw a ring around the focused window", label_text="Show a focus ring around the focused window"),
-    F("focusRingWidth", "Appearance", "Focus ring", "Width", "Thickness of the ring", suffix="px", hi=99),
-    F("focusRingUseAccent", "Appearance", "Focus ring", "", "The active color follows the accent color chosen in System Settings. A gradient below still wins", label_text="Use the Plasma accent color"),
-    F("focusRingActiveColor", "Appearance", "Focus ring", "Active color", "Ring color on the active screen", placeholder="#7fc8ff"),
-    F("focusRingInactiveColor", "Appearance", "Focus ring", "Inactive color", "Ring color when the screen is not active", placeholder="#505050"),
-    F("focusRingUrgentColor", "Appearance", "Focus ring", "Urgent color", "Ring color of a window that asks for attention", placeholder="#9b0000"),
-    F("focusRingActiveGradient", "Appearance", "Focus ring", "Active gradient", "Overrides the active color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
-    F("focusRingInactiveGradient", "Appearance", "Focus ring", "Inactive gradient", "Overrides the inactive color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
-    F("focusRingUrgentGradient", "Appearance", "Focus ring", "Urgent gradient", "Overrides the urgent color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
-    F("borderEnabled", "Appearance", "Border", "", "Always-visible border, drawn inside the window frame", label_text="Show a border around every window"),
-    F("borderWidth", "Appearance", "Border", "Width", "Thickness of the border", suffix="px", hi=99),
-    F("borderUseAccent", "Appearance", "Border", "", "The active color follows the accent color chosen in System Settings. A gradient below still wins", label_text="Use the Plasma accent color"),
-    F("borderActiveColor", "Appearance", "Border", "Active color", "Border color of the focused window", placeholder="#ffc87f"),
-    F("borderInactiveColor", "Appearance", "Border", "Inactive color", "Border color of other windows", placeholder="#505050"),
-    F("borderUrgentColor", "Appearance", "Border", "Urgent color", "Border color of a window that asks for attention", placeholder="#9b0000"),
-    F("borderActiveGradient", "Appearance", "Border", "Active gradient", "Overrides the active color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
-    F("borderInactiveGradient", "Appearance", "Border", "Inactive gradient", "Overrides the inactive color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
-    F("borderUrgentGradient", "Appearance", "Border", "Urgent gradient", "Overrides the urgent color with a gradient", placeholder="from=#80c8ff to=#bbddff angle=45"),
     F("tabIndicatorEnabled", "Appearance", "Tab indicator", "", "A strip next to a tabbed column showing its windows", label_text="Show the tab indicator next to tabbed columns"),
     F("tabIndicatorStyle", "Appearance", "Tab indicator", "Style", "A thin strip beside the column, or a bar on top of it with a tab per window showing its icon and title: separate tiles in the tab indicator colors, or attached to the window like a browser's tabs, in the window's colors with the focus ring around bar and window. On the bar a click shows the window, a middle click closes it, the wheel switches tabs, and dragging a tab moves it along the bar or, dragged away, takes the window out of the column. The tab bar always sits inside the column, on top or on the left (Tab bar position), so position, length and placement below do not apply to it", labels=["Thin strip", "Tab bar with titles", "Tab bar attached to the window"]),
     F("tabIndicatorBarHeight", "Appearance", "Tab indicator", "Tab bar height", "Height of the tab bar, or its width on the left. Thickness is used by the thin strip only", suffix="px", lo=12, hi=99),
@@ -258,7 +231,7 @@ FIELDS = [
 
     # Window Rules
     F("floatClasses", "Window Rules", "Simple rules", "Always float", "Window classes that are never tiled. One per line, regular expressions are allowed", lines=4, above=True, placeholder="calc\nmpv"),
-    F("tileClasses", "Window Rules", "Simple rules", "Always tile", "Window classes that are always tiled, even if Kiri would float them. One per line", lines=4, above=True, placeholder="kfind"),
+    F("tileClasses", "Window Rules", "Simple rules", "Always tile", "Window classes that are always tiled, even if Klass would float them. One per line", lines=4, above=True, placeholder="kfind"),
     F("columnWidthRules", "Window Rules", "Simple rules", "Column width", "One class=width per line, like firefox=66.667%", lines=4, above=True, placeholder="firefox=66.667%\norg\\.kde\\.dolphin=800px"),
     F("windowRules", "Window Rules", "JSON rules", "Rules", "Window rules like niri's window-rule", lines=12, above=True),
 
@@ -266,7 +239,7 @@ FIELDS = [
     F("tiledKeepBelow", "Advanced", "Stacking order", "Tiled windows", "Sets \"Keep Below\" on tiled windows so floating ones stay on top", radio=True, label_text="Keep below"),
     F("floatingKeepAbove", "Advanced", "Stacking order", "Floating windows", "Sets \"Keep Above\" on floating windows", radio=True, label_text="Keep above"),
     F("noLayering", "Advanced", "Stacking order", "", "Leave the stacking order to KWin", radio=True, label_text="Do not change it"),
-    F("hotkeyOverlaySkipAtStartup", "Advanced", "Hotkey overlay", "", "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Kiri's first start; off, it shows every time Kiri starts. The overlay's \"Show at startup\" box changes this too", label_text="Do not show the hotkey overlay at startup"),
+    F("hotkeyOverlaySkipAtStartup", "Advanced", "Hotkey overlay", "", "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Klass's first start; off, it shows every time Klass starts. The overlay's \"Show at startup\" box changes this too", label_text="Do not show the hotkey overlay at startup"),
     F("hotkeyOverlayHideNotBound", "Advanced", "Hotkey overlay", "", "Like niri's hotkey-overlay hide-not-bound: actions without a key are left out of the hotkey overlay instead of showing \"not bound\"", label_text="Hide actions without a key in the hotkey overlay"),
     F("dynamicDesktops", "Advanced", "Desktops", "Dynamic desktops", "Like niri's workspaces: there is always one empty desktop at the bottom, and empty desktops are removed when you leave them. Moving a window or column down from the last desktop opens a new one", label_text="Always keep one empty desktop"),
     F("emptyDesktopAboveFirst", "Advanced", "Desktops", "", "With dynamic desktops: also keep an empty desktop above the first one (niri: empty-workspace-above-first)", label_text="Keep an empty desktop above the first too"),
@@ -277,15 +250,16 @@ FIELDS = [
     F("desktopBindNames", "Advanced", "Desktops", "Names for shortcuts", "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it", placeholder='["web", "chat"]'),
     F("tiledDesktops", "Advanced", "Desktops", "Tiled desktops", "Regular expression matched against the virtual desktop names. Only matching desktops are tiled", placeholder=".* (all)"),
     F("niriConfigEnabled", "Advanced", "Import niri config", "", "When off, the pasted text is kept but not used", label_text="Use this niri config"),
-    F("niriConfig", "Advanced", "Import niri config", "", "Paste your niri config.kdl; Kiri applies it on top of the other tabs", lines=14, above=True, placeholder="layout {\n    gaps 16\n}\nbinds {\n    Mod+H { focus-column-left; }\n}"),
+    F("niriConfig", "Advanced", "Import niri config", "", "Paste your niri config.kdl; Klass applies it on top of the other tabs", lines=14, above=True, placeholder="layout {\n    gaps 16\n}\nbinds {\n    Mod+H { focus-column-left; }\n}"),
+    F("themeTabEnabled", "Advanced", "Theme", "", "Show the Theme tab in Klass's settings page", label_text="Enabled theme tab"),
+    F("themeTabFirst", "Advanced", "Theme", "", "Place the Theme tab first in the tab bar", label_text="Theme tab first"),
 ]
 
 # One-line hints shown at the top of a group: (tab, group) -> text. Keep them to a line or two, details go in tooltips.
 NOTES = {
     ("Window Rules", "Simple rules"): "Window classes can be regular expressions. To find a window's class, run: qdbus6 org.kde.KWin /KWin org.kde.KWin.queryWindowInfo and click the window",
     ("Window Rules", "JSON rules"): "Rules like niri's window-rule: what a window matches, and what it gets.",
-    ("Advanced", "Import niri config"): "Kiri applies the pasted config on top of the other tabs.",
-    ("Appearance", "Focus ring"): "Every color can be #RRGGBB[AA], a CSS color, or a role of the Plasma color scheme that follows it: accent, highlight, text, window, link, focus, positive... An opacity can follow: text 20%",
+    ("Advanced", "Import niri config"): "Klass applies the pasted config on top of the other tabs.",
 }
 
 # ---------------------------------------------------------------- reading the definition files
@@ -310,8 +284,19 @@ def read_config_def():
             section=section.group(1) if section else None))
     return entries
 
-# kept in the config but drawn by the Shortcuts tab: the overlay's check boxes and titles write it (KiriConfig.cpp)
-HIDDEN = {"hotkeyOverlayEntries"}
+# kept in the config but not shown on the page: the hotkey overlay's check boxes and titles write
+# hotkeyOverlayEntries, while corners, outlines and focus rings are configured by the bundled
+# Rounded Corners effect in Appearance (KlassConfig.cpp embeds its panel).
+HIDDEN = {
+    "hotkeyOverlayEntries",
+    "cornerRadius",
+    "focusRingEnabled", "focusRingWidth", "focusRingUseAccent", "focusRingActiveColor",
+    "focusRingInactiveColor", "focusRingUrgentColor", "focusRingActiveGradient",
+    "focusRingInactiveGradient", "focusRingUrgentGradient",
+    "borderEnabled", "borderWidth", "borderUseAccent", "borderActiveColor",
+    "borderInactiveColor", "borderUrgentColor", "borderActiveGradient",
+    "borderInactiveGradient", "borderUrgentGradient",
+}
 OVERLAY_DEFS = "src/lib/hotkeyOverlay/hotkeyOverlay.ts"
 
 def overlay_defaults():
@@ -324,8 +309,8 @@ def overlay_defaults():
 def read_key_bindings():
     """[(name, description)] in file order; numbered ones keep their "{}" """
     src = open(KEYS_DEF, encoding="utf-8").read()
-    # "Kiri internal: ..." are triggers that the effects send to the script; they have no place on the page
-    return [(m.group(1), m.group(2).replace('\\"', '"')) for m in re.finditer(r'name:\s*"([\w{}-]+)",\s*description:\s*"((?:[^"\\]|\\.)*)"', src) if not m.group(2).startswith("Kiri internal")] + \
+    # "Klass internal: ..." are triggers that the effects send to the script; they have no place on the page
+    return [(m.group(1), m.group(2).replace('\\"', '"')) for m in re.finditer(r'name:\s*"([\w{}-]+)",\s*description:\s*"((?:[^"\\]|\\.)*)"', src) if not m.group(2).startswith("Klass internal")] + \
            [(m.group(1), m.group(2).replace('\\"', '"')) for m in re.finditer(r'name:\s*"([\w{}-]+)",\s*defaultModifiers:[^\n]*\n\s*description:\s*"((?:[^"\\]|\\.)*)"', src)]
 
 # ---------------------------------------------------------------- XML helpers
@@ -549,7 +534,7 @@ def shortcut_rows():
     return {g: result[g] for g in order}
 
 def overlay_cell(row, key, label, defaults):
-    """a check box: shown in the hotkey overlay; KiriConfig.cpp keeps hotkeyOverlayEntries in step"""
+    """a check box: shown in the hotkey overlay; KlassConfig.cpp keeps hotkeyOverlayEntries in step"""
     action = key.replace("_", "-")
     default = action in defaults
     return (f'<item row="{row}" column="5"><widget class="QCheckBox" name="overlayShow_{key}"><property name="overlayDefault" stdset="0"><bool>{str(default).lower()}</bool></property>'
@@ -589,7 +574,7 @@ def shortcuts_page():
     return ('<widget class="QWidget" name="tab_Shortcuts"><attribute name="title"><string>Shortcuts</string></attribute><layout class="QVBoxLayout">'
             '<item><widget class="QPlainTextEdit" name="kcfg_hotkeyOverlayEntries"><property name="visible"><bool>false</bool></property></widget></item>'
             '<item><widget class="QLabel" name="label_shortcutsRule">' +
-            sprop("text", "Keys set here override Shortcuts > Kiri in System Settings. An empty row uses the keys System Settings has for it (shown in grey).") +
+            sprop("text", "Keys set here override Shortcuts > Klass in System Settings. An empty row uses the keys System Settings has for it (shown in grey).") +
             '<property name="wordWrap"><bool>true</bool></property></widget></item>'
             '<item><widget class="QLineEdit" name="edit_shortcutSearch">' + sprop("placeholderText", "Search shortcuts by name or key") +
             '<property name="clearButtonEnabled"><bool>true</bool></property></widget></item>'
@@ -612,13 +597,10 @@ def main():
         if tab not in TABS and layout[tab]:
             pages.append(settings_page(tab, layout[tab]))  # a section field named a tab that does not exist yet
     doc = ('<?xml version="1.0" encoding="UTF-8"?>\n<ui version="4.0">\n<class>KWin::KarouselConfigForm</class>\n'
-           '<widget class="QWidget" name="KWin::KarouselConfigForm"><property name="windowTitle"><string>Kiri</string></property>'
+           '<widget class="QWidget" name="KWin::KarouselConfigForm"><property name="windowTitle"><string>Klass</string></property>'
            '<layout class="QVBoxLayout" name="layout_main"><item><widget class="QTabWidget" name="tabContainer">'
            + "".join(pages) +
            '</widget></item>'
-           '<item><widget class="QLabel" name="label_support"><property name="text"><string>' + escape(SUPPORT_TEXT) + '</string></property>'
-           '<property name="textFormat"><enum>Qt::RichText</enum></property><property name="openExternalLinks"><bool>true</bool></property>'
-           '<property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property></widget></item>'
            '</layout></widget>\n'
            '<resources/><connections>' + ACCENT_LINKS + '<connection><sender>list_shortcutGroups</sender><signal>currentRowChanged(int)</signal>'
            '<receiver>stack_shortcuts</receiver><slot>setCurrentIndex(int)</slot></connection></connections></ui>\n')

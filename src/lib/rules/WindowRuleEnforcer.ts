@@ -8,7 +8,7 @@ interface WindowRuleContext {
     atStartup?(): boolean;
 }
 
-const kiriStartedAt = Date.now();
+const klassStartedAt = Date.now();
 const atStartupMs = 60000;
 
 class RuleMatcher {
@@ -59,7 +59,7 @@ class RuleMatcher {
             (match.isActiveInColumn === undefined || match.isActiveInColumn === (opening || context.isActiveInColumn === undefined || context.isActiveInColumn(kwinClient))) &&
             (match.isUrgent === undefined || match.isUrgent === (!opening && context.isUrgent !== undefined && context.isUrgent(kwinClient))) &&
             (match.isWindowCastTarget === undefined || match.isWindowCastTarget === false) &&
-            (match.atStartup === undefined || match.atStartup === (context.atStartup !== undefined ? context.atStartup() : Date.now() - kiriStartedAt < atStartupMs)) &&
+            (match.atStartup === undefined || match.atStartup === (context.atStartup !== undefined ? context.atStartup() : Date.now() - klassStartedAt < atStartupMs)) &&
             !this.excludes.some(exclude => exclude.matches(kwinClient, opening));
     }
 }
@@ -165,7 +165,7 @@ class WindowRuleEnforcer {
     }
 
     public static startupRemainingMs() {
-        return Math.max(0, kiriStartedAt + atStartupMs - Date.now());
+        return Math.max(0, klassStartedAt + atStartupMs - Date.now());
     }
 
     // niri's ResolvedWindowRules::compute
@@ -282,7 +282,7 @@ class WindowRuleEnforcer {
     }
 
     public shouldTile(kwinClient: KwinClient, resolved = this.resolve(kwinClient)) {
-        if (Clients.isKiriSettings(kwinClient)) {
+        if (Clients.isKlassSettings(kwinClient)) {
             return false;
         }
         return this.preferTilingOf(resolved) || (

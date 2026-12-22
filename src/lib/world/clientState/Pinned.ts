@@ -5,7 +5,7 @@ namespace ClientState {
         private readonly desktopManager: DesktopManager;
         private readonly config: ClientManager.Config;
         private readonly signalManager: SignalManager;
-        private raisedKeepAbove = false; // Kiri set keepAbove, so it takes it back
+        private raisedKeepAbove = false; // Klass set keepAbove, so it takes it back
 
         constructor(world: World, pinManager: PinManager, desktopManager: DesktopManager, kwinClient: KwinClient, config: ClientManager.Config) {
             this.kwinClient = kwinClient;

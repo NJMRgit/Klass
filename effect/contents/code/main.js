@@ -5,7 +5,7 @@
 // Skipped during interactive move/resize, full-screen toggles, and while geometry changes arrive
 // in a rapid stream (touchpad scrolling), where the window just follows the input.
 
-// Fallback for systems without the compiled kiri_motion effect, which does this with niri's exact springs.
+// Fallback for systems without the compiled klass_motion effect, which does this with niri's exact springs.
 // niri's window-movement spring (stiffness 800, critically damped) is 95 % done after about 200 ms and rests
 // at 325 ms; OutCubic over 260 ms is the closest QEasingCurve.
 const DURATION = 260;
@@ -19,7 +19,7 @@ function easeOut(t) {
     return 1 - u * u * u;
 }
 
-class KiriAnimations {
+class KlassAnimations {
     constructor() {
         effects.windowAdded.connect(this.manage.bind(this));
         effects.windowAdded.connect(this.opened.bind(this));
@@ -34,15 +34,15 @@ class KiriAnimations {
     }
 
     manage(window) {
-        window.kiriAnim = { created: Date.now(), lastChange: 0, streak: 0, ids: [], visual: null, start: 0, from: null, fullScreenChange: false };
+        window.klassAnim = { created: Date.now(), lastChange: 0, streak: 0, ids: [], visual: null, start: 0, from: null, fullScreenChange: false };
         window.windowFrameGeometryChanged.connect(this.onGeometryChanged.bind(this));
-        window.windowFullScreenChanged.connect(w => { w.kiriAnim.fullScreenChange = true; });
+        window.windowFullScreenChanged.connect(w => { w.klassAnim.fullScreenChange = true; });
         window.windowStartUserMovedResized.connect(w => this.stop(w));
     }
 
     animatable(window) {
         return window.managed && window.visible && !window.popupWindow && (window.normalWindow || window.dialog) &&
-            !window.caption.startsWith("kiri-ring-");
+            !window.caption.startsWith("klass-ring-");
     }
 
     // niri's window-open: 150 ms ease-out-expo, scale 0.5 -> 1 around the centre while fading in
@@ -64,7 +64,7 @@ class KiriAnimations {
     // niri's window-close: 150 ms ease-out-quad, scale 1 -> 0.8 while fading out
     closed(window) {
         // a move animation that is still running would add its scale and translation to the close animation
-        if (window.kiriAnim) {
+        if (window.klassAnim) {
             this.stop(window);
         }
         if (this.duration <= 0 || !this.animatable(window)) {
@@ -82,7 +82,7 @@ class KiriAnimations {
     }
 
     stop(window) {
-        const data = window.kiriAnim;
+        const data = window.klassAnim;
         if (data.ids.length > 0) {
             cancel(data.ids);
             data.ids = [];
@@ -92,7 +92,7 @@ class KiriAnimations {
 
     // the rectangle the window currently appears at while an animation of it runs
     currentVisual(window) {
-        const data = window.kiriAnim;
+        const data = window.klassAnim;
         if (data.from === null) {
             return null;
         }
@@ -112,7 +112,7 @@ class KiriAnimations {
     }
 
     onGeometryChanged(window, oldGeometry) {
-        const data = window.kiriAnim;
+        const data = window.klassAnim;
         const now = Date.now();
         const visual = this.currentVisual(window);
         const fullScreenChange = data.fullScreenChange;
@@ -128,7 +128,7 @@ class KiriAnimations {
         if (
             !window.managed || !window.visible || !window.onCurrentDesktop || window.minimized ||
             !window.normalWindow ||
-            window.caption.startsWith("kiri-ring-") || // the fallback ring and tab indicator windows follow their target themselves
+            window.caption.startsWith("klass-ring-") || // the fallback ring and tab indicator windows follow their target themselves
             window.move || window.resize ||
             fullScreenChange || window.fullScreen ||
             now - data.created < 10 ||
@@ -165,4 +165,4 @@ class KiriAnimations {
     }
 }
 
-new KiriAnimations();
+new KlassAnimations();

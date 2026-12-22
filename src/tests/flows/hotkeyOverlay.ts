@@ -13,11 +13,11 @@ tests.register("Hotkey overlay reads the keys from kglobalaccel, as they are now
     accel.otherActions.set("org.kde.konsole.desktop/_launch", [parseKeySequence("Ctrl+Alt+T")!]);
     accel.componentNames.set("org.kde.konsole.desktop", "Konsole");
     let model: HotkeyRow[] | null = null;
-    const kiri = new Kiri(getDefaultConfig());
+    const klass = new Klass(getDefaultConfig());
     // a key changed in Plasma's Shortcuts settings
     accel.registered.set("window-close", [parseKeySequence("Meta+X")!]);
-    kiri.hotkeyOverlayModel(result => { model = result; });
-    kiri.destroy();
+    klass.hotkeyOverlayModel(result => { model = result; });
+    klass.destroy();
     Assert.assert(model !== null);
     const rows = model!;
     Assert.equal(JSON.stringify(rows.find(row => row.id === "window-close")!.keys), JSON.stringify(["Meta", "X"]));
@@ -29,7 +29,7 @@ tests.register("Hotkey overlay is not tiled", 1, () => {
     const { workspaceMock, world } = init(getDefaultConfig());
     workspaceMock.createClients(1);
     const overlay = new MockKwinClient(new MockQmlRect(100, 100, 600, 400));
-    overlay.caption = "kiri-hotkeys";
+    overlay.caption = "klass-hotkeys";
     workspaceMock.createWindows(overlay);
     world.do((clientManager) => {
         Assert.notTiledClient(clientManager, overlay);

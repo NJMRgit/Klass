@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles the translations of po/ into <dir>/<lang>/LC_MESSAGES/kiri.mo (default dir: ./locale, the layout of a locale
+# Compiles the translations of po/ into <dir>/<lang>/LC_MESSAGES/klass.mo (default dir: ./locale, the layout of a locale
 # folder: install.sh copies it to ~/.local/share/locale, where KWin's ki18n finds it for the script and the effects):
 #   tools/i18n-build.sh [DIR]
 # Languages whose file has texts left untranslated are still built (a missing text is shown in English).
@@ -13,5 +13,5 @@ for po in "$root"/po/*.po; do
     [ -f "$po" ] || continue
     lang=$(basename "$po" .po)
     mkdir -p "$dir/$lang/LC_MESSAGES"
-    msgfmt --check -o "$dir/$lang/LC_MESSAGES/kiri.mo" "$po"
+    msgfmt --check -o "$dir/$lang/LC_MESSAGES/klass.mo" "$po"
 done

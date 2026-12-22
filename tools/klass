@@ -1,0 +1,338 @@
+#!/bin/sh
+
+# some env vars that are needed for kwin effects to work
+export XDG_SESSION_TYPE=wayland
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export XDG_CONFIG_DIRS=/home/$(id -un)/.config/kdedefaults:/etc/xdg
+export LIBGL_ALWAYS_REDIRECT=
+export QT_WAYLAND_RECONNECT=1
+
+
+#-------------------------------------------------------------------------------------------------#
+# set the hours for auto mode
+MORNING_HOUR="6"
+NOON_HOUR="12"
+AFTERNOON_HOUR="14"
+EVENING_HOUR="17"
+NIGHT_HOUR="21"
+#-------------------------------------------------------------------------------------------------#
+#IMPORTANT#
+# $TINT values need to be in hex w/ alpha (ex: #00112233)
+# OUTLINE_COLOR and SHADOW_COLOR need to be in RGB (ex: 225,225,225)
+#-------------------------------------------------------------------------------------------------#
+#-------------------------------------------------------------------------------------------------#
+# morning mode settings
+MORNING_TINT="#50747a00"
+MORNING_OUTLINE_COLOR_ACTIVE="116,122,0"
+MORNING_OUTLINE_COLOR_INACTIVE="75,78,26"
+MORNING_SHADOW_COLOR="116,122,0"
+MORNING_SHADOW_COLOR_INACTIVE="75,78,26"
+MORNING_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-qzk3ld.jpg"
+MORNING_FF_LOGO=""
+MORNING_FF_LOGO_COLOR=""
+MORNING_RGB=""
+MORNING_KB_COLOR=""
+#-------------------------------------------------------------------------------------------------#
+#-------------------------------------------------------------------------------------------------#
+# noon mode settings
+NOON_TINT="#50ea85aa"
+NOON_OUTLINE_COLOR_ACTIVE="234,133,170"
+NOON_OUTLINE_COLOR_INACTIVE="191,121,147"
+NOON_SHADOW_COLOR="234,133,170"
+NOON_SHADOW_COLOR_INACTIVE="191,121,147"
+NOON_WALLPAPER="/home/nick/Pictures/Backgrounds/photo-1620273341016-31e6d8fd2d00.jpg"
+NOON_FF_LOGO=""
+NOON_FF_LOGO_COLOR=""
+NOON_RGB=""
+NOON_KB_COLOR=""
+#-------------------------------------------------------------------------------------------------#
+#-------------------------------------------------------------------------------------------------#
+# afternoon mode settings
+AFTERNOON_TINT="#5049cdff"
+AFTERNOON_OUTLINE_COLOR_ACTIVE="73,205,255"
+AFTERNOON_OUTLINE_COLOR_INACTIVE="82,166,197"
+AFTERNOON_SHADOW_COLOR="73,205,255"
+AFTERNOON_SHADOW_COLOR_INACTIVE="82,166,197"
+AFTERNOON_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-9692m1.jpg"
+AFTERNOON_FF_LOGO=""
+AFTERNOON_FF_LOGO_COLOR=""
+AFTERNOON_RGB=""
+AFTERNOON_KB_COLOR=""
+#-------------------------------------------------------------------------------------------------#
+#-------------------------------------------------------------------------------------------------#
+# evening mode settings
+EVENING_TINT="#50b07200"
+EVENING_OUTLINE_COLOR_ACTIVE="176,114,0"
+EVENING_OUTLINE_COLOR_INACTIVE="112,86,37"
+EVENING_SHADOW_COLOR="176,114,0"
+EVENING_SHADOW_COLOR_INACTIVE="112,86,37"
+EVENING_WALLPAPER="/home/nick/Pictures/Backgrounds/wallhaven-n6wvq6.jpg"
+EVENING_FF_LOGO=""
+EVENING_FF_LOGO_COLOR=""
+EVENING_RGB=""
+EVENING_KB_COLOR=""
+#-------------------------------------------------------------------------------------------------#
+#-------------------------------------------------------------------------------------------------#
+# night mode settings
+NIGHT_TINT="#504c5b5b"
+NIGHT_OUTLINE_COLOR_ACTIVE="76,91,91"
+NIGHT_OUTLINE_COLOR_INACTIVE="67,74,74"
+NIGHT_SHADOW_COLOR="76,91,91"
+NIGHT_SHADOW_COLOR_INACTIVE="67,74,74"
+NIGHT_WALLPAPER="/home/nick/Pictures/Backgrounds/earth_moon_transit_121207_3840x2400.jpg"
+NIGHT_FF_LOGO=""
+NIGHT_FF_LOGO_COLOR=""
+NIGHT_RGB=""
+NIGHT_KB_COLOR=""
+#-------------------------------------------------------------------------------------------------#
+
+MORNING_GLASS_ENABLED="true"
+MORNING_OUTLINE_ENABLED="true"
+MORNING_SHADOW_ENABLED="true"
+MORNING_SHADOW_OFFSET_X="0"
+MORNING_SHADOW_OFFSET_Y="5"
+MORNING_SHADOW_SOFTNESS="30"
+MORNING_SHADOW_SPREAD="5"
+NIGHT_GLASS_ENABLED="true"
+NIGHT_OUTLINE_ENABLED="true"
+NIGHT_SHADOW_ENABLED="true"
+NIGHT_SHADOW_OFFSET_X="0"
+NIGHT_SHADOW_OFFSET_Y="5"
+NIGHT_SHADOW_SOFTNESS="30"
+NIGHT_SHADOW_SPREAD="5"
+AFTERNOON_GLASS_ENABLED="true"
+AFTERNOON_OUTLINE_ENABLED="true"
+AFTERNOON_SHADOW_ENABLED="true"
+AFTERNOON_SHADOW_OFFSET_X="0"
+AFTERNOON_SHADOW_OFFSET_Y="5"
+AFTERNOON_SHADOW_SOFTNESS="30"
+AFTERNOON_SHADOW_SPREAD="5"
+NOON_GLASS_ENABLED="true"
+NOON_OUTLINE_ENABLED="true"
+NOON_SHADOW_ENABLED="true"
+NOON_SHADOW_OFFSET_X="0"
+NOON_SHADOW_OFFSET_Y="5"
+NOON_SHADOW_SOFTNESS="30"
+NOON_SHADOW_SPREAD="5"
+EVENING_GLASS_ENABLED="true"
+EVENING_OUTLINE_ENABLED="true"
+EVENING_SHADOW_ENABLED="true"
+EVENING_SHADOW_OFFSET_X="0"
+EVENING_SHADOW_OFFSET_Y="5"
+EVENING_SHADOW_SOFTNESS="30"
+EVENING_SHADOW_SPREAD="5"
+#get time
+h=$(date +%H)
+
+[ -z "$HOME" ] && HOME=/tmp/
+# fix mode - rebuild and reload effects
+if [ "$1" = "--fix" ]; then
+    yay -S kwin-effects-glass-git --rebuild
+    yay -S kwin-effect-rounded-corners-git --rebuild
+    kquitapp6 plasmashell
+    kstart plasmashell
+    qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glassfix
+    qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glassfix
+    qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners
+    qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners
+    exit 0
+fi
+
+# Allow manual mode selection with flags
+MODE="$_MODE"
+
+if [ -z "$1" ]; then
+	scriptname=$(basename "$0")
+	scheduled_modes="MORNING NOON AFTERNOON EVENING NIGHT"
+	sorted=""
+	for m in $scheduled_modes; do
+		eval "h=\${${m}_HOUR}"
+		sorted="$sorted$h:$m "
+	done
+	sorted=$(echo "$sorted" | tr ' ' '\n' | sort -n | cut -d: -f2 | tr '\n' ' ' | tr '[:upper:]' '[:lower:]')
+	all_modes=$(grep -o '^[A-Z0-9_]*_TINT=' "$0" | sed 's/_TINT=//' | sort -u)
+	custom=""
+	for m in $all_modes; do
+		case " $scheduled_modes " in *" $m "*) ;; *) custom="$custom $m" ;; esac
+	done
+	if [ -n "$custom" ]; then
+		custom=$(echo "$custom" | tr '[:upper:]' '[:lower:]' | sort -u | tr '\n' ' ')
+	fi
+	printf '\033[36mKlass\033[0m - Theme Control Script\n'
+	printf '\033[2m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m\n'
+	printf '\n'
+	printf 'usage:      %s auto        #sets mode according to time\n' "$scriptname"
+	printf '            %s morning     #sets mode to morning\n' "$scriptname"
+	printf '\n'
+	printf '     Note: The script can be renamed to whatever you like and placed anywhere.\n'
+	printf '          The settings page looks for klass in ~/.local/bin or PATH.\n'
+	printf ''
+	printf '\n'
+	printf '  [Scheduled modes] \n'
+	printf '\n'
+	for m in $sorted; do
+		eval "h=\${$(echo "$m" | tr '[:lower:]' '[:upper:]')_HOUR}"
+		printf '  %-12s (%s:00)\n' "$m" "$h"
+	done
+	if [ -n "$custom" ]; then
+		printf '\n'
+		printf '  [Custom Modes]    \n'
+		printf '\n'
+		for m in $custom; do
+			printf '  %s\n' "$m"
+		done
+	fi
+	printf '\n'
+	exit 0
+fi
+
+# Load previous mode BEFORE determining new mode
+_MODE="auto"
+[ -f "$HOME/.klass-schedule" ] && . "$HOME/.klass-schedule"
+
+if [ ! -z "$1" ]; then
+	MODE="$1"
+fi
+
+# determine current time-based mode
+if [ "$h" -ge "$NIGHT_HOUR" ] || [ "$h" -lt "$MORNING_HOUR" ]; then
+    CURRENT_MODE="night"
+elif [ "$h" -ge "$EVENING_HOUR" ]; then
+    CURRENT_MODE="evening"
+elif [ "$h" -ge "$AFTERNOON_HOUR" ]; then
+    CURRENT_MODE="afternoon"
+elif [ "$h" -ge "$NOON_HOUR" ]; then
+    CURRENT_MODE="noon"
+elif [ "$h" -ge "$MORNING_HOUR" ]; then
+    CURRENT_MODE="morning"
+fi
+
+# handle auto mode
+if [ "$MODE" = "auto" ] || [ "$MODE" = "smart" ]; then
+	MODE="auto"
+	ACTIVE_MODE="$CURRENT_MODE"
+else
+	ACTIVE_MODE="$MODE"
+fi
+
+# read active mode values; empty vars are left unapplied so prior/manual values persist
+MODE_UPPER=$(echo "$ACTIVE_MODE" | tr '[:lower:]' '[:upper:]')
+
+for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB KB_COLOR; do
+    eval "$var=\"\${${MODE_UPPER}_$var}\""
+done
+
+# nothing to change if all key vars are empty for this mode
+if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INACTIVE" ] && \
+   [ -z "$SHADOW_COLOR" ] && [ -z "$SHADOW_COLOR_INACTIVE" ] && \
+   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ] && [ -z "$KB_COLOR" ]; then
+    exit 0
+fi
+
+# update glass variables
+[ -n "$TINT" ] && kwriteconfig6 --notify --file kwinrc --group Effect-blurplus --key TintColor $TINT
+
+# update kde-rounded-corners shadow and outline variables
+[ -n "$SHADOW_COLOR" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key ShadowColor $SHADOW_COLOR
+[ -n "$SHADOW_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveShadowColor $SHADOW_COLOR_INACTIVE
+[ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key OutlineColor $OUTLINE_COLOR_ACTIVE
+[ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveOutlineColor $OUTLINE_COLOR_INACTIVE
+[ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key SecondOutlineColor $OUTLINE_COLOR_ACTIVE
+[ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveSecondOutlineColor $OUTLINE_COLOR_INACTIVE
+
+# change openrgb profile
+[ -n "$RGB" ] && openrgb -p "$RGB"
+
+# keyboard colour (optional) - applies $KB_COLOR to supported keyboards via the kb-rgb helper.
+# --mode is passed as well: with a symbolic $KB_COLOR (tint/logo/live) kb-rgb needs the
+# mode explicitly, because ~/.klass-schedule still holds the PREVIOUS mode this early in
+# the run (it is written at the end) and kb-rgb would otherwise pick that mode's colour.
+[ -n "$KB_COLOR" ] && command -v kb-rgb >/dev/null 2>&1 && kb-rgb --mode "$ACTIVE_MODE" --rgb "$KB_COLOR"
+
+# apply wallpaper & fastfetch logo
+[ -n "$WALLPAPER" ] && plasma-apply-wallpaperimage "$WALLPAPER"
+
+# locate fastfetch config - defer to fastfetch's own resolution
+FF_CONFIG=""
+if [ -n "$FASTFETCH_CONFIG_PATH" ]; then
+    [ -f "$FASTFETCH_CONFIG_PATH" ] && FF_CONFIG="$FASTFETCH_CONFIG_PATH"
+elif command -v fastfetch >/dev/null 2>&1; then
+    FF_CONFIG=$(fastfetch --list-config-paths 2>/dev/null | head -1)
+    [ -f "$FF_CONFIG" ] || FF_CONFIG=""
+fi
+# fallback: check standard paths in fastfetch order
+if [ -z "$FF_CONFIG" ]; then
+    for d in "${XDG_CONFIG_HOME:-$HOME/.config}" "/etc"; do
+        for f in "$d/fastfetch/config.jsonc" "$d/fastfetch/config.json"; do
+            [ -f "$f" ] && FF_CONFIG="$f" && break 2
+        done
+    done
+fi
+
+# create config if none exists, so logo settings can still be applied
+if [ -z "$FF_CONFIG" ]; then
+    FF_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch/config.jsonc"
+    mkdir -p "$(dirname "$FF_CONFIG")"
+    if command -v fastfetch >/dev/null 2>&1; then
+        fastfetch --gen-config 2>/dev/null || true
+    fi
+    if [ ! -f "$FF_CONFIG" ]; then
+        cat > "$FF_CONFIG" <<- 'EOF'
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "source": "",
+        "color": { "1": "" }
+    }
+}
+EOF
+    fi
+fi
+
+[ -n "$FF_LOGO" ] && EXTRA_JQ=".logo.source = \"$FF_LOGO\" |"
+[ -n "$FF_LOGO_COLOR" ] && EXTRA_JQ="${EXTRA_JQ} .logo.color = { \"1\": \"$FF_LOGO_COLOR\" } |"
+if [ -n "$FF_LOGO" ] || [ -n "$FF_LOGO_COLOR" ]; then
+    # parse JSONC -> JSON, apply jq, write back as JSON (valid JSONC)
+    python3 -c "
+import json, re, sys
+with open(sys.argv[1]) as f:
+    text = f.read()
+# strip block comments
+text = re.sub(r'/\*.*?\*/', '', text, flags=re.DOTALL)
+# strip single-line comments (track string state to avoid breaking URLs)
+lines = text.split('\n')
+clean = []
+for line in lines:
+    out = ''
+    in_str = False
+    esc = False
+    for i, c in enumerate(line):
+        if esc:           esc = False; out += c; continue
+        if c == '\\\\':   esc = True;  out += c; continue
+        if c == '\"':     in_str = not in_str
+        if not in_str and c == '/' and i+1 < len(line) and line[i+1] == '/': break
+        out += c
+    clean.append(out)
+text = '\n'.join(clean)
+# remove trailing commas
+text = re.sub(r',(\s*[}\]])', r'\1', text)
+data = json.loads(text)
+json.dump(data, sys.stdout, indent=4)
+" "$FF_CONFIG" | jq "${EXTRA_JQ%|}" > tmp.json && mv tmp.json "$FF_CONFIG"
+fi
+
+# reload kwin effects (fixes issue with some effects not updating correctly)
+# The blur/glass plugin is installed as "glassfix" (kwin-effects-glass was renamed
+# from "glass"): reconfigureEffect on the old name was a silent no-op, so the glass
+# tint never refreshed while rounded-corners did. Reload both so colours stay in sync.
+qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix #update glass config
+qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners #unload rounded-corners so colors update properly
+qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners #reload rounded-corners
+
+# Save current mode
+echo "_MODE=$ACTIVE_MODE" > "$HOME/.klass-schedule"
+
+echo "Applied $ACTIVE_MODE mode settings"
+
+# Exit cleanly.
+exit 0

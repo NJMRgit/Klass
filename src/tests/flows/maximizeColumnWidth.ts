@@ -80,7 +80,7 @@ tests.register("Maximize column: a column dragged to full width goes to the defa
         addTime(100);
         Assert.equal(middle.getActualFrameGeometry().width, tilingArea.width, { message: "dragged to full width" });
 
-        // the sizes of the drag are not the window refusing the width Kiri asked for before it
+        // the sizes of the drag are not the window refusing the width Klass asked for before it
         qtMock.fireShortcut("column-width-maximize");
         addTime(100);
         Assert.equal(middle.getActualFrameGeometry().width, 400, { message: "the default width" });

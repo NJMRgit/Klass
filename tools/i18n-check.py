@@ -4,13 +4,13 @@ import re
 import sys
 from collections import Counter
 
-# words of niri's configuration and Kiri's settings that stay as they are, besides every lowercase-hyphenated word
+# words of niri's configuration and Klass's settings that stay as they are, besides every lowercase-hyphenated word
 KEYWORDS = [
     "ease-out-expo", "ease-out-cubic", "cubic-bezier", "window-rule", "app-id", "title", "regex",
     "Meta", "Ctrl", "Alt", "Shift", "Mod", "WheelScrollDown", "WheelScrollUp", "WheelScrollLeft", "WheelScrollRight",
-    "MouseBack", "MouseForward", "JSON", "KDL", "sudo", "install.sh", "kiri-update", "kiri-mode", "qdbus6", "kwinrc",
+    "MouseBack", "MouseForward", "JSON", "KDL", "sudo", "install.sh", "klass-update", "klass-mode", "qdbus6", "kwinrc",
 ]
-PRODUCTS = ["Kiri", "niri", "KWin", "KDE", "Plasma", "Karousel"]
+PRODUCTS = ["Klass", "niri", "KWin", "KDE", "Plasma", "Karousel"]
 # hyphenated English words that are prose, not niri words
 PROSE = {"previous-used", "full-screen", "one-time", "log-out", "re-read", "see-through", "three-finger", "four-finger", "two-finger",
          "edge-to-edge", "screen-edge", "re-fullscreen", "top-left", "cross-fade", "open-floating", "set-up", "built-in", "per-window"}

@@ -75,6 +75,31 @@ namespace
             outline.angle  = 0.0F;
         }
     }
+
+    void applyUrgentOutline(ShapeCorners::WindowConfig &config)
+    {
+        if (!ShapeCorners::Config::urgentOutlineEnabled()) {
+            return;
+        }
+        const int alpha = static_cast<int>(ShapeCorners::Config::urgentOutlineAlpha());
+        ShapeCorners::FloatColor first(ShapeCorners::Config::urgentOutlineColor());
+        first.setAlpha(alpha);
+        const auto apply = [&](ShapeCorners::OutlineConfig &outline) {
+            outline.color1 = first;
+            if (ShapeCorners::Config::urgentOutlineIsGradient()) {
+                ShapeCorners::FloatColor second(ShapeCorners::Config::urgentOutlineColor2());
+                second.setAlpha(alpha);
+                outline.color2 = second;
+                outline.angle = static_cast<float>(ShapeCorners::Config::urgentOutlineGradientAngle());
+            } else {
+                outline.color2 = first;
+                outline.angle = 0.0F;
+            }
+        };
+        apply(config.outline);
+        apply(config.secondOutline);
+        apply(config.outerOutline);
+    }
 } // namespace
 
 namespace ShapeCorners
@@ -139,7 +164,7 @@ void ShapeCorners::OutlineConfig::clamp(const OutlineConfig &direction, const Ou
     color2.clamp();
 }
 
-ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig()
+ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig(const bool urgent)
 {
     const QPalette                &palette = m_widget.palette();
     constexpr QPalette::ColorGroup group   = QPalette::Active;
@@ -169,11 +194,17 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig()
                          Config::outerOutlineColor(), Config::activeOuterOutlineAlpha());
     applyGradient(config.outerOutline, Config::outerOutlineIsGradient(), Config::outerOutlineColor2(),
                   Config::outerOutlineGradientAngle());
+    // Klass draws window shadows itself (Klass decorations); the rounded-corners shadow config is ignored.
+    config.shadowSize = 0.0F;
+    config.shadowColor = FloatColor(0, 0, 0, 0);
+    if (urgent) {
+        applyUrgentOutline(config);
+    }
 
     return config;
 }
 
-ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig()
+ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig(const bool urgent)
 {
     const QPalette                &palette = m_widget.palette();
     constexpr QPalette::ColorGroup group   = QPalette::Inactive;
@@ -205,6 +236,11 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig()
                                               Config::inactiveOuterOutlineColor(), Config::inactiveOuterOutlineAlpha());
     applyGradient(config.outerOutline, Config::inactiveOuterOutlineIsGradient(), Config::inactiveOuterOutlineColor2(),
                   Config::inactiveOuterOutlineGradientAngle());
+    config.shadowSize = 0.0F;
+    config.shadowColor = FloatColor(0, 0, 0, 0);
+    if (urgent) {
+        applyUrgentOutline(config);
+    }
 
     return config;
 }

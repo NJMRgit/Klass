@@ -22,5 +22,7 @@
         "Name": "Glass (Patched)",
         "Name[fr]": "Verre (Patché)"
     },
-    "X-KDE-ConfigModule": "kwin_glassfix_config"
+    "org.kde.kwin.effect": {
+        "internal": true
+    }
 }

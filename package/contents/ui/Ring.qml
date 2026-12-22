@@ -106,7 +106,7 @@ QtWin.Window {
     onWidthChanged: updateParts()
     onHeightChanged: updateParts()
 
-    title: "kiri-ring-" + tag
+    title: "klass-ring-" + tag
     flags: Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus | Qt.Tool
     color: "transparent"
     x: ringRect.x
@@ -161,7 +161,7 @@ QtWin.Window {
         target: Workspace
         // hiding the ring closes its KWin window and showing it makes a new one, so every window with the ring's title
         // is the ring's window now (not only the first one), or a ring that was hidden once stays unattached for good.
-        // KWin adds " <2>" to a title that is already used; "kiri-ring-b1" must not match "kiri-ring-b10".
+        // KWin adds " <2>" to a title that is already used; "klass-ring-b1" must not match "klass-ring-b10".
         function onWindowAdded(w) {
             if (w.caption === ring.title || w.caption.indexOf(ring.title + " <") === 0) {
                 ring.attach(w);

@@ -96,7 +96,7 @@ tests.register("A maximized window in the grid that KWin pulls back to the scree
     const slot = maximized.getActualFrameGeometry();
     Assert.assert(rectRight(slot) <= tilingArea.x, { message: "the maximized column is out of the view: " + JSON.stringify([slot.x, slot.width]) });
     // KWin keeps 100 px of a maximized window in the work area when another window gets activated (seen with a
-    // full-screen neighbour): kiri_swipe would then take that place for the window's place in the strip
+    // full-screen neighbour): klass_swipe would then take that place for the window's place in the strip
     maximized.frameGeometry = new MockQmlRect(screen.x - slot.width + 100, slot.y, slot.width, slot.height);
     Assert.equalRects(maximized.getActualFrameGeometry(), slot, { message: "the window should be back in its slot" });
     Assert.equal(workspaceMock.activeWindow, other);
@@ -109,7 +109,7 @@ tests.register("A window that snaps to its height is not pulled in from the righ
     // terminal commits a height other than the asked one every time: its slot must still be where the layout puts it
     const wide = () => new MockQmlRect(0, 0, tilingArea.width - 20, 200);
     const terminal = new MockKwinClient(wide());
-    terminal.slowClient = true; // the commit comes later, outside of Kiri's own assignment
+    terminal.slowClient = true; // the commit comes later, outside of Klass's own assignment
     terminal.heightStep = 37;
     terminal.keepsVisible = true;
     const others = workspaceMock.createClientsWithFrames(wide(), wide());
@@ -128,7 +128,7 @@ tests.register("A window that snaps to its height is not pulled in from the righ
 });
 
 // niri gives a tile the slot's size and leaves a window that has another size at the slot's top-left; it does not ask
-// again for a size the window has answered with another one (Kiri did, and a terminal that snaps to whole cells then
+// again for a size the window has answered with another one (Klass did, and a terminal that snaps to whole cells then
 // flipped between the two sizes for ever, drifting from the column's x)
 tests.register("A window that snaps to its own height is not asked for the same size again", 1, () => {
     const config = getDefaultConfig();

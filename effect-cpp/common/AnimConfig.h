@@ -1,5 +1,5 @@
 /*
-    niri's `animations` block, as Kiri's settings keep it ([Script-kiri] in kwinrc, see src/lib/config/definition.ts):
+    niri's `animations` block, as Klass's settings keep it ([Script-klass] in kwinrc, see src/lib/config/definition.ts):
     animationsOff, animationsSlowdown and one animation* text per animation (the format is in NiriAnim.h, Spec).
     Every effect plugin loads them into its own copy of NiriAnim::config() and reloads when kwinrc changes.
     License: GPL-3.0-or-later.
@@ -29,9 +29,9 @@ namespace NiriAnim
 {
 
 // the touchpad gesture binds (kwinrc gestureBinds, see GestureBinds.h), loaded with the animations
-inline KiriGestures::Settings &gestures()
+inline KlassGestures::Settings &gestures()
 {
-    static KiriGestures::Settings settings;
+    static KlassGestures::Settings settings;
     return settings;
 }
 
@@ -43,7 +43,7 @@ inline void loadNow()
     auto file = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     file->reparseConfiguration();
     SettingsBackup::syncLater(); // off the compositor thread: it can write (and fsync) a file
-    const KConfigGroup g = file->group(QStringLiteral("Script-kiri"));
+    const KConfigGroup g = file->group(QStringLiteral("Script-klass"));
     static const Config defaults;
     Config &c = config();
     auto spec = [&g](const char *key, const Spec &fallback) {
@@ -55,11 +55,11 @@ inline void loadNow()
     c.gestureOverview = g.readEntry("gestureOverview", true);
     c.desktopSwitchSlideWallpaper = g.readEntry("desktopSwitchSlideWallpaper", true);
     {
-        KiriGestures::Settings parsed = KiriGestures::parse(KiriGestures::migrate(g.readEntry("gestureBinds", KiriGestures::defaultBinds()),
+        KlassGestures::Settings parsed = KlassGestures::parse(KlassGestures::migrate(g.readEntry("gestureBinds", KlassGestures::defaultBinds()),
                                                                                     c.gestureScroll, c.gestureDesktopSwitch, c.gestureOverview));
         parsed.threshold = std::max(1, g.readEntry("gestureDiscreteThreshold", 100));
         for (const QString &error : std::as_const(parsed.errors)) {
-            qWarning("kiri gestureBinds: skipped %s", qPrintable(error));
+            qWarning("klass gestureBinds: skipped %s", qPrintable(error));
         }
         gestures() = parsed;
     }
@@ -183,7 +183,7 @@ inline KConfigWatcher::Ptr watch(QObject *parent, std::function<void()> changed 
     startPolling(parent);
     KConfigWatcher::Ptr watcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
     QObject::connect(watcher.data(), &KConfigWatcher::configChanged, parent, [](const KConfigGroup &group) {
-        if (group.name() == QLatin1String("Script-kiri")) {
+        if (group.name() == QLatin1String("Script-klass")) {
             reload();
         }
     });

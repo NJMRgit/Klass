@@ -8,8 +8,8 @@ karousel-window-move-down=Meta+K\tMeta+J,Meta+Shift+S,Karousel: x
 karousel-bogus=Meta+B,none,Karousel: nope
 karousel-screen-switch=Meta+Ctrl+Return,Meta+Ctrl+Return,x
 
-[kiri]
-screen-switch=none,none,Kiri: x
-focus-right=Meta+D,Meta+L,Kiri: y
-focus-up=Meta+K\tMeta+Up,Meta+K\tMeta+Up,Kiri: z
-focus-down=Meta+J,Meta+J,Kiri: w
+[klass]
+screen-switch=none,none,Klass: x
+focus-right=Meta+D,Meta+L,Klass: y
+focus-up=Meta+K\tMeta+Up,Meta+K\tMeta+Up,Klass: z
+focus-down=Meta+J,Meta+J,Klass: w

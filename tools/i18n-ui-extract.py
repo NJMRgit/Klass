@@ -6,7 +6,7 @@
 What Qt's form loader asks to translate: every <string> of the properties text, toolTip, whatsThis, statusTip, title,
 windowTitle, placeholderText, specialValueText and of the tab/page "title" attribute, unless it has notr="true". The
 "comment" attribute of a string is the disambiguation (msgctxt). Units (px, ms, %), colours and the like are left out: they
-stay as they are in every language (KiriConfig.cpp's translator answers them with nothing, so they are not looked up).
+stay as they are in every language (KlassConfig.cpp's translator answers them with nothing, so they are not looked up).
 """
 import re
 import sys
@@ -40,7 +40,7 @@ def strings(path):
 
 
 # A text that differs only in a number from 1 to 9 ("Column to position 3", "Focus: window 7 in column") is one
-# message with {}: the translator of KiriConfig.cpp looks the text up as it is, then with the number replaced by {}.
+# message with {}: the translator of KlassConfig.cpp looks the text up as it is, then with the number replaced by {}.
 NUMBER = re.compile(r"(?<![\w.%#/])[1-9](?![\w.%/])")
 
 

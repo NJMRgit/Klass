@@ -1,5 +1,5 @@
 // niri's animations block (niri-config/src/animations.rs): off, slowdown, and for each animation `off`, a spring, or an
-// easing; tools/niri2kiri.py reads it the same way
+// easing; tools/niri2klass.py reads it the same way
 tests.register("NiriImport: the animations block", 1, () => {
     const fs = require("fs");
     const path = "src/tests/fixtures/niri-animations.kdl";
@@ -18,7 +18,7 @@ tests.register("NiriImport: the animations block", 1, () => {
         Assert.assert(result.skipped.some(line => line.startsWith(reason + ": ")), { message: reason + " is skipped with a reason" });
     }
     Assert.assert(result.skipped.some(line => line.startsWith("animations/window-resize/custom-shader: ")), { message: "custom-shader is skipped with a reason" });
-    Assert.assert(!result.skipped.some(line => line.includes("not supported by Kiri")), { message: "nothing is skipped without a reason" });
+    Assert.assert(!result.skipped.some(line => line.includes("not supported by Klass")), { message: "nothing is skipped without a reason" });
 
     // the same bezier text
     const bezier = NiriImport.parse("animations { window-close { duration-ms 90\n curve \"cubic-bezier\" 0.05 0.7 0.1 1 } window-open { curve \"nonsense\" } }");
@@ -30,15 +30,15 @@ tests.register("NiriImport: the animations block", 1, () => {
 
     let json: any = undefined;
     try {
-        const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2kiri.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
+        const out = require("child_process").execFileSync("python3", ["-I", "tools/niri2klass.py", path, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: "1" }) });
         json = JSON.parse(out);
     } catch (error: any) {
-        console.log("python3 is not usable here, skipped the tools/niri2kiri.py comparison:", String(error).substring(0, 100));
+        console.log("python3 is not usable here, skipped the tools/niri2klass.py comparison:", String(error).substring(0, 100));
     }
     if (json !== undefined) {
         const sorted = (object: Record<string, any>) => JSON.stringify(Object.keys(object).sort().map(name => [name, object[name]]));
-        Assert.equal(sorted(json.settings), sorted(result.settings), { message: "settings of tools/niri2kiri.py" });
-        Assert.equalArrays(json.skipped.slice().sort(), result.skipped.slice().sort(), { message: "skipped lines of tools/niri2kiri.py" });
+        Assert.equal(sorted(json.settings), sorted(result.settings), { message: "settings of tools/niri2klass.py" });
+        Assert.equalArrays(json.skipped.slice().sort(), result.skipped.slice().sort(), { message: "skipped lines of tools/niri2klass.py" });
     }
 });
 

@@ -98,6 +98,10 @@ namespace ShapeCorners
         [[nodiscard]]
         bool isActive() const;
 
+        /// True while the window demands attention (set by Klass's script through the UrgentWindow data role).
+        [[nodiscard]]
+        bool isUrgent() const;
+
         /**
          * @brief Checks if the window should have rounded corners.
          * @return True if the window has rounded corners.

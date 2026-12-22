@@ -1,10 +1,10 @@
-# Simplified Chinese (zh_CN) translation for Kiri.
-# This file is distributed under the same license as the kiri package.
+# Simplified Chinese (zh_CN) translation for Klass.
+# This file is distributed under the same license as the klass package.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: kiri 1.5\n"
-"Report-Msgid-Bugs-To: https://github.com/SeniorMatt/kiri/issues\n"
+"Project-Id-Version: klass 1.5\n"
+"Report-Msgid-Bugs-To: https://github.com/NJMRgit/klass/issues\n"
 "PO-Revision-Date: 2026-12-13 16:50+0800\n"
 "Last-Translator: C-Fuego <C-Fuego@users.noreply.github.com>\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,40 +15,94 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #: JsonEditCommon.h:428 JsonEditCommon.h:611
-#: effect-cpp/config/JsonEditCommon.h:396 effect-cpp/config/ThemePanel.cpp:181
+#: effect-cpp/config/JsonEditCommon.h:396
 msgid "Remove"
 msgstr "移除"
 
-#: KiriConfig.cpp:461 effect-cpp/config/KiriConfig.cpp:421
+#: KlassConfig.cpp:905 ThemePanel.cpp:759 effect-cpp/config/KlassConfig.cpp:591
+msgid "Search settings by name, description or key"
+msgstr "按名称、描述或键名搜索设置"
+
+#: KlassConfig.cpp:915 ThemePanel.cpp:907
+#: effect-cpp/config/EffectPanels.cpp:191 effect-cpp/config/ThemePanel.cpp:1010
+msgid "Glass"
+msgstr "玻璃"
+
+#: KlassConfig.cpp:984 effect-cpp/config/KlassConfig.cpp:849
 msgid "Error loading the settings page: %1"
 msgstr "加载设置页面出错: %1"
 
 #: PointerBindEditor.h:368 effect-cpp/config/GestureEditor.h:325
-msgid "This row could not be written as a valid line (%1), so Kiri ignores it."
-msgstr "这一行无法写成有效内容（%1），因此 Kiri 会忽略它。"
+msgid "This row could not be written as a valid line (%1), so Klass ignores it."
+msgstr "这一行无法写成有效内容（%1），因此 Klass 会忽略它。"
 
-#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:517
+#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:551
 msgid " ms"
 msgstr " 毫秒"
+
+#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:800
+msgid "No settings match"
+msgstr "没有匹配的设置"
 
 #: SimpleRuleEditors.h:254 effect-cpp/config/SimpleRuleEditors.h:100
 msgid "Window class or regular expression"
 msgstr "窗口类名或正则表达式"
 
-#: ThemePanel.cpp:49 ThemePanel.cpp:69 effect-cpp/config/ThemePanel.cpp:37
+#: ThemePanel.cpp:400 ThemePanel.cpp:420 effect-cpp/config/ThemePanel.cpp:388
 msgid "No Wallpaper Selected"
 msgstr "未选择壁纸"
 
-#: ThemePanel.cpp:467 ThemePanel.cpp:472 ThemePanel.cpp:478 ThemePanel.cpp:546
-#: ThemePanel.cpp:598 ThemePanel.cpp:655 ThemePanel.cpp:679 ThemePanel.cpp:681
-#: effect-cpp/config/KiriConfig.cpp:429 effect-cpp/config/ThemePanel.cpp:484
-#: effect-cpp/config/ThemePanel.cpp:661
-msgid "Theme"
-msgstr "主题"
+#: ThemePanel.cpp:532 effect-cpp/config/ThemePanel.cpp:485
+msgid "Click to edit this mode"
+msgstr "点击编辑此模式"
 
-#: ThemePanel.cpp:484 effect-cpp/config/ThemePanel.cpp:478
+#: ThemePanel.cpp:784 effect-cpp/config/ThemePanel.cpp:783
+msgid "Edit modes"
+msgstr "编辑模式"
+
+#: ThemePanel.cpp:811 ThemePanel.cpp:1213 effect-cpp/config/ThemePanel.cpp:767
+msgid "Mode"
+msgstr "模式"
+
+#: ThemePanel.cpp:889 effect-cpp/config/ThemePanel.cpp:888
+msgid "Pick accent colour…"
+msgstr "选取强调色…"
+
+#: ThemePanel.cpp:908 ThemePanel.cpp:1046 effect-cpp/config/KlassConfig.cpp:916
+msgid "Outlines"
+msgstr "轮廓"
+
+#: ThemePanel.cpp:930 ThemePanel.cpp:2232 effect-cpp/config/ThemePanel.cpp:929
+msgid "Pick a colour"
+msgstr "选择颜色"
+
+#: ThemePanel.cpp:954 effect-cpp/config/KlassConfig.cpp:612
+msgid "General"
+msgstr "通用"
+
+#: ThemePanel.cpp:1108 effect-cpp/config/ThemePanel.cpp:909
+msgid "Shadows"
+msgstr "阴影"
+
+#: ThemePanel.cpp:1215 effect-cpp/config/ThemePanel.cpp:1128
+msgid "Schedule"
+msgstr "计划"
+
+#: ThemePanel.cpp:1793 effect-cpp/config/ThemePanel.cpp:1792
+msgid "Add a new mode"
+msgstr "添加新模式"
+
+#: ThemePanel.cpp:2211 effect-cpp/config/ThemePanel.cpp:2204
 msgid "Could not read colours from the wallpaper."
 msgstr "无法从壁纸读取颜色。"
+
+#: ThemePanel.cpp:2750 effect-cpp/config/ThemePanel.cpp:1369
+msgid "Location set: %1"
+msgstr "已设置位置: %1"
+
+#: ThemePanel.cpp:2887 effect-cpp/config/ThemePanel.cpp:2886
+msgid "Remove time"
+msgstr "移除时间"
 
 #: WindowRulesEditor.h:82 effect-cpp/config/WindowRulesEditor.h:70
 msgid "Enabled"
@@ -70,65 +124,117 @@ msgstr "添加规则"
 msgid "Click to play the animation again"
 msgstr "点击再次播放动画"
 
-#: effect-cpp/config/AnimationEditor.h:271
+#: effect-cpp/config/AnimationEditor.h:273
 msgid "No animation: it ends at once"
 msgstr "无动画: 立即结束"
 
-#: effect-cpp/config/AnimationEditor.h:294
+#: effect-cpp/config/AnimationEditor.h:296
 msgid "%1 ms"
 msgstr "%1 毫秒"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Custom curve"
 msgstr "自定义曲线"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (cubic)"
 msgstr "缓出（三次）"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (expo)"
 msgstr "缓出（指数）"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Ease out (quad)"
 msgstr "缓出（二次）"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Linear"
 msgstr "线性"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Off"
 msgstr "关闭"
 
-#: effect-cpp/config/AnimationEditor.h:497
+#: effect-cpp/config/AnimationEditor.h:531
 msgid "Spring"
 msgstr "弹簧"
 
-#: effect-cpp/config/AnimationEditor.h:502
+#: effect-cpp/config/AnimationEditor.h:536
 msgid "Bounciness"
 msgstr "弹性"
 
-#: effect-cpp/config/AnimationEditor.h:506
+#: effect-cpp/config/AnimationEditor.h:540
 msgid "The damping ratio: 1 is no bounce at all, lower values bounce more"
 msgstr "阻尼比: 1 表示完全不回弹，值越小回弹越强"
 
-#: effect-cpp/config/AnimationEditor.h:507
+#: effect-cpp/config/AnimationEditor.h:541
 msgid "Stiffness"
 msgstr "刚度"
 
-#: effect-cpp/config/AnimationEditor.h:512
+#: effect-cpp/config/AnimationEditor.h:546
 msgid "How fast the spring pulls: higher is quicker"
 msgstr "弹簧的拉动速度: 越大越快"
 
-#: effect-cpp/config/AnimationEditor.h:513
+#: effect-cpp/config/AnimationEditor.h:547
 msgid "Duration"
 msgstr "时长"
 
-#: effect-cpp/config/AnimationEditor.h:544
+#: effect-cpp/config/AnimationEditor.h:578
 msgid "This is not an animation in niri's format, so the default is used. Edit it here (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) or use Reset."
 msgstr "这不是 niri 格式的动画，因此使用默认值。可在此编辑（off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1）或使用“重置”。"
+
+#: effect-cpp/config/EffectPanels.cpp:150
+msgid "Enable the Glass effect"
+msgstr "启用玻璃效果"
+
+#: effect-cpp/config/EffectPanels.cpp:184
+msgid "<p>Specify one window class per line.</p><p>Use <code>$blank</code> to match empty window classes.<br/>Use <code>$$</code> for literal dollar sign.</p>"
+msgstr "<p>每行指定一个窗口类。</p><p>使用 <code>$blank</code> 匹配空窗口类。<br/>使用 <code>$$</code> 表示字面美元符号。</p>"
+
+#: effect-cpp/config/EffectPanels.cpp:196
+msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
+msgstr "<p>玻璃模糊、折射与着色（修补版玻璃效果）。</p>"
+
+#: effect-cpp/config/EffectPanels.cpp:311
+msgid "Enable the Rounded Corners effect"
+msgstr "启用圆角效果"
+
+#: effect-cpp/config/EffectPanels.cpp:352
+msgid "Urgent window outline"
+msgstr "紧急窗口轮廓"
+
+#: effect-cpp/config/EffectPanels.cpp:354
+msgid "Use the urgent colour for windows that demand attention"
+msgstr "对需要注意的窗口使用紧急颜色"
+
+#: effect-cpp/config/EffectPanels.cpp:373
+msgid "Urgent colour"
+msgstr "紧急颜色"
+
+#: effect-cpp/config/EffectPanels.cpp:374
+msgid "Urgent transparency"
+msgstr "紧急透明度"
+
+#: effect-cpp/config/EffectPanels.cpp:376
+msgid "Second colour"
+msgstr "第二种颜色"
+
+#: effect-cpp/config/EffectPanels.cpp:377
+msgid "Gradient angle"
+msgstr "渐变角度"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Caption"
+msgstr "标题"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Class 1"
+msgstr "类 1"
+
+#: effect-cpp/config/EffectPanels.cpp:682
+msgid "Class 2"
+msgstr "类 2"
 
 #: effect-cpp/config/GestureEditor.h:31
 msgid "Swipe down"
@@ -231,8 +337,8 @@ msgid "kept: %1 = %2"
 msgstr "保留: %1 = %2"
 
 #: effect-cpp/config/JsonEditCommon.h:393
-msgid "Kiri does not edit this value here; it stays as it is"
-msgstr "Kiri 不会在此编辑此值；它会按原样保留。"
+msgid "Klass does not edit this value here; it stays as it is"
+msgstr "Klass 不会在此编辑此值；它会按原样保留。"
 
 #: effect-cpp/config/JsonEditCommon.h:476
 msgid "no"
@@ -270,119 +376,119 @@ msgstr "重新开始（会清除它）"
 msgid "kept: "
 msgstr "保留: "
 
-#: effect-cpp/config/KiriConfig.cpp:397
-msgid "Could not locate the Kiri package"
-msgstr "无法找到 Kiri 软件包"
+#: effect-cpp/config/KlassConfig.cpp:825
+msgid "Could not locate the Klass package"
+msgstr "无法找到 Klass 软件包"
 
-#: effect-cpp/config/KiriConfig.cpp:404
+#: effect-cpp/config/KlassConfig.cpp:832
 msgid ""
 "Could not read %1\n"
 "\n"
-"This happens when Kiri is installed from the source code instead of a release.\n"
-"Install kiri_<version>.tar.gz from https://github.com/SeniorMatt/kiri/releases with ./install.sh."
+"This happens when Klass is installed from the source code instead of a release.\n"
+"Install klass_<version>.tar.gz from https://github.com/NJMRgit/klass/releases with ./install.sh."
 msgstr ""
 "无法读取 %1\n"
 "\n"
-"当 Kiri 从源码而非发布版安装时会出现这种情况。\n"
-"请用 ./install.sh 安装来自 https://github.com/SeniorMatt/kiri/releases 的 kiri_<version>.tar.gz。"
+"当 Klass 从源码而非发布版安装时会出现这种情况。\n"
+"请用 ./install.sh 安装来自 https://github.com/NJMRgit/klass/releases 的 klass_<version>.tar.gz。"
 
-#: effect-cpp/config/KiriConfig.cpp:955
+#: effect-cpp/config/KlassConfig.cpp:1484
 msgid "No shortcut matches"
 msgstr "没有匹配的快捷键"
 
-#: effect-cpp/config/KiriConfig.cpp:957
+#: effect-cpp/config/KlassConfig.cpp:1486
 msgid "%1 more matches, type more to narrow them down"
 msgstr "还有 %1 个匹配，输入更多内容以缩小范围"
 
-#: effect-cpp/config/KiriConfig.cpp:1140
+#: effect-cpp/config/KlassConfig.cpp:1669
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "在系统设置中设有快捷键的程序。快捷键浮层会把带 Meta 键的项列为 \"Spawn <name>\"；勾选或取消勾选某项即可改变这一点。"
 
-#: effect-cpp/config/KiriConfig.cpp:1145
+#: effect-cpp/config/KlassConfig.cpp:1674
 msgid "Program"
 msgstr "程序"
 
-#: effect-cpp/config/KiriConfig.cpp:1170
+#: effect-cpp/config/KlassConfig.cpp:1699
 msgid "Programs"
 msgstr "程序"
 
-#: effect-cpp/config/KiriConfig.cpp:1240
+#: effect-cpp/config/KlassConfig.cpp:1769
 msgid "Windows of these classes are never tiled."
 msgstr "这些类的窗口永不平铺。"
 
-#: effect-cpp/config/KiriConfig.cpp:1243
+#: effect-cpp/config/KlassConfig.cpp:1772
 msgid "Windows of these classes are always tiled."
 msgstr "这些类的窗口始终平铺。"
 
-#: effect-cpp/config/KiriConfig.cpp:1247
+#: effect-cpp/config/KlassConfig.cpp:1776
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "始终存在的桌面，位于最上方，按此顺序。"
 
-#: effect-cpp/config/KiriConfig.cpp:1250
+#: effect-cpp/config/KlassConfig.cpp:1779
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "第一个名称对应 \"Desktop: focus named 1\"，第二个对应 2，依此类推。"
 
-#: effect-cpp/config/KiriConfig.cpp:1330
+#: effect-cpp/config/KlassConfig.cpp:1859
 msgid "Import niri config..."
 msgstr "导入 niri 配置..."
 
-#: effect-cpp/config/KiriConfig.cpp:1331
-msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Kiri has no use for are listed afterwards."
-msgstr "将 niri 的 config.kdl 一次性转换为本对话框的设置、快捷键和窗口规则。在你按下“应用”之前不会保存任何内容。Kiri 用不到的内容会在之后列出。"
+#: effect-cpp/config/KlassConfig.cpp:1860
+msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
+msgstr "将 niri 的 config.kdl 一次性转换为本对话框的设置、快捷键和窗口规则。在你按下“应用”之前不会保存任何内容。Klass 用不到的内容会在之后列出。"
 
-#: effect-cpp/config/KiriConfig.cpp:1366
-msgid "The converter niri2kiri was not found. It is installed by Kiri's install.sh (as ~/.local/bin/niri2kiri); run ./install.sh again from the release, or copy tools/niri2kiri.py to ~/.local/bin/niri2kiri."
-msgstr "未找到转换器 niri2kiri。它由 Kiri 的 install.sh 安装（位于 ~/.local/bin/niri2kiri）；请从发布版重新运行 ./install.sh，或将 tools/niri2kiri.py 复制到 ~/.local/bin/niri2kiri。"
+#: effect-cpp/config/KlassConfig.cpp:1895
+msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
+msgstr "未找到转换器 niri2klass。它由 Klass 的 install.sh 安装（位于 ~/.local/bin/niri2klass）；请从发布版重新运行 ./install.sh，或将 tools/niri2klass.py 复制到 ~/.local/bin/niri2klass。"
 
-#: effect-cpp/config/KiriConfig.cpp:1374
+#: effect-cpp/config/KlassConfig.cpp:1903
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "导入粘贴在下方框中的配置（是），还是选择文件（否）？"
 
-#: effect-cpp/config/KiriConfig.cpp:1383
+#: effect-cpp/config/KlassConfig.cpp:1912
 msgid "Choose a niri config"
 msgstr "选择 niri 配置"
 
-#: effect-cpp/config/KiriConfig.cpp:1384
+#: effect-cpp/config/KlassConfig.cpp:1913
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "niri 配置 (*.kdl);;所有文件 (*)"
 
-#: effect-cpp/config/KiriConfig.cpp:1392
+#: effect-cpp/config/KlassConfig.cpp:1921
 msgid ""
-"niri2kiri failed:\n"
+"niri2klass failed:\n"
 "%1"
 msgstr ""
-"niri2kiri 失败:\n"
+"niri2klass 失败:\n"
 "%1"
 
-#: effect-cpp/config/KiriConfig.cpp:1398
-msgid "niri2kiri printed something unexpected (%1)."
-msgstr "niri2kiri 输出了意料之外的内容（%1）。"
+#: effect-cpp/config/KlassConfig.cpp:1927
+msgid "niri2klass printed something unexpected (%1)."
+msgstr "niri2klass 输出了意料之外的内容（%1）。"
 
-#: effect-cpp/config/KiriConfig.cpp:1475
+#: effect-cpp/config/KlassConfig.cpp:2004
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "已在此对话框中填入 %1 项设置和 %2 个快捷键（其中 %3 项已有该值）。按下“应用”以保存。"
 
-#: effect-cpp/config/KiriConfig.cpp:1478
+#: effect-cpp/config/KlassConfig.cpp:2007
 msgid ""
 "\n"
 "\n"
-"%1 binds that start programs were not imported. To turn them into Plasma shortcuts, run: niri2kiri --apply <your config.kdl>"
+"%1 binds that start programs were not imported. To turn them into Plasma shortcuts, run: niri2klass --apply <your config.kdl>"
 msgstr ""
 "\n"
 "\n"
-"%1 个用于启动程序的绑定未被导入。要将其转换为 Plasma 快捷键，请运行: niri2kiri --apply <your config.kdl>"
+"%1 个用于启动程序的绑定未被导入。要将其转换为 Plasma 快捷键，请运行: niri2klass --apply <your config.kdl>"
 
-#: effect-cpp/config/KiriConfig.cpp:1480
+#: effect-cpp/config/KlassConfig.cpp:2009
 msgid ""
 "\n"
 "\n"
-"Skipped: %1 things Kiri has no use for (details below)."
+"Skipped: %1 things Klass has no use for (details below)."
 msgstr ""
 "\n"
 "\n"
-"已跳过: %1 项 Kiri 用不到的内容（详情见下文）。"
+"已跳过: %1 项 Klass 用不到的内容（详情见下文）。"
 
-#: effect-cpp/config/KiriConfig.cpp:1481
+#: effect-cpp/config/KlassConfig.cpp:2010
 msgid ""
 "\n"
 "\n"
@@ -392,39 +498,39 @@ msgstr ""
 "\n"
 "“使用此 niri 配置”已关闭，因此粘贴的文本不再覆盖你的设置。"
 
-#: effect-cpp/config/KiriConfig.cpp:1485
+#: effect-cpp/config/KlassConfig.cpp:2014
 msgid "%1: no setting on this page"
 msgstr "%1: 此页面上没有设置"
 
-#: effect-cpp/config/KiriConfig.cpp:1509
+#: effect-cpp/config/KlassConfig.cpp:2038
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false 仅适用于不超过 %1 的数字"
 
-#: effect-cpp/config/KiriConfig.cpp:1513
+#: effect-cpp/config/KlassConfig.cpp:2042
 msgid "more than %1 different sizes"
 msgstr "超过 %1 种不同尺寸"
 
-#: effect-cpp/config/KiriConfig.cpp:1643
+#: effect-cpp/config/KlassConfig.cpp:2172
 msgid "The key System Settings has for this action"
 msgstr "系统设置为此操作分配的按键"
 
-#: effect-cpp/config/KiriConfig.cpp:1753
+#: effect-cpp/config/KlassConfig.cpp:2282
 msgid "%1 is also %2"
 msgstr "%1 同时也是 %2"
 
-#: effect-cpp/config/KiriConfig.cpp:1769
+#: effect-cpp/config/KlassConfig.cpp:2298
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "两个操作都使用此按键；只有其中一个会获得它。请在 系统设置 > 快捷键 中更改其中一个。"
 
-#: effect-cpp/config/KiriConfig.cpp:1861
+#: effect-cpp/config/KlassConfig.cpp:2390
 msgid "Reset page"
 msgstr "重置页面"
 
-#: effect-cpp/config/KiriConfig.cpp:1862
+#: effect-cpp/config/KlassConfig.cpp:2391
 msgid "Reset every setting on this page to its default"
 msgstr "将此页面上的每个设置重置为默认值"
 
-#: effect-cpp/config/KiriConfig.cpp:1888
+#: effect-cpp/config/KlassConfig.cpp:2421
 msgid "Reset to default"
 msgstr "重置为默认值"
 
@@ -700,89 +806,229 @@ msgstr "名称"
 msgid "Remove this name"
 msgstr "移除此名称"
 
-#: effect-cpp/config/ThemePanel.cpp:176
-msgid "Mode"
-msgstr "模式"
+#: effect-cpp/config/ThemePanel.cpp:532
+msgid "Click the red cross to remove this mode"
+msgstr "点击红色叉号移除此模式"
 
-#: effect-cpp/config/ThemePanel.cpp:180
-msgid "Add…"
-msgstr "添加…"
-
-#: effect-cpp/config/ThemePanel.cpp:182
+#: effect-cpp/config/ThemePanel.cpp:774
 msgid "Auto"
 msgstr "自动"
 
-#: effect-cpp/config/ThemePanel.cpp:184
+#: effect-cpp/config/ThemePanel.cpp:788
 msgid "Set up schedule…"
 msgstr "设置计划…"
 
-#: effect-cpp/config/ThemePanel.cpp:203
-msgid "Browse wallpaper…"
-msgstr "浏览壁纸…"
+#: effect-cpp/config/ThemePanel.cpp:867
+msgid "Select wallpaper"
+msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:204
-msgid "Generate from wallpaper"
-msgstr "从壁纸生成"
+#: effect-cpp/config/ThemePanel.cpp:873
+msgid "Generate"
+msgstr "生成"
 
-#: effect-cpp/config/ThemePanel.cpp:205
-msgid "Pick accent colour…"
-msgstr "选取强调色…"
+#: effect-cpp/config/ThemePanel.cpp:895
+msgid "Colour method"
+msgstr "颜色方法"
 
-#: effect-cpp/config/ThemePanel.cpp:212
-msgid "Schedule"
-msgstr "计划"
+#: effect-cpp/config/ThemePanel.cpp:898
+msgid "Method used when generating colours from the wallpaper"
+msgstr "从壁纸生成颜色的方法"
 
-#: effect-cpp/config/ThemePanel.cpp:224
-msgid "Apply theme"
-msgstr "应用主题"
+#: effect-cpp/config/ThemePanel.cpp:899
+msgid "Dominant"
+msgstr "主色"
 
-#: effect-cpp/config/ThemePanel.cpp:245
+#: effect-cpp/config/ThemePanel.cpp:900
+msgid "Average"
+msgstr "平均值"
+
+#: effect-cpp/config/ThemePanel.cpp:901
+msgid "Vibrant"
+msgstr "鲜艳"
+
+#: effect-cpp/config/ThemePanel.cpp:902
+msgid "Muted"
+msgstr "柔和"
+
+#: effect-cpp/config/ThemePanel.cpp:903
+msgid "Matugen"
+msgstr "Matugen"
+
+#: effect-cpp/config/ThemePanel.cpp:918
+msgid "Apply this mode's Glass tint and enable the Glass effect"
+msgstr "应用此模式的玻璃色调并启用玻璃效果"
+
+#: effect-cpp/config/ThemePanel.cpp:919
+msgid "Apply this mode's outline colours and enable the Outlines effect"
+msgstr "应用此模式的轮廓颜色并启用轮廓效果"
+
+#: effect-cpp/config/ThemePanel.cpp:920
+msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
+msgstr "将此模式的阴影颜色和设置应用到 Klass 的窗口阴影"
+
+#: effect-cpp/config/ThemePanel.cpp:921
+msgid "Show all options for the Glass, Outlines and Shadows effects"
+msgstr "显示玻璃、轮廓和阴影效果的所有选项"
+
+#: effect-cpp/config/ThemePanel.cpp:970
+msgid "Fastfetch logo"
+msgstr "Fastfetch 标志"
+
+#: effect-cpp/config/ThemePanel.cpp:971
+msgid "Fastfetch colour"
+msgstr "Fastfetch 颜色"
+
+#: effect-cpp/config/ThemePanel.cpp:972
+msgid "OpenRGB profile"
+msgstr "OpenRGB 配置"
+
+#: effect-cpp/config/ThemePanel.cpp:1071
+msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
+msgstr "阴影几何参数和全局选项会应用到 Klass 的窗口阴影。每个模式的阴影颜色在“通用”选项卡中设置。"
+
+#: effect-cpp/config/ThemePanel.cpp:1092
+msgid "Draw shadows behind windows"
+msgstr "在窗口后方绘制阴影"
+
+#: effect-cpp/config/ThemePanel.cpp:1094
+msgid "Show shadows under tiled windows"
+msgstr "在平铺窗口下方显示阴影"
+
+#: effect-cpp/config/ThemePanel.cpp:1131
+msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
+msgstr "模式按设置的时间切换。日出、日落和正午锚点会根据下方位置跟随太阳；其他计划模式保持它们之间的相对位置。"
+
+#: effect-cpp/config/ThemePanel.cpp:1149
+msgid "Search for a city or place…"
+msgstr "搜索城市或地点…"
+
+#: effect-cpp/config/ThemePanel.cpp:1151
+msgid "Search"
+msgstr "搜索"
+
+#: effect-cpp/config/ThemePanel.cpp:1155
+msgid "Search location"
+msgstr "搜索位置"
+
+#: effect-cpp/config/ThemePanel.cpp:1165
+msgid "Latitude"
+msgstr "纬度"
+
+#: effect-cpp/config/ThemePanel.cpp:1166
+msgid "Longitude"
+msgstr "经度"
+
+#: effect-cpp/config/ThemePanel.cpp:1172
+msgid "Sun times"
+msgstr "太阳时间"
+
+#: effect-cpp/config/ThemePanel.cpp:1181
+msgid "Add time"
+msgstr "添加时间"
+
+#: effect-cpp/config/ThemePanel.cpp:1345
 msgid "Choose wallpaper"
 msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:467
+#: effect-cpp/config/ThemePanel.cpp:2134
 msgid "Choose a wallpaper first."
 msgstr "请先选择壁纸。"
 
-#: effect-cpp/config/ThemePanel.cpp:472
-msgid "Kiri's wallpaper colour helper is missing (kiri/theme-palette.py)."
-msgstr "Kiri 的壁纸颜色辅助程序缺失（kiri/theme-palette.py）。"
+#: effect-cpp/config/ThemePanel.cpp:2142
+msgid "Matugen is not installed."
+msgstr "未安装 Matugen。"
 
-#: effect-cpp/config/ThemePanel.cpp:498
+#: effect-cpp/config/ThemePanel.cpp:2198
+msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
+msgstr "Klass 的壁纸颜色辅助程序缺失（klass/theme-palette.py）。"
+
+#: effect-cpp/config/ThemePanel.cpp:2219
 msgid "Accent colour"
 msgstr "强调色"
 
-#: effect-cpp/config/ThemePanel.cpp:514
+#: effect-cpp/config/ThemePanel.cpp:2251
 msgid "Mode name:"
 msgstr "模式名称："
 
-#: effect-cpp/config/ThemePanel.cpp:514
+#: effect-cpp/config/ThemePanel.cpp:2251
 msgid "New mode"
 msgstr "新模式"
 
-#: effect-cpp/config/ThemePanel.cpp:546
-msgid "Only custom modes can be removed."
-msgstr "只能移除自定义模式。"
+#: effect-cpp/config/ThemePanel.cpp:2365
+msgid "The current theme script could not be found."
+msgstr "找不到当前主题脚本。"
 
-#: effect-cpp/config/ThemePanel.cpp:598
-msgid "Install an hourly schedule that switches modes automatically?"
-msgstr "安装每小时自动切换模式的计划任务？"
+#: effect-cpp/config/ThemePanel.cpp:2434
+msgid "Schedule Off"
+msgstr "计划关闭"
 
-#: effect-cpp/config/ThemePanel.cpp:655
+#: effect-cpp/config/ThemePanel.cpp:2435
+msgid "Schedule On"
+msgstr "计划开启"
+
+#: effect-cpp/config/ThemePanel.cpp:2444
+msgid "Automatic mode is off"
+msgstr "自动模式已关闭"
+
+#: effect-cpp/config/ThemePanel.cpp:2444
+msgid "Automatic mode is on"
+msgstr "自动模式已开启"
+
+#: effect-cpp/config/ThemePanel.cpp:2503
+msgid "Install a schedule that switches modes automatically?"
+msgstr "安装自动切换模式的计划吗？"
+
+#: effect-cpp/config/ThemePanel.cpp:2561
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "自动模式需要开启 lingering 才能在注销后继续运行计时器。要启用吗？"
 
-#: effect-cpp/config/ThemePanel.cpp:661
-msgid "Hourly auto mode installed."
-msgstr "已安装每小时自动模式。"
+#: effect-cpp/config/ThemePanel.cpp:2570
+msgid "Theme schedule installed."
+msgstr "主题计划已安装。"
 
-#: effect-cpp/config/ThemePanel.cpp:679
-msgid "Hourly auto mode installed via cron."
-msgstr "已通过 cron 安装每小时自动模式。"
+#: effect-cpp/config/ThemePanel.cpp:2592
+msgid "Theme schedule installed via cron."
+msgstr "已通过 cron 安装主题计划。"
 
-#: effect-cpp/config/ThemePanel.cpp:681
-msgid "No systemd user session or crontab found; auto mode was not installed."
-msgstr "未找到 systemd 用户会话或 crontab；未安装自动模式。"
+#: effect-cpp/config/ThemePanel.cpp:2594
+msgid "No systemd user session or crontab found; the schedule was not installed."
+msgstr "未找到 systemd 用户会话或 crontab；计划未安装。"
+
+#: effect-cpp/config/ThemePanel.cpp:2707
+msgid "Searching…"
+msgstr "正在搜索…"
+
+#: effect-cpp/config/ThemePanel.cpp:2718
+msgid "Location search failed: %1"
+msgstr "位置搜索失败: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:2754
+msgid "No locations found"
+msgstr "未找到地点"
+
+#: effect-cpp/config/ThemePanel.cpp:2873
+msgid "At time"
+msgstr "在指定时间"
+
+#: effect-cpp/config/ThemePanel.cpp:2874
+msgid "Sunrise"
+msgstr "日出"
+
+#: effect-cpp/config/ThemePanel.cpp:2875
+msgid "Sunset"
+msgstr "日落"
+
+#: effect-cpp/config/ThemePanel.cpp:2876
+msgid "Solar noon"
+msgstr "太阳正午"
+
+#: effect-cpp/config/ThemePanel.cpp:3055
+msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
+msgstr "日出 %1 · 太阳正午 %2 · 日落 %3"
+
+#: effect-cpp/config/ThemePanel.cpp:3063
+msgid "Effective: %1"
+msgstr "生效时间: %1"
 
 #: effect-cpp/config/WindowRulesEditor.h:18
 msgid "Regular expression for the whole window class"
@@ -793,8 +1039,8 @@ msgid "Window class (regex)"
 msgstr "窗口类（正则）"
 
 #: effect-cpp/config/WindowRulesEditor.h:19
-msgid "Kiri's own regex for the whole caption"
-msgstr "Kiri 自身用于匹配整个标题的正则"
+msgid "Klass's own regex for the whole caption"
+msgstr "Klass 自身用于匹配整个标题的正则"
 
 #: effect-cpp/config/WindowRulesEditor.h:19
 msgid "Window title, whole (regex)"
@@ -845,8 +1091,8 @@ msgid "Is a screen cast target"
 msgstr "是否为屏幕投射目标"
 
 #: effect-cpp/config/WindowRulesEditor.h:28
-msgid "Only within the first 60 seconds after Kiri starts"
-msgstr "仅在 Kiri 启动后的前 60 秒内"
+msgid "Only within the first 60 seconds after Klass starts"
+msgstr "仅在 Klass 启动后的前 60 秒内"
 
 #: effect-cpp/config/WindowRulesEditor.h:28
 msgid "Opened at startup"
@@ -952,6 +1198,14 @@ msgstr "最大高度"
 msgid "Opacity (0 to 1)"
 msgstr "不透明度（0 到 1）"
 
+#: effect-cpp/config/WindowRulesEditor.h:123
+msgid "Focus ring"
+msgstr "焦点环"
+
+#: effect-cpp/config/WindowRulesEditor.h:124
+msgid "Border"
+msgstr "边框"
+
 #: effect-cpp/config/WindowRulesEditor.h:128
 msgid "Clip to geometry"
 msgstr "裁剪到几何范围"
@@ -1044,10 +1298,10 @@ msgstr "没有匹配的快捷键"
 msgid "No hotkeys"
 msgstr "没有快捷键"
 
-#. i18n: the title of the popup in the KDE Store version of Kiri
+#. i18n: the title of the popup in the KDE Store version of Klass
 #: package/contents/ui/LightInstall.qml:151
-msgid "This is the light version of Kiri"
-msgstr "这是 Kiri 的轻量版"
+msgid "This is the light version of Klass"
+msgstr "这是 Klass 的轻量版"
 
 #. i18n: the popup of the KDE Store version; the full version has these effects, built for the user's KWin
 #: package/contents/ui/LightInstall.qml:160
@@ -1056,8 +1310,8 @@ msgstr "它没有概览、没有触摸板手势，也没有窗口装饰（焦点
 
 #. i18n: the popup of the KDE Store version; %1 is a version number such as 1.3. A terminal opens, so the user sees every step
 #: package/contents/ui/LightInstall.qml:168
-msgid "A terminal opens that downloads Kiri %1 from GitHub, checks it and runs its installer."
-msgstr "会打开一个终端，从 GitHub 下载 Kiri %1，对其进行校验并运行其安装程序。"
+msgid "A terminal opens that downloads Klass %1 from GitHub, checks it and runs its installer."
+msgstr "会打开一个终端，从 GitHub 下载 Klass %1，对其进行校验并运行其安装程序。"
 
 #. i18n: a button of the popup of the KDE Store version: install the full version now
 #: package/contents/ui/LightInstall.qml:177
@@ -1127,12 +1381,8 @@ msgid "Advanced"
 msgstr "高级"
 
 #: package/contents/ui/config.ui
-msgid "After a Kiri keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window"
-msgstr "使用 Kiri 快捷键后，在指定时间内将焦点保持在它所聚焦或移动的窗口上，而不是在指针位于其他窗口上时让 focus-follows-mouse 夺走焦点"
-
-#: package/contents/ui/config.ui
-msgid "All animations"
-msgstr "所有动画"
+msgid "After a Klass keyboard shortcut, keep the focus on the window it focused or moved for this long instead of letting focus-follows-mouse take it when the pointer is over another window"
+msgstr "使用 Klass 快捷键后，在指定时间内将焦点保持在它所聚焦或移动的窗口上，而不是在指针位于其他窗口上时让 focus-follows-mouse 夺走焦点"
 
 #: package/contents/ui/config.ui
 msgid "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)"
@@ -1179,10 +1429,6 @@ msgid "Always tile"
 msgstr "始终平铺"
 
 #: package/contents/ui/config.ui
-msgid "Always-visible border, drawn inside the window frame"
-msgstr "始终可见的边框，绘制在窗口框架内侧"
-
-#: package/contents/ui/config.ui
 msgid "Animations"
 msgstr "动画"
 
@@ -1217,22 +1463,6 @@ msgstr "阴影的模糊半径"
 #: package/contents/ui/config.ui
 msgid "Blurred wallpaper behind the desktops (instead of the plain backdrop color)"
 msgstr "桌面后方的模糊壁纸（代替纯背景底色）"
-
-#: package/contents/ui/config.ui
-msgid "Border"
-msgstr "边框"
-
-#: package/contents/ui/config.ui
-msgid "Border color of a window that asks for attention"
-msgstr "请求注意的窗口的边框颜色"
-
-#: package/contents/ui/config.ui
-msgid "Border color of other windows"
-msgstr "其他窗口的边框颜色"
-
-#: package/contents/ui/config.ui
-msgid "Border color of the focused window"
-msgstr "聚焦窗口的边框颜色"
 
 #: package/contents/ui/config.ui
 msgid "Bottom"
@@ -1275,16 +1505,8 @@ msgid "Center visible columns"
 msgstr "将可见列居中"
 
 #: package/contents/ui/config.ui
-msgid "Centering"
-msgstr "居中"
-
-#: package/contents/ui/config.ui
 msgid "Close"
 msgstr "关闭"
-
-#: package/contents/ui/config.ui
-msgid "Closing windows"
-msgstr "关闭窗口"
 
 #: package/contents/ui/config.ui
 msgid "Color"
@@ -1495,10 +1717,6 @@ msgid "Dragging windows"
 msgstr "拖动窗口"
 
 #: package/contents/ui/config.ui
-msgid "Draw a ring around the focused window"
-msgstr "在聚焦的窗口周围绘制一个环"
-
-#: package/contents/ui/config.ui
 msgid "Draw behind the window too"
 msgstr "也在窗口后方绘制"
 
@@ -1531,16 +1749,12 @@ msgid "Empty uses the focus ring colors"
 msgstr "空值时使用焦点环颜色"
 
 #: package/contents/ui/config.ui
-msgid "Enjoying Kiri? <a href=\"https://ko-fi.com/seniormatthew\">Support it on Ko-fi</a> &lt;3"
-msgstr "喜欢 Kiri 吗？<a href=\"https://ko-fi.com/seniormatthew\">在 Ko-fi 上支持它</a> &lt;3"
+msgid "Enabled theme tab"
+msgstr "启用主题选项卡"
 
 #: package/contents/ui/config.ui
 msgid "Equalize visible columns"
 msgstr "均分可见列"
-
-#: package/contents/ui/config.ui
-msgid "Every color can be #RRGGBB[AA], a CSS color, or a role of the Plasma color scheme that follows it: accent, highlight, text, window, link, focus, positive... An opacity can follow: text 20%"
-msgstr "每种颜色可以是 #RRGGBB[AA]、CSS 颜色，或 Plasma 配色方案中紧随其后的角色: accent、highlight、text、window、link、focus、positive…… 还可以在后面附加不透明度: text 20%"
 
 #: package/contents/ui/config.ui
 msgid "Every tiled window's shadow is drawn below all tiled windows, so it falls only on the gaps and the wallpaper, not on the neighbouring windows (niri lets the focused window's shadow fall on them). Floating windows still cast onto tiled ones"
@@ -1627,10 +1841,6 @@ msgid "Focus right"
 msgstr "向右聚焦"
 
 #: package/contents/ui/config.ui
-msgid "Focus ring"
-msgstr "焦点环"
-
-#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "向上聚焦"
 
@@ -1665,10 +1875,6 @@ msgstr "窗口与屏幕顶部边缘之间的间隙"
 #: package/contents/ui/config.ui
 msgid "Gap to column"
 msgstr "到列的间隙"
-
-#: package/contents/ui/config.ui
-msgid "Gaps"
-msgstr "间隙"
 
 #: package/contents/ui/config.ui
 msgid "Gather all columns here"
@@ -1941,16 +2147,16 @@ msgid "Key step"
 msgstr "按键步进"
 
 #: package/contents/ui/config.ui
-msgid "Keys set here override Shortcuts > Kiri in System Settings. An empty row uses the keys System Settings has for it (shown in grey)."
-msgstr "此处设置的按键会覆盖系统设置中“快捷键 > Kiri”的设置。空行使用系统设置中为其配置的按键（以灰色显示）。"
+msgid "Keys set here override Shortcuts > Klass in System Settings. An empty row uses the keys System Settings has for it (shown in grey)."
+msgstr "此处设置的按键会覆盖系统设置中“快捷键 > Klass”的设置。空行使用系统设置中为其配置的按键（以灰色显示）。"
 
 #: package/contents/ui/config.ui
-msgid "Kiri"
-msgstr "Kiri"
+msgid "Klass"
+msgstr "Klass"
 
 #: package/contents/ui/config.ui
-msgid "Kiri applies the pasted config on top of the other tabs."
-msgstr "Kiri 会将粘贴的配置应用在其他标签页之上。"
+msgid "Klass applies the pasted config on top of the other tabs."
+msgstr "Klass 会将粘贴的配置应用在其他标签页之上。"
 
 #: package/contents/ui/config.ui
 msgid "Last column"
@@ -2021,16 +2227,16 @@ msgid "Like niri's hotkey-overlay hide-not-bound: actions without a key are left
 msgstr "类似 niri 的 hotkey-overlay hide-not-bound: 未设置按键的操作不会出现在快捷键浮层中，而不是显示 \"未绑定\""
 
 #: package/contents/ui/config.ui
-msgid "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Kiri's first start; off, it shows every time Kiri starts. The overlay's \"Show at startup\" box changes this too"
-msgstr "类似 niri 的 hotkey-overlay skip-at-startup: 开启时，重要快捷键列表（Meta+Shift+/）只在 Kiri 首次启动时显示一次；关闭时，每次 Kiri 启动都会显示。浮层的 \"启动时显示\" 复选框也会改变此行为"
+msgid "Like niri's hotkey-overlay skip-at-startup: on, the list of important hotkeys (Meta+Shift+/) shows only once, at Klass's first start; off, it shows every time Klass starts. The overlay's \"Show at startup\" box changes this too"
+msgstr "类似 niri 的 hotkey-overlay skip-at-startup: 开启时，重要快捷键列表（Meta+Shift+/）只在 Klass 首次启动时显示一次；关闭时，每次 Klass 启动都会显示。浮层的 \"启动时显示\" 复选框也会改变此行为"
 
 #: package/contents/ui/config.ui
 msgid "Like niri's max-scroll-amount: do not focus a window that needs more scrolling than this to be fully shown, in percent of the screen width"
 msgstr "类似 niri 的 max-scroll-amount: 不要聚焦需要滚动超过此值才能完整显示的窗口，以屏幕宽度的百分比表示"
 
 #: package/contents/ui/config.ui
-msgid "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Kiri's corners and ring look the same on every window. Needs the Kiri decorations effect; a window rule can set it per window"
-msgstr "类似 niri 的 tiled-state: 告知窗口它们已被平铺，这样带有自带标题栏的应用（GTK、libadwaita）会绘制直角且无自带阴影，Kiri 的圆角和焦点环在每个窗口上也保持一致。需要 Kiri 装饰效果；窗口规则可以为每个窗口单独设置"
+msgid "Like niri's tiled-state: tell windows they are tiled, so apps with their own title bar (GTK, libadwaita) draw square corners and no shadow of their own, and Klass's corners and ring look the same on every window. Needs the Klass decorations effect; a window rule can set it per window"
+msgstr "类似 niri 的 tiled-state: 告知窗口它们已被平铺，这样带有自带标题栏的应用（GTK、libadwaita）会绘制直角且无自带阴影，Klass 的圆角和焦点环在每个窗口上也保持一致。需要 Klass 装饰效果；窗口规则可以为每个窗口单独设置"
 
 #: package/contents/ui/config.ui
 msgid "Like niri's workspaces: there is always one empty desktop at the bottom, and empty desktops are removed when you leave them. Moving a window or column down from the last desktop opens a new one"
@@ -2049,12 +2255,12 @@ msgid "Like niri: pushing the pointer into a hot corner of the screen toggles th
 msgstr "类似 niri: 将指针推入屏幕的热角可切换概览。关闭则禁用所有热角"
 
 #: package/contents/ui/config.ui
-msgid "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Kiri sets KWin's focus policy to \"Click to focus\" when installing"
-msgstr "类似 niri: 鼠标下的窗口获得焦点，但当启动器等 Plasma 弹出窗口打开时除外。Kiri 在安装时会将 KWin 的焦点策略设为 \"点击聚焦\""
+msgid "Like niri: the window under the mouse gets the focus, except while a Plasma popup such as the launcher is open. Klass sets KWin's focus policy to \"Click to focus\" when installing"
+msgstr "类似 niri: 鼠标下的窗口获得焦点，但当启动器等 Plasma 弹出窗口打开时除外。Klass 在安装时会将 KWin 的焦点策略设为 \"点击聚焦\""
 
 #: package/contents/ui/config.ui
-msgid "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Kiri stops"
-msgstr "类似 niri: 平铺窗口会失去标题栏和边框（焦点环即为轮廓）。当它们浮动或 Kiri 停止时会恢复"
+msgid "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Klass stops"
+msgstr "类似 niri: 平铺窗口会失去标题栏和边框（焦点环即为轮廓）。当它们浮动或 Klass 停止时会恢复"
 
 #: package/contents/ui/config.ui
 msgid "Make a single column full width"
@@ -2071,6 +2277,10 @@ msgstr "Meta"
 #: package/contents/ui/config.ui
 msgid "Minimize"
 msgstr "最小化"
+
+#: package/contents/ui/config.ui
+msgid "Misc"
+msgstr "杂项"
 
 #: package/contents/ui/config.ui
 msgid "Mod+middle drag scrolls the view"
@@ -2405,10 +2615,6 @@ msgid "Other"
 msgstr "其他"
 
 #: package/contents/ui/config.ui
-msgid "Outer gaps"
-msgstr "外间隙"
-
-#: package/contents/ui/config.ui
 msgid "Overlay"
 msgstr "浮层"
 
@@ -2461,12 +2667,16 @@ msgid "Paints the desktop in one color instead of the wallpaper. Empty keeps the
 msgstr "用一种颜色取代壁纸绘制桌面。留空则保留壁纸"
 
 #: package/contents/ui/config.ui
-msgid "Paste your niri config.kdl; Kiri applies it on top of the other tabs"
-msgstr "粘贴你的 niri config.kdl；Kiri 会将其叠加到其他标签页之上"
+msgid "Paste your niri config.kdl; Klass applies it on top of the other tabs"
+msgstr "粘贴你的 niri config.kdl；Klass 会将其叠加到其他标签页之上"
 
 #: package/contents/ui/config.ui
 msgid "Place it inside the column"
 msgstr "将其放入列内"
+
+#: package/contents/ui/config.ui
+msgid "Place the Theme tab first in the tab bar"
+msgstr "将主题选项卡放在选项卡栏的最前面"
 
 #: package/contents/ui/config.ui
 msgid "Position"
@@ -2550,28 +2760,12 @@ msgid "Right"
 msgstr "右"
 
 #: package/contents/ui/config.ui
-msgid "Ring color of a window that asks for attention"
-msgstr "请求注意的窗口的焦点环颜色"
-
-#: package/contents/ui/config.ui
-msgid "Ring color on the active screen"
-msgstr "活动屏幕上的焦点环颜色"
-
-#: package/contents/ui/config.ui
-msgid "Ring color when the screen is not active"
-msgstr "屏幕非活动时的焦点环颜色"
-
-#: package/contents/ui/config.ui
 msgid "Rounding of each tab. At 0 the tab bar is rounded like the windows"
 msgstr "每个标签页的圆角。为 0 时标签栏与窗口一样圆角"
 
 #: package/contents/ui/config.ui
 msgid "Rounds the corners of each desktop in the overview: its wallpaper and its shadow, and a full-screen window on it. In pixels of the normal view, so it shrinks with the zoom like the windows' corners; 0 keeps them square"
 msgstr "将概览中每个桌面的角变圆: 其壁纸和阴影，以及其上的全屏窗口。以正常视图的像素为单位，因此会像窗口的角一样随缩放而缩小；0 保持直角"
-
-#: package/contents/ui/config.ui
-msgid "Rounds window corners, needs the Kiri decorations effect (0 = square, like niri's default)"
-msgstr "将窗口角变圆，需要 Kiri 装饰效果（0 = 直角，与 niri 的默认相同）"
 
 #: package/contents/ui/config.ui
 msgid "Rules"
@@ -2612,10 +2806,6 @@ msgstr "最边缘处的滚动速度"
 #: package/contents/ui/config.ui
 msgid "Scroll the columns with a three-finger horizontal swipe"
 msgstr "用三指水平滑动滚动列"
-
-#: package/contents/ui/config.ui
-msgid "Scrolling"
-msgstr "滚动"
 
 #: package/contents/ui/config.ui
 msgid "Search shortcuts by name or key"
@@ -2690,20 +2880,16 @@ msgid "Shortcuts"
 msgstr "快捷键"
 
 #: package/contents/ui/config.ui
-msgid "Show a border around every window"
-msgstr "在每个窗口周围显示边框"
-
-#: package/contents/ui/config.ui
-msgid "Show a focus ring around the focused window"
-msgstr "在聚焦的窗口周围显示焦点环"
-
-#: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
 msgstr "显示热键浮层"
 
 #: package/contents/ui/config.ui
 msgid "Show in the hotkey overlay (Meta+Shift+/)"
 msgstr "在热键浮层中显示（Meta+Shift+/）"
+
+#: package/contents/ui/config.ui
+msgid "Show the Theme tab in Klass's settings page"
+msgstr "在 Klass 的设置页面中显示主题选项卡"
 
 #: package/contents/ui/config.ui
 msgid "Show the insert hint"
@@ -2772,6 +2958,10 @@ msgstr "柔和度"
 #: package/contents/ui/config.ui
 msgid "Space between the tabs of the indicator"
 msgstr "指示器标签页之间的间距"
+
+#: package/contents/ui/config.ui
+msgid "Spacing"
+msgstr "间距"
 
 #: package/contents/ui/config.ui
 msgid "Spread"
@@ -2878,16 +3068,20 @@ msgid "Tell tiled windows they are tiled (square corners, no app shadows)"
 msgstr "告知平铺窗口它们已被平铺（直角，无应用阴影）"
 
 #: package/contents/ui/config.ui
-msgid "The active color follows the accent color chosen in System Settings. A gradient below still wins"
-msgstr "活动颜色跟随系统设置中选择的强调色。下方的渐变仍然优先"
-
-#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr "颜色跟随系统设置中选择的强调色，并保留下方设置的透明度。下方的渐变仍然优先"
 
 #: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "“Desktop: focus named N”快捷键所跳转的名称，N 对应第 N 个名称（一个 JSON 列表）。niri 导入会填充它"
+
+#: package/contents/ui/config.ui
+msgid "Theme"
+msgstr "主题"
+
+#: package/contents/ui/config.ui
+msgid "Theme tab first"
+msgstr "主题选项卡排在最前"
 
 #: package/contents/ui/config.ui
 msgid "They stay in their column and fill the screen; you can scroll past them"
@@ -2902,16 +3096,8 @@ msgid "Thickness"
 msgstr "厚度"
 
 #: package/contents/ui/config.ui
-msgid "Thickness of the border"
-msgstr "边框厚度"
-
-#: package/contents/ui/config.ui
 msgid "Thickness of the indicator strip"
 msgstr "指示条厚度"
-
-#: package/contents/ui/config.ui
-msgid "Thickness of the ring"
-msgstr "焦点环厚度"
 
 #: package/contents/ui/config.ui
 msgid "Thin strip"
@@ -3138,8 +3324,8 @@ msgid "Window classes can be regular expressions. To find a window's class, run:
 msgstr "窗口类可以是正则表达式。要查看某个窗口的类名，请运行: qdbus6 org.kde.KWin /KWin org.kde.KWin.queryWindowInfo，然后点击该窗口。"
 
 #: package/contents/ui/config.ui
-msgid "Window classes that are always tiled, even if Kiri would float them. One per line"
-msgstr "始终平铺的窗口类，即使 Kiri 会让其浮动也是如此。每行一个"
+msgid "Window classes that are always tiled, even if Klass would float them. One per line"
+msgstr "始终平铺的窗口类，即使 Klass 会让其浮动也是如此。每行一个"
 
 #: package/contents/ui/config.ui
 msgid "Window classes that are never tiled. One per line, regular expressions are allowed"
@@ -3176,10 +3362,6 @@ msgstr "窗口向下，保持聚焦"
 #: package/contents/ui/config.ui
 msgid "Window down, keep the focus in place"
 msgstr "窗口向下，将焦点保持在原位"
-
-#: package/contents/ui/config.ui
-msgid "Window height"
-msgstr "窗口高度"
 
 #: package/contents/ui/config.ui
 msgid "Window left"
@@ -3320,12 +3502,12 @@ msgid "same as color"
 msgstr "与颜色相同"
 
 #: package/contents/ui/config.ui
-msgid "the \"Heights to set\" list in Kiri's Layout settings"
-msgstr "Kiri 布局设置中的“要设置的高度”列表"
+msgid "the \"Heights to set\" list in Klass's Layout settings"
+msgstr "Klass 布局设置中的“要设置的高度”列表"
 
 #: package/contents/ui/config.ui
-msgid "the \"Widths to set\" list in Kiri's Layout settings"
-msgstr "Kiri 布局设置中的“要设置的宽度”列表"
+msgid "the \"Widths to set\" list in Klass's Layout settings"
+msgstr "Klass 布局设置中的“要设置的宽度”列表"
 
 #: package/contents/ui/config.ui
 msgid "wallpaper"
@@ -3335,20 +3517,20 @@ msgstr "壁纸"
 msgid "window's own width"
 msgstr "窗口自身宽度"
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1198
-msgid "Your Tiled Desktops regex is malformed, please review your Kiri configuration"
-msgstr "你的平铺桌面正则表达式格式有误，请检查你的 Kiri 配置"
+msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
+msgstr "你的平铺桌面正则表达式格式有误，请检查你的 Klass 配置"
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1209
-msgid "Your Window Rules JSON is malformed, please review your Kiri configuration"
-msgstr "你的窗口规则 JSON 格式有误，请检查你的 Kiri 配置"
+msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
+msgstr "你的窗口规则 JSON 格式有误，请检查你的 Klass 配置"
 
-#. i18n: a notification; the name in the text is the setting of the same name in Kiri's settings, translate it the same way
+#. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
 #: package/contents/ui/main.qml:1220
-msgid "Your preset widths are malformed, please review your Kiri configuration"
-msgstr "你的预设宽度格式有误，请检查你的 Kiri 配置"
+msgid "Your preset widths are malformed, please review your Klass configuration"
+msgstr "你的预设宽度格式有误，请检查你的 Klass 配置"
 
 #: src/lib/hotkeyOverlay/hotkeyOverlay.ts:25
 msgid "Show Important Hotkeys"
@@ -3428,44 +3610,44 @@ msgid "Window: toggle floating"
 msgstr "窗口: 切换浮动"
 
 #: src/lib/keyBindings/definition.ts:13
-msgid "Kiri internal: insert hint of a gesture (consume left, don't bind)"
-msgstr "Kiri 内部: 插入手势提示（向左消耗，不绑定）"
+msgid "Klass internal: insert hint of a gesture (consume left, don't bind)"
+msgstr "Klass 内部: 插入手势提示（向左消耗，不绑定）"
 
 #: src/lib/keyBindings/definition.ts:18
-msgid "Kiri internal: insert hint of a gesture (consume right, don't bind)"
-msgstr "Kiri 内部: 插入手势提示（向右消耗，不绑定）"
+msgid "Klass internal: insert hint of a gesture (consume right, don't bind)"
+msgstr "Klass 内部: 插入手势提示（向右消耗，不绑定）"
 
 #: src/lib/keyBindings/definition.ts:23
-msgid "Kiri internal: insert hint of a gesture (move up, don't bind)"
-msgstr "Kiri 内部: 插入手势提示（向上移动，不绑定）"
+msgid "Klass internal: insert hint of a gesture (move up, don't bind)"
+msgstr "Klass 内部: 插入手势提示（向上移动，不绑定）"
 
 #: src/lib/keyBindings/definition.ts:28
-msgid "Kiri internal: insert hint of a gesture (move down, don't bind)"
-msgstr "Kiri 内部: 插入手势提示（向下移动，不绑定）"
+msgid "Klass internal: insert hint of a gesture (move down, don't bind)"
+msgstr "Klass 内部: 插入手势提示（向下移动，不绑定）"
 
 #: src/lib/keyBindings/definition.ts:33
-msgid "Kiri internal: insert hint of a gesture (clear, don't bind)"
-msgstr "Kiri 内部: 插入手势提示（清除，不绑定）"
+msgid "Klass internal: insert hint of a gesture (clear, don't bind)"
+msgstr "Klass 内部: 插入手势提示（清除，不绑定）"
 
 #: src/lib/keyBindings/definition.ts:38
-msgid "Kiri internal: toggle floating while dragging (don't bind)"
-msgstr "Kiri 内部: 拖动时切换浮动（不绑定）"
+msgid "Klass internal: toggle floating while dragging (don't bind)"
+msgstr "Klass 内部: 拖动时切换浮动（不绑定）"
 
 #: src/lib/keyBindings/definition.ts:43
-msgid "Kiri internal: a click on an output focuses it (don't bind)"
-msgstr "Kiri 内部: 点击显示器会使其获得焦点（不绑定）"
+msgid "Klass internal: a click on an output focuses it (don't bind)"
+msgstr "Klass 内部: 点击显示器会使其获得焦点（不绑定）"
 
 #: src/lib/keyBindings/definition.ts:48
-msgid "Kiri internal: focus the window under the pointer (don't bind)"
-msgstr "Kiri 内部: 聚焦指针下的窗口（请勿绑定）"
+msgid "Klass internal: focus the window under the pointer (don't bind)"
+msgstr "Klass 内部: 聚焦指针下的窗口（请勿绑定）"
 
 #: src/lib/keyBindings/definition.ts:53
-msgid "Kiri internal: a shortcut invoked by the mouse (don't bind)"
-msgstr "Kiri 内部: 由鼠标触发的快捷命令（请勿绑定）"
+msgid "Klass internal: a shortcut invoked by the mouse (don't bind)"
+msgstr "Klass 内部: 由鼠标触发的快捷命令（请勿绑定）"
 
 #: src/lib/keyBindings/definition.ts:58
-msgid "Kiri internal: pointer drag of the view (don't bind)"
-msgstr "Kiri 内部: 指针拖动视图（不绑定）"
+msgid "Klass internal: pointer drag of the view (don't bind)"
+msgstr "Klass 内部: 指针拖动视图（不绑定）"
 
 #: src/lib/keyBindings/definition.ts:63
 msgid "Focus: switch between floating and tiled"
@@ -4064,12 +4246,12 @@ msgid "Overview: toggle"
 msgstr "概览: 切换"
 
 #: src/lib/keyBindings/definition.ts:897
-msgid "Kiri: Toggle settings"
-msgstr "Kiri: 切换设置"
+msgid "Klass: Toggle settings"
+msgstr "Klass: 切换设置"
 
 #: src/lib/keyBindings/definition.ts:903
-msgid "Kiri: Show hotkey overlay"
-msgstr "Kiri: 显示快捷键浮层"
+msgid "Klass: Show hotkey overlay"
+msgstr "Klass: 显示快捷键浮层"
 
 #: src/lib/keyBindings/definition.ts:909
 msgid "Overview: open"
@@ -4108,12 +4290,12 @@ msgid "Desktop: move window to {}"
 msgstr "桌面: 将窗口移动到 {}"
 
 #: src/lib/keyBindings/definition.ts:1028
-msgid "Width: preset {} (the \"Widths to set\" list in Kiri's Layout settings)"
-msgstr "宽度: 预设 {} (Kiri 布局设置中的 \"Widths to set\" 列表)"
+msgid "Width: preset {} (the \"Widths to set\" list in Klass's Layout settings)"
+msgstr "宽度: 预设 {} (Klass 布局设置中的 \"Widths to set\" 列表)"
 
 #: src/lib/keyBindings/definition.ts:1038
-msgid "Height: preset {} (the \"Heights to set\" list in Kiri's Layout settings)"
-msgstr "高度: 预设 {} (Kiri 布局设置中的 \"Heights to set\" 列表)"
+msgid "Height: preset {} (the \"Heights to set\" list in Klass's Layout settings)"
+msgstr "高度: 预设 {} (Klass 布局设置中的 \"Heights to set\" 列表)"
 
 #: src/lib/keyBindings/definition.ts:1048
 msgid "Move: column to position {}, keep the focus in place"
@@ -4156,318 +4338,310 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "en"
 
-#: tools/kiri-mode:1081
-msgid "Kiri mode"
-msgstr "Kiri 模式"
+#: tools/klass-mode:1081
+msgid "Klass mode"
+msgstr "Klass 模式"
 
-#: tools/kiri-mode:1117
+#: tools/klass-mode:1117
 msgid "Plasma mode"
 msgstr "Plasma 模式"
 
-#: tools/kiri-update:523
-msgid "Support"
-msgstr "支持"
-
-#: tools/kiri-update:525
+#: tools/klass-update:490
 msgid "Later"
 msgstr "稍后"
 
-#: tools/kiri-update:525
+#: tools/klass-update:490
 msgid "Update"
 msgstr "更新"
 
-#: tools/kiri-update:531
-msgid "Run: kiri-update install"
-msgstr "运行: kiri-update install"
+#: tools/klass-update:492
+msgid "Run: klass-update install"
+msgstr "运行: klass-update install"
 
-#: tools/kiri-update:591
+#: tools/klass-update:551
 msgid "%1. Log: %2"
 msgstr "%1. 日志: %2"
 
-#: tools/kiri-update:591
-msgid "Kiri update failed"
-msgstr "Kiri 更新失败"
+#: tools/klass-update:551
+msgid "Klass update failed"
+msgstr "Klass 更新失败"
 
-#: tools/kiri-update:615
-msgid "Kiri %1 needs install.sh"
-msgstr "Kiri %1 需要 install.sh"
+#: tools/klass-update:575
+msgid "Klass %1 needs install.sh"
+msgstr "Klass %1 需要 install.sh"
 
-#: tools/kiri-update:615
-msgid "Kiri %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
-msgstr "Kiri %1 需要软件包或需要 sudo 的一次性清理。运行: cd %2 && ./install.sh"
+#: tools/klass-update:575
+msgid "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
+msgstr "Klass %1 需要软件包或需要 sudo 的一次性清理。运行: cd %2 && ./install.sh"
 
-#: tools/kiri-update:622
-msgid "Kiri %1 is installed. Log out and in so KWin loads the new effects."
-msgstr "Kiri %1 已安装。请注销并重新登录，以便 KWin 加载新的特效。"
+#: tools/klass-update:582
+msgid "Klass %1 is installed. Log out and in so KWin loads the new effects."
+msgstr "Klass %1 已安装。请注销并重新登录，以便 KWin 加载新的特效。"
 
-#: tools/kiri-update:622
-msgid "Kiri updated"
-msgstr "Kiri 已更新"
+#: tools/klass-update:582
+msgid "Klass updated"
+msgstr "Klass 已更新"
 
-#: tools/kiri-update:640
+#: tools/klass-update:600
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "KWin %1 需要安装需要 sudo 的软件包。运行: %2"
 
-#: tools/kiri-update:640
-msgid "Kiri's effects need a rebuild"
-msgstr "Kiri 的特效需要重新构建"
+#: tools/klass-update:600
+msgid "Klass's effects need a rebuild"
+msgstr "Klass 的特效需要重新构建"
 
-#: tools/kiri-update:645
-msgid "Kiri's effects were not rebuilt"
-msgstr "Kiri 的特效未重新构建"
+#: tools/klass-update:605
+msgid "Klass's effects were not rebuilt"
+msgstr "Klass 的特效未重新构建"
 
-#: tools/kiri-update:645
+#: tools/klass-update:605
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "为 KWin %1 重新构建失败。日志: %2"
 
-#: tools/kiri-update:654
-msgid "Kiri's effects were rebuilt"
-msgstr "Kiri 的特效已重新构建"
+#: tools/klass-update:614
+msgid "Klass's effects were rebuilt"
+msgstr "Klass 的特效已重新构建"
 
-#: tools/kiri-update:654
-msgid "Kiri's effects were rebuilt for KWin %1, log out and in"
-msgstr "Kiri 的特效已为 KWin %1 重新构建，请注销并重新登录"
+#: tools/klass-update:614
+msgid "Klass's effects were rebuilt for KWin %1, log out and in"
+msgstr "Klass 的特效已为 KWin %1 重新构建，请注销并重新登录"
 
-#: tools/kiri-update:669
-msgid "Its script is gone, so Kiri's effects, commands and updater are being removed too."
-msgstr "其脚本已不存在，因此 Kiri 的特效、命令和更新器也将一并移除。"
+#: tools/klass-update:629
+msgid "Its script is gone, so Klass's effects, commands and updater are being removed too."
+msgstr "其脚本已不存在，因此 Klass 的特效、命令和更新器也将一并移除。"
 
-#: tools/kiri-update:669
-msgid "Kiri was removed"
-msgstr "Kiri 已被移除"
+#: tools/klass-update:629
+msgid "Klass was removed"
+msgstr "Klass 已被移除"
 
-#: tools/kiri-update:676
-msgid "Kiri could not be removed completely"
-msgstr "Kiri 未能完全移除"
+#: tools/klass-update:636
+msgid "Klass could not be removed completely"
+msgstr "Klass 未能完全移除"
 
-#: tools/kiri-update:676
+#: tools/klass-update:636
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "请自行运行卸载程序。日志: %1"
 
-#: tools/kiri-update:680
-msgid "Kiri was removed completely"
-msgstr "Kiri 已完全移除"
+#: tools/klass-update:640
+msgid "Klass was removed completely"
+msgstr "Klass 已完全移除"
 
-#: tools/kiri-update:680
-msgid "Log out and in so KWin lets go of Kiri's effects."
-msgstr "请注销并重新登录，以便 KWin 释放 Kiri 的特效。"
+#: tools/klass-update:640
+msgid "Log out and in so KWin lets go of Klass's effects."
+msgstr "请注销并重新登录，以便 KWin 释放 Klass 的特效。"
 
-#: tools/kiri-update:701
-msgid "If you enjoyed using Kiri, consider supporting us! <3"
-msgstr "如果你喜欢使用 Kiri，欢迎支持我们！<3"
+#: tools/klass-update:655
+msgid "Klass %1 is out"
+msgstr "Klass %1 已发布"
 
-#: tools/kiri-update:730
-msgid "Kiri %1 is out"
-msgstr "Kiri %1 已发布"
+#: tools/klass-update:655
+msgid "You have Klass %1. Update now?"
+msgstr "你当前使用 Klass %1。要立即更新吗？"
 
-#: tools/kiri-update:730
-msgid "You have Kiri %1. Update now?"
-msgstr "你当前使用 Kiri %1。要立即更新吗？"
+#: tools/niri2klass.py:231
+msgid "starts a program: a Plasma command shortcut (tools/niri2klass.py --apply makes them)"
+msgstr "启动程序: Plasma 命令快捷键 (由 tools/niri2klass.py --apply 生成)"
 
-#: tools/niri2kiri.py:231
-msgid "starts a program: a Plasma command shortcut (tools/niri2kiri.py --apply makes them)"
-msgstr "启动程序: Plasma 命令快捷键 (由 tools/niri2kiri.py --apply 生成)"
-
-#: tools/niri2kiri.py:232 tools/niri2kiri.py:1148
+#: tools/niri2klass.py:232 tools/niri2klass.py:1148
 msgid "screenshots are Spectacle's"
 msgstr "截图为 Spectacle 的"
 
-#: tools/niri2kiri.py:233
+#: tools/niri2klass.py:233
 msgid "session and hardware actions are Plasma's"
 msgstr "会话和硬件操作属于 Plasma"
 
-#: tools/niri2kiri.py:234
+#: tools/niri2klass.py:234
 msgid "keyboard layouts are Plasma's"
 msgstr "键盘布局属于 Plasma"
 
-#: tools/niri2kiri.py:235
+#: tools/niri2klass.py:235
 msgid "KWin has its own shortcut inhibit key"
 msgstr "KWin 有自己的快捷键抑制键"
 
-#: tools/niri2kiri.py:236
+#: tools/niri2klass.py:236
 msgid "screencast targets are Plasma's"
 msgstr "投屏目标属于 Plasma"
 
-#: tools/niri2kiri.py:237
+#: tools/niri2klass.py:237
 msgid "niri renderer debugging"
 msgstr "niri 渲染器调试"
 
-#: tools/niri2kiri.py:238
+#: tools/niri2klass.py:238
 msgid "monitors are numbered by position, not named, and workspaces are not tied to a monitor (the nearest are focus-monitor-*, move-*-to-monitor-* and screen-switch)"
 msgstr "显示器按位置编号而非命名，工作区也不绑定到某个显示器 (最接近的是 focus-monitor-*、move-*-to-monitor-* 和 screen-switch)"
 
-#: tools/niri2kiri.py:239
+#: tools/niri2klass.py:239
 msgid "this workspace reference is not mapped (a name with focus=false, or more than 12 names)"
 msgstr "此工作区引用未映射 (带有 focus=false 的名称，或超过 12 个名称)"
 
-#: tools/niri2kiri.py:240
+#: tools/niri2klass.py:240
 msgid "IPC and window switcher actions cannot be bound"
 msgstr "IPC 和窗口切换器操作无法绑定"
 
-#: tools/niri2kiri.py:245
-msgid "Kiri has no such action"
-msgstr "Kiri 没有此操作"
+#: tools/niri2klass.py:245
+msgid "Klass has no such action"
+msgstr "Klass 没有此操作"
 
-#: tools/niri2kiri.py:251
+#: tools/niri2klass.py:251
 msgid "touchpad scrolling gives KWin no ticks to bind"
 msgstr "触控板滚动不会给 KWin 提供可绑定的刻度"
 
-#: tools/niri2kiri.py:253
+#: tools/niri2klass.py:253
 msgid "stylus buttons have no KWin hook"
 msgstr "触控笔按键没有 KWin 钩子"
 
-#: tools/niri2kiri.py:255
+#: tools/niri2klass.py:255
 msgid "a modifier on its own cannot be bound"
 msgstr "单独的修饰键无法绑定"
 
-#: tools/niri2kiri.py:257
-msgid "media and hardware keys are Plasma's (tools/niri2kiri.py --apply makes command shortcuts of the spawn ones)"
-msgstr "媒体和硬件按键属于 Plasma (tools/niri2kiri.py --apply 会为 spawn 类的按键创建命令快捷键)"
+#: tools/niri2klass.py:257
+msgid "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)"
+msgstr "媒体和硬件按键属于 Plasma (tools/niri2klass.py --apply 会为 spawn 类的按键创建命令快捷键)"
 
-#: tools/niri2kiri.py:258
-msgid "key or modifier Kiri does not know"
-msgstr "Kiri 不认识的按键或修饰键"
+#: tools/niri2klass.py:258
+msgid "key or modifier Klass does not know"
+msgstr "Klass 不认识的按键或修饰键"
 
-#: tools/niri2kiri.py:501
+#: tools/niri2klass.py:501
 msgid "release actions cannot be bound (kglobalaccel gets no key release)"
 msgstr "释放操作无法绑定 (kglobalaccel 收不到按键释放事件)"
 
-#: tools/niri2kiri.py:1144
-msgid "KWin scripts cannot read files (tools/niri2kiri.py follows includes)"
-msgstr "KWin 脚本无法读取文件 (tools/niri2kiri.py 会跟随 include)"
+#: tools/niri2klass.py:1144
+msgid "KWin scripts cannot read files (tools/niri2klass.py follows includes)"
+msgstr "KWin 脚本无法读取文件 (tools/niri2klass.py 会跟随 include)"
 
-#: tools/niri2kiri.py:1145
+#: tools/niri2klass.py:1145
 msgid "only its layout, background-color, backdrop-color and hot-corners are mapped; the display setup is Plasma's (Display settings)"
 msgstr "仅映射其 layout、background-color、backdrop-color 和 hot-corners；显示设置属于 Plasma (显示设置)"
 
-#: tools/niri2kiri.py:1146 tools/niri2kiri.py:1147
+#: tools/niri2klass.py:1146 tools/niri2klass.py:1147
 msgid "programs start with Plasma's autostart"
 msgstr "程序通过 Plasma 的自启动启动"
 
-#: tools/niri2kiri.py:1149
+#: tools/niri2klass.py:1149
 msgid "layer-shell surfaces (panels, wallpapers) are Plasma's"
 msgstr "layer-shell 表面 (面板、壁纸) 属于 Plasma"
 
-#: tools/niri2kiri.py:1150
+#: tools/niri2klass.py:1150
 msgid "niri debug options"
 msgstr "niri 调试选项"
 
-#: tools/niri2kiri.py:1151
+#: tools/niri2klass.py:1151
 msgid "environment variables belong to Plasma (~/.config/plasma-workspace/env)"
 msgstr "环境变量属于 Plasma (~/.config/plasma-workspace/env)"
 
-#: tools/niri2kiri.py:1152
+#: tools/niri2klass.py:1152
 msgid "the cursor theme is Plasma's"
 msgstr "光标主题属于 Plasma"
 
-#: tools/niri2kiri.py:1153
+#: tools/niri2klass.py:1153
 msgid "the clipboard is Klipper's"
 msgstr "剪贴板属于 Klipper"
 
-#: tools/niri2kiri.py:1154
+#: tools/niri2klass.py:1154
 msgid "KWin runs XWayland itself"
 msgstr "KWin 自行运行 XWayland"
 
-#: tools/niri2kiri.py:1155
+#: tools/niri2klass.py:1155
 msgid "KWin scripts get no switch events"
 msgstr "KWin 脚本收不到切换事件"
 
-#: tools/niri2kiri.py:1156 tools/niri2kiri.py:1172
+#: tools/niri2klass.py:1156 tools/niri2klass.py:1172
 msgid "Alt+Tab is KWin's Task Switcher"
 msgstr "Alt+Tab 是 KWin 的任务切换器"
 
-#: tools/niri2kiri.py:1157
+#: tools/niri2klass.py:1157
 msgid "KWin scripts have no config reload notice"
 msgstr "KWin 脚本没有配置重载通知"
 
-#: tools/niri2kiri.py:1158
-msgid "Plasma's Keyboard settings (tools/niri2kiri.py --input writes them)"
-msgstr "Plasma 的键盘设置 (由 tools/niri2kiri.py --input 写入)"
+#: tools/niri2klass.py:1158
+msgid "Plasma's Keyboard settings (tools/niri2klass.py --input writes them)"
+msgstr "Plasma 的键盘设置 (由 tools/niri2klass.py --input 写入)"
 
-#: tools/niri2kiri.py:1159
-msgid "Plasma's Touchpad settings (tools/niri2kiri.py --input writes them)"
-msgstr "Plasma 的触控板设置 (由 tools/niri2kiri.py --input 写入)"
+#: tools/niri2klass.py:1159
+msgid "Plasma's Touchpad settings (tools/niri2klass.py --input writes them)"
+msgstr "Plasma 的触控板设置 (由 tools/niri2klass.py --input 写入)"
 
-#: tools/niri2kiri.py:1160 tools/niri2kiri.py:1161 tools/niri2kiri.py:1162
+#: tools/niri2klass.py:1160 tools/niri2klass.py:1161 tools/niri2klass.py:1162
 msgid "Plasma's Mouse settings"
 msgstr "Plasma 的鼠标设置"
 
-#: tools/niri2kiri.py:1163
+#: tools/niri2klass.py:1163
 msgid "Plasma's Touchscreen settings"
 msgstr "Plasma 的触摸屏设置"
 
-#: tools/niri2kiri.py:1164
+#: tools/niri2klass.py:1164
 msgid "Plasma's Drawing Tablet settings"
 msgstr "Plasma 的数位板设置"
 
-#: tools/niri2kiri.py:1165
+#: tools/niri2klass.py:1165
 msgid "only used when niri runs inside another window"
 msgstr "仅在 niri 运行于另一个窗口内时使用"
 
-#: tools/niri2kiri.py:1166 tools/niri2kiri.py:1167 tools/niri2kiri.py:1168
+#: tools/niri2klass.py:1166 tools/niri2klass.py:1167 tools/niri2klass.py:1168
 msgid "not configurable yet"
 msgstr "尚不可配置"
 
-#: tools/niri2kiri.py:1169
+#: tools/niri2klass.py:1169
 msgid "KWin scripts have no config reload notice to animate"
 msgstr "KWin 脚本没有可执行动画的配置重载通知"
 
-#: tools/niri2kiri.py:1170
-msgid "Kiri has no exit confirmation dialog"
-msgstr "Kiri 没有退出确认对话框"
+#: tools/niri2klass.py:1170
+msgid "Klass has no exit confirmation dialog"
+msgstr "Klass 没有退出确认对话框"
 
-#: tools/niri2kiri.py:1171
+#: tools/niri2klass.py:1171
 msgid "the screenshot UI is Spectacle's"
 msgstr "截图界面属于 Spectacle"
 
-#: tools/niri2kiri.py:1173
-msgid "Kiri has one layout for all screens"
-msgstr "Kiri 对所有屏幕使用同一个布局"
+#: tools/niri2klass.py:1173
+msgid "Klass has one layout for all screens"
+msgstr "Klass 对所有屏幕使用同一个布局"
 
-#: tools/niri2kiri.py:1174
+#: tools/niri2klass.py:1174
 msgid "KWin's focus stealing prevention decides"
 msgstr "由 KWin 的焦点防抢占机制决定"
 
-#: tools/niri2kiri.py:1175
+#: tools/niri2klass.py:1175
 msgid "KWin cannot hide a window from screen casts"
 msgstr "KWin 无法在投屏中隐藏窗口"
 
-#: tools/niri2kiri.py:1176
+#: tools/niri2klass.py:1176
 msgid "adaptive sync is set per output in Plasma's Display settings"
 msgstr "自适应同步在 Plasma 的显示设置中按输出单独设置"
 
-#: tools/niri2kiri.py:1177
+#: tools/niri2klass.py:1177
 msgid "Plasma's input settings; KWin has no per-window scroll scaling"
 msgstr "Plasma 的输入设置；KWin 没有按窗口的滚动缩放"
 
-#: tools/niri2kiri.py:1178
+#: tools/niri2klass.py:1178
 msgid "Plasma's input settings"
 msgstr "Plasma 的输入设置"
 
-#: tools/niri2kiri.py:1179
+#: tools/niri2klass.py:1179
 msgid "KWin gives scripts no xdg tiled state"
 msgstr "KWin 不会向脚本提供 xdg 平铺状态"
 
-#: tools/niri2kiri.py:1180
+#: tools/niri2klass.py:1180
 msgid "the blur effect has no per-window script setting"
 msgstr "模糊特效没有按窗口的脚本设置"
 
-#: tools/niri2kiri.py:1181
+#: tools/niri2klass.py:1181
 msgid "KWin draws popups itself"
 msgstr "KWin 自行绘制弹出窗口"
 
-#: tools/niri2kiri.py:1191
-msgid "not supported by Kiri"
-msgstr "Kiri 不支持"
+#: tools/niri2klass.py:1191
+msgid "not supported by Klass"
+msgstr "Klass 不支持"
 
-#: tools/niri2kiri.py:1298
-msgid "layout/struts: ignored without gaps (Kiri's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
-msgstr "layout/struts: 在没有间隙时忽略 (Kiri 的 gaps 默认值为 16，niri 也是如此，因此添加 'gaps 16' 以使用它们)"
+#: tools/niri2klass.py:1298
+msgid "layout/struts: ignored without gaps (Klass's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
+msgstr "layout/struts: 在没有间隙时忽略 (Klass 的 gaps 默认值为 16，niri 也是如此，因此添加 'gaps 16' 以使用它们)"
 
-#: tools/niri2kiri.py:1378
+#: tools/niri2klass.py:1378
 msgid "workspace blocks: open-on-output is not mapped (the names are)"
 msgstr "工作区块: open-on-output 未映射 (名称已映射)"
 
-#: tools/niri2kiri.py:1500
-msgid "could not read Kiri's default windowRules, yours replace them"
-msgstr "无法读取 Kiri 的默认 windowRules，你的配置将替换它们"
+#: tools/niri2klass.py:1500
+msgid "could not read Klass's default windowRules, yours replace them"
+msgstr "无法读取 Klass 的默认 windowRules，你的配置将替换它们"

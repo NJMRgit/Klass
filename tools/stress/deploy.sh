@@ -7,7 +7,7 @@ podman exec $C sh -c 'rm -rf /st/package /st/probe'
 podman cp "$root/package" $C:/st/package
 podman cp "$here/probe" $C:/st/probe
 for f in stress.py idle.py start.sh win.qml; do podman cp "$here/$f" $C:/st/$f; done
-podman cp "$here/../kiri-mode" $C:/st/kiri-mode
+podman cp "$here/../klass-mode" $C:/st/klass-mode
 podman exec $C sh -c 'ulimit -c 0; chmod +x /st/start.sh; rm -rf /st/package/contents/code/*.map'
 if [ "$1" = effects ]; then
   podman exec $C sh -c 'ulimit -c 0; rm -rf /st/effect-cpp'

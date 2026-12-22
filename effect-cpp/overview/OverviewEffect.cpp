@@ -1,5 +1,5 @@
 /*
-    Kiri overview. License: GPL-3.0-or-later.
+    Klass overview. License: GPL-3.0-or-later.
 */
 #include <chrono>
 #include "OverviewEffect.h"
@@ -28,7 +28,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QStandardPaths>
-#include "KiriDBus.h"
+#include "KlassDBus.h"
 #include <ctime>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -54,7 +54,7 @@
 #include <functional>
 #include <QUrl>
 
-Q_LOGGING_CATEGORY(KIRI_OVERVIEW, "kiri.overview", QtInfoMsg)
+Q_LOGGING_CATEGORY(KLASS_OVERVIEW, "klass.overview", QtInfoMsg)
 
 namespace KWin
 {
@@ -81,11 +81,11 @@ QString jsonString(const QJsonObject &object)
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
-// kiri_motion still has a window animation (move, resize, open or close) running: the scene must stay up until the real
+// klass_motion still has a window animation (move, resize, open or close) running: the scene must stay up until the real
 // windows are at rest too, so the hand-over from the tiles cannot pop if a layout change happened during the close.
 bool motionBusy()
 {
-    QObject *motion = KWin::effects->property("kiriMotionObject").value<QObject *>();
+    QObject *motion = KWin::effects->property("klassMotionObject").value<QObject *>();
     if (!motion) {
         return false;
     }
@@ -173,7 +173,7 @@ public:
         for (const Binding &b : std::as_const(m_bindings)) {
             if (b.key == event->key && b.mods == mods) {
                 m_swallowed.insert(event->nativeScanCode);
-                m_effect->invokeKiriAction(b.action);
+                m_effect->invokeKlassAction(b.action);
                 return true;
             }
         }
@@ -203,7 +203,7 @@ private:
         m_modified = modified;
         m_bindings.clear();
         KConfig config(path, KConfig::SimpleConfig);
-        const KConfigGroup group = config.group(QStringLiteral("kiri"));
+        const KConfigGroup group = config.group(QStringLiteral("klass"));
         for (const char *action : {"overview", "overview-open"}) {
             const QStringList entry = group.readEntry(action, QStringList());
             if (entry.isEmpty()) {
@@ -286,7 +286,7 @@ public:
             m_gated.remove(event->nativeScanCode);
             return false;
         }
-        KiriModifierOnly::cancel();
+        KlassModifierOnly::cancel();
         QKeyEvent keyEvent(event->state == KeyboardKeyState::Released ? QEvent::KeyRelease : QEvent::KeyPress,
                            event->key,
                            event->modifiers,
@@ -380,14 +380,14 @@ private:
                 }
             }
         };
-        addGroup(config.group(QStringLiteral("kiri")), {QStringLiteral("overview"), QStringLiteral("overview-open"), QStringLiteral("overview-close")});
+        addGroup(config.group(QStringLiteral("klass")), {QStringLiteral("overview"), QStringLiteral("overview-open"), QStringLiteral("overview-close")});
         // the session (lock, logout), power, audio, media and screenshots: every shortcut of these components
         for (const QString &component : {QStringLiteral("ksmserver"), QStringLiteral("kmix"), QStringLiteral("org_kde_powerdevil"), QStringLiteral("mediacontrol")}) {
             addGroup(config.group(component), {});
         }
-        // a modifier bound alone to a Kiri shortcut (Meta = Overview: toggle). The launcher's own Meta tap is not in this group,
+        // a modifier bound alone to a Klass shortcut (Meta = Overview: toggle). The launcher's own Meta tap is not in this group,
         // so it stays swallowed.
-        addAlone(config.group(QStringLiteral("kiri")));
+        addAlone(config.group(QStringLiteral("klass")));
         addGroup(config.group(QStringLiteral("services")).group(QStringLiteral("org.kde.spectacle.desktop")), {});
         addGroup(config.group(QStringLiteral("org.kde.spectacle.desktop")), {});
     }
@@ -401,7 +401,7 @@ private:
     QElapsedTimer m_checked;
 };
 
-// the compositor thread's own CPU time (KIRI_OVERVIEW_FRAMES): what a frame costs when nothing else competes for the CPU
+// the compositor thread's own CPU time (KLASS_OVERVIEW_FRAMES): what a frame costs when nothing else competes for the CPU
 static qint64 threadCpuUs()
 {
     timespec ts;
@@ -411,7 +411,7 @@ static qint64 threadCpuUs()
 
 
 
-// KIRI_OVERVIEW_FRAMES: logs a handler that took more than 3 ms of the compositor thread (wall time and CPU time)
+// KLASS_OVERVIEW_FRAMES: logs a handler that took more than 3 ms of the compositor thread (wall time and CPU time)
 namespace
 {
 struct FtScope
@@ -420,7 +420,7 @@ struct FtScope
     qint64 wall0, cpu0;
     static bool on()
     {
-        static const bool value = qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES");
+        static const bool value = qEnvironmentVariableIsSet("KLASS_OVERVIEW_FRAMES");
         return value;
     }
     static qint64 wallUs() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -431,18 +431,18 @@ struct FtScope
             return;
         }
         const qint64 wall = wallUs() - wall0, cpu = threadCpuUs() - cpu0;
-        static const qint64 limit = qEnvironmentVariable("KIRI_OVERVIEW_FRAMES").toLongLong() > 1 ? qEnvironmentVariable("KIRI_OVERVIEW_FRAMES").toLongLong() : 3000;
+        static const qint64 limit = qEnvironmentVariable("KLASS_OVERVIEW_FRAMES").toLongLong() > 1 ? qEnvironmentVariable("KLASS_OVERVIEW_FRAMES").toLongLong() : 3000;
         if (wall > limit) {
-            qCInfo(KIRI_OVERVIEW).nospace() << "EV " << wall0 / 1000 << " " << name << " wall=" << wall << " cpu=" << cpu;
+            qCInfo(KLASS_OVERVIEW).nospace() << "EV " << wall0 / 1000 << " " << name << " wall=" << wall << " cpu=" << cpu;
         }
     }
 };
 }
 #define FT_SCOPE(n) FtScope ftScope_(n)
 
-// kwinrc's mtime+size, to notice theme settings written by kwriteconfig6 (blsw/ThemePanel) which send no KConfigWatcher
+// kwinrc's mtime+size, to notice theme settings written by kwriteconfig6 (klass/ThemePanel) which send no KConfigWatcher
 // notification: the overview reloads the Glass/ShapeCorners colours when it opens instead of showing the previous mode.
-// blsw also records the active mode in ~/.blur-schedule at the end of every switch; include it so a mode change is
+// klass also records the active mode in ~/.klass-schedule at the end of every switch; include it so a mode change is
 // noticed even when only the wallpaper or another shared setting changed (and while the overview is already open).
 static qint64 themeStamp()
 {
@@ -451,14 +451,14 @@ static qint64 themeStamp()
     if (info.exists()) {
         stamp = info.lastModified().toMSecsSinceEpoch() * 4099 + info.size();
     }
-    const QFileInfo schedule(QDir::homePath() + QStringLiteral("/.blur-schedule"));
+    const QFileInfo schedule(QDir::homePath() + QStringLiteral("/.klass-schedule"));
     if (schedule.exists()) {
         stamp = stamp * 31 + schedule.lastModified().toMSecsSinceEpoch() * 17 + schedule.size();
     }
     return stamp;
 }
 
-// KConfig stores a Colour as "r,g,b" (or "#rrggbb"), while Kiri's colours may also be named scheme roles
+// KConfig stores a Colour as "r,g,b" (or "#rrggbb"), while Klass's colours may also be named scheme roles
 static QColor shapeConfigColor(const QString &value, const QColor &fallback)
 {
     const QString text = value.trimmed();
@@ -480,7 +480,7 @@ static QColor shapeConfigColor(const QString &value, const QColor &fallback)
             return QColor(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255), a);
         }
     }
-    const QColor color = KiriColor::parseOr(text, fallback);
+    const QColor color = KlassColor::parseOr(text, fallback);
     return color.isValid() ? color : fallback;
 }
 
@@ -493,7 +493,7 @@ static QColor shapePaletteColor(bool active, int role, int alpha)
     }
     QColor color = palette.color(active ? QPalette::Active : QPalette::Inactive, static_cast<QPalette::ColorRole>(role));
     if (!color.isValid()) {
-        color = KiriColor::accent();
+        color = KlassColor::accent();
     }
     color.setAlpha(std::clamp(alpha, 0, 255));
     return color;
@@ -501,7 +501,7 @@ static QColor shapePaletteColor(bool active, int role, int alpha)
 
 void OverviewEffect::reconfigure(ReconfigureFlags)
 {
-    KiriColor::reload();
+    KlassColor::reload();
     loadShapeCorners();
     refreshBlurPasses();
     m_themeStamp = themeStamp();
@@ -776,7 +776,7 @@ bool OverviewEffect::shapeIsTiled(const EffectWindow *w) const
 
 OverviewEffect::OverviewEffect()
 {
-    if (qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES")) {
+    if (qEnvironmentVariableIsSet("KLASS_OVERVIEW_FRAMES")) {
         // a watchdog for the compositor thread: a late tick of this timer is a stretch of work (or of waiting for the CPU) that
         // no event could interrupt; the thread's own CPU time over it tells the two apart
         auto *dog = new QTimer(this);
@@ -787,14 +787,14 @@ OverviewEffect::OverviewEffect()
             const qint64 wall = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             const qint64 cpu = threadCpuUs();
             if (last->first > 0 && wall - last->first > 12000) {
-                qCInfo(KIRI_OVERVIEW).nospace() << "STALL " << wall / 1000 << " wall=" << wall - last->first << " cpu=" << cpu - last->second << " run=" << isRunning();
+                qCInfo(KLASS_OVERVIEW).nospace() << "STALL " << wall / 1000 << " wall=" << wall - last->first << " cpu=" << cpu - last->second << " run=" << isRunning();
             }
             *last = {wall, cpu};
         });
         dog->start();
     }
     // keep the views alive after the overview closes, so opening it again right away reuses them
-#ifndef KIRI_KWIN_66 // KWin 6.6 has no view caching: the views are built again at every opening
+#ifndef KLASS_KWIN_66 // KWin 6.6 has no view caching: the views are built again at every opening
     setViewCachingEnabled(true);
     // a cached view keeps the size and scale its output had when it was built: after the scale, the mode or the
     // rotation of an output changed, the overview would fill only a part of it (or too much)
@@ -822,8 +822,8 @@ OverviewEffect::OverviewEffect()
     }
     connect(effects, &EffectsHandler::screenAdded, this, watchColor);
     m_clock.start();
-    KiriDBus::registerObject(QStringLiteral("/KiriOverview"), this);
-    setSource(QUrl(QStringLiteral("qrc:/kiri/overview/qml/Main.qml")));
+    KlassDBus::registerObject(QStringLiteral("/KlassOverview"), this);
+    setSource(QUrl(QStringLiteral("qrc:/klass/overview/qml/Main.qml")));
     // a window's frame or shadow changes after the layout that sized its tile (the client commits its new size later): the
     // tile crops its thumbnail to the frame, so it looks the window up again, or the crop shows the transparent margin
     auto watchLook = [this](EffectWindow *w) {
@@ -883,7 +883,7 @@ OverviewEffect::OverviewEffect()
         m_dndHoldTimer.setInterval(50);
         connect(&m_dndHoldTimer, &QTimer::timeout, this, &OverviewEffect::dndHoldTick);
     }
-    KiriColor::reload();
+    KlassColor::reload();
     loadShapeCorners();
     refreshBlurPasses();
     m_themeStamp = themeStamp();
@@ -894,7 +894,7 @@ OverviewEffect::OverviewEffect()
     // a scheme change notifies many groups at once: one reload for all of them
     m_colorReload.setSingleShot(true);
     connect(&m_colorReload, &QTimer::timeout, this, [this]() {
-        KiriColor::reload();
+        KlassColor::reload();
         loadShapeCorners();
         loadHotCorner();
         Q_EMIT optionsChanged();
@@ -904,10 +904,10 @@ OverviewEffect::OverviewEffect()
             m_colorReload.start(0);
         }
     });
-    // ~/.blur-schedule records the active blsw mode at the end of every theme switch; watch it so a running
+    // ~/.klass-schedule records the active klass mode at the end of every theme switch; watch it so a running
     // overview (and its cached blur textures) refreshes immediately, even when kwinrc itself is unchanged.
     m_themeWatcher = new QFileSystemWatcher(this);
-    const QString schedulePath = QDir::homePath() + QStringLiteral("/.blur-schedule");
+    const QString schedulePath = QDir::homePath() + QStringLiteral("/.klass-schedule");
     auto watchSchedule = [this, schedulePath]() {
         if (QFileInfo::exists(schedulePath) && !m_themeWatcher->files().contains(schedulePath)) {
             m_themeWatcher->addPath(schedulePath);
@@ -946,7 +946,7 @@ OverviewEffect::OverviewEffect()
         if (theme) {
             m_themeStamp = themeStamp();
         }
-        if (name == QLatin1String("Script-kiri") || name == QLatin1String("Plugins")) {
+        if (name == QLatin1String("Script-klass") || name == QLatin1String("Plugins")) {
             loadHotCorner();
         }
     });
@@ -958,7 +958,7 @@ OverviewEffect::OverviewEffect()
         m_keyGate = std::make_unique<OverviewKeyGate>(this);
         input()->installInputEventFilter(m_keyGate.get());
     }
-    effects->setProperty("kiriOverviewObject", QVariant::fromValue<QObject *>(this));
+    effects->setProperty("klassOverviewObject", QVariant::fromValue<QObject *>(this));
     connect(effects, &EffectsHandler::mouseChanged, this, &OverviewEffect::pointerMoved);
     connect(effects, &EffectsHandler::screenAboutToLock, this, [this]() {
         if (isRunning()) {
@@ -975,13 +975,13 @@ OverviewEffect::OverviewEffect()
     });
 }
 
-// niri's hot corner: the 1x1 pixel at the top-left of an output toggles the overview once per entry; no button may be held, a full-screen window covers it; a pointer check, not KWin's screen edge; the toggle goes through Kiri's "overview" shortcut
+// niri's hot corner: the 1x1 pixel at the top-left of an output toggles the overview once per entry; no button may be held, a full-screen window covers it; a pointer check, not KWin's screen edge; the toggle goes through Klass's "overview" shortcut
 // a gradient's first colour, standing in for it; `fallback` without one
 static QColor gradientFrom(const QString &gradient, const QColor &fallback)
 {
-    for (const auto &[name, value] : KiriColor::gradientParts(gradient)) {
+    for (const auto &[name, value] : KlassColor::gradientParts(gradient)) {
         if (name == QLatin1String("from")) {
-            return KiriColor::parseOr(value, fallback);
+            return KlassColor::parseOr(value, fallback);
         }
     }
     return fallback;
@@ -991,20 +991,20 @@ void OverviewEffect::loadHotCorner()
 {
     auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
-    const KConfigGroup kiri = config->group(QStringLiteral("Script-kiri"));
-    m_hotCorner = config->group(QStringLiteral("Plugins")).readEntry("kiriEnabled", false) && kiri.readEntry("hotCorner", true);
-    m_corners[0] = kiri.readEntry("hotCornerTopLeft", true);
-    m_corners[1] = kiri.readEntry("hotCornerTopRight", false);
-    m_corners[2] = kiri.readEntry("hotCornerBottomLeft", false);
-    m_corners[3] = kiri.readEntry("hotCornerBottomRight", false);
+    const KConfigGroup klass = config->group(QStringLiteral("Script-klass"));
+    m_hotCorner = config->group(QStringLiteral("Plugins")).readEntry("klassEnabled", false) && klass.readEntry("hotCorner", true);
+    m_corners[0] = klass.readEntry("hotCornerTopLeft", true);
+    m_corners[1] = klass.readEntry("hotCornerTopRight", false);
+    m_corners[2] = klass.readEntry("hotCornerBottomLeft", false);
+    m_corners[3] = klass.readEntry("hotCornerBottomRight", false);
     m_cornersOn = m_hotCorner;
     m_outputs.clear();
-    const QJsonObject overrides = QJsonDocument::fromJson(kiri.readEntry("outputOverrides", QString()).toUtf8()).object();
+    const QJsonObject overrides = QJsonDocument::fromJson(klass.readEntry("outputOverrides", QString()).toUtf8()).object();
     for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
         const QJsonObject entry = it.value().toObject();
         OutputOptions options;
         options.id = it.key().toLower();
-        options.backdrop = KiriColor::parseOr(entry.value(QStringLiteral("backdropColor")).toString(), QColor());
+        options.backdrop = KlassColor::parseOr(entry.value(QStringLiteral("backdropColor")).toString(), QColor());
         if (entry.contains(QStringLiteral("hotCorners"))) {
             const QJsonObject corners = entry.value(QStringLiteral("hotCorners")).toObject();
             options.hasCorners = true;
@@ -1013,7 +1013,7 @@ void OverviewEffect::loadHotCorner()
             options.corners[1] = corners.value(QStringLiteral("topRight")).toBool(false);
             options.corners[2] = corners.value(QStringLiteral("bottomLeft")).toBool(false);
             options.corners[3] = corners.value(QStringLiteral("bottomRight")).toBool(false);
-            if (options.cornersOn && config->group(QStringLiteral("Plugins")).readEntry("kiriEnabled", false)) {
+            if (options.cornersOn && config->group(QStringLiteral("Plugins")).readEntry("klassEnabled", false)) {
                 m_hotCorner = true;
             }
         }
@@ -1026,10 +1026,10 @@ void OverviewEffect::loadHotCorner()
     // A gradient has no single colour here: its first colour stands in for it
     // the script's look (setStyle) wins over kwinrc, which is only the first guess: the settings page saves without telling KWin's watchers
     const auto style = [&](const char *key, const QVariant &fallback) {
-        return m_styleSet && m_style.contains(QLatin1String(key)) ? m_style.value(QLatin1String(key)).toVariant() : kiri.readEntry(key, fallback);
+        return m_styleSet && m_style.contains(QLatin1String(key)) ? m_style.value(QLatin1String(key)).toVariant() : klass.readEntry(key, fallback);
     };
     const qreal zoom = std::clamp(style("overviewZoom", 0.5).toDouble(), 0.0, 1.0);
-    m_backdrop = KiriColor::parseOr(style("overviewBackdropColor", QStringLiteral("#262626")).toString(), QColor(0x26, 0x26, 0x26));
+    m_backdrop = KlassColor::parseOr(style("overviewBackdropColor", QStringLiteral("#262626")).toString(), QColor(0x26, 0x26, 0x26));
     m_backdropBlur = style("overviewBackdropBlur", false).toBool();
     m_backdropBlurRadius = std::clamp(style("overviewBackdropBlurRadius", 48).toInt(), 0, 64);
     m_desktopCornerRadius = std::max(0, style("overviewDesktopCornerRadius", 0).toInt());
@@ -1038,53 +1038,53 @@ void OverviewEffect::loadHotCorner()
     m_shadowSpread = style("overviewShadowSpread", 10.0).toDouble();
     m_shadowOffsetX = style("overviewShadowOffsetX", 0.0).toDouble();
     m_shadowOffsetY = style("overviewShadowOffsetY", 10.0).toDouble();
-    m_shadowColor = KiriColor::parseOr(style("overviewShadowColor", QStringLiteral("#00000050")).toString(), QColor(0, 0, 0, 0x50));
-    // kiri_decorations' window shadow; an inactive window's is the configured colour at 3/4 of its alpha unless set
+    m_shadowColor = KlassColor::parseOr(style("overviewShadowColor", QStringLiteral("#00000050")).toString(), QColor(0, 0, 0, 0x50));
+    // klass_decorations' window shadow; an inactive window's is the configured colour at 3/4 of its alpha unless set
     m_winShadowOn = style("shadowEnabled", false).toBool();
     m_winShadowOffsetX = style("shadowOffsetX", 0).toDouble();
     m_winShadowOffsetY = style("shadowOffsetY", 5).toDouble();
     m_winShadowSoftness = std::max(0.0, style("shadowSoftness", 30).toDouble());
     m_winShadowSpread = style("shadowSpread", 5).toDouble();
     m_winShadowBehind = style("shadowDrawBehindWindow", false).toBool();
-    m_winShadowColor = KiriColor::parseOr(style("shadowColor", QStringLiteral("#00000077")).toString(), QColor(0, 0, 0, 0x77));
+    m_winShadowColor = KlassColor::parseOr(style("shadowColor", QStringLiteral("#00000077")).toString(), QColor(0, 0, 0, 0x77));
     m_winShadowInactive = m_winShadowColor;
     m_winShadowInactive.setAlphaF(m_winShadowColor.alphaF() * 0.75);
     if (const QString inactive = style("shadowInactiveColor", QString()).toString(); !inactive.isEmpty()) {
-        m_winShadowInactive = KiriColor::parseOr(inactive, m_winShadowInactive);
+        m_winShadowInactive = KlassColor::parseOr(inactive, m_winShadowInactive);
     }
     m_ringOn = style("focusRingEnabled", true).toBool();
     m_ringWidth = style("focusRingWidth", 4).toInt();
-    m_ringColor = KiriColor::parseOr(style("focusRingActiveColor", QStringLiteral("#7fc8ff")).toString(), QColor(0x7f, 0xc8, 0xff));
+    m_ringColor = KlassColor::parseOr(style("focusRingActiveColor", QStringLiteral("#7fc8ff")).toString(), QColor(0x7f, 0xc8, 0xff));
     if (style("focusRingUseAccent", false).toBool()) {
-        m_ringColor = KiriColor::accent();
+        m_ringColor = KlassColor::accent();
     }
     m_ringColor = gradientFrom(style("focusRingActiveGradient", QString()).toString(), m_ringColor);
     m_borderOn = style("borderEnabled", false).toBool();
     m_borderWidth = std::max(0, style("borderWidth", 4).toInt());
-    m_borderActive = KiriColor::parseOr(style("borderActiveColor", QStringLiteral("#ffc87f")).toString(), QColor(0xff, 0xc8, 0x7f));
+    m_borderActive = KlassColor::parseOr(style("borderActiveColor", QStringLiteral("#ffc87f")).toString(), QColor(0xff, 0xc8, 0x7f));
     if (style("borderUseAccent", false).toBool()) {
-        m_borderActive = KiriColor::accent();
+        m_borderActive = KlassColor::accent();
     }
     m_borderActive = gradientFrom(style("borderActiveGradient", QString()).toString(), m_borderActive);
-    m_borderInactive = KiriColor::parseOr(style("borderInactiveColor", QStringLiteral("#505050")).toString(), QColor(0x50, 0x50, 0x50));
+    m_borderInactive = KlassColor::parseOr(style("borderInactiveColor", QStringLiteral("#505050")).toString(), QColor(0x50, 0x50, 0x50));
     m_borderInactive = gradientFrom(style("borderInactiveGradient", QString()).toString(), m_borderInactive);
     m_cornerRadius = std::max(0, style("cornerRadius", 0).toInt());
-    m_hintColor = KiriColor::parseOr(style("insertHintColor", QStringLiteral("#7fc8ff80")).toString(), QColor(127, 200, 255, 128));
+    m_hintColor = KlassColor::parseOr(style("insertHintColor", QStringLiteral("#7fc8ff80")).toString(), QColor(127, 200, 255, 128));
     m_insertHintEnabled = style("insertHintEnabled", true).toBool();
     // the accent gives the colour, the configured colour keeps its transparency; a gradient still wins
     if (style("insertHintUseAccent", false).toBool() && style("insertHintGradient", QString()).toString().isEmpty()) {
         const int alpha = m_hintColor.alpha();
-        m_hintColor = KiriColor::accent();
+        m_hintColor = KlassColor::accent();
         m_hintColor.setAlpha(alpha);
     }
-    qCInfo(KIRI_OVERVIEW) << "overview ring" << m_ringOn << m_ringWidth << m_ringColor.name();
+    qCInfo(KLASS_OVERVIEW) << "overview ring" << m_ringOn << m_ringWidth << m_ringColor.name();
     m_dnd = {
-        {QStringLiteral("viewWidth"), kiri.readEntry("dndEdgeViewScrollTriggerWidth", 30.0)},
-        {QStringLiteral("viewDelay"), kiri.readEntry("dndEdgeViewScrollDelay", 100)},
-        {QStringLiteral("viewSpeed"), kiri.readEntry("dndEdgeViewScrollMaxSpeed", 1500.0)},
-        {QStringLiteral("wsHeight"), kiri.readEntry("dndEdgeWorkspaceSwitchTriggerHeight", 50.0)},
-        {QStringLiteral("wsDelay"), kiri.readEntry("dndEdgeWorkspaceSwitchDelay", 450)},
-        {QStringLiteral("wsSpeed"), kiri.readEntry("dndEdgeWorkspaceSwitchMaxSpeed", 1500.0)},
+        {QStringLiteral("viewWidth"), klass.readEntry("dndEdgeViewScrollTriggerWidth", 30.0)},
+        {QStringLiteral("viewDelay"), klass.readEntry("dndEdgeViewScrollDelay", 100)},
+        {QStringLiteral("viewSpeed"), klass.readEntry("dndEdgeViewScrollMaxSpeed", 1500.0)},
+        {QStringLiteral("wsHeight"), klass.readEntry("dndEdgeWorkspaceSwitchTriggerHeight", 50.0)},
+        {QStringLiteral("wsDelay"), klass.readEntry("dndEdgeWorkspaceSwitchDelay", 450)},
+        {QStringLiteral("wsSpeed"), klass.readEntry("dndEdgeWorkspaceSwitchMaxSpeed", 1500.0)},
     };
     m_zoomConfig = zoom;
     if (!isRunning()) {
@@ -1251,7 +1251,7 @@ void OverviewEffect::dndHoldTick()
     const auto windows = effects->stackingOrder();
     for (auto it = windows.crbegin(); it != windows.crend(); ++it) {
         EffectWindow *w = *it;
-        if (w->isNormalWindow() && !kiriInvisible(w) && !w->isMinimized() && w->isOnCurrentDesktop() && w->isOnCurrentActivity()
+        if (w->isNormalWindow() && !klassInvisible(w) && !w->isMinimized() && w->isOnCurrentDesktop() && w->isOnCurrentActivity()
             && w->frameGeometry().contains(pos)) {
             target = w->internalId().toString();
             hit = w;
@@ -1269,12 +1269,12 @@ void OverviewEffect::dndHoldTick()
     }
     if (now() - m_dndHoldSince >= 750) {
         m_dndHoldTarget.clear();
-        qCDebug(KIRI_OVERVIEW) << "dnd hold activates" << hit->caption();
+        qCDebug(KLASS_OVERVIEW) << "dnd hold activates" << hit->caption();
         effects->activateWindow(hit);
     }
 }
 
-void OverviewEffect::invokeKiriAction(const QString &action)
+void OverviewEffect::invokeKlassAction(const QString &action)
 {
     invokeAction(action, false);
 }
@@ -1282,13 +1282,13 @@ void OverviewEffect::invokeKiriAction(const QString &action)
 void OverviewEffect::invokeAction(const QString &action, bool pointer)
 {
     const auto send = [this](const QString &name) {
-        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kiri"),
+        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/klass"),
                                                               QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
         message << name;
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [name](QDBusPendingCallWatcher *w) {
             if (w->isError()) {
-                qCWarning(KIRI_OVERVIEW) << "invoking the Kiri shortcut" << name << "failed:" << w->error().message();
+                qCWarning(KLASS_OVERVIEW) << "invoking the Klass shortcut" << name << "failed:" << w->error().message();
             }
             w->deleteLater();
         });
@@ -1396,8 +1396,8 @@ OverviewEffect::~OverviewEffect()
     if (m_keyGate && input()) {
         input()->uninstallInputEventFilter(m_keyGate.get());
     }
-    effects->setProperty("kiriOverviewObject", QVariant());
-    KiriDBus::unregisterObject(QStringLiteral("/KiriOverview"), this);
+    effects->setProperty("klassOverviewObject", QVariant());
+    KlassDBus::unregisterObject(QStringLiteral("/KlassOverview"), this);
 }
 
 void OverviewEffect::setDrag(const QVariantMap &drag)
@@ -1512,7 +1512,7 @@ void OverviewEffect::logFrames()
 {
     if (m_frames > 0) {
         // one line per animation, so that lag can be read from the journal
-        qCInfo(KIRI_OVERVIEW).nospace() << "animation: first frame " << m_firstFrameMs << " ms, "
+        qCInfo(KLASS_OVERVIEW).nospace() << "animation: first frame " << m_firstFrameMs << " ms, "
                                         << m_frames << " frames, average " << double(m_frameSum) / m_frames << " ms, max "
                                         << m_frameMax << " ms, " << m_frameSlow << " over 25 ms, slowest frame took " << m_costMax << " ms";
     }
@@ -1527,12 +1527,12 @@ void OverviewEffect::logFrames()
     m_lastFrame = 0;
 }
 
-// kiri_swipe's picture of the view (see SwipeEffect::viewState): while a 3-finger swipe or its settle runs, the strip is
+// klass_swipe's picture of the view (see SwipeEffect::viewState): while a 3-finger swipe or its settle runs, the strip is
 // painted from it, so it moves exactly like the windows outside the overview do: with the fingers, then with niri's
 // spring from the release velocity
 QVariantMap OverviewEffect::swipeState() const
 {
-    QObject *swipe = effects->property("kiriSwipeObject").value<QObject *>();
+    QObject *swipe = effects->property("klassSwipeObject").value<QObject *>();
     QVariantMap out;
     if (swipe && QMetaObject::invokeMethod(swipe, "viewState", Qt::DirectConnection, Q_RETURN_ARG(QVariantMap, out))) {
         return out;
@@ -1710,7 +1710,7 @@ bool OverviewEffect::tick()
     return more;
 }
 
-void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
+void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     if (isRunning()) {
         const qint64 t = now();
@@ -1733,7 +1733,7 @@ void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
         m_lastFrame = t;
         // the script's layout of this frame: the tiles' springs start on this frame's clock, like the view's scroll below
         const auto cpuNow = [] { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
-        static const bool timing = qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES");
+        static const bool timing = qEnvironmentVariableIsSet("KLASS_OVERVIEW_FRAMES");
         qint64 c0 = timing ? cpuNow() : 0;
         if (!m_pendingLayout.isNull()) {
             applyLayout(QString(std::exchange(m_pendingLayout, QString())));
@@ -1744,14 +1744,14 @@ void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
             m_ftApply = c1 - c0;
             m_ftTick = cpuNow() - c1;
         }
-        static const bool trace = qEnvironmentVariableIsSet("KIRI_OVERVIEW_TRACE");
+        static const bool trace = qEnvironmentVariableIsSet("KLASS_OVERVIEW_TRACE");
         if (trace) {
             QString shown;
             for (auto it = m_scrolls.cbegin(); it != m_scrolls.cend(); ++it) {
                 shown += QStringLiteral(" %1=%2").arg(it.key()).arg(it->shown, 0, 'f', 1);
             }
-            qCInfo(KIRI_OVERVIEW).nospace() << "TRACE view " << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 1000 << " progress=" << m_progress << shown;
-            qCInfo(KIRI_OVERVIEW).nospace() << "TRACE frame running=" << isRunning() << " open=" << m_open << " closedZoom=" << m_closedZoom << " progress=" << m_progress
+            qCInfo(KLASS_OVERVIEW).nospace() << "TRACE view " << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 1000 << " progress=" << m_progress << shown;
+            qCInfo(KLASS_OVERVIEW).nospace() << "TRACE frame running=" << isRunning() << " open=" << m_open << " closedZoom=" << m_closedZoom << " progress=" << m_progress
                                             << " ws=" << m_wsTick << " pending=" << pendingSwitch(t);
         }
     } else {
@@ -1776,37 +1776,37 @@ void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
         }
     }
     flushPointer();
-    static const bool timing = qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES");
+    static const bool timing = qEnvironmentVariableIsSet("KLASS_OVERVIEW_FRAMES");
     if (timing && isRunning()) {
         const auto us = [] { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
         const qint64 q0 = us();
         m_ftCpu = threadCpuUs();
-        QuickSceneEffect::prePaintScreen(data KIRI_PT_ARG);
+        QuickSceneEffect::prePaintScreen(data KLASS_PT_ARG);
         m_ftPre = us() - q0;
         m_ftStart = q0;
         return;
     }
-    QuickSceneEffect::prePaintScreen(data KIRI_PT_ARG);
+    QuickSceneEffect::prePaintScreen(data KLASS_PT_ARG);
 }
 
-void OverviewEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KIRI_PT_DECL)
+void OverviewEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL)
 {
-    static const bool trace = qEnvironmentVariableIsSet("KIRI_OVERVIEW_TRACE");
+    static const bool trace = qEnvironmentVariableIsSet("KLASS_OVERVIEW_TRACE");
     if (trace && w->isNormalWindow() && !w->isOnCurrentDesktop()) {
-        qCInfo(KIRI_OVERVIEW).nospace() << "TRACE other-desktop window painted: " << w->caption() << " running=" << isRunning() << " open=" << m_open
+        qCInfo(KLASS_OVERVIEW).nospace() << "TRACE other-desktop window painted: " << w->caption() << " running=" << isRunning() << " open=" << m_open
                                         << " closedZoom=" << m_closedZoom << " progress=" << m_progress << " ws=" << m_wsTick << " refs=" << m_visibleRefs.size();
     }
-    QuickSceneEffect::prePaintWindow(view, w, data KIRI_PT_ARG);
+    QuickSceneEffect::prePaintWindow(view, w, data KLASS_PT_ARG);
 }
 
 // the next frame is asked for once this one is painted, or KWin draws it only when something else changes
 void OverviewEffect::postPaintScreen()
 {
-    static const bool timing = qEnvironmentVariableIsSet("KIRI_OVERVIEW_FRAMES");
+    static const bool timing = qEnvironmentVariableIsSet("KLASS_OVERVIEW_FRAMES");
     if (timing && isRunning() && m_ftStart > 0) {
         const qint64 end = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         // FT: start (ms), gap since the last frame start (us), layout apply, tick, QuickSceneEffect::prePaintScreen, prePaint-to-postPaint
-        qCInfo(KIRI_OVERVIEW).nospace() << "FT " << m_ftStart / 1000 << " gap=" << (m_ftLast ? m_ftStart - m_ftLast : 0) << " apply=" << m_ftApply << " tick=" << m_ftTick
+        qCInfo(KLASS_OVERVIEW).nospace() << "FT " << m_ftStart / 1000 << " gap=" << (m_ftLast ? m_ftStart - m_ftLast : 0) << " apply=" << m_ftApply << " tick=" << m_ftTick
                                         << " pre=" << m_ftPre << " cost=" << end - m_ftStart << " cpu=" << threadCpuUs() - m_ftCpu << " moving=" << m_moving;
         m_ftLast = m_ftStart;
         m_ftStart = 0;
@@ -1830,7 +1830,7 @@ void OverviewEffect::applyLayout(const QString &layout)
     m_pendingLayout = QString();
     const QJsonDocument doc = QJsonDocument::fromJson(layout.toUtf8());
     if (!doc.isObject()) {
-        qCWarning(KIRI_OVERVIEW) << "bad layout json";
+        qCWarning(KLASS_OVERVIEW) << "bad layout json";
         return;
     }
     const QJsonObject obj = doc.object();
@@ -1946,7 +1946,7 @@ bool OverviewEffect::acquire()
     if (isRunning()) {
         return true;
     }
-    // Kiri's own desktop switch is taken over below; KWin's effects (its overview, window switcher, screenshot) keep the screen
+    // Klass's own desktop switch is taken over below; KWin's effects (its overview, window switcher, screenshot) keep the screen
     if (const Effect *active = effects->activeFullScreenEffect();
         active && active != this && QByteArrayView(active->metaObject()->className()) != QByteArrayView("KWin::DesktopSwitchEffect")) {
         return false;
@@ -1957,18 +1957,18 @@ bool OverviewEffect::acquire()
         Q_EMIT optionsChanged();
     }
     // the zoom starts from where the animating effects' pictures are now, so nothing jumps
-    effects->setProperty("kiriOverviewOpening", true);
-    effects->setProperty("kiriOverviewOpening", QVariant());
+    effects->setProperty("klassOverviewOpening", true);
+    effects->setProperty("klassOverviewOpening", QVariant());
     if (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this) {
         effects->setActiveFullScreenEffect(nullptr);
     }
-    const QVariantMap rects = effects->property("kiriMotionRects").toMap();
-    const QVariant visual = effects->property("kiriSwitchVisual");
-    effects->setProperty("kiriMotionRects", QVariant());
-    effects->setProperty("kiriSwitchVisual", QVariant());
+    const QVariantMap rects = effects->property("klassMotionRects").toMap();
+    const QVariant visual = effects->property("klassSwitchVisual");
+    effects->setProperty("klassMotionRects", QVariant());
+    effects->setProperty("klassSwitchVisual", QVariant());
     m_openCall = now();
     m_closedZoom = false;
-#ifndef KIRI_KWIN_66
+#ifndef KLASS_KWIN_66
     if (m_viewsStale) {
         // start and stop the scene once without caching: that drops the views of the old size, run() below builds new ones
         m_viewsStale = false;
@@ -1991,8 +1991,8 @@ bool OverviewEffect::acquire()
         return false;
     }
     // each output starts from where its own desktops were; without a per-output position, all from the one there is
-    const QVariantMap visuals = effects->property("kiriSwitchVisuals").toMap();
-    effects->setProperty("kiriSwitchVisuals", QVariant());
+    const QVariantMap visuals = effects->property("klassSwitchVisuals").toMap();
+    effects->setProperty("klassSwitchVisuals", QVariant());
     if (visual.isValid() || !visuals.isEmpty()) {
         for (auto it = m_ws.begin(); it != m_ws.end(); ++it) {
             const auto v = visuals.constFind(it.key());
@@ -2109,7 +2109,7 @@ QString OverviewEffect::warm(const QString &layout)
     run(false);
     logFrames();
     effects->addRepaintFull();
-    qCInfo(KIRI_OVERVIEW).nospace() << "warm-up: scene built in " << built << " ms, drawn in " << timer.elapsed() - built << " ms";
+    qCInfo(KLASS_OVERVIEW).nospace() << "warm-up: scene built in " << built << " ms, drawn in " << timer.elapsed() - built << " ms";
     return QStringLiteral("ok");
 }
 
@@ -2396,7 +2396,7 @@ QVariantMap OverviewEffect::tileLook(const QString &windowId)
         look[QStringLiteral("crop")] = QVariantList{(frame.left() - left) / texW, (frame.top() - top) / texH, frame.width() / texW, frame.height() / texH};
     }
     // bare: the normal view paints the window without ring, border and rounded corners, as it fills its screen or its
-    // maximize area (kiri_decorations' expanded windows; a windowed full-screen one keeps them); the overview fades them
+    // maximize area (klass_decorations' expanded windows; a windowed full-screen one keeps them); the overview fades them
     // out towards the hand-over
     bool bare = w->isFullScreen() && !w->screen();
     if (!bare) {
@@ -2491,7 +2491,7 @@ int OverviewEffect::glideStart(int kind, double from, double to)
     }
     const int handle = m_glideSeq++;
     // it starts when it was asked for, on the frames' clock: the next frame paints the time passed since then, like a window that
-    // starts animating in kiri_motion (its start is the wall clock), so a tile and the real window it hands over to agree
+    // starts animating in klass_motion (its start is the wall clock), so a tile and the real window it hands over to agree
     const qint64 sinceFrame = m_lastFrame > 0 ? std::clamp<qint64>(now() - m_lastFrame, 0, 100) : 0;
     m_glides.insert(handle, Glide{anim, m_anim + sinceFrame});
     effects->addRepaintFull();
@@ -2621,9 +2621,9 @@ QString OverviewEffect::storeState(const QString &json)
                 path = slot.path;
                 state = slot.state;
             }
-            // the same file and key the script's own QtCore.Settings reads (group KiriState, key state)
+            // the same file and key the script's own QtCore.Settings reads (group KlassState, key state)
             QSettings settings(path, QSettings::IniFormat);
-            settings.beginGroup(QStringLiteral("KiriState"));
+            settings.beginGroup(QStringLiteral("KlassState"));
             settings.setValue(QStringLiteral("state"), state);
             settings.endGroup();
             settings.sync();

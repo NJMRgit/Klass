@@ -1,6 +1,6 @@
 function createSettingsWindow() {
     const client = new MockKwinClient(new MockQmlRect(5, 5, 400, 300));
-    client.resourceClass = "kcm_kiri";
+    client.resourceClass = "kcm_klass";
     client.caption = "kcmshell6";
     return client;
 }

@@ -8,15 +8,15 @@
 
 #include "JsonEditCommon.h"
 
-namespace KiriWindowRules
+namespace KlassWindowRules
 {
-using namespace KiriJsonEdit;
+using namespace KlassJsonEdit;
 
 inline Schema matchSchema()
 {
     return {
         textField(QStringLiteral("class"), tr("Window class (regex)"), tr("Regular expression for the whole window class"), QStringLiteral("^firefox$")),
-        textField(QStringLiteral("caption"), tr("Window title, whole (regex)"), tr("Kiri's own regex for the whole caption")),
+        textField(QStringLiteral("caption"), tr("Window title, whole (regex)"), tr("Klass's own regex for the whole caption")),
         textField(QStringLiteral("appId"), tr("App id (regex)"), tr("niri's app-id: a regex that matches anywhere"), QStringLiteral("^steam$")),
         textField(QStringLiteral("title"), tr("Title (regex)"), tr("niri's title: a regex that matches anywhere")),
         boolField(QStringLiteral("isFloating"), tr("Is floating")),
@@ -25,7 +25,7 @@ inline Schema matchSchema()
         boolField(QStringLiteral("isActiveInColumn"), tr("Is active in its column")),
         boolField(QStringLiteral("isUrgent"), tr("Is urgent (wants attention)")),
         boolField(QStringLiteral("isWindowCastTarget"), tr("Is a screen cast target")),
-        boolField(QStringLiteral("atStartup"), tr("Opened at startup"), tr("Only within the first 60 seconds after Kiri starts")),
+        boolField(QStringLiteral("atStartup"), tr("Opened at startup"), tr("Only within the first 60 seconds after Klass starts")),
     };
 }
 
@@ -309,7 +309,7 @@ inline QString summaryOf(const QJsonObject &rule)
         + (props.isEmpty() ? tr("nothing set") : props.join(QStringLiteral(", ")));
 }
 
-// swapInEditor(form, "windowRules", [](QPlainTextEdit *t) { return KiriWindowRules::create(t); })
+// swapInEditor(form, "windowRules", [](QPlainTextEdit *t) { return KlassWindowRules::create(t); })
 inline QWidget *create(QPlainTextEdit *text)
 {
     auto self = std::make_shared<QPointer<CardsEditor>>();
@@ -334,4 +334,4 @@ inline QWidget *create(QPlainTextEdit *text)
     return editor;
 }
 
-} // namespace KiriWindowRules
+} // namespace KlassWindowRules

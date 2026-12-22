@@ -3,15 +3,24 @@
 #include <effect/effecthandler.h>
 #include "Config.h"
 #include "WindowConfig.h"
+#include "../common/KlassRoles.h"
 
 ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
     w(kwindow), lastAnimationDuration(Config::animationDuration()), currentConfig(WindowConfig::inactiveWindowConfig())
 {
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
+    connect(KWin::effects, &KWin::EffectsHandler::windowDataChanged, this, [this](KWin::EffectWindow *window, int role) {
+        if (window == w && role == KlassRoles::UrgentWindow) {
+            configChanged();
+            w->addRepaintFull();
+        }
+    });
     configChanged();
 }
 
 bool ShapeCorners::Window::isActive() const { return KWin::effects->activeWindow() == w; }
+
+bool ShapeCorners::Window::isUrgent() const { return w && w->data(KlassRoles::UrgentWindow).toBool(); }
 
 bool ShapeCorners::Window::hasEffect(const bool isPainting) const
 {

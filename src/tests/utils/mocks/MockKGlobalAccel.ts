@@ -4,7 +4,7 @@ class MockKGlobalAccel {
     public onReleased: ((name: string) => void)|null = null;
     public onChanged: ((component: string, name: string) => void)|null = null;
     public readonly registered = new Map<string, number[]>();
-    public readonly descriptions = new Map<string, string>(); // Kiri's actions: name -> friendly name
+    public readonly descriptions = new Map<string, string>(); // Klass's actions: name -> friendly name
     public readonly componentNames = new Map<string, string>(); // component -> friendly name (else the component)
     public readonly lastFlags = new Map<string, number>();
     // KWin's own actions (component "kwin"), as kglobalaccel keeps them: keys and default keys
@@ -29,7 +29,21 @@ class MockKGlobalAccel {
             resolve(undefined);
             break;
         case "setShortcut": {
+            const component = args[0][0];
             const name = args[0][1];
+            if (component !== "klass") {
+                if (component === "kwin") {
+                    const action = this.kwinActions.get(name);
+                    if (action) {
+                        action.keys = args[1];
+                    }
+                } else {
+                    this.otherActions.set(component + "/" + name, args[1]);
+                }
+                this.inactive.delete(component + "/" + name);
+                resolve(args[1]);
+                break;
+            }
             const flags = args[2];
             this.lastFlags.set(name, flags);
             if (flags & 8) { // IsDefault: only sets the default keys
@@ -44,18 +58,30 @@ class MockKGlobalAccel {
             break;
         }
         case "getGlobalShortcutsByKey": {
-            const infos: string[][] = [];
-            this.kwinActions.forEach((action, name) => action.keys.includes(args[0]) && infos.push([name, "", "kwin", ""]));
-            this.otherActions.forEach((keys, id) => keys.includes(args[0]) && infos.push([id.split("/")[1], "", id.split("/")[0], ""]));
+            const infos: any[][] = [];
+            this.kwinActions.forEach((action, name) => action.keys.includes(args[0]) && infos.push([name, name, "kwin", "KWin", "default", "Default Context", action.keys, action.defaults]));
+            this.otherActions.forEach((keys, id) => {
+                const [component, name] = id.split("/");
+                keys.includes(args[0]) && infos.push([name, name, component, component, "default", "Default Context", keys, []]);
+            });
             resolve(infos);
             break;
         }
         case "shortcutNames":
             resolve(Array.from(this.kwinActions.keys()));
             break;
-        case "shortcut":
-            resolve(this.kwinActions.get(args[0][1])?.keys ?? []);
+        case "shortcut": {
+            const component = args[0][0];
+            const name = args[0][1];
+            if (component === "klass") {
+                resolve(this.registered.get(name) ?? []);
+            } else if (component === "kwin") {
+                resolve(this.kwinActions.get(name)?.keys ?? []);
+            } else {
+                resolve(this.otherActions.get(component + "/" + name) ?? []);
+            }
             break;
+        }
         case "defaultShortcut":
             resolve(this.kwinActions.get(args[0][1])?.defaults ?? []);
             break;
@@ -69,7 +95,7 @@ class MockKGlobalAccel {
                 resolve(undefined);
                 break;
             }
-            const components = new Set(["kiri", "kwin"]);
+            const components = new Set(["klass", "kwin"]);
             this.otherActions.forEach((keys, id) => components.add(id.split("/")[0]));
             resolve(Array.from(components).map(component => "/component/" + component.replace(/[.-]/g, "_")));
             break;
@@ -79,8 +105,8 @@ class MockKGlobalAccel {
                 [action, friendly, component, this.componentNames.get(component) ?? component, "default", "Default Context", keys, []];
             const component = path.substring("/component/".length);
             const infos: any[][] = [];
-            if (component === "kiri") {
-                this.registered.forEach((keys, name) => infos.push(info("kiri", name, this.descriptions.get(name) ?? name, keys)));
+            if (component === "klass") {
+                this.registered.forEach((keys, name) => infos.push(info("klass", name, this.descriptions.get(name) ?? name, keys)));
             } else if (component === "kwin") {
                 this.kwinActions.forEach((action, name) => infos.push(info("kwin", name, name, action.keys)));
             } else {

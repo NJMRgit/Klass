@@ -126,13 +126,13 @@ namespace ShapeCorners
          * @brief Returns the configuration for an active window.
          * @return WindowConfig for an active window.
          */
-        static WindowConfig activeWindowConfig();
+        static WindowConfig activeWindowConfig(const bool urgent = false);
 
         /**
          * @brief Returns the configuration for an inactive window.
          * @return WindowConfig for an inactive window.
          */
-        static WindowConfig inactiveWindowConfig();
+        static WindowConfig inactiveWindowConfig(const bool urgent = false);
 
         /**
          * @brief Adds two WindowConfig objects.
