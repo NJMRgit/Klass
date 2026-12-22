@@ -4,7 +4,9 @@
 #include "KlassRoundedConfig.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
+#include <QHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -473,7 +475,34 @@ void applyEffectiveEffects(const QString &mode)
 
 PreviewValues previewValues(const QString &mode)
 {
+    const QString defaultsPath = configHome() + QStringLiteral("/klass-theme-defaults");
+    const QString overridesFilePath = overridesPath();
+    const auto stampNow = [&]() {
+        const QFileInfo defaultsInfo(defaultsPath);
+        const QFileInfo overridesInfo(overridesFilePath);
+        return QStringLiteral("%1:%2:%3:%4")
+            .arg(defaultsInfo.exists() ? defaultsInfo.lastModified().toMSecsSinceEpoch() : 0)
+            .arg(defaultsInfo.exists() ? defaultsInfo.size() : 0)
+            .arg(overridesInfo.exists() ? overridesInfo.lastModified().toMSecsSinceEpoch() : 0)
+            .arg(overridesInfo.exists() ? overridesInfo.size() : 0);
+    };
+    static QString cacheStamp;
+    static QHash<QString, PreviewValues> cache;
+    QString stamp = stampNow();
+    if (stamp != cacheStamp) {
+        cacheStamp = stamp;
+        cache.clear();
+    }
+    auto cached = cache.constFind(mode);
+    if (cached != cache.constEnd()) {
+        return cached.value();
+    }
     ensureDefaults();
+    const QString afterEnsure = stampNow();
+    if (afterEnsure != cacheStamp) {
+        cacheStamp = afterEnsure;
+        cache.clear();
+    }
     const bool advanced = modeAdvanced(mode);
     PreviewValues values;
     {
@@ -513,6 +542,7 @@ PreviewValues previewValues(const QString &mode)
         values.secondAlpha = read("ActiveSecondOutlineAlpha").toInt();
         values.outerAlpha = read("ActiveOuterOutlineAlpha").toInt();
     }
+    cache.insert(mode, values);
     return values;
 }
 

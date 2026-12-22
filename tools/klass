@@ -408,9 +408,10 @@ for p in "$klass_data/klass/theme-integrate.py" "$(dirname "$0")/theme-integrate
 done
 if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
+    # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
     python3 "$integrate_helper" --glass "$glass_state" \
         --active "$theme_active" --inactive "$theme_inactive" --desktop-theme klass-opaque \
-        >/dev/null 2>&1 || true
+        >/dev/null 2>&1 </dev/null &
 fi
 
 # Save current mode

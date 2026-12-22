@@ -35,6 +35,7 @@ The original values are kept in $XDG_STATE_HOME/klass/integrations.json and rest
 """
 import argparse
 import configparser
+import fcntl
 import copy
 import ctypes
 import ctypes.util
@@ -1292,6 +1293,19 @@ def zen_live_meta(value):
     return {"present": True, "line": None, "value": "true" if value else "false"}
 
 
+def zen_prefs_match(profile, desired):
+    prefs_path = profile / "prefs.js"
+    defaults = {}
+    for mod in zen_mod_targets(profile):
+        for prop, _label, default in mod["checks"]:
+            defaults[prop] = default
+    for key, want in desired.items():
+        meta = _zen_file_pref_meta(prefs_path, key, defaults.get(key, False))
+        if zen_pref_bool(meta) != bool(want):
+            return False
+    return True
+
+
 def apply_zen(glass, state):
     profiles = zen_profile_dirs()
     if not profiles:
@@ -1309,14 +1323,19 @@ def apply_zen(glass, state):
     live_before = None
     if active is not None:
         if glass == "off":
-            live_before = zen_live_sync(active, {key: False for key in ZEN_OFF_PREFS})
+            desired = {key: False for key in ZEN_OFF_PREFS}
+            if not zen_prefs_match(active, desired):
+                live_before = zen_live_sync(active, desired)
         else:
             active_orig = saved.get(str(active)) or {}
             desired = {key: True for key in ZEN_REQUIRED_PREFS}
             for key in ZEN_OPTIONAL_PREFS:
                 if key in active_orig:
                     desired[key] = zen_pref_bool(active_orig[key])
-            live_before = zen_live_sync(active, desired)
+            if zen_prefs_match(active, desired):
+                live_before = {}
+            else:
+                live_before = zen_live_sync(active, desired)
 
     if glass == "off":
         for profile in profiles:
@@ -2036,7 +2055,19 @@ def restore_all():
         pass
 
 
+def acquire_instance_lock():
+    path = state_path().parent / "integrate.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "w")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    except Exception:
+        pass
+    return handle
+
+
 def main():
+    lock_handle = acquire_instance_lock()
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--glass", choices=["on", "off"])
     parser.add_argument("--active", default="")
@@ -2053,6 +2084,7 @@ def main():
     active = parse_rgb(args.active)
     inactive = parse_rgb(args.inactive, active)
     apply_glass(args.glass, active, inactive, args.desktop_theme, not args.no_restart_yapfast)
+    _ = lock_handle
     return 0
 
 

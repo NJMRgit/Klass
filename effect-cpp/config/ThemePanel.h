@@ -307,6 +307,7 @@ private:
     QPushButton *m_autoButton = nullptr;
     QPushButton *m_setupAuto = nullptr;
     QProcess *m_process = nullptr;
+    bool m_applyQueued = false;
     QFileSystemWatcher *m_activeModeWatcher = nullptr;
     QString m_appliedMode;
     bool m_dirty = false;

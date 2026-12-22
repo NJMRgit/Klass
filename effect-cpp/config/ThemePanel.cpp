@@ -509,6 +509,22 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
                                const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
                                const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options)
 {
+    const auto sameOptions = [&options](const ThemePreviewOptions &o) {
+        return o.blurStrength == options.blurStrength && o.noiseStrength == options.noiseStrength
+            && o.brightness == options.brightness && o.contrast == options.contrast
+            && o.saturation == options.saturation && o.cornerRadius == options.cornerRadius
+            && o.outlineThickness == options.outlineThickness
+            && o.secondOutlineThickness == options.secondOutlineThickness
+            && o.outerOutlineThickness == options.outerOutlineThickness
+            && o.outlineColor == options.outlineColor && o.secondOutlineColor == options.secondOutlineColor
+            && o.outerOutlineColor == options.outerOutlineColor
+            && o.hasPanelOutlineColors == options.hasPanelOutlineColors;
+    };
+    if (m_name == name && m_wallpaperPath == wallpaper && m_tint == tint && m_opaqueWindow == opaqueWindow
+        && m_glassOn == glassOn && m_outlineActive == outlineActive && m_outlineInactive == outlineInactive
+        && m_outlineOn == outlineOn && m_shadow == shadow && m_shadowOn == shadowOn && sameOptions(m_options)) {
+        return;
+    }
     m_name = name;
     if (wallpaper != m_wallpaperPath) {
         m_wallpaperPath = wallpaper;
@@ -1471,6 +1487,20 @@ ThemePanel::ThemePanel(QObject *parent)
             const QString mode = m_modeCombo->currentData().toString();
             if (!mode.isEmpty()) {
                 ThemeStorage::setModeAdvanced(mode, checked);
+                if (checked) {
+                    m_loadingFields = true;
+                    if (m_advancedGlass) {
+                        m_advancedGlass->loadForMode(mode);
+                        m_advancedGlass->setEnabledState(ThemeStorage::glassEnabled());
+                        m_advancedGlass->clearDirty();
+                    }
+                    if (m_advancedRounded) {
+                        m_advancedRounded->loadForMode(mode);
+                        m_advancedRounded->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
+                        m_advancedRounded->clearDirty();
+                    }
+                    m_loadingFields = false;
+                }
                 markDirty();
                 updateModePreviews();
             }
@@ -1838,14 +1868,19 @@ void ThemePanel::syncAdvancedPanelsForMode(const QString &mode)
         }
     }
     if (m_advancedGlass) {
-        m_advancedGlass->loadForMode(mode);
+        if (advanced) {
+            m_advancedGlass->loadForMode(mode);
+        }
         m_advancedGlass->setEnabledState(ThemeStorage::glassEnabled());
         m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
         m_advancedGlass->clearDirty();
     }
     if (m_advancedRounded) {
-        m_advancedRounded->loadForMode(mode);
-        m_advancedRounded->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
+        const bool outlineEnabled = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
+        if (advanced) {
+            m_advancedRounded->loadForMode(mode);
+        }
+        m_advancedRounded->setEnabledState(outlineEnabled);
         m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
         m_advancedRounded->clearDirty();
     }
@@ -2754,6 +2789,8 @@ void ThemePanel::toggleAuto()
 void ThemePanel::apply()
 {
     if (m_process->state() != QProcess::NotRunning) {
+        // Apply is asynchronous; remember the latest request instead of dropping clicks.
+        m_applyQueued = true;
         return;
     }
     save();
@@ -3058,6 +3095,10 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
     // klass has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
     // tell Klass's own effects to pick up the same palette now rather than at next login.
     ReconfigureEffects::send();
+    if (m_applyQueued) {
+        m_applyQueued = false;
+        QTimer::singleShot(0, this, &ThemePanel::apply);
+    }
 }
 
 void ThemePanel::applyKlassShadowForMode(const QString &mode)
