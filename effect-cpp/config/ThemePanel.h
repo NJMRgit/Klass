@@ -252,6 +252,11 @@ private:
     QCheckBox *m_advanced = nullptr;
     QTabWidget *m_advancedTabs = nullptr;
     QComboBox *m_generateMethod = nullptr;
+    QWidget *m_matugenOptions = nullptr;
+    QComboBox *m_matugenMode = nullptr;
+    QComboBox *m_matugenScheme = nullptr;
+    QComboBox *m_matugenSource = nullptr;
+    QDoubleSpinBox *m_matugenContrast = nullptr;
     QHash<QLineEdit *, QPushButton *> m_colorButtons;
     QSpinBox *m_shadowSoftness = nullptr;
     QSpinBox *m_shadowSpread = nullptr;

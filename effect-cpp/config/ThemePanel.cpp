@@ -906,6 +906,56 @@ ThemePanel::ThemePanel(QObject *parent)
     methodRow->addWidget(m_generateMethod, 1);
     generalLeftLayout->addLayout(methodRow);
 
+    // Matugen has its own generation options, shown below the method dropdown when it is selected.
+    m_matugenOptions = new QWidget(generalLeft);
+    m_matugenOptions->setObjectName(QStringLiteral("themeMatugenOptions"));
+    auto *matugenForm = new QFormLayout(m_matugenOptions);
+    matugenForm->setContentsMargins(0, 0, 0, 0);
+    matugenForm->setHorizontalSpacing(8);
+    matugenForm->setVerticalSpacing(6);
+    m_matugenMode = new QComboBox(m_matugenOptions);
+    m_matugenMode->setObjectName(QStringLiteral("combo_ThemeMatugenMode"));
+    m_matugenMode->addItem(tr("Dark"), QStringLiteral("dark"));
+    m_matugenMode->addItem(tr("Light"), QStringLiteral("light"));
+    m_matugenMode->addItem(tr("Smart"), QStringLiteral("smart"));
+    m_matugenScheme = new QComboBox(m_matugenOptions);
+    m_matugenScheme->setObjectName(QStringLiteral("combo_ThemeMatugenScheme"));
+    m_matugenScheme->addItem(tr("Tonal Spot"), QStringLiteral("scheme-tonal-spot"));
+    m_matugenScheme->addItem(tr("Content"), QStringLiteral("scheme-content"));
+    m_matugenScheme->addItem(tr("Expressive"), QStringLiteral("scheme-expressive"));
+    m_matugenScheme->addItem(tr("Fidelity"), QStringLiteral("scheme-fidelity"));
+    m_matugenScheme->addItem(tr("Fruit Salad"), QStringLiteral("scheme-fruit-salad"));
+    m_matugenScheme->addItem(tr("Monochrome"), QStringLiteral("scheme-monochrome"));
+    m_matugenScheme->addItem(tr("Neutral"), QStringLiteral("scheme-neutral"));
+    m_matugenScheme->addItem(tr("Rainbow"), QStringLiteral("scheme-rainbow"));
+    m_matugenScheme->addItem(tr("Vibrant"), QStringLiteral("scheme-vibrant"));
+    m_matugenScheme->addItem(tr("Smart"), QStringLiteral("scheme-smart"));
+    m_matugenSource = new QComboBox(m_matugenOptions);
+    m_matugenSource->setObjectName(QStringLiteral("combo_ThemeMatugenSource"));
+    m_matugenSource->addItem(tr("Dominant"), QStringLiteral("index:0"));
+    m_matugenSource->addItem(tr("Saturation"), QStringLiteral("prefer:saturation"));
+    m_matugenSource->addItem(tr("Lightness"), QStringLiteral("prefer:lightness"));
+    m_matugenSource->addItem(tr("Darkness"), QStringLiteral("prefer:darkness"));
+    m_matugenSource->addItem(tr("Less saturation"), QStringLiteral("prefer:less-saturation"));
+    m_matugenSource->addItem(tr("Value"), QStringLiteral("prefer:value"));
+    m_matugenContrast = new QDoubleSpinBox(m_matugenOptions);
+    m_matugenContrast->setObjectName(QStringLiteral("spin_ThemeMatugenContrast"));
+    m_matugenContrast->setRange(-1.0, 1.0);
+    m_matugenContrast->setSingleStep(0.1);
+    m_matugenContrast->setDecimals(2);
+    m_matugenContrast->setValue(0.0);
+    matugenForm->addRow(tr("Matugen mode"), m_matugenMode);
+    matugenForm->addRow(tr("Matugen scheme"), m_matugenScheme);
+    matugenForm->addRow(tr("Matugen source"), m_matugenSource);
+    matugenForm->addRow(tr("Matugen contrast"), m_matugenContrast);
+    m_matugenOptions->setVisible(m_generateMethod->currentData().toString() == QLatin1String("matugen"));
+    generalLeftLayout->addWidget(m_matugenOptions);
+    connect(m_generateMethod, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (m_matugenOptions && m_generateMethod) {
+            m_matugenOptions->setVisible(m_generateMethod->currentData().toString() == QLatin1String("matugen"));
+        }
+    });
+
     m_glassToggle = new QCheckBox(tr("Glass"), generalLeft);
     m_outlineToggle = new QCheckBox(tr("Outlines"), generalLeft);
     m_shadowToggle = new QCheckBox(tr("Shadows"), generalLeft);
@@ -2166,34 +2216,49 @@ void ThemePanel::generateFromWallpaper()
             QMessageBox::warning(m_widget, tr("Theme"), tr("Matugen is not installed."));
             return;
         }
-        QString output;
-        const QList<QStringList> attempts = {
-            {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"), QStringLiteral("--dry-run"),
-             QStringLiteral("--mode"), QStringLiteral("dark"), QStringLiteral("--source-color-index"), QStringLiteral("0")},
-            {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"), QStringLiteral("--dry-run"),
-             QStringLiteral("--mode"), QStringLiteral("dark")},
+        const QString matugenMode = m_matugenMode ? m_matugenMode->currentData().toString() : QStringLiteral("dark");
+        const QString matugenScheme = m_matugenScheme ? m_matugenScheme->currentData().toString() : QStringLiteral("scheme-tonal-spot");
+        const QString matugenSource = m_matugenSource ? m_matugenSource->currentData().toString() : QStringLiteral("index:0");
+        const double matugenContrast = m_matugenContrast ? m_matugenContrast->value() : 0.0;
+        const auto buildMatugenArgs = [&](const QString &source) {
+            QStringList args = {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"),
+                                QStringLiteral("--dry-run"), QStringLiteral("--mode"), matugenMode,
+                                QStringLiteral("--type"), matugenScheme};
+            if (source.startsWith(QLatin1String("prefer:"))) {
+                args << QStringLiteral("--prefer") << source.mid(7);
+            } else {
+                args << QStringLiteral("--source-color-index")
+                     << (source.startsWith(QLatin1String("index:")) ? source.mid(6) : QStringLiteral("0"));
+            }
+            if (!qFuzzyIsNull(matugenContrast)) {
+                args << QStringLiteral("--contrast") << QString::number(matugenContrast, 'f', 2);
+            }
+            return args;
         };
-        for (const QStringList &args : attempts) {
+        const auto runMatugen = [&](const QStringList &args, QString &output) {
             QProcess p;
             p.start(matugen, args);
             if (!p.waitForFinished(10000)) {
                 p.kill();
-                continue;
+                return false;
             }
-            if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) {
-                output = QString::fromUtf8(p.readAllStandardOutput());
-                if (!output.isEmpty()) {
-                    break;
-                }
+            if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+                return false;
             }
+            output = QString::fromUtf8(p.readAllStandardOutput());
+            return !output.isEmpty();
+        };
+        QString output;
+        if (!runMatugen(buildMatugenArgs(matugenSource), output)) {
+            runMatugen(buildMatugenArgs(QStringLiteral("index:0")), output);
         }
         const int jsonStart = output.indexOf(QLatin1Char('{'));
         const int jsonEnd = output.lastIndexOf(QLatin1Char('}'));
         if (jsonStart >= 0 && jsonEnd > jsonStart) {
             const QJsonDocument doc = QJsonDocument::fromJson(output.mid(jsonStart, jsonEnd - jsonStart + 1).toUtf8());
-            const QJsonObject colors = doc.object().value(QStringLiteral("colors")).toObject();
-            const auto readColour = [](const QJsonObject &object, const QString &key) {
-                const QJsonValue value = object.value(key);
+            const QJsonObject root = doc.object();
+            const QJsonObject colors = root.value(QStringLiteral("colors")).toObject();
+            const auto colourValue = [](const QJsonValue &value) {
                 if (value.isString()) {
                     return QColor(value.toString());
                 }
@@ -2202,19 +2267,43 @@ void ThemePanel::generateFromWallpaper()
                 }
                 return QColor();
             };
-            for (const char *variant : {"dark", "default", "light"}) {
-                const QJsonObject scheme = colors.value(QLatin1String(variant)).toObject();
+            const auto readMatugenColour = [&](const QJsonObject &object) {
+                QStringList variants;
+                if (matugenMode == QLatin1String("light")) {
+                    variants << QStringLiteral("light");
+                } else if (matugenMode == QLatin1String("dark")) {
+                    variants << QStringLiteral("dark");
+                } else {
+                    variants << QStringLiteral("default");
+                }
+                variants << QStringLiteral("default") << QStringLiteral("dark") << QStringLiteral("light");
+                // matugen 4.x: colors.<name>.<variant>.color
                 for (const char *key : {"source_color", "primary", "tertiary"}) {
-                    const QColor candidate = readColour(scheme, QLatin1String(key));
-                    if (candidate.isValid()) {
-                        accent = candidate;
-                        break;
+                    const QJsonValue entryValue = object.value(QLatin1String(key));
+                    if (!entryValue.isObject()) {
+                        continue;
+                    }
+                    const QJsonObject entry = entryValue.toObject();
+                    for (const QString &variant : std::as_const(variants)) {
+                        const QColor candidate = colourValue(entry.value(variant));
+                        if (candidate.isValid()) {
+                            return candidate;
+                        }
                     }
                 }
-                if (accent.isValid()) {
-                    break;
+                // older matugen: colors.<variant>.<name>
+                for (const QString &variant : std::as_const(variants)) {
+                    const QJsonObject scheme = object.value(variant).toObject();
+                    for (const char *key : {"source_color", "primary", "tertiary"}) {
+                        const QColor candidate = colourValue(scheme.value(QLatin1String(key)));
+                        if (candidate.isValid()) {
+                            return candidate;
+                        }
+                    }
                 }
-            }
+                return QColor();
+            };
+            accent = readMatugenColour(colors);
         }
     } else {
         const QString script = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("klass/theme-palette.py"));

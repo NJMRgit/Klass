@@ -19,12 +19,12 @@ msgstr ""
 msgid "Remove"
 msgstr "移除"
 
-#: KlassConfig.cpp:905 ThemePanel.cpp:759 effect-cpp/config/KlassConfig.cpp:591
+#: KlassConfig.cpp:905 ThemePanel.cpp:761 effect-cpp/config/KlassConfig.cpp:591
 msgid "Search settings by name, description or key"
 msgstr "按名称、描述或键名搜索设置"
 
-#: KlassConfig.cpp:915 ThemePanel.cpp:907
-#: effect-cpp/config/EffectPanels.cpp:191 effect-cpp/config/ThemePanel.cpp:1010
+#: KlassConfig.cpp:915 ThemePanel.cpp:959
+#: effect-cpp/config/EffectPanels.cpp:191 effect-cpp/config/ThemePanel.cpp:1062
 msgid "Glass"
 msgstr "玻璃"
 
@@ -48,59 +48,71 @@ msgstr "没有匹配的设置"
 msgid "Window class or regular expression"
 msgstr "窗口类名或正则表达式"
 
-#: ThemePanel.cpp:400 ThemePanel.cpp:420 effect-cpp/config/ThemePanel.cpp:388
+#: ThemePanel.cpp:402 ThemePanel.cpp:422 effect-cpp/config/ThemePanel.cpp:390
 msgid "No Wallpaper Selected"
 msgstr "未选择壁纸"
 
-#: ThemePanel.cpp:532 effect-cpp/config/ThemePanel.cpp:485
+#: ThemePanel.cpp:534 effect-cpp/config/ThemePanel.cpp:487
 msgid "Click to edit this mode"
 msgstr "点击编辑此模式"
 
-#: ThemePanel.cpp:784 effect-cpp/config/ThemePanel.cpp:783
+#: ThemePanel.cpp:786 effect-cpp/config/ThemePanel.cpp:785
 msgid "Edit modes"
 msgstr "编辑模式"
 
-#: ThemePanel.cpp:811 ThemePanel.cpp:1213 effect-cpp/config/ThemePanel.cpp:767
+#: ThemePanel.cpp:813 ThemePanel.cpp:1265 effect-cpp/config/ThemePanel.cpp:769
 msgid "Mode"
 msgstr "模式"
 
-#: ThemePanel.cpp:889 effect-cpp/config/ThemePanel.cpp:888
+#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:890
 msgid "Pick accent colour…"
 msgstr "选取强调色…"
 
-#: ThemePanel.cpp:908 ThemePanel.cpp:1046 effect-cpp/config/KlassConfig.cpp:916
+#: ThemePanel.cpp:931 effect-cpp/config/ThemePanel.cpp:903
+msgid "Vibrant"
+msgstr "鲜艳"
+
+#: ThemePanel.cpp:932 effect-cpp/config/ThemePanel.cpp:920
+msgid "Smart"
+msgstr "智能"
+
+#: ThemePanel.cpp:935 effect-cpp/config/ThemePanel.cpp:901
+msgid "Dominant"
+msgstr "主色"
+
+#: ThemePanel.cpp:960 ThemePanel.cpp:1098 effect-cpp/config/KlassConfig.cpp:916
 msgid "Outlines"
 msgstr "轮廓"
 
-#: ThemePanel.cpp:930 ThemePanel.cpp:2232 effect-cpp/config/ThemePanel.cpp:929
+#: ThemePanel.cpp:982 ThemePanel.cpp:2345 effect-cpp/config/ThemePanel.cpp:981
 msgid "Pick a colour"
 msgstr "选择颜色"
 
-#: ThemePanel.cpp:954 effect-cpp/config/KlassConfig.cpp:612
+#: ThemePanel.cpp:1006 effect-cpp/config/KlassConfig.cpp:612
 msgid "General"
 msgstr "通用"
 
-#: ThemePanel.cpp:1108 effect-cpp/config/ThemePanel.cpp:909
+#: ThemePanel.cpp:1160 effect-cpp/config/ThemePanel.cpp:961
 msgid "Shadows"
 msgstr "阴影"
 
-#: ThemePanel.cpp:1215 effect-cpp/config/ThemePanel.cpp:1128
+#: ThemePanel.cpp:1267 effect-cpp/config/ThemePanel.cpp:1180
 msgid "Schedule"
 msgstr "计划"
 
-#: ThemePanel.cpp:1793 effect-cpp/config/ThemePanel.cpp:1792
+#: ThemePanel.cpp:1866 effect-cpp/config/ThemePanel.cpp:1865
 msgid "Add a new mode"
 msgstr "添加新模式"
 
-#: ThemePanel.cpp:2211 effect-cpp/config/ThemePanel.cpp:2204
+#: ThemePanel.cpp:2324 effect-cpp/config/ThemePanel.cpp:2317
 msgid "Could not read colours from the wallpaper."
 msgstr "无法从壁纸读取颜色。"
 
-#: ThemePanel.cpp:2750 effect-cpp/config/ThemePanel.cpp:1369
+#: ThemePanel.cpp:2908 effect-cpp/config/ThemePanel.cpp:1421
 msgid "Location set: %1"
 msgstr "已设置位置: %1"
 
-#: ThemePanel.cpp:2887 effect-cpp/config/ThemePanel.cpp:2886
+#: ThemePanel.cpp:3045 effect-cpp/config/ThemePanel.cpp:3044
 msgid "Remove time"
 msgstr "移除时间"
 
@@ -392,67 +404,67 @@ msgstr ""
 "当 Klass 从源码而非发布版安装时会出现这种情况。\n"
 "请用 ./install.sh 安装来自 https://github.com/NJMRgit/klass/releases 的 klass_<version>.tar.gz。"
 
-#: effect-cpp/config/KlassConfig.cpp:1484
+#: effect-cpp/config/KlassConfig.cpp:1483
 msgid "No shortcut matches"
 msgstr "没有匹配的快捷键"
 
-#: effect-cpp/config/KlassConfig.cpp:1486
+#: effect-cpp/config/KlassConfig.cpp:1485
 msgid "%1 more matches, type more to narrow them down"
 msgstr "还有 %1 个匹配，输入更多内容以缩小范围"
 
-#: effect-cpp/config/KlassConfig.cpp:1669
+#: effect-cpp/config/KlassConfig.cpp:1668
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "在系统设置中设有快捷键的程序。快捷键浮层会把带 Meta 键的项列为 \"Spawn <name>\"；勾选或取消勾选某项即可改变这一点。"
 
-#: effect-cpp/config/KlassConfig.cpp:1674
+#: effect-cpp/config/KlassConfig.cpp:1673
 msgid "Program"
 msgstr "程序"
 
-#: effect-cpp/config/KlassConfig.cpp:1699
+#: effect-cpp/config/KlassConfig.cpp:1698
 msgid "Programs"
 msgstr "程序"
 
-#: effect-cpp/config/KlassConfig.cpp:1769
+#: effect-cpp/config/KlassConfig.cpp:1768
 msgid "Windows of these classes are never tiled."
 msgstr "这些类的窗口永不平铺。"
 
-#: effect-cpp/config/KlassConfig.cpp:1772
+#: effect-cpp/config/KlassConfig.cpp:1771
 msgid "Windows of these classes are always tiled."
 msgstr "这些类的窗口始终平铺。"
 
-#: effect-cpp/config/KlassConfig.cpp:1776
+#: effect-cpp/config/KlassConfig.cpp:1775
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "始终存在的桌面，位于最上方，按此顺序。"
 
-#: effect-cpp/config/KlassConfig.cpp:1779
+#: effect-cpp/config/KlassConfig.cpp:1778
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "第一个名称对应 \"Desktop: focus named 1\"，第二个对应 2，依此类推。"
 
-#: effect-cpp/config/KlassConfig.cpp:1859
+#: effect-cpp/config/KlassConfig.cpp:1858
 msgid "Import niri config..."
 msgstr "导入 niri 配置..."
 
-#: effect-cpp/config/KlassConfig.cpp:1860
+#: effect-cpp/config/KlassConfig.cpp:1859
 msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
 msgstr "将 niri 的 config.kdl 一次性转换为本对话框的设置、快捷键和窗口规则。在你按下“应用”之前不会保存任何内容。Klass 用不到的内容会在之后列出。"
 
-#: effect-cpp/config/KlassConfig.cpp:1895
+#: effect-cpp/config/KlassConfig.cpp:1894
 msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
 msgstr "未找到转换器 niri2klass。它由 Klass 的 install.sh 安装（位于 ~/.local/bin/niri2klass）；请从发布版重新运行 ./install.sh，或将 tools/niri2klass.py 复制到 ~/.local/bin/niri2klass。"
 
-#: effect-cpp/config/KlassConfig.cpp:1903
+#: effect-cpp/config/KlassConfig.cpp:1902
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "导入粘贴在下方框中的配置（是），还是选择文件（否）？"
 
-#: effect-cpp/config/KlassConfig.cpp:1912
+#: effect-cpp/config/KlassConfig.cpp:1911
 msgid "Choose a niri config"
 msgstr "选择 niri 配置"
 
-#: effect-cpp/config/KlassConfig.cpp:1913
+#: effect-cpp/config/KlassConfig.cpp:1912
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "niri 配置 (*.kdl);;所有文件 (*)"
 
-#: effect-cpp/config/KlassConfig.cpp:1921
+#: effect-cpp/config/KlassConfig.cpp:1920
 msgid ""
 "niri2klass failed:\n"
 "%1"
@@ -460,15 +472,15 @@ msgstr ""
 "niri2klass 失败:\n"
 "%1"
 
-#: effect-cpp/config/KlassConfig.cpp:1927
+#: effect-cpp/config/KlassConfig.cpp:1926
 msgid "niri2klass printed something unexpected (%1)."
 msgstr "niri2klass 输出了意料之外的内容（%1）。"
 
-#: effect-cpp/config/KlassConfig.cpp:2004
+#: effect-cpp/config/KlassConfig.cpp:2003
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "已在此对话框中填入 %1 项设置和 %2 个快捷键（其中 %3 项已有该值）。按下“应用”以保存。"
 
-#: effect-cpp/config/KlassConfig.cpp:2007
+#: effect-cpp/config/KlassConfig.cpp:2006
 msgid ""
 "\n"
 "\n"
@@ -478,7 +490,7 @@ msgstr ""
 "\n"
 "%1 个用于启动程序的绑定未被导入。要将其转换为 Plasma 快捷键，请运行: niri2klass --apply <your config.kdl>"
 
-#: effect-cpp/config/KlassConfig.cpp:2009
+#: effect-cpp/config/KlassConfig.cpp:2008
 msgid ""
 "\n"
 "\n"
@@ -488,7 +500,7 @@ msgstr ""
 "\n"
 "已跳过: %1 项 Klass 用不到的内容（详情见下文）。"
 
-#: effect-cpp/config/KlassConfig.cpp:2010
+#: effect-cpp/config/KlassConfig.cpp:2009
 msgid ""
 "\n"
 "\n"
@@ -498,39 +510,39 @@ msgstr ""
 "\n"
 "“使用此 niri 配置”已关闭，因此粘贴的文本不再覆盖你的设置。"
 
-#: effect-cpp/config/KlassConfig.cpp:2014
+#: effect-cpp/config/KlassConfig.cpp:2013
 msgid "%1: no setting on this page"
 msgstr "%1: 此页面上没有设置"
 
-#: effect-cpp/config/KlassConfig.cpp:2038
+#: effect-cpp/config/KlassConfig.cpp:2037
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false 仅适用于不超过 %1 的数字"
 
-#: effect-cpp/config/KlassConfig.cpp:2042
+#: effect-cpp/config/KlassConfig.cpp:2041
 msgid "more than %1 different sizes"
 msgstr "超过 %1 种不同尺寸"
 
-#: effect-cpp/config/KlassConfig.cpp:2172
+#: effect-cpp/config/KlassConfig.cpp:2171
 msgid "The key System Settings has for this action"
 msgstr "系统设置为此操作分配的按键"
 
-#: effect-cpp/config/KlassConfig.cpp:2282
+#: effect-cpp/config/KlassConfig.cpp:2281
 msgid "%1 is also %2"
 msgstr "%1 同时也是 %2"
 
-#: effect-cpp/config/KlassConfig.cpp:2298
+#: effect-cpp/config/KlassConfig.cpp:2297
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "两个操作都使用此按键；只有其中一个会获得它。请在 系统设置 > 快捷键 中更改其中一个。"
 
-#: effect-cpp/config/KlassConfig.cpp:2390
+#: effect-cpp/config/KlassConfig.cpp:2389
 msgid "Reset page"
 msgstr "重置页面"
 
-#: effect-cpp/config/KlassConfig.cpp:2391
+#: effect-cpp/config/KlassConfig.cpp:2390
 msgid "Reset every setting on this page to its default"
 msgstr "将此页面上的每个设置重置为默认值"
 
-#: effect-cpp/config/KlassConfig.cpp:2421
+#: effect-cpp/config/KlassConfig.cpp:2420
 msgid "Reset to default"
 msgstr "重置为默认值"
 
@@ -806,227 +818,295 @@ msgstr "名称"
 msgid "Remove this name"
 msgstr "移除此名称"
 
-#: effect-cpp/config/ThemePanel.cpp:532
+#: effect-cpp/config/ThemePanel.cpp:534
 msgid "Click the red cross to remove this mode"
 msgstr "点击红色叉号移除此模式"
 
-#: effect-cpp/config/ThemePanel.cpp:774
+#: effect-cpp/config/ThemePanel.cpp:776
 msgid "Auto"
 msgstr "自动"
 
-#: effect-cpp/config/ThemePanel.cpp:788
+#: effect-cpp/config/ThemePanel.cpp:790
 msgid "Set up schedule…"
 msgstr "设置计划…"
 
-#: effect-cpp/config/ThemePanel.cpp:867
+#: effect-cpp/config/ThemePanel.cpp:869
 msgid "Select wallpaper"
 msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:873
+#: effect-cpp/config/ThemePanel.cpp:875
 msgid "Generate"
 msgstr "生成"
 
-#: effect-cpp/config/ThemePanel.cpp:895
+#: effect-cpp/config/ThemePanel.cpp:897
 msgid "Colour method"
 msgstr "颜色方法"
 
-#: effect-cpp/config/ThemePanel.cpp:898
+#: effect-cpp/config/ThemePanel.cpp:900
 msgid "Method used when generating colours from the wallpaper"
 msgstr "从壁纸生成颜色的方法"
 
-#: effect-cpp/config/ThemePanel.cpp:899
-msgid "Dominant"
-msgstr "主色"
-
-#: effect-cpp/config/ThemePanel.cpp:900
+#: effect-cpp/config/ThemePanel.cpp:902
 msgid "Average"
 msgstr "平均值"
 
-#: effect-cpp/config/ThemePanel.cpp:901
-msgid "Vibrant"
-msgstr "鲜艳"
-
-#: effect-cpp/config/ThemePanel.cpp:902
+#: effect-cpp/config/ThemePanel.cpp:904
 msgid "Muted"
 msgstr "柔和"
 
-#: effect-cpp/config/ThemePanel.cpp:903
+#: effect-cpp/config/ThemePanel.cpp:905
 msgid "Matugen"
 msgstr "Matugen"
 
 #: effect-cpp/config/ThemePanel.cpp:918
+msgid "Dark"
+msgstr "深色"
+
+#: effect-cpp/config/ThemePanel.cpp:919
+msgid "Light"
+msgstr "浅色"
+
+#: effect-cpp/config/ThemePanel.cpp:923
+msgid "Tonal Spot"
+msgstr "色调强调"
+
+#: effect-cpp/config/ThemePanel.cpp:924
+msgid "Content"
+msgstr "内容"
+
+#: effect-cpp/config/ThemePanel.cpp:925
+msgid "Expressive"
+msgstr "表现力"
+
+#: effect-cpp/config/ThemePanel.cpp:926
+msgid "Fidelity"
+msgstr "保真"
+
+#: effect-cpp/config/ThemePanel.cpp:927
+msgid "Fruit Salad"
+msgstr "水果沙拉"
+
+#: effect-cpp/config/ThemePanel.cpp:928
+msgid "Monochrome"
+msgstr "单色"
+
+#: effect-cpp/config/ThemePanel.cpp:929
+msgid "Neutral"
+msgstr "中性"
+
+#: effect-cpp/config/ThemePanel.cpp:930
+msgid "Rainbow"
+msgstr "彩虹"
+
+#: effect-cpp/config/ThemePanel.cpp:936
+msgid "Saturation"
+msgstr "饱和度"
+
+#: effect-cpp/config/ThemePanel.cpp:937
+msgid "Lightness"
+msgstr "亮度"
+
+#: effect-cpp/config/ThemePanel.cpp:938
+msgid "Darkness"
+msgstr "暗度"
+
+#: effect-cpp/config/ThemePanel.cpp:939
+msgid "Less saturation"
+msgstr "较低饱和度"
+
+#: effect-cpp/config/ThemePanel.cpp:940
+msgid "Value"
+msgstr "明度"
+
+#: effect-cpp/config/ThemePanel.cpp:947
+msgid "Matugen mode"
+msgstr "Matugen 模式"
+
+#: effect-cpp/config/ThemePanel.cpp:948
+msgid "Matugen scheme"
+msgstr "Matugen 配色方案"
+
+#: effect-cpp/config/ThemePanel.cpp:949
+msgid "Matugen source"
+msgstr "Matugen 源色"
+
+#: effect-cpp/config/ThemePanel.cpp:950
+msgid "Matugen contrast"
+msgstr "Matugen 对比度"
+
+#: effect-cpp/config/ThemePanel.cpp:970
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "应用此模式的玻璃色调并启用玻璃效果"
 
-#: effect-cpp/config/ThemePanel.cpp:919
+#: effect-cpp/config/ThemePanel.cpp:971
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "应用此模式的轮廓颜色并启用轮廓效果"
 
-#: effect-cpp/config/ThemePanel.cpp:920
+#: effect-cpp/config/ThemePanel.cpp:972
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "将此模式的阴影颜色和设置应用到 Klass 的窗口阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:921
+#: effect-cpp/config/ThemePanel.cpp:973
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "显示玻璃、轮廓和阴影效果的所有选项"
 
-#: effect-cpp/config/ThemePanel.cpp:970
+#: effect-cpp/config/ThemePanel.cpp:1022
 msgid "Fastfetch logo"
 msgstr "Fastfetch 标志"
 
-#: effect-cpp/config/ThemePanel.cpp:971
+#: effect-cpp/config/ThemePanel.cpp:1023
 msgid "Fastfetch colour"
 msgstr "Fastfetch 颜色"
 
-#: effect-cpp/config/ThemePanel.cpp:972
+#: effect-cpp/config/ThemePanel.cpp:1024
 msgid "OpenRGB profile"
 msgstr "OpenRGB 配置"
 
-#: effect-cpp/config/ThemePanel.cpp:1071
+#: effect-cpp/config/ThemePanel.cpp:1123
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "阴影几何参数和全局选项会应用到 Klass 的窗口阴影。每个模式的阴影颜色在“通用”选项卡中设置。"
 
-#: effect-cpp/config/ThemePanel.cpp:1092
+#: effect-cpp/config/ThemePanel.cpp:1144
 msgid "Draw shadows behind windows"
 msgstr "在窗口后方绘制阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:1094
+#: effect-cpp/config/ThemePanel.cpp:1146
 msgid "Show shadows under tiled windows"
 msgstr "在平铺窗口下方显示阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:1131
+#: effect-cpp/config/ThemePanel.cpp:1183
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "模式按设置的时间切换。日出、日落和正午锚点会根据下方位置跟随太阳；其他计划模式保持它们之间的相对位置。"
 
-#: effect-cpp/config/ThemePanel.cpp:1149
+#: effect-cpp/config/ThemePanel.cpp:1201
 msgid "Search for a city or place…"
 msgstr "搜索城市或地点…"
 
-#: effect-cpp/config/ThemePanel.cpp:1151
+#: effect-cpp/config/ThemePanel.cpp:1203
 msgid "Search"
 msgstr "搜索"
 
-#: effect-cpp/config/ThemePanel.cpp:1155
+#: effect-cpp/config/ThemePanel.cpp:1207
 msgid "Search location"
 msgstr "搜索位置"
 
-#: effect-cpp/config/ThemePanel.cpp:1165
+#: effect-cpp/config/ThemePanel.cpp:1217
 msgid "Latitude"
 msgstr "纬度"
 
-#: effect-cpp/config/ThemePanel.cpp:1166
+#: effect-cpp/config/ThemePanel.cpp:1218
 msgid "Longitude"
 msgstr "经度"
 
-#: effect-cpp/config/ThemePanel.cpp:1172
+#: effect-cpp/config/ThemePanel.cpp:1224
 msgid "Sun times"
 msgstr "太阳时间"
 
-#: effect-cpp/config/ThemePanel.cpp:1181
+#: effect-cpp/config/ThemePanel.cpp:1233
 msgid "Add time"
 msgstr "添加时间"
 
-#: effect-cpp/config/ThemePanel.cpp:1345
+#: effect-cpp/config/ThemePanel.cpp:1397
 msgid "Choose wallpaper"
 msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:2134
+#: effect-cpp/config/ThemePanel.cpp:2208
 msgid "Choose a wallpaper first."
 msgstr "请先选择壁纸。"
 
-#: effect-cpp/config/ThemePanel.cpp:2142
+#: effect-cpp/config/ThemePanel.cpp:2216
 msgid "Matugen is not installed."
 msgstr "未安装 Matugen。"
 
-#: effect-cpp/config/ThemePanel.cpp:2198
+#: effect-cpp/config/ThemePanel.cpp:2311
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Klass 的壁纸颜色辅助程序缺失（klass/theme-palette.py）。"
 
-#: effect-cpp/config/ThemePanel.cpp:2219
+#: effect-cpp/config/ThemePanel.cpp:2332
 msgid "Accent colour"
 msgstr "强调色"
 
-#: effect-cpp/config/ThemePanel.cpp:2251
+#: effect-cpp/config/ThemePanel.cpp:2364
 msgid "Mode name:"
 msgstr "模式名称："
 
-#: effect-cpp/config/ThemePanel.cpp:2251
+#: effect-cpp/config/ThemePanel.cpp:2364
 msgid "New mode"
 msgstr "新模式"
 
-#: effect-cpp/config/ThemePanel.cpp:2365
+#: effect-cpp/config/ThemePanel.cpp:2477
 msgid "The current theme script could not be found."
 msgstr "找不到当前主题脚本。"
 
-#: effect-cpp/config/ThemePanel.cpp:2434
+#: effect-cpp/config/ThemePanel.cpp:2546
 msgid "Schedule Off"
 msgstr "计划关闭"
 
-#: effect-cpp/config/ThemePanel.cpp:2435
+#: effect-cpp/config/ThemePanel.cpp:2547
 msgid "Schedule On"
 msgstr "计划开启"
 
-#: effect-cpp/config/ThemePanel.cpp:2444
+#: effect-cpp/config/ThemePanel.cpp:2556
 msgid "Automatic mode is off"
 msgstr "自动模式已关闭"
 
-#: effect-cpp/config/ThemePanel.cpp:2444
+#: effect-cpp/config/ThemePanel.cpp:2556
 msgid "Automatic mode is on"
 msgstr "自动模式已开启"
 
-#: effect-cpp/config/ThemePanel.cpp:2503
+#: effect-cpp/config/ThemePanel.cpp:2661
 msgid "Install a schedule that switches modes automatically?"
 msgstr "安装自动切换模式的计划吗？"
 
-#: effect-cpp/config/ThemePanel.cpp:2561
+#: effect-cpp/config/ThemePanel.cpp:2719
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "自动模式需要开启 lingering 才能在注销后继续运行计时器。要启用吗？"
 
-#: effect-cpp/config/ThemePanel.cpp:2570
+#: effect-cpp/config/ThemePanel.cpp:2728
 msgid "Theme schedule installed."
 msgstr "主题计划已安装。"
 
-#: effect-cpp/config/ThemePanel.cpp:2592
+#: effect-cpp/config/ThemePanel.cpp:2750
 msgid "Theme schedule installed via cron."
 msgstr "已通过 cron 安装主题计划。"
 
-#: effect-cpp/config/ThemePanel.cpp:2594
+#: effect-cpp/config/ThemePanel.cpp:2752
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "未找到 systemd 用户会话或 crontab；计划未安装。"
 
-#: effect-cpp/config/ThemePanel.cpp:2707
+#: effect-cpp/config/ThemePanel.cpp:2865
 msgid "Searching…"
 msgstr "正在搜索…"
 
-#: effect-cpp/config/ThemePanel.cpp:2718
+#: effect-cpp/config/ThemePanel.cpp:2876
 msgid "Location search failed: %1"
 msgstr "位置搜索失败: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:2754
+#: effect-cpp/config/ThemePanel.cpp:2912
 msgid "No locations found"
 msgstr "未找到地点"
 
-#: effect-cpp/config/ThemePanel.cpp:2873
+#: effect-cpp/config/ThemePanel.cpp:3031
 msgid "At time"
 msgstr "在指定时间"
 
-#: effect-cpp/config/ThemePanel.cpp:2874
+#: effect-cpp/config/ThemePanel.cpp:3032
 msgid "Sunrise"
 msgstr "日出"
 
-#: effect-cpp/config/ThemePanel.cpp:2875
+#: effect-cpp/config/ThemePanel.cpp:3033
 msgid "Sunset"
 msgstr "日落"
 
-#: effect-cpp/config/ThemePanel.cpp:2876
+#: effect-cpp/config/ThemePanel.cpp:3034
 msgid "Solar noon"
 msgstr "太阳正午"
 
-#: effect-cpp/config/ThemePanel.cpp:3055
+#: effect-cpp/config/ThemePanel.cpp:3213
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "日出 %1 · 太阳正午 %2 · 日落 %3"
 
-#: effect-cpp/config/ThemePanel.cpp:3063
+#: effect-cpp/config/ThemePanel.cpp:3221
 msgid "Effective: %1"
 msgstr "生效时间: %1"
 
