@@ -14,6 +14,9 @@ Windows are tiled in columns on an endless horizontal strip. Opening a window ne
 keeps the width you gave it, and when the strip gets wider than the screen you scroll through it sideways. The focused
 column is kept in view, centered when that makes sense.
 
+One column can be pinned to the left or right edge (the `column-toggle-pin-start` and `column-toggle-pin-end` actions, no
+default keys): the others scroll past it, and moving or closing the pinned column lets it go.
+
 Multiple monitors are fully supported: each monitor scrolls its own columns.
 
 Other scrolling window managers: [niri](https://github.com/YaLTeR/niri), [PaperWM](https://github.com/paperwm/PaperWM)
@@ -21,7 +24,7 @@ and [Cardboard](https://gitlab.com/cardboardwm/cardboard).
 
 ## Install
 
-Needs Plasma 6.6 or newer. 
+Needs Plasma 6.6 or newer for everything; an older KWin gets the script only, without the compiled effects.
 
 ### Universal install
 
