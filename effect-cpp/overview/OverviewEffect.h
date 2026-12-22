@@ -100,6 +100,10 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(bool leftHeld READ leftHeld NOTIFY leftHeldChanged)
     Q_PROPERTY(bool debugDrag READ debugDrag CONSTANT)
     Q_PROPERTY(QString searchText MEMBER m_searchText WRITE setSearchText NOTIFY searchTextChanged)
+    // the primary output (System Settings > Display): only its scene shows the search field and KRunner's results
+    Q_PROPERTY(QString mainScreen READ mainScreen NOTIFY mainScreenChanged)
+    // the main screen's scene lists KRunner's results: the arrows and Enter are for them, on whatever screen the keys arrive
+    Q_PROPERTY(bool searchResults MEMBER m_searchResults NOTIFY searchResultsChanged)
 
 public:
     OverviewEffect();
@@ -173,6 +177,7 @@ public:
     bool isClosing() const { return !m_open; }
     QVariantMap startRects() const { return m_startRects; }
     void setSearchText(const QString &text);
+    QString mainScreen() const;
     bool seatDrag() const { return m_seatDrag; }
     QVariantMap drag() const { return m_drag; }
 
@@ -295,6 +300,11 @@ Q_SIGNALS:
     void closingChanged();
     void startRectsChanged();
     void searchTextChanged();
+    void mainScreenChanged();
+    void searchResultsChanged();
+    // KWin gives the keys to the scene of the active screen; it hands those for the results to the main screen's scene
+    void searchMove(bool down);
+    void searchRun(int modifiers);
     void optionsChanged();
     // a window's frame or shadow changed: its tile's crop needs another look
     void windowLookChanged(const QString &windowId);
@@ -455,6 +465,7 @@ private:
 
     QString m_layout;
     QString m_searchText;
+    bool m_searchResults = false;
     QStringList m_events;
 
     bool m_open = false;

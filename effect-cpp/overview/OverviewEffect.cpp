@@ -7,6 +7,7 @@
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
 #include "window.h"
+#include "workspace.h"
 
 #include "core/output.h"
 #include "scene/workspacescene.h"
@@ -396,6 +397,7 @@ OverviewEffect::OverviewEffect()
     }
     connect(effects, &EffectsHandler::screenAdded, this, watchOutput);
 #endif
+    connect(workspace(), &Workspace::outputOrderChanged, this, &OverviewEffect::mainScreenChanged);
     m_clock.start();
     KiriDBus::registerObject(QStringLiteral("/KiriOverview"), this);
     setSource(QUrl(QStringLiteral("qrc:/kiri/overview/qml/Main.qml")));
@@ -897,6 +899,12 @@ void OverviewEffect::setDrag(const QVariantMap &drag)
 void OverviewEffect::setDropTarget(const QVariantMap &target)
 {
     m_dropTarget = target;
+}
+
+QString OverviewEffect::mainScreen() const
+{
+    const auto outputs = workspace()->outputOrder();
+    return outputs.isEmpty() ? QString() : outputs.first()->name();
 }
 
 void OverviewEffect::setSearchText(const QString &text)

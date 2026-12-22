@@ -2345,11 +2345,14 @@ FocusScope {
         return top;
     }
 
+    readonly property bool onMainScreen: effect.mainScreen === "" || effect.mainScreen === outName
     PlasmaExtras.SearchField {
         id: searchField
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: Kirigami.Units.largeSpacing * 2
+        // Only the main screen shows it. On the others it is moved out of view instead of hidden: the active screen gets the
+        // keys, and an invisible field would not take the typed text
+        anchors.topMargin: root.onMainScreen ? Kirigami.Units.largeSpacing * 2 : -2 * height
         width: Math.min(parent.width, 20 * Kirigami.Units.gridUnit)
         opacity: root.pc
         visible: opacity > 0
@@ -2357,6 +2360,40 @@ FocusScope {
         text: root.effect.searchText
         onTextChanged: root.effect.searchText = text
         z: 200
+    }
+
+    // what KRunner finds for the typed text: applications, files, settings, sums...
+    Loader {
+        id: searchResults
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: searchField.bottom
+        anchors.topMargin: Kirigami.Units.largeSpacing
+        width: Math.min(parent.width - 2 * Kirigami.Units.gridUnit, 36 * Kirigami.Units.gridUnit)
+        opacity: root.pc
+        visible: opacity > 0
+        z: 200
+        readonly property bool wanted: root.onMainScreen && root.effect.searchText.trim() !== ""
+        onItemChanged: {
+            if (root.onMainScreen) {
+                root.effect.searchResults = item !== null;
+            }
+        }
+        Connections {
+            target: root.effect
+            enabled: searchResults.item !== null
+            function onSearchMove(down) { searchResults.item.move(down); }
+            function onSearchRun(modifiers) { searchResults.item.run({ modifiers: modifiers }); }
+        }
+        onWantedChanged: {
+            if (wanted) {
+                setSource("SearchResults.qml", {
+                    effect: root.effect,
+                    maxHeight: Qt.binding(() => Math.max(0, root.height - searchResults.y - 2 * Kirigami.Units.gridUnit)),
+                });
+            } else {
+                source = "";
+            }
+        }
     }
 
     property real wheelY: 0
@@ -2434,6 +2471,13 @@ FocusScope {
             } else {
                 root.effect.requestClose();
             }
+            event.accepted = true;
+        } else if (root.effect.searchResults && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            // with a search typed, the arrows and Enter are for KRunner's results
+            root.effect.searchMove(event.key === Qt.Key_Down);
+            event.accepted = true;
+        } else if (root.effect.searchResults && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            root.effect.searchRun(event.modifiers & ~Qt.KeypadModifier);
             event.accepted = true;
         } else if (event.key === Qt.Key_Left && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
             root.effect.invokeKiriAction("focus-left");
