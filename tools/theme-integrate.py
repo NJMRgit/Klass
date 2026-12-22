@@ -905,17 +905,41 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
         "version": "1.0.0",
         "window": yapfast_window_layer(window),
     }
-    tmp = folder / "theme.json.klass-tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, folder / "theme.json")
+    text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    target = folder / "theme.json"
+    changed = True
+    try:
+        changed = target.read_text(encoding="utf-8") != text
+    except OSError:
+        pass
+    if changed:
+        tmp = folder / "theme.json.klass-tmp"
+        wait = time.time() + 1.0
+        while True:
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(text)
+                break
+            except OSError:
+                if time.time() >= wait:
+                    raise
+                time.sleep(0.05)
+        for attempt in range(20):
+            try:
+                os.replace(tmp, target)
+                break
+            except OSError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
     licence = folder / "LICENSE"
     if not licence.exists():
+        changed = True
         licence.write_text(
             "This theme is released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).\n",
             encoding="utf-8",
         )
+    return changed
 
 
 def read_yapfast_layout():
@@ -951,7 +975,7 @@ def yapfast_transform(layout, glass, active, state):
         customs.append(glass_theme)
     glass_theme["name"] = "Glass'd"
     glass_theme["folder"] = "themes/klass/glassd"
-    write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
+    packages_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
 
     opaque_id_saved = saved.get("opaque_id")
     opaque = next(
@@ -974,7 +998,8 @@ def yapfast_transform(layout, glass, active, state):
         customs[index] = opaque
     opaque["name"] = "Klass"
     opaque["folder"] = "themes/klass/klass"
-    write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
+    if write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0):
+        packages_changed = True
 
     if glass == "off":
         saved_state = state.setdefault("yapfast", {})
@@ -1013,7 +1038,7 @@ def yapfast_transform(layout, glass, active, state):
             if not see.get("follow_theme", False):
                 see["follow_theme"] = True
                 layout["see_through"] = see
-    return layout
+    return layout, packages_changed
 
 def yapfast_save_layout(layout):
     path = yapfast_layout_path()
@@ -1081,6 +1106,17 @@ def stop_yapfast(pids):
     deadline = time.time() + 4.0
     while time.time() < deadline and any(alive(pid) for pid in pids):
         time.sleep(0.1)
+    if any(alive(pid) for pid in pids):
+        # A wedged window can ignore SIGTERM; make sure an old, opaque instance
+        # does not survive and swallow the restored layout.
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except Exception:
+                pass
+        deadline = time.time() + 1.5
+        while time.time() < deadline and any(alive(pid) for pid in pids):
+            time.sleep(0.05)
     return info, not any(alive(pid) for pid in pids)
 
 
@@ -1102,27 +1138,33 @@ def start_yapfast(info):
 
 
 def apply_yapfast(glass, active, state, restart=True):
-    path = yapfast_layout_path()
     layout = read_yapfast_layout()
     if layout is None:
         return
     before = copy.deepcopy(layout)
-    after = yapfast_transform(layout, glass, active, state)
-    if after == before:
-        return
+    was_off = "yapfast" in state
+    after, packages_changed = yapfast_transform(layout, glass, active, state)
+    layout_changed = after != before
+    # A running Yapfast keeps its loaded theme until restarted. Restart when
+    # the layout changed, when a theme package gained its window layer, or when
+    # Glass returns from a saved opaque state (even if layout.json already
+    # matched, e.g. after an earlier restart failed).
+    need_restart = layout_changed or packages_changed or (glass == "on" and was_off)
     pids = yapfast_processes() if restart and os.environ.get("KLASS_NO_RESTART_YAPFAST") != "1" else []
-    if pids:
+    if pids and need_restart:
         info, stopped = stop_yapfast(pids)
         layout = read_yapfast_layout()
         if layout is not None:
-            after = yapfast_transform(layout, glass, active, state)
-            if after != layout:
+            before = layout
+            after, packages_changed = yapfast_transform(layout, glass, active, state)
+            layout_changed = after != before or packages_changed
+            if after != before:
                 yapfast_save_layout(after)
         else:
             yapfast_save_layout(after)
         if stopped:
             start_yapfast(info)
-    else:
+    elif layout_changed:
         yapfast_save_layout(after)
 
 
