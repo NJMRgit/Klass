@@ -871,9 +871,11 @@ def yapfast_slug(text):
 
 
 def yapfast_window_layer(amount):
+    # Yapfast only draws its per-pane glass rim/highlight/inset ("edges") for
+    # the frosted look; with "clear" the panes have no outline at all.
     return {
         "see_through": int(amount),
-        "look": "clear",
+        "look": "frosted",
         "frost": 40,
         "edges": True,
         "grain": True,
