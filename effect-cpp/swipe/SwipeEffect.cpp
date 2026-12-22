@@ -2,6 +2,7 @@
     Kiri touchpad swipe. License: GPL-3.0-or-later.
 */
 #include "SwipeEffect.h"
+#include "KiriPark.h"
 
 #include "input.h"
 #include "input_event.h"
@@ -54,6 +55,16 @@ static double paintedX(const EffectWindow *w)
 {
     const QVariant offset = w->data(ParkedOffsetRole);
     return w->frameGeometry().x() + (offset.isValid() ? offset.toPointF().x() : 0.0);
+}
+// The script moves a column it parks below the screens sideways too, to keep it below its own output (KiriPark.h). Where
+// the window is in the strip is what the view scrolls and what the layout moves; where it is painted from stays its frame.
+static double frameStripX(const EffectWindow *w)
+{
+    return w->frameGeometry().x() - KiriPark::parkShift(w->frameGeometry()).x();
+}
+static double stripX(const EffectWindow *w)
+{
+    return paintedX(w) - KiriPark::parkShift(w->frameGeometry()).x();
 }
 // the release has to arrive from the script within this, or the picture is dropped
 static constexpr double HeldTimeout = 0.5;
@@ -459,7 +470,7 @@ void SwipeEffect::checkRelayout()
     const double finalShift = m_sEnd - (m_springTo - m_springFrom);
     for (auto it = m_seen.begin(); it != m_seen.end(); ++it) {
         EffectWindow *w = it.key();
-        const double x = w->frameGeometry().x();
+        const double x = frameStripX(w);
         if (std::abs(x - it.value()) < 0.01) {
             continue;
         }
@@ -1643,7 +1654,7 @@ void SwipeEffect::lockVisual()
             const double offset = windowOffset(it.key());
             painted.insert(it.key(), offset);
             if (!found && scrolls(it.key()) && !m_ghosts.contains(it.key())) {
-                s0 = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(it.key()) : 0.0) - paintedX(it.key());
+                s0 = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(it.key()) : 0.0) - stripX(it.key());
                 found = true;
             }
         }
@@ -1654,7 +1665,7 @@ void SwipeEffect::lockVisual()
     m_seen.clear();
     m_ghosts.clear();
     for (EffectWindow *w : effects->stackingOrder()) {
-        m_g0.insert(w, paintedX(w));
+        m_g0.insert(w, stripX(w));
     }
     m_s0 = s0;
     m_x0Valid = false;
@@ -1780,7 +1791,8 @@ double SwipeEffect::parkLift(EffectWindow *w) const
         return 0.0;
     }
     const auto screens = effects->virtualScreenGeometry();
-    return w->frameGeometry().top() >= screens.y() + screens.height() ? m_park : 0.0;
+    // (and the rows the sideways move of a parked window put it further down by)
+    return w->frameGeometry().top() >= screens.y() + screens.height() ? m_park + KiriPark::parkShift(w->frameGeometry()).y() : 0.0;
 }
 
 bool SwipeEffect::command(const QString &json)
@@ -1859,7 +1871,7 @@ bool SwipeEffect::command(const QString &json)
         m_glide.clear();
         m_seen.clear();
         for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
-            m_seen.insert(it.key(), it.key()->frameGeometry().x());
+            m_seen.insert(it.key(), frameStripX(it.key()));
         }
         m_since = m_frameTime = nowSeconds();
         m_visual = Visual::Settle;

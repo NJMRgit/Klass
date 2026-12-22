@@ -73,7 +73,13 @@
                         }
                         const parked = frame.y >= unionBottom - 1;
                         const area = desktop.tilingArea;
-                        const visibleX = frame.x < rectRight(area) - 0.5 && rectRight(frame) > area.x + 0.5;
+                        // a parked window is moved sideways to stay below its own output: its place in the strip is what is out of view
+                        const placeX = (Workspace as MockWorkspace).placeInStrip(frame).x;
+                        const visibleX = placeX < rectRight(area) - 0.5 && placeX + frame.width > area.x + 0.5;
+                        const centre = frame.x + frame.width / 2;
+                        if (parked && (centre < rect.x || centre >= rectRight(rect))) {
+                            fail(`${client.caption} is parked below another output on ${key}: ${JSON.stringify([frame.x, frame.y, frame.width, frame.height])} out ${JSON.stringify([rect.x, rect.y, rect.width, rect.height])}`);
+                        }
                         if (parked === visibleX && !(parked && !visibleX)) {
                             // visible in x but parked, or not visible and not parked
                             if (parked) { fail(`${client.caption} is parked but in view on ${key}: ${JSON.stringify([frame.x, frame.y, frame.width, frame.height])} out ${JSON.stringify([rect.x, rect.y, rect.width, rect.height])}`); }

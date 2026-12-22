@@ -42,6 +42,7 @@ struct WindowState
     double speed = 1.0;       // the clock rate of the move and resize now running (the effect's, or the gestures' when a gesture caused them)
     bool gestureAnim = false; // the move or resize runs on the gestures' clock: the animations-off switch does not touch it
     double parkLift = 0; // a column sliding out of view into the parking place is painted this much higher until the slide ends
+    double parkShiftX = 0; // and this much further right: the script also parks it sideways, below its own output (KiriPark.h)
 
     // resize: the painted size goes from sizeFrom to the real size with spring(0 -> 1); the old contents are
     // cross-faded into the new ones with the same progress

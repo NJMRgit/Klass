@@ -344,6 +344,12 @@ KIRI_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget
         }
 
         for (LogicalOutput *screen : screens) {
+            // A desktop slides on its own output only (niri clips a workspace to its monitor). kiri_decorations' clip to
+            // the strip's output is off while this effect runs, so a column scrolling out during the slide (it goes to its
+            // parking place) was painted across the neighbouring monitor.
+            if (screen != m_screen) {
+                continue;
+            }
             QPoint drawTranslation = getDrawCoords(desktopTranslation, screen);
             data += drawTranslation;
 

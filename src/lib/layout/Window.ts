@@ -80,7 +80,9 @@ class Window {
             height = Math.min(height, maxHeight);
         }
         if (parked) {
-            y += this.column.grid.desktop.getParkOffset() ?? 0;
+            const [shiftX, shiftY] = this.column.grid.desktop.getParkShift(x, width);
+            x += shiftX;
+            y += shiftY;
         }
         this.client.place(x, y, width, height, this.column.grid.isUserResizing());
     }

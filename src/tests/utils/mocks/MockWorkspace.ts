@@ -67,6 +67,25 @@ class MockWorkspace {
         return this.outputRects.get(output.name) ?? screen;
     }
 
+    // Where a window with this corner is in its strip: the corner itself, or for a column that Kiri parked below the outputs
+    // the place it was moved away from (Desktop.getParkShift). Worked out the way the effects do it (parkShift in
+    // KiriPark.h), from the outputs alone; y only loses the rows, not the park offset of its output.
+    public placeInStrip(corner: { x: number, y: number }) {
+        const rects = Array.from(this.outputRects.values());
+        if (rects.length < 2) {
+            return { x: corner.x, y: corner.y };
+        }
+        const bottom = Math.max(...rects.map(r => rectBottom(r)));
+        const rowHeight = bottom - Math.min(...rects.map(r => r.y));
+        const unit = Math.min(...rects.map(r => r.width));
+        if (corner.y < bottom || rowHeight <= 0) {
+            return { x: corner.x, y: corner.y };
+        }
+        const row = Math.floor((corner.y - bottom + 0.5) / rowHeight);
+        const steps = row % 2 === 0 ? row / 2 : -(row + 1) / 2;
+        return { x: corner.x + steps * unit, y: corner.y - row * rowHeight };
+    }
+
     // KWin puts a window on the output that has the center of its frame, or the nearest one
     public outputAt(x: number, y: number): Output {
         let best = this.screens[0];

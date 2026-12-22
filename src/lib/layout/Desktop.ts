@@ -439,6 +439,8 @@ class Desktop {
     }
 
     private parkTop: number | null = null;
+    private parkUnit = 0;
+    private parkRow = 0;
 
     public getParkOffset() {
         // measured from the output's top, not the tiling area's: a full-screen or maximized window starts above the tiling
@@ -446,11 +448,31 @@ class Desktop {
         return this.parkTop === null ? null : this.parkTop - this.fullScreenArea.y;
     }
 
+    // How far a parked window of this width, whose place in the strip is x, is moved from that place. A parked window that
+    // kept its x would sit below a neighbouring output, and KWin and Plasma's task manager take a window that is on no
+    // screen for one of the nearest: the column showed up in the neighbour's task manager. So it is moved sideways by
+    // whole steps (the narrowest output's width) until its centre is below its own output. The effects have to paint it
+    // from its place in the strip, and a message could arrive after the geometry, so the number of steps is in the
+    // geometry itself: every step count has its own row below the screens (parkShift in the effects' KiriPark.h undoes it).
+    public getParkShift(x: number, width: number): [number, number] {
+        const park = this.getParkOffset();
+        if (park === null) {
+            return [0, 0];
+        }
+        const steps = this.parkUnit > 0 ? Math.floor((x + width / 2 - this.fullScreenArea.x) / this.parkUnit) : 0;
+        const row = steps >= 0 ? 2 * steps : -2 * steps - 1;
+        return [-steps * this.parkUnit, park + row * this.parkRow];
+    }
+
     private updateParking() {
-        const parkTop = this.getOutputCount() > 1 ?
-            rectBottom(Workspace.clientArea(ClientAreaOption.FullArea, this.getScreen(), this.kwinDesktop)) : null;
-        if (parkTop !== this.parkTop) {
+        const all = this.getOutputCount() > 1 ? Workspace.clientArea(ClientAreaOption.FullArea, this.getScreen(), this.kwinDesktop) : null;
+        const parkTop = all !== null ? rectBottom(all) : null;
+        const parkRow = all !== null ? Math.round(all.height) : 0;
+        const parkUnit = all !== null ? Math.round(Math.min(...Workspace.screens.map(screen => Desktop.getFullScreenArea(screen, this.kwinDesktop).width))) : 0;
+        if (parkTop !== this.parkTop || parkRow !== this.parkRow || parkUnit !== this.parkUnit) {
             this.parkTop = parkTop;
+            this.parkRow = parkRow;
+            this.parkUnit = parkUnit;
             this.dirty = true;
         }
     }

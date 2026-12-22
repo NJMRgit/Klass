@@ -705,7 +705,9 @@ function withoutKiriLog<T>(f: () => T): T {
                         previous = null;
                         continue;
                     }
-                    const frame = clients[0].getActualFrameGeometry();
+                    // a parked column is moved sideways to stay below its own output: its place in the strip counts
+                    const actual = clients[0].getActualFrameGeometry();
+                    const frame = { x: (Workspace as MockWorkspace).placeInStrip(actual).x, width: actual.width };
                     if (previous !== null && frame.x < previous.right - 2) {
                         fail(`on ${key} ${clients[0]} (x=${frame.x}) overlaps the column on its left (${previous.name} ends at ${previous.right})`);
                     }

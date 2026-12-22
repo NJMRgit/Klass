@@ -14,6 +14,11 @@
         return client;
     }
 
+    // where a client is in its strip: a parked one is moved sideways to stay below its own output (Desktop.getParkShift)
+    function stripX(client: MockKwinClient) {
+        return (Workspace as MockWorkspace).placeInStrip(client.getActualFrameGeometry()).x;
+    }
+
     function inside(client: MockKwinClient, rect: MockQmlRect, message: string) {
         const frame = client.getActualFrameGeometry();
         Assert.assert(frame.x >= rect.x && rectRight(frame) <= rectRight(rect), { message: message + ": " + JSON.stringify([frame.x, frame.width]) + " is not in " + JSON.stringify([rect.x, rect.width]) });
@@ -157,7 +162,7 @@
         const bottom = 600;
         for (const client of clients) {
             const frame = client.getActualFrameGeometry();
-            const visible = frame.x < 800 && rectRight(frame) > 0;
+            const visible = stripX(client) < 800 && stripX(client) + frame.width > 0;
             if (!visible) {
                 Assert.assert(frame.y >= bottom, { message: "a column out of the view is below all the outputs, not on the second one: " + JSON.stringify([frame.x, frame.y]) });
             } else {
@@ -180,7 +185,7 @@
         const clients = workspaceMock.createClientsWithWidths(500, 500, 500, 500);
         workspaceMock.activeWindow = clients[0];
         const parked = (client: MockKwinClient) => client.getActualFrameGeometry().y >= 600;
-        const outOfView = (client: MockKwinClient) => client.getActualFrameGeometry().x >= rectRight(tilingArea) || rectRight(client.getActualFrameGeometry()) <= tilingArea.x;
+        const outOfView = (client: MockKwinClient) => stripX(client) >= rectRight(tilingArea) || stripX(client) + client.getActualFrameGeometry().width <= tilingArea.x;
         const check = (message: string) => {
             for (const client of clients) {
                 Assert.equal(parked(client), outOfView(client), { message: message });
@@ -215,7 +220,53 @@
             const desktop = (world as any).desktopManager.getCurrentDesktop() as Desktop;
             const frame = special.getActualFrameGeometry();
             Assert.assert(frame.y >= 600, { message: "the parked column is below all the outputs: " + frame.y });
-            Assert.equal(frame.y - (desktop.getRawVisual().park ?? 0), inView, { message: "the lift puts it back where it was in view" });
+            // the swipe's lift is the park offset plus the rows the sideways move put it down by
+            Assert.equal((Workspace as MockWorkspace).placeInStrip(frame).y - (desktop.getRawVisual().park ?? 0), inView, { message: "the lift puts it back where it was in view" });
+        });
+    }
+
+    // A parked column that kept its x sat below the neighbouring output when its place in the strip was over it. KWin and
+    // Plasma's task manager take a window that is on no screen for one of the nearest output, so the column was listed in
+    // the neighbour's task manager ("show only tasks from the current screen") and missing from its own.
+    for (const side of ["left", "right"]) {
+        tests.register(`Multi-monitor: the parked columns of the ${side} output are below it, and their place in the strip can be told from the frame`, 5, () => {
+            const { qtMock, workspaceMock } = setup();
+            const widths = [500, 300, 700, 500, 400, 600, 500, 300, 500];
+            const own = side === "left" ? screen : right();
+            const clients = side === "left" ? workspaceMock.createClientsWithWidths(...widths) : widths.map(width => openOnRight(workspaceMock, width));
+            const neighbour = side === "left" ? openOnRight(workspaceMock) : workspaceMock.createClientsWithWidths(300)[0];
+            const check = (message: string) => {
+                let parkedCount = 0;
+                let previousRight: number | null = null;
+                for (const client of clients) {
+                    const frame = client.getActualFrameGeometry();
+                    const place = (Workspace as MockWorkspace).placeInStrip(frame);
+                    if (previousRight !== null) {
+                        Assert.equal(place.x, previousRight + 8, { message: message + ": the columns follow each other in the strip, also the parked ones" });
+                    }
+                    previousRight = place.x + frame.width;
+                    if (frame.y < 600) {
+                        Assert.equal(place.x, frame.x, { message: message + ": a column in view is where its frame is" });
+                        continue;
+                    }
+                    parkedCount++;
+                    const centre = frame.x + frame.width / 2;
+                    Assert.assert(centre >= own.x && centre < rectRight(own), { message: message + ": the centre of a parked column is below its own output: " + JSON.stringify([frame.x, frame.width]) });
+                    Assert.equal(client.output.name, side === "left" ? "DP-1" : "DP-2", { message: message + ": KWin puts a parked column on its own output" });
+                    // (out of the tiling area, which is the output without the outer gaps)
+                    Assert.assert(place.x >= rectRight(own) - 32 || place.x + frame.width <= own.x + 32, { message: message + ": its place in the strip is out of view: " + JSON.stringify([place.x, frame.width]) });
+                    Assert.assert(place.y >= 600 && place.y < 1200, { message: message + ": without the rows it is in the first row below the outputs: " + place.y });
+                }
+                return parkedCount;
+            };
+            workspaceMock.activeWindow = clients[0];
+            qtMock.fireShortcut("focus-start");
+            Assert.assert(check("at the start") >= 5, { message: "most columns are parked to the right of the view" });
+            qtMock.fireShortcut("focus-end");
+            Assert.assert(check("at the end") >= 5, { message: "most columns are parked to the left of the view" });
+            workspaceMock.activeWindow = clients[4];
+            Assert.assert(check("in the middle") >= 4, { message: "columns are parked on both sides of the view" });
+            inside(neighbour, side === "left" ? right() : screen, "the other output is not touched");
         });
     }
 
@@ -224,7 +275,7 @@
         const clients = workspaceMock.createClientsWithWidths(500, 500, 500, 500);
         workspaceMock.activeWindow = clients[0];
         const parked = (client: MockKwinClient) => client.getActualFrameGeometry().y >= 600;
-        const outOfView = (client: MockKwinClient) => client.getActualFrameGeometry().x >= rectRight(tilingArea) || rectRight(client.getActualFrameGeometry()) <= tilingArea.x;
+        const outOfView = (client: MockKwinClient) => stripX(client) >= rectRight(tilingArea) || stripX(client) + client.getActualFrameGeometry().width <= tilingArea.x;
         for (const shortcut of ["focus-start", "focus-end", "focus-start", "focus-end"]) {
             qtMock.fireShortcut(shortcut);
             Assert.assert(clients.some(outOfView), { message: "the scroll leaves some column out of the view" });
@@ -336,7 +387,9 @@
         }
         for (const client of clients) {
             const frame = client.getActualFrameGeometry();
-            Assert.assert(frame.y >= 0 && frame.y < 700 && frame.x > -800 && frame.x < 1600, { message: "every window is where an output is: " + JSON.stringify([frame.x, frame.y]) });
+            // (a parked one may be some rows down: Desktop.getParkShift)
+            const row = (Workspace as MockWorkspace).placeInStrip(frame).y;
+            Assert.assert(row >= 0 && row < 700 && frame.x > -800 && frame.x < 1600, { message: "every window is where an output is: " + JSON.stringify([frame.x, frame.y]) });
         }
     });
 

@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 #include <utility>
 #include "MotionEffect.h"
+#include "KiriPark.h"
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
@@ -533,7 +534,7 @@ QPointF Effect::moveOffset(const WindowState &s, double t) const
         return QPointF();
     }
     const double k = s.moveAnim.value((t - s.moveStart) * s.speed);
-    return s.moveFrom * k - QPointF(0, s.parkLift);
+    return s.moveFrom * k - QPointF(s.parkShiftX, s.parkLift);
 }
 
 QSizeF Effect::paintedSize(const WindowState &s, const KWin::RectF &frame, double t) const
@@ -648,11 +649,17 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     const bool lifted = s.moving && s.parkLift > 0;
     const bool parkMove = old.size() == frame.size() && (parked(frame) ? !parked(old) || lifted : parked(old));
     s.parkLift = 0;
+    s.parkShiftX = 0;
     if (parkMove) {
+        // the script also moves a parked window sideways (KiriPark.h): the slide goes to and comes from its place in the
+        // strip. A lifted one is painted there already (offset has the old move taken off).
         if (parked(frame)) {
+            s.parkShiftX = KiriPark::parkShift(frame).x();
+            newOffset.rx() += s.parkShiftX;
             s.parkLift = -newOffset.y();
             newOffset.setY(0);
         } else if (!lifted) {
+            newOffset.rx() -= KiriPark::parkShift(old).x();
             newOffset.setY(0);
         }
     }
@@ -674,6 +681,7 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     } else {
         s.moving = false;
         s.parkLift = 0;
+        s.parkShiftX = 0;
     }
 
     const double change = std::max(std::fabs(frame.width() - visualSize.width()), std::fabs(frame.height() - visualSize.height()));
