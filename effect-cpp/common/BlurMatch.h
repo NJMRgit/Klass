@@ -119,7 +119,7 @@ public:
         bool rimAdaptToRefraction = false;
         double rimAdaptMultiplier = 1.0;
     };
-    static Passes passes()
+    static Passes passes(bool decoration)
     {
         const QString effect = loadedEffect();
         const bool glass = effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
@@ -127,8 +127,9 @@ public:
         config->reparseConfiguration();
         const KConfigGroup group = config->group(configGroup(effect));
         // Klass tiles normally have no client content-blur region, so the normal view uses Glass's
-        // decoration blur settings for them. The overview must read the same values.
-        const int strength = std::clamp(group.readEntry(glass ? "DecorationBlurStrength" : "BlurStrength", glass ? 6 : 15), 1, 15);
+        // decoration blur settings for them; floating windows keep the content blur settings.
+        const char *strengthKey = (glass && decoration) ? "DecorationBlurStrength" : "BlurStrength";
+        const int strength = std::clamp(group.readEntry(strengthKey, glass ? 6 : 15), 1, 15);
         // {minOffset, maxOffset} per downsample iteration; the 15 strength steps are spread over them by their offset range
         static const float offsets[4][2] = {{1.0, 2.0}, {2.0, 3.0}, {2.0, 5.0}, {3.0, 8.0}};
         float offsetSum = 0;
@@ -156,7 +157,7 @@ public:
             const double finetune = std::clamp(group.readEntry("BlurFinetune", 3), 0, 10);
             result.radiusScale = 0.5 + finetune * 0.13;
             result.saturation = group.readEntry("Saturation", 1.0);
-            result.noise = std::max(0, group.readEntry("DecorationNoiseStrength", 0));
+            result.noise = std::max(0, group.readEntry(decoration ? "DecorationNoiseStrength" : "NoiseStrength", 0));
             result.brightness = group.readEntry("Brightness", 1.0);
             result.contrast = group.readEntry("Contrast", 1.0);
             result.oklabSaturation = group.readEntry("OklabSaturation", false);

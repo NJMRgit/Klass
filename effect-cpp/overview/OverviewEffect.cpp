@@ -511,12 +511,11 @@ void OverviewEffect::reconfigure(ReconfigureFlags)
     effects->addRepaintFull();
 }
 
-void OverviewEffect::refreshBlurPasses()
+static QVariantMap blurPassesMap(const BlurMatch::Passes &passes)
 {
-    const BlurMatch::Passes passes = BlurMatch::passes();
     const QColor tint = passes.tint;
     const double tintGray = tint.alpha() > 0 ? 0.299 * tint.redF() + 0.587 * tint.greenF() + 0.114 * tint.blueF() : 0.0;
-    QVariantMap next = {
+    return {
         {QStringLiteral("iterations"), passes.iterations},
         {QStringLiteral("offset"), passes.offset},
         {QStringLiteral("radiusScale"), passes.radiusScale},
@@ -538,10 +537,17 @@ void OverviewEffect::refreshBlurPasses()
         {QStringLiteral("edgeLighting"), passes.edgeLighting},
         {QStringLiteral("edgeSize"), passes.edgeSize},
         {QStringLiteral("refractionNormalPow"), passes.refractionNormalPow}};
-    if (m_blurPasses == next) {
+}
+
+void OverviewEffect::refreshBlurPasses()
+{
+    QVariantMap decoration = blurPassesMap(BlurMatch::passes(true));
+    QVariantMap content = blurPassesMap(BlurMatch::passes(false));
+    if (m_decorationBlurPasses == decoration && m_contentBlurPasses == content) {
         return;
     }
-    m_blurPasses = std::move(next);
+    m_decorationBlurPasses = std::move(decoration);
+    m_contentBlurPasses = std::move(content);
     m_blurRevision++;
     Q_EMIT blurChanged();
     if (isRunning()) {
@@ -2573,9 +2579,14 @@ QVariantMap OverviewEffect::screenColor(const QString &outputName) const
     return out;
 }
 
-QVariantMap OverviewEffect::blurPasses() const
+QVariantMap OverviewEffect::decorationBlurPasses() const
 {
-    return m_blurPasses;
+    return m_decorationBlurPasses;
+}
+
+QVariantMap OverviewEffect::contentBlurPasses() const
+{
+    return m_contentBlurPasses;
 }
 
 QString OverviewEffect::storeState(const QString &json)

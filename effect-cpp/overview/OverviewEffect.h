@@ -145,7 +145,10 @@ public:
     // (not full screen or maximized), outline: the rounded-corners effect draws an outline, shape: ShapeCorners applies}
     Q_INVOKABLE QVariantMap tileLook(const QString &windowId);
     // the passes of the blur effect's blur behind windows: {iterations, offset, saturation, noise} (see BlurMatch::passes)
-    Q_INVOKABLE QVariantMap blurPasses() const;
+    // Tiled windows are rendered with Glass's decoration blur settings, floating windows with content blur settings.
+    Q_INVOKABLE QVariantMap decorationBlurPasses() const;
+    Q_INVOKABLE QVariantMap contentBlurPasses() const;
+    Q_INVOKABLE QVariantMap blurPasses() const { return m_decorationBlurPasses; }
     // the color space conversion between the QML scene (sRGB, as KWin's ColorDescription::sRGB encodes it) and the
     // output's blending space, where KWin's effects (Glass, ShapeCorners) do their color math. The tiles convert to it
     // before applying the glass color matrix/tint and back afterwards, so HDR output looks like the real desktop.
@@ -428,7 +431,8 @@ private:
     };
     ShapeStyle m_shape;
     QVariantMap m_shapeActive, m_shapeInactive;
-    QVariantMap m_blurPasses;
+    QVariantMap m_decorationBlurPasses;
+    QVariantMap m_contentBlurPasses;
     int m_blurRevision = 0;
     int m_colorRevision = 0;
     bool m_targetSrgb = false;

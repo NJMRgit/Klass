@@ -204,7 +204,11 @@ FocusScope {
         property bool live: true
         property bool active: true
         property bool convertInput: false
-        readonly property var passes: { root.effect.blurRevision; return root.effect.blurPasses() }
+        property bool decorationBlur: false
+        readonly property var passes: {
+            root.effect.blurRevision;
+            return ob.decorationBlur ? root.effect.decorationBlurPasses() : root.effect.contentBlurPasses();
+        }
         readonly property int iterations: passes.iterations
         readonly property real passOffset: passes.offset * passes.radiusScale
         readonly property size size0: Qt.size(Math.max(1, Math.round(root.width * root.dpr)),
@@ -2567,6 +2571,7 @@ FocusScope {
                 live: root.blurLive
                 active: true
                 convertInput: true
+                decorationBlur: true
             }
         }
     }
@@ -2663,6 +2668,7 @@ FocusScope {
                 hideSource: true
                 live: root.blurLive
                 active: true
+                decorationBlur: !root.dragFloating
             }
         }
     }
