@@ -15,6 +15,19 @@ cmake --build build --target darkly6 -j "$(nproc)"
 install -Dm755 build/bin/darklyfork6.so "$HOME/.local/lib/qt6/plugins/styles/darklyfork6.so"
 install -Dm644 kstyle/darklyfork.themerc "$HOME/.local/share/kstyle/themes/darklyfork.themerc"
 install -Dm644 colors/glassd.colors "$HOME/.local/share/color-schemes/glassd.colors"
+install -Dm644 colors/glassd-opaque.colors "$HOME/.local/share/color-schemes/glassd-opaque.colors"
+if [ -d desktoptheme ]; then
+    theme_dir="$HOME/.local/share/plasma/desktoptheme/klass-opaque"
+    rm -rf "$theme_dir"
+    mkdir -p "$theme_dir"
+    cp -r desktoptheme/dialogs desktoptheme/widgets "$theme_dir/"
+    for variant in opaque solid translucent; do
+        [ -d "desktoptheme/$variant" ] && cp -r "desktoptheme/$variant" "$theme_dir/"
+    done
+    install -m 644 desktoptheme/plasmarc "$theme_dir/plasmarc"
+    version=$(cat VERSION 2>/dev/null || echo 1.0)
+    sed "s/@PROJECT_VERSION@/$version/g" desktoptheme/metadata.json.in > "$theme_dir/metadata.json"
+fi
 
 mkdir -p "$HOME/.config/environment.d" "$HOME/.config/plasma-workspace/env"
 cat > "$HOME/.config/environment.d/50-darkly-fork.conf" <<EOF

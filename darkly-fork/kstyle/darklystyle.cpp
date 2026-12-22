@@ -2552,6 +2552,32 @@ void Style::loadConfiguration()
     // load helper configuration
     _helper->loadConfig();
 
+    // Recompute whether translucent toolbars/panes are wanted. Changing the colour scheme to
+    // an opaque one (or setting the opacity sliders back to 100) must also clear the
+    // translucent attributes on windows that are already open, e.g. Dolphin.
+    if (_isKonsole) {
+        _isBarsOpaque = false;
+    } else {
+        _isBarsOpaque = StyleConfigData::toolBarOpacity() < 100 || StyleConfigData::menuBarOpacity() < 100
+            || StyleConfigData::tabBarOpacity() < 100 || StyleConfigData::dolphinSidebarOpacity() < 100;
+    }
+    if (!_translucentWidgets.isEmpty() && !_isKonsole) {
+        const auto translucent = _translucentWidgets;
+        for (QWidget *widget : translucent) {
+            if (!widget) {
+                _translucentWidgets.remove(widget);
+                continue;
+            }
+            if (_isOpaque || !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
+                _translucentWidgets.remove(widget);
+                _blurHelper->unregisterWidget(widget);
+                widget->setAttribute(Qt::WA_TranslucentBackground, false);
+                widget->setAttribute(Qt::WA_NoSystemBackground, false);
+                widget->update();
+            }
+        }
+    }
+
     // update blurhelper
     _blurHelper->setTranslucentTitlebar(_helper->titleBarColor(true).alphaF() < 1.0 ? true : false);
 

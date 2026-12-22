@@ -154,8 +154,13 @@ public:
     void load();
     void save();
     void apply();
+    void setGlassEnabledFromAppearance(bool enabled);
     void defaults();
     void writeGlobalShadowOptions();
+
+signals:
+    void modified();
+    void glassStateChanged(bool enabled);
 
 private:
     enum Field { Tint, OutlineActive, OutlineInactive, ShadowActive, ShadowInactive, Wallpaper, FfLogo, FfLogoColor, Rgb, FieldCount };

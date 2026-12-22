@@ -1,0 +1,934 @@
+#!/usr/bin/env python3
+"""Apply Klass's Glass/opaque integration to the desktop and common applications.
+
+Usage:
+    theme-integrate.py --glass on|off [--active R,G,B] [--inactive R,G,B]
+                       [--desktop-theme klass-opaque] [--no-restart-yapfast]
+    theme-integrate.py --restore-all
+
+When Glass is disabled the transparent Glass'd surfaces are replaced with the opaque
+theme-tinted scheme (done by tools/klass). This helper carries the same switch into the
+parts the KDE colour scheme does not cover:
+
+  * Plasma style: switches to the bundled opaque, colour-scheme-following desktop theme
+    (klass-opaque) and restores the previous style when Glass is enabled again.
+  * DarklyFork/Dolphin: sets the Darkly opacity sliders to 100 and adds Dolphin to
+    OpaqueApps, then asks running DarklyFork applications to reload their configuration.
+  * kitty: adds an overridden background_opacity/background block to kitty.conf and the
+    quick-access terminal configuration, and removes it again when Glass is enabled.
+  * Zen Browser: sets the transparency prefs to false in the profile(s) and keeps a
+    managed block in user.js so they survive a running browser writing prefs.js on exit.
+  * Yapfast: switches from the Glass'd custom theme to a derived opaque "Glass'd Opaque"
+    theme with see-through set to 0 (and back). If Yapfast is running it is restarted
+    when its layout changes so the theme takes effect.
+
+The original values are kept in $XDG_STATE_HOME/klass/integrations.json and restored by
+--glass on or --restore-all.
+"""
+import argparse
+import configparser
+import copy
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BEGIN_KITTY = "# BEGIN KLASS GLASS"
+END_KITTY = "# END KLASS GLASS"
+BEGIN_ZEN = "// BEGIN KLASS GLASS"
+END_ZEN = "// END KLASS GLASS"
+
+DARKLY_OPAQUE_KEYS = {
+    "MenuOpacity": "100",
+    "MenuBarOpacity": "100",
+    "ToolBarOpacity": "100",
+    "TabBarOpacity": "100",
+    "DolphinSidebarOpacity": "100",
+    "DolphinViewOpacity": "100",
+    "DolphinAltRowOpacity": "100",
+    "TransparentDolphinView": "false",
+}
+
+ZEN_TRANSPARENCY_PREFS = [
+    "browser.tabs.allow_transparent_browser",
+    "zen.widget.linux.transparency",
+    "mod.sameerasw.zen_transparent_sidebar_enabled",
+    "mod.sameerasw.zen_transparent_glance_enabled",
+    "theme.better_find_bar.transparent_background",
+]
+
+# Only used to create a Glass'd theme when the user does not have one yet.
+DEFAULT_GLASS_TEMPLATE = {
+    "see_through": {
+        "follow_theme": True,
+        "amount": 80,
+        "look": "clear",
+        "tint": 40,
+        "edges": True,
+        "grain": True,
+        "each_pane": True,
+        "backdrop": "acrylic",
+    },
+    "custom_themes": [
+        {
+            "id": "custom:1",
+            "name": "Glass'd",
+            "base": "yap",
+            "dark": True,
+            "colours": {
+                "accent": "#c0c0c0",
+                "accent-hover": "#d6d6d6",
+                "accent-soft": "#3a3b40",
+                "active": "#2f3037",
+                "avatar": "#6b7280",
+                "button-default": "#101114",
+                "button-default-hover": "#1a1b20",
+                "chat": "#1e1f24",
+                "danger": "#f0545e",
+                "danger-hover": "#f46f77",
+                "edge": "#000000",
+                "faint": "#6b6b6b",
+                "field": "#2a2b32",
+                "hover": "#2a2b31",
+                "line": "#3a3b42",
+                "link": "#64adf6",
+                "live": "#3ecf7e",
+                "loud": "#ff8c42",
+                "muted": "#9a9a9a",
+                "on-accent": "#4d4d4d",
+                "on-danger": "#ffffff",
+                "outline": "#2c2d34",
+                "outline-chat": "#2c2d34",
+                "outline-field": "#2c2d34",
+                "overlay": "#ffffff",
+                "panel": "#121316",
+                "rail": "#111215",
+                "raised": "#26272e",
+                "reply-spine": "#8a8a8a",
+                "row-hover": "#25262c",
+                "secondary": "#c6c6c6",
+                "shimmer": "#2e2f36",
+                "sidebar": "#17181c",
+                "stage": "#1e1f24",
+                "sunken": "#0e0f12",
+                "text": "#ffffff",
+                "tooltip": "#101010",
+            },
+        }
+    ],
+}
+
+
+def home():
+    return Path(os.path.expanduser("~"))
+
+
+def xdg_config():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or (home() / ".config"))
+
+
+def xdg_data():
+    return Path(os.environ.get("XDG_DATA_HOME") or (home() / ".local/share"))
+
+
+def xdg_state():
+    return Path(os.environ.get("XDG_STATE_HOME") or (home() / ".local/state"))
+
+
+def state_path():
+    return xdg_state() / "klass" / "integrations.json"
+
+
+def load_state():
+    try:
+        with open(state_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    path = state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def parse_rgb(text, fallback=(76, 91, 91)):
+    text = str(text or "").strip()
+    if not text:
+        return fallback
+    if text.startswith("#"):
+        h = text.lstrip("#")
+        if len(h) == 8:  # Klass tints are #AARRGGBB
+            h = h[2:]
+        if len(h) == 6:
+            try:
+                return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+            except Exception:
+                return fallback
+        return fallback
+    parts = [p.strip() for p in text.split(",")]
+    if len(parts) >= 3:
+        try:
+            return tuple(max(0, min(255, int(round(float(x))))) for x in parts[:3])
+        except Exception:
+            return fallback
+    return fallback
+
+
+def clamp_rgb(v):
+    return tuple(max(0, min(255, int(round(x)))) for x in list(v)[:3])
+
+
+def mix(a, b, amount):
+    amount = max(0.0, min(1.0, amount))
+    return clamp_rgb(a[i] * (1.0 - amount) + b[i] * amount for i in range(3))
+
+
+def rgb_hex(c):
+    r, g, b = clamp_rgb(c)
+    return "#%02x%02x%02x" % (r, g, b)
+
+
+def parse_hex(text):
+    if not isinstance(text, str):
+        return None
+    h = text.strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) != 6:
+        return None
+    try:
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    except Exception:
+        return None
+
+
+def luminance(c):
+    return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255.0
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().splitlines(keepends=True)
+    except FileNotFoundError:
+        return []
+
+
+def write_if_changed(path, lines, original_exists=True):
+    text = "".join(lines)
+    old = None
+    if path.exists():
+        try:
+            old = path.read_text(encoding="utf-8")
+        except Exception:
+            old = None
+    if old == text:
+        return False
+    if not original_exists and not lines:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".klass-tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return True
+
+
+# ---- simple key=value ini editor (keeps the rest of the file intact) ------------------------------
+
+
+def ini_group_bounds(lines, group):
+    start = None
+    current = None
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*\[(.+?)\]\s*$", line)
+        if m:
+            if current == group and start is not None:
+                return start, i
+            current = m.group(1)
+            if current == group:
+                start = i
+    if start is not None:
+        return start, len(lines)
+    return None, None
+
+
+def ini_get(path, group, key):
+    lines = read_lines(path)
+    start, end = ini_group_bounds(lines, group)
+    if start is None:
+        return None
+    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=(.*)$")
+    for line in lines[start + 1 : end]:
+        m = pat.match(line.rstrip("\r\n"))
+        if m:
+            return m.group(1)
+    return None
+
+
+def ini_set(path, group, key, value):
+    lines = read_lines(path)
+    start, end = ini_group_bounds(lines, group)
+    if start is None:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        if lines and lines[-1].strip():
+            lines.append("\n")
+        lines.append("[%s]\n" % group)
+        lines.append("%s=%s\n" % (key, value))
+        return write_if_changed(path, lines)
+    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
+    found = None
+    for i in range(start + 1, end):
+        if pat.match(lines[i]):
+            if found is None:
+                found = i
+            else:
+                lines[i] = "\n" if i == len(lines) - 1 else ""
+    if found is None:
+        insert_at = end
+        while insert_at > start + 1 and not lines[insert_at - 1].strip():
+            insert_at -= 1
+        lines.insert(insert_at, "%s=%s\n" % (key, value))
+    else:
+        lines[found] = "%s=%s\n" % (key, value)
+    return write_if_changed(path, lines)
+
+
+def ini_delete(path, group, key):
+    lines = read_lines(path)
+    start, end = ini_group_bounds(lines, group)
+    if start is None:
+        return False
+    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
+    new_lines = [line for i, line in enumerate(lines) if not (start < i < end and pat.match(line))]
+    if len(new_lines) == len(lines):
+        return False
+    return write_if_changed(path, new_lines)
+
+
+# ---- DarklyFork / Dolphin ------------------------------------------------------------------------
+
+
+def notify_darkly():
+    try:
+        subprocess.run(
+            ["dbus-send", "--session", "--type=signal", "/DarklyStyle", "org.kde.Darkly.Style.reparseConfiguration"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+    except Exception:
+        pass
+
+
+def apply_darkly(glass, state):
+    cfg = xdg_config() / "darklyrc"
+    changed = False
+    if glass == "off":
+        saved = state.setdefault("darklyrc", {})
+        if "values" not in saved:
+            saved["values"] = {
+                key: ini_get(cfg, "Style", key) for key in list(DARKLY_OPAQUE_KEYS) + ["OpaqueApps"]
+            }
+            saved["had_file"] = cfg.exists()
+        for key, value in DARKLY_OPAQUE_KEYS.items():
+            changed |= ini_set(cfg, "Style", key, value)
+        opaque = ini_get(cfg, "Style", "OpaqueApps") or ""
+        apps = [a.strip() for a in opaque.split(",") if a.strip()]
+        if "dolphin" not in [a.lower() for a in apps]:
+            apps.append("dolphin")
+            changed |= ini_set(cfg, "Style", "OpaqueApps", ",".join(apps))
+        if changed:
+            notify_darkly()
+    else:
+        saved = state.get("darklyrc")
+        if saved and "values" in saved:
+            for key, value in saved["values"].items():
+                if value is None:
+                    changed |= ini_delete(cfg, "Style", key)
+                else:
+                    changed |= ini_set(cfg, "Style", key, value)
+            state.pop("darklyrc", None)
+            if changed:
+                notify_darkly()
+            if not saved.get("had_file", True):
+                try:
+                    if cfg.exists() and not any(l.strip() and not l.strip().startswith("[") and l.strip() != "[Style]" for l in read_lines(cfg)):
+                        cfg.unlink()
+                except Exception:
+                    pass
+
+
+# ---- kitty ---------------------------------------------------------------------------------------
+
+
+def set_managed_block(path, body_lines, begin, end):
+    existing_exists = path.exists()
+    text = "".join(read_lines(path))
+    pattern = re.compile(
+        r"(?ms)^" + re.escape(begin) + r"[^\n]*\n.*?^" + re.escape(end) + r"[^\n]*(?:\n|\Z)"
+    )
+    stripped = pattern.sub("", text)
+    if body_lines is None:
+        new_text = stripped
+    else:
+        if stripped and not stripped.endswith("\n"):
+            stripped += "\n"
+        if stripped and not stripped.endswith("\n\n"):
+            stripped += "\n"
+        new_text = stripped + begin + "\n" + "\n".join(body_lines) + "\n" + end + "\n"
+    if new_text == text:
+        return False
+    if not existing_exists and body_lines is None:
+        return False
+    if body_lines is None and not new_text.strip():
+        try:
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return True
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".klass-tmp")
+    tmp.write_text(new_text, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
+def kitty_background(active):
+    base = (10, 11, 12)
+    return rgb_hex(mix(base, active, 0.18))
+
+
+def apply_kitty(glass, active, state):
+    cfgdir = xdg_config() / "kitty"
+    main_conf = cfgdir / "kitty.conf"
+    quick_conf = cfgdir / "quick-access-terminal.conf"
+    bg = kitty_background(active)
+    if glass == "off":
+        if main_conf.exists():
+            set_managed_block(
+                main_conf,
+                ["background_opacity 1.0", "background %s" % bg, "background_blur 0"],
+                BEGIN_KITTY,
+                END_KITTY,
+            )
+        if quick_conf.exists():
+            set_managed_block(
+                quick_conf,
+                ["background_opacity 1.0", "background %s" % bg, "background_blur 0"],
+                BEGIN_KITTY,
+                END_KITTY,
+            )
+    else:
+        if main_conf.exists():
+            set_managed_block(main_conf, None, BEGIN_KITTY, END_KITTY)
+        if quick_conf.exists():
+            set_managed_block(quick_conf, None, BEGIN_KITTY, END_KITTY)
+
+
+# ---- Zen Browser ---------------------------------------------------------------------------------
+
+
+def zen_profile_dirs():
+    base = xdg_config() / "zen"
+    found = []
+    ini = base / "profiles.ini"
+    if ini.exists():
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(ini, encoding="utf-8")
+            for section in parser.sections():
+                if not section.lower().startswith("profile"):
+                    continue
+                path = parser.get(section, "Path", fallback="").strip()
+                if not path:
+                    continue
+                is_relative = parser.get(section, "IsRelative", fallback="1").strip() != "0"
+                profile = base / path if is_relative else Path(path)
+                if (profile / "prefs.js").exists() and profile not in found:
+                    found.append(profile)
+        except Exception:
+            pass
+    if base.exists():
+        for profile in base.glob("*/prefs.js"):
+            p = profile.parent
+            if p not in found:
+                found.append(p)
+    return found
+
+
+def zen_pref_regex(key):
+    return re.compile(r'^\s*user_pref\("' + re.escape(key) + r'",\s*(.*)\);\s*$')
+
+
+def zen_pref_expr(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return json.dumps(value)
+
+
+def zen_read_original(path, key):
+    lines = read_lines(path)
+    pat = zen_pref_regex(key)
+    for idx, line in enumerate(lines):
+        if pat.match(line.rstrip("\r\n")):
+            return {"present": True, "line": line.rstrip("\r\n"), "value": pat.match(line.rstrip("\r\n")).group(1)}
+    return {"present": False, "line": None, "value": "false"}
+
+
+def zen_set_pref_lines(lines, key, expr):
+    pat = zen_pref_regex(key)
+    new_line = 'user_pref("%s", %s);\n' % (key, expr)
+    found = False
+    for i, line in enumerate(lines):
+        if pat.match(line.rstrip("\r\n")):
+            lines[i] = new_line
+            found = True
+            break
+    if not found:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append(new_line)
+    return lines
+
+
+def zen_restore_pref_lines(lines, key, meta):
+    pat = zen_pref_regex(key)
+    if meta.get("present"):
+        original = meta.get("line") or ('user_pref("%s", %s);' % (key, meta.get("value", "false")))
+        if not original.endswith("\n"):
+            original += "\n"
+        found = False
+        for i, line in enumerate(lines):
+            if pat.match(line.rstrip("\r\n")):
+                lines[i] = original
+                found = True
+                break
+        if not found:
+            lines.append(original)
+    else:
+        lines = [line for line in lines if not pat.match(line.rstrip("\r\n"))]
+    return lines
+
+
+def apply_zen(glass, state):
+    profiles = zen_profile_dirs()
+    if not profiles:
+        return
+    saved = state.get("zen", {}).get("prefs")
+    if glass == "off" and saved is None:
+        saved = {}
+        state["zen"] = {"prefs": saved}
+    if glass == "off":
+        for profile in profiles:
+            keypath = str(profile)
+            orig = saved.setdefault(keypath, {})
+            prefs = profile / "prefs.js"
+            lines = read_lines(prefs)
+            for key in ZEN_TRANSPARENCY_PREFS:
+                if key not in orig:
+                    orig[key] = zen_read_original(prefs, key)
+                lines = zen_set_pref_lines(lines, key, "false")
+            write_if_changed(prefs, lines)
+            desired = "false"
+            user_lines = ['user_pref("%s", %s);' % (key, desired) for key in ZEN_TRANSPARENCY_PREFS]
+            set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
+    else:
+        saved = (state.get("zen") or {}).get("prefs")
+        for profile in profiles:
+            prefs = profile / "prefs.js"
+            keypath = str(profile)
+            orig = (saved or {}).get(keypath)
+            if orig:
+                lines = read_lines(prefs)
+                user_lines = []
+                for key in ZEN_TRANSPARENCY_PREFS:
+                    meta = orig.get(key) or {"present": False}
+                    lines = zen_restore_pref_lines(lines, key, meta)
+                    if meta.get("present"):
+                        user_lines.append('user_pref("%s", %s);' % (key, meta.get("value", "false")))
+                write_if_changed(prefs, lines)
+                if user_lines:
+                    set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
+                else:
+                    set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
+            else:
+                set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
+        state.pop("zen", None)
+
+
+# ---- Yapfast -------------------------------------------------------------------------------------
+
+
+def load_glass_template():
+    for candidate in (Path(__file__).with_name("glass-yapfast-theme.json"), xdg_data() / "klass" / "glass-yapfast-theme.json"):
+        try:
+            with open(candidate, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("custom_themes"):
+                return data
+        except Exception:
+            pass
+    return DEFAULT_GLASS_TEMPLATE
+
+
+def allocate_custom_id(customs):
+    used = {t.get("id") for t in customs}
+    n = 1
+    while "custom:%d" % n in used:
+        n += 1
+    return "custom:%d" % n
+
+
+def make_opaque_yapfast_theme(glass_theme, active, theme_id):
+    theme = copy.deepcopy(glass_theme)
+    theme["id"] = theme_id
+    theme["name"] = "Glass'd Opaque"
+    colours = dict(theme.get("colours") or {})
+    amounts = {
+        "panel": 0.18,
+        "rail": 0.16,
+        "sidebar": 0.17,
+        "chat": 0.19,
+        "stage": 0.19,
+        "sunken": 0.14,
+        "button-default": 0.20,
+        "button-default-hover": 0.25,
+        "active": 0.24,
+        "field": 0.22,
+        "hover": 0.28,
+        "row-hover": 0.27,
+        "accent-soft": 0.32,
+        "raised": 0.25,
+        "line": 0.32,
+        "outline": 0.32,
+        "outline-chat": 0.32,
+        "outline-field": 0.32,
+        "tooltip": 0.12,
+    }
+    for key, amount in amounts.items():
+        base = parse_hex(colours.get(key))
+        if base is not None:
+            colours[key] = rgb_hex(mix(base, active, amount))
+    accent = mix(active, (255, 255, 255), 0.55)
+    colours["accent"] = rgb_hex(accent)
+    colours["accent-hover"] = rgb_hex(mix(active, (255, 255, 255), 0.72))
+    colours["on-accent"] = "#111111" if luminance(accent) > 0.55 else "#ffffff"
+    theme["colours"] = colours
+    return theme
+
+
+def yapfast_layout_path():
+    return xdg_data() / "yapfast" / "layout.json"
+
+
+def read_yapfast_layout():
+    path = yapfast_layout_path()
+    if not path.exists():
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def yapfast_transform(layout, glass, active, state):
+    layout = copy.deepcopy(layout)
+    if glass == "off":
+        customs = layout.setdefault("custom_themes", [])
+        if not isinstance(customs, list):
+            customs = []
+            layout["custom_themes"] = customs
+        glass_theme = next((t for t in customs if isinstance(t, dict) and t.get("name") == "Glass'd"), None)
+        if glass_theme is None:
+            template = load_glass_template()
+            tmpl_glass = copy.deepcopy(template["custom_themes"][0])
+            tmpl_glass["id"] = allocate_custom_id(customs)
+            customs.append(tmpl_glass)
+            glass_theme = tmpl_glass
+        saved = state.setdefault("yapfast", {})
+        if "theme" not in saved:
+            saved["theme"] = layout.get("theme")
+            saved["see_through"] = copy.deepcopy(layout.get("see_through") or {})
+            template = load_glass_template()
+            if "see_through" not in layout:
+                saved["see_through"] = copy.deepcopy(template.get("see_through") or {})
+        opaque = next((t for t in customs if isinstance(t, dict) and t.get("name") == "Glass'd Opaque"), None)
+        if opaque is None:
+            opaque_id = allocate_custom_id(customs)
+            customs.append(make_opaque_yapfast_theme(glass_theme, active, opaque_id))
+            opaque = customs[-1]
+        else:
+            opaque_id = opaque.get("id") or allocate_custom_id(customs)
+            new_opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id)
+            customs[customs.index(opaque)] = new_opaque
+        saved["opaque_id"] = opaque_id
+        layout["theme"] = opaque_id
+        see = copy.deepcopy(layout.get("see_through") or {})
+        see["follow_theme"] = False
+        see["amount"] = 0
+        layout["see_through"] = see
+    else:
+        saved = state.get("yapfast")
+        if saved:
+            opaque_id = saved.get("opaque_id")
+            if layout.get("theme") == opaque_id:
+                if saved.get("theme") is None:
+                    layout.pop("theme", None)
+                else:
+                    layout["theme"] = saved.get("theme")
+            saved_see = saved.get("see_through") or {}
+            see = copy.deepcopy(layout.get("see_through") or {})
+            for key in ("amount", "follow_theme"):
+                if key in saved_see:
+                    see[key] = saved_see[key]
+            if see or "see_through" in layout:
+                layout["see_through"] = see
+            state.pop("yapfast", None)
+    return layout
+
+
+def yapfast_save_layout(layout):
+    path = yapfast_layout_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".klass-tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(layout, f, separators=(",", ":"), ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def yapfast_processes():
+    pids = []
+    proc = Path("/proc")
+    if not proc.exists():
+        return pids
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text().strip()
+        except Exception:
+            continue
+        if comm == "yapfast":
+            pids.append(int(entry.name))
+    return pids
+
+
+def capture_yapfast(pids):
+    for pid in pids:
+        try:
+            raw = Path("/proc/%d/cmdline" % pid).read_bytes()
+            argv = [a.decode("utf-8", "surrogateescape") for a in raw.split(b"\0") if a]
+            if not argv:
+                continue
+            cwd = os.readlink("/proc/%d/cwd" % pid)
+            env_raw = Path("/proc/%d/environ" % pid).read_bytes()
+            env = {}
+            for item in env_raw.split(b"\0"):
+                if b"=" in item:
+                    k, v = item.split(b"=", 1)
+                    env[k.decode("utf-8", "surrogateescape")] = v.decode("utf-8", "surrogateescape")
+            return {"argv": argv, "cwd": cwd, "env": env}
+        except Exception:
+            continue
+    return None
+
+
+def alive(pid):
+    try:
+        status = Path("/proc/%d/status" % pid).read_text()
+        if re.search(r"^State:\s*Z", status, re.M):
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def stop_yapfast(pids):
+    info = capture_yapfast(pids)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+    deadline = time.time() + 4.0
+    while time.time() < deadline and any(alive(pid) for pid in pids):
+        time.sleep(0.1)
+    return info, not any(alive(pid) for pid in pids)
+
+
+def start_yapfast(info):
+    if not info:
+        return
+    try:
+        subprocess.Popen(
+            info["argv"],
+            cwd=info.get("cwd") or None,
+            env=info.get("env") or None,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except Exception:
+        pass
+
+
+def apply_yapfast(glass, active, state, restart=True):
+    path = yapfast_layout_path()
+    layout = read_yapfast_layout()
+    if layout is None:
+        return
+    before = copy.deepcopy(layout)
+    after = yapfast_transform(layout, glass, active, state)
+    if after == before:
+        return
+    pids = yapfast_processes() if restart and os.environ.get("KLASS_NO_RESTART_YAPFAST") != "1" else []
+    if pids:
+        info, stopped = stop_yapfast(pids)
+        layout = read_yapfast_layout()
+        if layout is not None:
+            after = yapfast_transform(layout, glass, active, state)
+            if after != layout:
+                yapfast_save_layout(after)
+        else:
+            yapfast_save_layout(after)
+        if stopped:
+            start_yapfast(info)
+    else:
+        yapfast_save_layout(after)
+
+
+# ---- Plasma style --------------------------------------------------------------------------------
+
+
+def plasma_current_theme():
+    name = ini_get(xdg_config() / "plasmarc", "Theme", "name")
+    if name:
+        return name.strip()
+    try:
+        out = subprocess.check_output(
+            ["kreadconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        ).strip()
+        return out
+    except Exception:
+        return ""
+
+
+def plasma_apply_theme(name):
+    if not name:
+        return
+    try:
+        result = subprocess.run(
+            ["plasma-apply-desktoptheme", name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+        if result.returncode == 0:
+            return
+    except Exception:
+        pass
+    for args in (
+        ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", name],
+        ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", name, "--notify"],
+    ):
+        try:
+            subprocess.run(args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            return
+        except Exception:
+            continue
+
+
+def apply_plasma_style(glass, desired, state):
+    if not desired:
+        return
+    current = plasma_current_theme()
+    if glass == "off":
+        if current and current != desired and current != "klass-opaque":
+            state["plasma"] = {"theme": current}
+        # If the opaque theme is not installed, leave the user's style alone.
+        installed = xdg_data() / "plasma" / "desktoptheme" / desired
+        if not installed.is_dir():
+            installed = Path("/usr/share/plasma/desktoptheme") / desired
+        if not installed.is_dir():
+            return
+        if current != desired:
+            plasma_apply_theme(desired)
+    else:
+        saved = state.get("plasma")
+        if saved and saved.get("theme"):
+            if current in (desired, "klass-opaque", ""):
+                plasma_apply_theme(saved["theme"])
+            state.pop("plasma", None)
+
+
+# ---- entry point ---------------------------------------------------------------------------------
+
+
+def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast):
+    state = load_state()
+    apply_darkly(glass, state)
+    apply_kitty(glass, active, state)
+    apply_zen(glass, state)
+    apply_yapfast(glass, active, state, restart=restart_yapfast)
+    apply_plasma_style(glass, desktop_theme, state)
+    save_state(state)
+
+
+def restore_all():
+    state = load_state()
+    apply_darkly("on", state)
+    apply_kitty("on", (0, 0, 0), state)
+    apply_zen("on", state)
+    apply_yapfast("on", (0, 0, 0), state, restart=False)
+    apply_plasma_style("on", "klass-opaque", state)
+    save_state(state)
+    try:
+        state_path().unlink(missing_ok=True)
+        state_path().parent.rmdir()
+    except Exception:
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--glass", choices=["on", "off"])
+    parser.add_argument("--active", default="")
+    parser.add_argument("--inactive", default="")
+    parser.add_argument("--desktop-theme", default="klass-opaque")
+    parser.add_argument("--no-restart-yapfast", action="store_true")
+    parser.add_argument("--restore-all", action="store_true")
+    args = parser.parse_args()
+    if args.restore_all:
+        restore_all()
+        return 0
+    if not args.glass:
+        parser.error("--glass on|off or --restore-all is required")
+    active = parse_rgb(args.active)
+    inactive = parse_rgb(args.inactive, active)
+    apply_glass(args.glass, active, inactive, args.desktop_theme, not args.no_restart_yapfast)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

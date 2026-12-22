@@ -1287,7 +1287,7 @@ ThemePanel::ThemePanel(QObject *parent)
             return;
         }
         storeCurrentFields();
-        m_dirty = true;
+        markDirty();
         updatePreview();
         updateModePreviews();
     };
@@ -1307,9 +1307,18 @@ ThemePanel::ThemePanel(QObject *parent)
         connect(button, &QPushButton::clicked, this, [this, edit, tint] { pickColorFor(edit, tint); });
         refreshIcon();
     }
-    connect(m_glassToggle, &QCheckBox::toggled, this, [this, edited](bool) {
+    connect(m_glassToggle, &QCheckBox::toggled, this, [this, edited](bool checked) {
         if (!m_loadingFields) {
             edited();
+            if (m_advancedGlass) {
+                m_advancedGlass->setEnabledState(checked);
+            }
+            emit glassStateChanged(checked);
+            // Glass changes the window scheme and the style of other applications, so switch
+            // them at once instead of waiting for Apply (which also becomes available now).
+            if (m_process && m_process->state() == QProcess::NotRunning) {
+                apply();
+            }
         }
         updateFieldEnabled();
     });
@@ -1398,7 +1407,7 @@ ThemePanel::ThemePanel(QObject *parent)
         if (!path.isEmpty()) {
             m_fields[Wallpaper]->setText(path);
             storeCurrentFields();
-            m_dirty = true;
+            markDirty();
             updateModePreviews();
             updatePreview();
         }
@@ -1416,7 +1425,7 @@ ThemePanel::ThemePanel(QObject *parent)
         const double lon = m_locationResults->itemData(index, Qt::UserRole + 1).toDouble();
         m_latitude->setValue(std::clamp(lat, -90.0, 90.0));
         m_longitude->setValue(std::clamp(lon, -180.0, 180.0));
-        m_dirty = true;
+        markDirty();
         refreshEffectiveTimes();
         m_locationStatus->setText(tr("Location set: %1").arg(m_locationResults->itemText(index)));
         m_locationStatus->setVisible(true);
@@ -1426,13 +1435,13 @@ ThemePanel::ThemePanel(QObject *parent)
     connect(m_locationResults, QOverload<int>::of(&QComboBox::currentIndexChanged), this, applyLocationResult);
     connect(m_latitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this] {
         if (!m_loadingFields) {
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
         }
     });
     connect(m_longitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this] {
         if (!m_loadingFields) {
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
         }
     });
@@ -1455,7 +1464,7 @@ ThemePanel::ThemePanel(QObject *parent)
         entry.anchor = QStringLiteral("time");
         entry.time = QTime(12, 0);
         m_schedule.append(entry);
-        m_dirty = true;
+        markDirty();
         rebuildScheduleRows();
         refreshEffectiveTimes();
     });
@@ -1938,6 +1947,29 @@ void ThemePanel::updateModePreviews()
 void ThemePanel::markDirty()
 {
     m_dirty = true;
+    emit modified();
+}
+
+void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
+{
+    if (m_loadingFields) {
+        return;
+    }
+    if (m_glassToggle) {
+        const QSignalBlocker block(m_glassToggle);
+        m_glassToggle->setChecked(enabled);
+    }
+    if (m_advancedGlass) {
+        m_advancedGlass->setEnabledState(enabled);
+    }
+    storeCurrentFields();
+    markDirty();
+    updateFieldEnabled();
+    updatePreview();
+    updateModePreviews();
+    if (m_process && m_process->state() == QProcess::NotRunning) {
+        apply();
+    }
 }
 
 void ThemePanel::load()
@@ -2102,6 +2134,7 @@ void ThemePanel::save()
         m_glassToggle->setChecked(m_advancedGlass->isEnabled());
         m_glassToggle->blockSignals(false);
         updateFieldEnabled();
+        emit glassStateChanged(m_glassToggle->isChecked());
     }
     if (m_advancedRounded && m_advancedRounded->isDirty() && m_outlineToggle) {
         m_outlineToggle->blockSignals(true);
@@ -2165,7 +2198,7 @@ void ThemePanel::defaults()
         m_shadowUnderTiled->blockSignals(false);
     }
     m_shadowGlobalsDirty = true;
-    m_dirty = true;
+    markDirty();
 }
 
 void ThemePanel::writeGlobalShadowOptions()
@@ -2196,7 +2229,7 @@ void ThemePanel::applyGeneratedColors(const QColor &accent)
     m_fields[ShadowInactive]->setText(SharedTheme::rgbList(c.shadowInactive));
     m_loadingFields = false;
     storeCurrentFields();
-    m_dirty = true;
+    markDirty();
     updatePreview();
     updateModePreviews();
 }
@@ -2353,7 +2386,7 @@ void ThemePanel::pickColorFor(QLineEdit *target, bool tint)
         target->setText(QStringLiteral("%1,%2,%3").arg(chosen.red()).arg(chosen.green()).arg(chosen.blue()));
     }
     storeCurrentFields();
-    m_dirty = true;
+    markDirty();
     updatePreview();
     updateModePreviews();
 }
@@ -2833,6 +2866,7 @@ void ThemePanel::applyKlassShadowForMode(const QString &mode)
 
     const bool glassEnabled = plugins.readEntry(QStringLiteral("glassfixEnabled"), false);
     const bool roundedEnabled = plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true);
+    emit glassStateChanged(glassEnabled);
     ReconfigureEffects::syncExternal(glassEnabled, roundedEnabled);
 }
 
@@ -2902,7 +2936,7 @@ void ThemePanel::searchLocation()
             const double lon = m_locationResults->itemData(0, Qt::UserRole + 1).toDouble();
             m_latitude->setValue(std::clamp(lat, -90.0, 90.0));
             m_longitude->setValue(std::clamp(lon, -180.0, 180.0));
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
             m_locationResults->setCurrentIndex(0);
             m_locationStatus->setText(tr("Location set: %1").arg(m_locationResults->itemText(0)));
@@ -3061,7 +3095,7 @@ void ThemePanel::rebuildScheduleRows()
                 return;
             }
             m_schedule[i].mode = m_schedule[i].modeBox->currentData().toString().toUpper();
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
         });
         connect(anchorBox, &QComboBox::currentIndexChanged, this, [this, i](int) {
@@ -3072,7 +3106,7 @@ void ThemePanel::rebuildScheduleRows()
             if (m_schedule[i].timeEdit) {
                 m_schedule[i].timeEdit->setEnabled(m_schedule[i].anchor == QLatin1String("time"));
             }
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
         });
         connect(timeEdit, &QTimeEdit::timeChanged, this, [this, i](const QTime &time) {
@@ -3080,7 +3114,7 @@ void ThemePanel::rebuildScheduleRows()
                 return;
             }
             m_schedule[i].time = time;
-            m_dirty = true;
+            markDirty();
             refreshEffectiveTimes();
         });
         connect(remove, &QToolButton::clicked, this, [this, i] {
@@ -3088,7 +3122,7 @@ void ThemePanel::rebuildScheduleRows()
                 return;
             }
             m_schedule.removeAt(i);
-            m_dirty = true;
+            markDirty();
             rebuildScheduleRows();
             refreshEffectiveTimes();
         });

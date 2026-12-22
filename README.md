@@ -23,7 +23,9 @@ manually or on a schedule.
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled local DarklyFork application style fork and the Glass'd (`glassd.colors`) colour scheme, which provide
   the translucent window surfaces needed for transparency to work correctly. When Glass is disabled for a mode,
-  Klass generates an opaque, theme-tinted `glassd-opaque` colour scheme from that mode's colours instead.
+  Klass immediately switches to a generated opaque, theme-tinted `glassd-opaque` colour scheme, an opaque
+  `Klass Opaque` Plasma style that follows the colour scheme, and opaque settings for Dolphin/DarklyFork, kitty,
+  Zen Browser and Yapfast (restored when Glass is enabled again).
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install
@@ -37,8 +39,8 @@ Then run the installer from the repository or the unpacked release:
     ./install.sh
 
 `./install.sh` explains each change and asks before applying it. It also builds and installs the bundled
-DarklyFork style and Glass'd colour scheme when the Qt6/KF6 development packages are available. Interactive
-installs also offer the optional additions that STTM's installer provided: Pillow for wallpaper colour
+DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style when the Qt6/KF6 development packages are
+available. Interactive installs also offer the optional additions that STTM's installer provided: Pillow for wallpaper colour
 generation, OpenRGB RGB profiles, the Iridescent-round Plasma theme, the We10X GTK theme, and Matugen for
 Material You colour generation. The effects are built against the installed KWin. `./uninstall.sh` removes Klass
 again.
@@ -46,8 +48,8 @@ again.
 ## Theme script
 
 `tools/klass` is installed to `~/.local/bin/klass`. It stores mode values as variables in the script itself and
-applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles) and fastfetch. Run
-`klass` for the available modes or `klass <mode>` to apply one.
+applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles), fastfetch and the
+Glass/opaque application integration. Run `klass` for the available modes or `klass <mode>` to apply one.
 
 ## Credits
 

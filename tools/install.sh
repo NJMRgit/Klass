@@ -430,7 +430,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
 if [ -d "$darkly" ] && ! $effects_only; then
-    echo "  - install the bundled DarklyFork application style and Glass'd colour scheme (needed for transparent windows)"
+    echo "  - install the bundled DarklyFork application style, Glass'd colour schemes and the Klass Opaque Plasma style"
 fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
@@ -680,11 +680,23 @@ fi
 # scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
 if [ -d "$darkly" ]; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
-    step 90 "Installing the DarklyFork application style and Glass'd colour scheme"
-    mkdir -p "$data/color-schemes" "$data/kstyle/themes"
+    step 90 "Installing the DarklyFork application style, colour schemes and Klass Opaque Plasma style"
+    mkdir -p "$data/color-schemes" "$data/kstyle/themes" "$data/plasma/desktoptheme"
     install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
     install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
     install -m 644 "$darkly/kstyle/darklyfork.themerc" "$data/kstyle/themes/darklyfork.themerc"
+    if [ -d "$darkly/desktoptheme" ]; then
+        opaque_theme_dir="$data/plasma/desktoptheme/klass-opaque"
+        rm -rf "$opaque_theme_dir"
+        mkdir -p "$opaque_theme_dir"
+        cp -r "$darkly/desktoptheme/dialogs" "$darkly/desktoptheme/widgets" "$opaque_theme_dir/"
+        for variant in opaque solid translucent; do
+            [ -d "$darkly/desktoptheme/$variant" ] && cp -r "$darkly/desktoptheme/$variant" "$opaque_theme_dir/"
+        done
+        install -m 644 "$darkly/desktoptheme/plasmarc" "$opaque_theme_dir/plasmarc"
+        darkly_version=$(cat "$darkly/VERSION" 2>/dev/null || echo 1.0)
+        sed "s/@PROJECT_VERSION@/$darkly_version/g" "$darkly/desktoptheme/metadata.json.in" > "$opaque_theme_dir/metadata.json"
+    fi
     darkly_installed=false
     if $build; then
         darkly_ready=true
@@ -733,7 +745,7 @@ if [ -d "$darkly" ]; then
             fi
         fi
         bar_clear
-        echo "Installed the DarklyFork application style and Glass'd colour scheme."
+        echo "Installed the DarklyFork application style, Glass'd colour schemes and Klass Opaque Plasma style."
     fi
 fi
 
@@ -1058,6 +1070,8 @@ install -m 755 "$here/niri2klass.py" "$bin/niri2klass" 2>/dev/null || install -m
 mkdir -p "$data/klass"
 install -m 755 "$here/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || install -m 755 "$root/tools/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-colorscheme.py)" "$data/klass/theme-colorscheme.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-integrate.py)" "$data/klass/theme-integrate.py" 2>/dev/null || true
+install -m 644 "$(src_file glass-yapfast-theme.json)" "$data/klass/glass-yapfast-theme.json" 2>/dev/null || true
 install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/dev/null || true
 # Klass's bundled theme-switching script
 install -m 755 "$(src_file klass)" "$bin/klass" 2>/dev/null || true
@@ -1155,7 +1169,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py glass-yapfast-theme.json klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"

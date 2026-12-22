@@ -34,6 +34,7 @@ public:
     bool isEnabled() const;
     bool isDirty() const { return m_dirty; }
     void clearDirty() { m_dirty = false; }
+    void setEnabledState(bool enabled);
     SettingsSearch *filter() const { return m_filter; }
     int previewBlurStrength() const;
     int previewNoiseStrength() const;
@@ -46,6 +47,7 @@ public:
 
 Q_SIGNALS:
     void modified();
+    void enabledChanged(bool enabled);
 
 private:
     void updateControls();

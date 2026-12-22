@@ -163,9 +163,10 @@ GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarNa
     m_manager = new KConfigDialogManager(m_content, &m_config);
     connect(m_manager, &KConfigDialogManager::widgetModified, this, &GlassSettingsPanel::modified);
     connect(m_manager, &KConfigDialogManager::settingsChanged, this, &GlassSettingsPanel::modified);
-    connect(m_enabled, &QCheckBox::toggled, this, [this](bool) {
+    connect(m_enabled, &QCheckBox::toggled, this, [this](bool enabled) {
         updateEnabledControls();
         Q_EMIT modified();
+        Q_EMIT enabledChanged(enabled);
     });
     connect(ui.kcfg_UseDeclaredCornerRadius, &QCheckBox::toggled, this, [this] { updateControls(); });
     connect(ui.kcfg_DynamicCorners, &QCheckBox::toggled, this, [this] { updateControls(); });
@@ -265,6 +266,16 @@ void GlassSettingsPanel::updateEnabledControls()
     if (m_content) {
         m_content->setEnabled(isEnabled());
     }
+}
+
+void GlassSettingsPanel::setEnabledState(bool enabled)
+{
+    if (!m_enabled || m_enabled->isChecked() == enabled) {
+        return;
+    }
+    const QSignalBlocker blocker(m_enabled);
+    m_enabled->setChecked(enabled);
+    updateEnabledControls();
 }
 
 void GlassSettingsPanel::load()

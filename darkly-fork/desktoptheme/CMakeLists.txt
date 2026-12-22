@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-set(PROJECT_NAMESPACE darkly)
+set(PROJECT_NAMESPACE klass-opaque)
 set(PACKAGE_INSTALL_DATADIR ${KDE_INSTALL_DATADIR}/plasma/desktoptheme)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/metadata.json.in" "${CMAKE_CURRENT_BINARY_DIR}/metadata.json" @ONLY)
@@ -9,3 +9,6 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/plasmarc" DESTINATION "${PACKAGE_INST
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/metadata.json" DESTINATION "${PACKAGE_INSTALL_DATADIR}/${PROJECT_NAMESPACE}")
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dialogs/" DESTINATION "${PACKAGE_INSTALL_DATADIR}/${PROJECT_NAMESPACE}/dialogs")
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/widgets/" DESTINATION "${PACKAGE_INSTALL_DATADIR}/${PROJECT_NAMESPACE}/widgets")
+foreach(variant opaque solid translucent)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${variant}/" DESTINATION "${PACKAGE_INSTALL_DATADIR}/${PROJECT_NAMESPACE}/${variant}")
+endforeach()

@@ -2,7 +2,7 @@
 # Removes what install.sh put on this machine: the Klass script, the klass_animations effect, the compiled
 # effects (klass_decorations, klass_desktop_switch, klass_motion, klass_swipe, klass_mirror, klass_overview, plus the
 # folded-in glassfix / kwin4_effect_shapecorners effects and their settings pages), the bundled DarklyFork application
-# style and Glass'd colour scheme, and the build cache, and turns Plasma's own effects back on.
+# style, Glass'd colour schemes and Klass Opaque Plasma style, and the build cache, and turns Plasma's own effects back on.
 # On atomic distros it also removes the effects in ~/.local/lib/qt6/plugins, the QT_PLUGIN_PATH files and the klass-build container.
 # It lists what it is going to do and asks first, then asks again whether to delete your Klass settings and
 # shortcuts too. Keep them if you only want Klass gone for a while: installing it again brings everything back as
@@ -34,7 +34,7 @@ echo "This removes Klass. It will:"
 echo "  - switch back to Plasma mode: Plasma's effects, your focus policy, wrap-around and desktop rows come back"
 echo "  - give back the keys Klass put on KWin's own actions (keys you set yourself stay)"
 echo "  - remove the Klass KWin script, the klass-mode and klass-update commands (and their timers) and the shortcut"
-echo "  - remove Klass's compiled effects and settings page, the bundled DarklyFork style and Glass'd colour scheme, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
+echo "  - remove Klass's compiled effects and settings page, the bundled DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
 own_plugins=$HOME/.local/lib/qt6/plugins
 [ -n "$(find "$own_plugins/kwin" -name 'klass_*.so' -o -name 'kcm_klass.so' 2>/dev/null | head -1)" ] || [ -f "$config_dir/environment.d/klass.conf" ] &&
     echo "  - remove the effects in $own_plugins, the QT_PLUGIN_PATH files for them and the klass-build container"
@@ -163,7 +163,20 @@ for mo in "$data"/locale/*/LC_MESSAGES/klass.mo; do
     rm -f "$mo"
     rmdir "$(dirname "$mo")" "$(dirname "$(dirname "$mo")")" 2>/dev/null || true
 done
+if [ -f "$data/klass/theme-integrate.py" ] && command -v python3 >/dev/null 2>&1; then
+    python3 "$data/klass/theme-integrate.py" --restore-all >/dev/null 2>&1 || true
+fi
 rm -rf "$data/klass" "${XDG_CACHE_HOME:-$HOME/.cache}/klass-update"
+rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/klass/integrations.json"
+rmdir "${XDG_STATE_HOME:-$HOME/.local/state}/klass" 2>/dev/null || true
+if [ "$(kreadconfig6 --file "$config_dir/plasmarc" --group Theme --key name 2>/dev/null)" = "klass-opaque" ]; then
+    fallback_theme=breeze-dark
+    if [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; then
+        fallback_theme=Iridescent-round
+    fi
+    plasma-apply-desktoptheme "$fallback_theme" >/dev/null 2>&1 || kwriteconfig6 --file "$config_dir/plasmarc" --group Theme --key name "$fallback_theme" >/dev/null 2>&1 || true
+fi
+rm -rf "$data/plasma/desktoptheme/klass-opaque"
 rm -f "$HOME/.local/bin/klass-update" "$HOME/.local/bin/klass"
 rm -f "$HOME/.local/bin/niri2klass" "$HOME/.local/bin/klass-mode" "$data/applications/klass-mode.desktop"
 # man pages and shell completions
@@ -226,7 +239,7 @@ if [ -n "$home_effects" ] || [ -f "$home_kcm" ]; then
     rm -f "$data"/kwin/shaders/klass_* "$data"/kwin/shaders/shapecorners.frag "$data"/kwin/shaders/shapecorners_core.frag
     relogin=true
 fi
-# the bundled DarklyFork style and Glass'd colour scheme (installed by install.sh)
+# the bundled DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style (installed by install.sh)
 rm -f "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
 if [ -f "$config_dir/kdeglobals" ] && command -v kwriteconfig6 >/dev/null 2>&1; then
     if [ "$(kreadconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle 2>/dev/null)" = DarklyFork ]; then

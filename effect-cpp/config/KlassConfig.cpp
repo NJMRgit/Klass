@@ -856,6 +856,7 @@ private:
             themeTabs->tabBar()->setUsesScrollButtons(false);
             themeTabs->tabBar()->setElideMode(Qt::ElideRight);
             m_themePanel = new ThemePanel(this);
+            connect(m_themePanel, &ThemePanel::modified, this, [this] { markAsChanged(); });
             m_themeTab = m_themePanel->widget();
             const bool themeEnabled = group.readEntry(QStringLiteral("themeTabEnabled"), true);
             const bool themeFirst = group.readEntry(QStringLiteral("themeTabFirst"), false);
@@ -915,6 +916,14 @@ private:
                         subTabs->addTab(m_glassPanel->widget(), tr("Glass"));
                         subTabs->addTab(m_roundedPanel->widget(), tr("Outlines"));
                         connect(m_glassPanel, &GlassSettingsPanel::modified, this, [this] { markAsChanged(); });
+                        connect(m_glassPanel, &GlassSettingsPanel::enabledChanged, this, [this](bool enabled) {
+                            if (m_themePanel) {
+                                m_themePanel->setGlassEnabledFromAppearance(enabled);
+                            }
+                        });
+                        if (m_themePanel) {
+                            connect(m_themePanel, &ThemePanel::glassStateChanged, m_glassPanel, &GlassSettingsPanel::setEnabledState);
+                        }
                         connect(m_roundedPanel, &RoundedCornersSettingsPanel::modified, this, [this] { markAsChanged(); });
                         connect(m_appearanceSearch, &QLineEdit::textChanged, this, [this] { applyAppearanceSearch(); });
                         connect(subTabs, &QTabWidget::currentChanged, this, [this](int) {

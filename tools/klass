@@ -369,6 +369,20 @@ else
     fi
 fi
 
+# The colour scheme alone does not cover the Plasma style, Dolphin/DarklyFork opacity, kitty,
+# Zen Browser or Yapfast. The helper switches those with the same Glass state (and stores
+# their original values so enabling Glass again restores them).
+integrate_helper=""
+for p in "$klass_data/klass/theme-integrate.py" "$(dirname "$0")/theme-integrate.py" "/usr/share/klass/theme-integrate.py"; do
+    if [ -f "$p" ]; then integrate_helper="$p"; break; fi
+done
+if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
+    if $glass_on; then glass_state=on; else glass_state=off; fi
+    python3 "$integrate_helper" --glass "$glass_state" \
+        --active "$theme_active" --inactive "$theme_inactive" --desktop-theme klass-opaque \
+        >/dev/null 2>&1 || true
+fi
+
 # Save current mode
 echo "_MODE=$ACTIVE_MODE" > "$HOME/.klass-schedule"
 

@@ -1,4 +1,5 @@
 {
+    "KPackageStructure": "Plasma/Theme",
     "KPlugin": {
         "Authors": [
             {
@@ -7,13 +8,13 @@
             }
         ],
         "Category": "Plasma Theme",
-        "Description": "Made from the 'Nostrum - Future Retro', 'ChromeOS Plasma', 'Breeze' and the 'Andromeda Plasma' themes, this style should match perfectly with the 'Darkly' application and window style.",
+        "Description": "Opaque Plasma style that follows the active KDE colour scheme, used by Klass when Glass is disabled.",
         "EnabledByDefault": true,
-        "Id": "darkly",
+        "Id": "klass-opaque",
         "License": "GPLv2",
-        "Name": "Darkly",
+        "Name": "Klass Opaque",
         "Version": "@PROJECT_VERSION@",
-        "Website": "https://github.com/Bali10050/Darkly"
+        "Website": "https://github.com/NJMRgit/Klass"
     },
     "X-Plasma-API": "5.0"
 }
