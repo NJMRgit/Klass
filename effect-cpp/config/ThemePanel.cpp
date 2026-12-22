@@ -144,6 +144,22 @@ QColor parseRgbText(const QString &text)
     return c.isValid() ? QColor(c.red(), c.green(), c.blue()) : QColor(128, 128, 128);
 }
 
+QColor mixRgb(const QColor &from, const QColor &to, double amount)
+{
+    amount = std::clamp(amount, 0.0, 1.0);
+    const auto channel = [amount](int a, int b) {
+        return std::clamp(int(std::lround(a * (1.0 - amount) + b * amount)), 0, 255);
+    };
+    return QColor(channel(from.red(), to.red()), channel(from.green(), to.green()), channel(from.blue(), to.blue()));
+}
+
+// Keep the opaque mode preview in step with tools/theme-colorscheme.py: the Window background is
+// the dark Glass'd base (35,35,35) blended 18% towards the active theme colour.
+QColor opaqueWindowColor(const QColor &activeTheme)
+{
+    return mixRgb(QColor(35, 35, 35), activeTheme, 0.18);
+}
+
 QPixmap colorSwatch(const QColor &color)
 {
     constexpr int size = 18;
@@ -487,7 +503,8 @@ ThemeModePreview::ThemeModePreview(QWidget *parent)
     setToolTip(tr("Click to edit this mode"));
 }
 
-void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, const QColor &tint, bool glassOn,
+void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, const QColor &tint,
+                               const QColor &opaqueWindow, bool glassOn,
                                const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
                                const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options)
 {
@@ -504,6 +521,7 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
         }
     }
     m_tint = tint;
+    m_opaqueWindow = opaqueWindow;
     m_glassOn = glassOn;
     m_outlineActive = outlineActive;
     m_outlineInactive = outlineInactive;
@@ -561,7 +579,7 @@ void ThemeModePreview::paintEvent(QPaintEvent *event)
             wp.drawPixmap(QRect(0, 0, width(), height()), m_scaled, src);
         } else {
             QLinearGradient grad(card.topLeft(), card.bottomRight());
-            const QColor base = m_glassOn ? m_tint : palette().color(QPalette::Window);
+            const QColor base = m_glassOn ? m_tint : m_opaqueWindow;
             grad.setColorAt(0, base.lighter(115));
             grad.setColorAt(1, base.darker(145));
             wp.fillRect(QRectF(0, 0, width(), height()), grad);
@@ -632,7 +650,9 @@ void ThemeModePreview::paintEvent(QPaintEvent *event)
         p.fillRect(window.adjusted(1, 1, -1, -1), highlight);
         p.restore();
     } else {
-        p.fillPath(windowPath, QColor(38, 40, 46, 205));
+        // Opaque modes are solid and match the tinted glassd-opaque window colour, not a
+        // translucent grey placeholder (which also let the wallpaper bleed through).
+        p.fillPath(windowPath, m_opaqueWindow);
     }
 
     if (m_outlineOn) {
@@ -1882,8 +1902,6 @@ void ThemePanel::rebuildModePreviews()
 void ThemePanel::updateModePreviews()
 {
     ThemePreviewOptions baseOptions;
-    const bool glassPanelEnabled = !m_advancedGlass || m_advancedGlass->isEnabled();
-    const bool roundedPanelEnabled = !m_advancedRounded || m_advancedRounded->isEnabled();
     if (m_advancedGlass) {
         baseOptions.blurStrength = m_advancedGlass->previewBlurStrength();
         baseOptions.noiseStrength = m_advancedGlass->previewNoiseStrength();
@@ -1892,14 +1910,28 @@ void ThemePanel::updateModePreviews()
         baseOptions.saturation = m_advancedGlass->previewSaturation();
     }
     if (m_advancedRounded) {
-        baseOptions.cornerRadius = roundedPanelEnabled ? m_advancedRounded->previewCornerRadius() : 0.0;
-        baseOptions.outlineThickness = roundedPanelEnabled ? m_advancedRounded->previewOutlineThickness() : 0.0;
-        baseOptions.secondOutlineThickness = roundedPanelEnabled ? m_advancedRounded->previewSecondOutlineThickness() : 0.0;
-        baseOptions.outerOutlineThickness = roundedPanelEnabled ? m_advancedRounded->previewOuterOutlineThickness() : 0.0;
+        baseOptions.cornerRadius = m_advancedRounded->previewCornerRadius();
+        baseOptions.outlineThickness = m_advancedRounded->previewOutlineThickness();
+        baseOptions.secondOutlineThickness = m_advancedRounded->previewSecondOutlineThickness();
+        baseOptions.outerOutlineThickness = m_advancedRounded->previewOuterOutlineThickness();
         baseOptions.outlineColor = m_advancedRounded->previewOutlineColor();
         baseOptions.secondOutlineColor = m_advancedRounded->previewSecondOutlineColor();
         baseOptions.outerOutlineColor = m_advancedRounded->previewOuterOutlineColor();
     }
+    // Each preview follows its own mode's Glass/Outlines switches. The effect panels' global
+    // enabled state belongs to the mode that is currently applied, so gating every preview on
+    // it turned all cards grey as soon as one mode disabled Glass.
+    const auto opaqueWindowForMode = [this](const QString &mode) {
+        QString activeText = value(mode, OutlineActive).trimmed();
+        if (activeText.isEmpty()) {
+            activeText = value(mode, ShadowActive).trimmed();
+        }
+        if (activeText.isEmpty()) {
+            activeText = value(mode, Tint).trimmed();
+        }
+        const QColor activeTheme = activeText.isEmpty() ? QColor(76, 91, 91) : parseRgbText(activeText);
+        return opaqueWindowColor(activeTheme);
+    };
     for (auto it = m_modePreviews.constBegin(); it != m_modePreviews.constEnd(); ++it) {
         const QString &mode = it.key();
         ThemeModePreview *preview = it.value();
@@ -1907,13 +1939,14 @@ void ThemePanel::updateModePreviews()
             continue;
         }
         const QColor tintCol = parseTint(value(mode, Tint));
+        const QColor opaqueWindow = opaqueWindowForMode(mode);
         const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
         const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
         const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
-        const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true) && glassPanelEnabled;
-        const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true) && roundedPanelEnabled;
+        const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true);
+        const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
-        preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, glassOn,
+        preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
                          outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, baseOptions);
         preview->setSelected(mode == (m_modeCombo ? m_modeCombo->currentData().toString() : QString()));
     }
@@ -1925,13 +1958,14 @@ void ThemePanel::updateModePreviews()
                 appearanceOptions.hasPanelOutlineColors = true;
             }
             const QColor tintCol = parseTint(value(mode, Tint));
+            const QColor opaqueWindow = opaqueWindowForMode(mode);
             const QColor outlineActive = parseRgbText(value(mode, OutlineActive));
             const QColor outlineInactive = parseRgbText(value(mode, OutlineInactive));
             const QColor shadowCol = parseRgbText(value(mode, ShadowActive));
-            const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true) && glassPanelEnabled;
-            const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true) && roundedPanelEnabled;
+            const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true);
+            const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
             const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
-            m_appearanceModePreview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, glassOn,
+            m_appearanceModePreview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
                                              outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, appearanceOptions);
             m_appearanceModePreview->setSelected(true);
         }

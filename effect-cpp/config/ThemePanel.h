@@ -107,7 +107,7 @@ class ThemeModePreview : public QWidget
 
 public:
     explicit ThemeModePreview(QWidget *parent = nullptr);
-    void setMode(const QString &name, const QString &wallpaper, const QColor &tint, bool glassOn,
+    void setMode(const QString &name, const QString &wallpaper, const QColor &tint, const QColor &opaqueWindow, bool glassOn,
                  const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
                  const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options = ThemePreviewOptions());
     void setSelected(bool selected);
@@ -132,6 +132,7 @@ private:
     QPixmap m_wallpaper;
     QPixmap m_scaled;
     QColor m_tint;
+    QColor m_opaqueWindow;
     QColor m_outlineActive;
     QColor m_outlineInactive;
     QColor m_shadow;
