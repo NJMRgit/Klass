@@ -146,6 +146,48 @@
         Assert.equal(c.getActualFrameGeometry().y < d2.getActualFrameGeometry().y, cAboveD, { message: "and at the same place in it" });
         finish();
     });
+
+    tests.register("A restarted app gets its tiled place back even with a new process id", 10, () => {
+        timeControl(addTime => {
+            const { qtMock, workspaceMock, clients } = setup();
+            const [a, b, c, d, e, f] = clients;
+            addTime(5000);
+            d.resourceClass = "io.github.yapfast.Yapfast";
+            d.x11 = false;
+            c.resourceClass = "other";
+            workspaceMock.activeWindow = c;
+            qtMock.fireShortcut("window-consume-or-expel-right"); // c and d share a column
+            const cAboveD = c.getActualFrameGeometry().y < d.getActualFrameGeometry().y;
+            const before = d.getActualFrameGeometry();
+            workspaceMock.removeWindow(d);
+            const restarted = mapAgain(workspaceMock, d, 999);
+            Assert.equal(restarted.getActualFrameGeometry().x, before.x, { message: "same column x" });
+            Assert.equal(restarted.getActualFrameGeometry().width, before.width, { message: "same column width" });
+            Assert.equal(c.getActualFrameGeometry().y < restarted.getActualFrameGeometry().y, cAboveD, { message: "same place in the column" });
+            Assert.equal(restarted.getActualFrameGeometry().y, before.y, { message: "same tile y" });
+            Assert.equal(restarted.getActualFrameGeometry().height, before.height, { message: "same tile height" });
+            finish();
+        });
+    });
+
+    tests.register("A restarted app alone in its column gets the column and width back", 10, () => {
+        timeControl(addTime => {
+            const { workspaceMock, clients } = setup();
+            const [a, b, c, d, e, f] = clients;
+            addTime(5000);
+            d.resourceClass = "io.github.yapfast.Yapfast";
+            d.x11 = false;
+            workspaceMock.activeWindow = d;
+            const before = d.getActualFrameGeometry();
+            workspaceMock.removeWindow(d);
+            const restarted = mapAgain(workspaceMock, d, 999);
+            Assert.equal(restarted.getActualFrameGeometry().x, before.x, { message: "same column x" });
+            Assert.equal(restarted.getActualFrameGeometry().width, before.width, { message: "same column width" });
+            Assert.equal(restarted.getActualFrameGeometry().y, before.y, { message: "same tile y" });
+            Assert.equal(restarted.getActualFrameGeometry().height, before.height, { message: "same tile height" });
+            finish();
+        });
+    });
 }
 
 // A focus move that KWin doesn't take at once is retried for 200 ms when no window is focused; a desktop switch in that

@@ -5,6 +5,8 @@ const ownCaptions = ["klass-ring", "klass-hotkeys"];
 const remapHoldMs = 300;
 // only windows that are, were or just became full-screen are expected to come back
 const remapRecentMs = 2000;
+// a tiled window whose app is restarted right away (for example to reload its theme) gets its place back
+const restartHoldMs = 10000;
 
 interface ClosedSlot {
     pid: number;
@@ -43,6 +45,7 @@ class ClientManager {
     private overviewDragSlot: { client: ClientWrapper, grid: Grid, placement: ClientState.Tiled.Placement } | null = null;
     private readonly windowRuleEnforcer: WindowRuleEnforcer;
     private closedSlot: ClosedSlot|null = null;
+    private readonly restartSlots = new Map<string, ClosedSlot>();
     private readonly remapTimer: Delayer;
     private startupTimer: Delayer|null = null;
     private static readonly kwinPickMs = 150;
@@ -140,7 +143,10 @@ class ClientManager {
                 kwinClient.desktops = [wantedDesktop];
             }
         }
-        const slot = this.takeClosedSlot(kwinClient);
+        const quickSlot = this.takeClosedSlot(kwinClient);
+        const restartSlot = quickSlot === null && !existing && kwinClient.normalWindow && kwinClient.transientFor === null
+            ? this.takeRestartSlot(kwinClient) : null;
+        const slot = quickSlot ?? restartSlot;
         let constructState: (client: ClientWrapper) => ClientState.State;
         let desktop: Desktop | undefined;
         let widthBeforeMaximize: number | undefined;
@@ -222,7 +228,7 @@ class ClientManager {
                 this.floatingFrames.set(kwinClient, frame);
             }
         }
-        if (slot !== null) {
+        if (quickSlot !== null) {
             client.x11 = true;
         } else {
             queryX11Window(kwinClient, x11 => { client.x11 = x11; });
@@ -241,7 +247,7 @@ class ClientManager {
             }
         }
         if (slot !== null) {
-            this.fillClosedSlot(slot, kwinClient, client);
+            this.fillClosedSlot(slot, kwinClient, client, quickSlot !== null);
         }
         if (!existing && Workspace.activeWindow === kwinClient) {
             // KWin activated it before the script heard of it
@@ -458,9 +464,11 @@ class ClientManager {
         client.place(x, y, width, height);
     }
 
-    private fillClosedSlot(slot: ClosedSlot, kwinClient: KwinClient, client: ClientWrapper) {
-        this.remapTimer.stop();
-        this.world.releaseArrangeHold();
+    private fillClosedSlot(slot: ClosedSlot, kwinClient: KwinClient, client: ClientWrapper, releaseHold = true) {
+        if (releaseHold) {
+            this.remapTimer.stop();
+            this.world.releaseArrangeHold();
+        }
         const window = this.findTiledWindow(kwinClient);
         if (window === null) {
             return;
@@ -499,6 +507,31 @@ class ClientManager {
         return slot;
     }
 
+    private takeRestartSlot(kwinClient: KwinClient) {
+        const resourceClass = kwinClient.resourceClass;
+        if (resourceClass === "") {
+            return null;
+        }
+        const now = Date.now();
+        for (const [key, entry] of this.restartSlots) {
+            if (now - entry.time > restartHoldMs) {
+                this.restartSlots.delete(key);
+            }
+        }
+        const slot = this.restartSlots.get(resourceClass);
+        if (slot === undefined) {
+            return null;
+        }
+        this.restartSlots.delete(resourceClass);
+        // a second window of an app that is still open is a new window, not the old one coming back
+        for (const other of this.clientMap.keys()) {
+            if (other.resourceClass === resourceClass) {
+                return null;
+            }
+        }
+        return slot;
+    }
+
     public hasClosedSlot() {
         return this.closedSlot !== null;
     }
@@ -525,27 +558,24 @@ class ClientManager {
     private rememberClosed(kwinClient: KwinClient, client: ClientWrapper, kwinPicked: boolean) {
         const window = this.findTiledWindow(kwinClient);
         const now = Date.now();
-        if (window === null || !client.x11 || kwinClient.pid <= 0 || kwinClient.resourceClass === "" ||
-            !(kwinClient.fullScreen || client.fullScreenSeen || (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Unmaximized ||
-                client.maximizedSeen || now - client.createdAt < remapRecentMs)) {
+        if (window === null || kwinClient.pid <= 0 || kwinClient.resourceClass === "") {
             return false;
-        }
-        if (this.closedSlot !== null) {
-            this.expireClosedSlot();
         }
         const column = window.column;
         const grid = column.grid;
         const desktop = grid.desktop;
         const scrollBefore = grid.getScrollBeforeFocusLeft(column);
         const focused = kwinClient === this.lastFocusedClient || kwinPicked || scrollBefore !== null;
-        this.closedSlot = {
+        const leftColumn = grid.getLeftColumn(column);
+        const slot: ClosedSlot = {
             pid: kwinClient.pid,
             resourceClass: kwinClient.resourceClass,
             time: now,
             placement: {
                 column: column.getWindowCount() > 1 ? column : null,
                 after: column.getAboveWindow(window),
-                leftColumn: grid.getLeftColumn(column),
+                leftColumn: leftColumn,
+                atStart: leftColumn === null,
             },
             preferredWidth: client.preferredWidth,
             fullScreen: kwinClient.fullScreen,
@@ -557,7 +587,25 @@ class ClientManager {
             scrollX: scrollBefore ?? desktop.getScrollX(),
             focusCounter: this.focusCounter,
         };
-        return true;
+        const remap = client.x11 &&
+            (kwinClient.fullScreen || client.fullScreenSeen || (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Unmaximized ||
+                client.maximizedSeen || now - client.createdAt < remapRecentMs);
+        if (remap) {
+            if (this.closedSlot !== null) {
+                this.expireClosedSlot();
+            }
+            this.closedSlot = slot;
+            return true;
+        }
+        // Keep the place for an app that is restarted without keeping its old column reserved: the app may open again
+        // well after the X11 remap window, and other windows keep working in the meantime.
+        for (const [key, entry] of this.restartSlots) {
+            if (now - entry.time > restartHoldMs) {
+                this.restartSlots.delete(key);
+            }
+        }
+        this.restartSlots.set(kwinClient.resourceClass, slot);
+        return false;
     }
 
     public removeClient(kwinClient: KwinClient, passFocus: FocusPassing.Type, mayReturn = false) {
@@ -2112,6 +2160,7 @@ class ClientManager {
     public destroy(forReload = false) {
         this.remapTimer.destroy();
         this.startupTimer?.destroy();
+        this.restartSlots.clear();
         this.removeAllClients(forReload);
     }
 }
