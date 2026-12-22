@@ -16,9 +16,12 @@ parts the KDE colour scheme does not cover:
     OpaqueApps, then asks running DarklyFork applications to reload their configuration.
   * kitty: adds an overridden background_opacity/background block to kitty.conf and the
     quick-access terminal configuration, and removes it again when Glass is enabled.
-  * Zen Browser: sets the transparency prefs to false in the profile(s), keeps a
-    managed block in user.js, and turns the Zen Internet extension's global page
-    styling off (restoring it when Glass returns).
+  * Zen Browser: turns the Transparent Zen mod's transparency options off (and the
+    Better Find Bar transparency option) in the profile(s). While Zen is running
+    the mod preferences dialog is driven through the accessibility bus, in the
+    background, so the change applies live without focusing or switching tabs;
+    user.js keeps a managed block for the next start. The Zen Internet extension's
+    global page styling is turned off too (restoring both when Glass returns).
   * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
     "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
     is enabled. If Yapfast is running it is restarted when its layout changes so the
@@ -531,6 +534,727 @@ def zen_restore_pref_lines(lines, key, meta):
     return lines
 
 
+# ---- Zen live mod preferences ------------------------------------------------------------------
+
+def zen_processes():
+    pids = []
+    proc = Path("/proc")
+    if not proc.exists():
+        return pids
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text().strip()
+        except Exception:
+            continue
+        if comm in ("zen-bin", "zen"):
+            pids.append(int(entry.name))
+    return pids
+
+
+def zen_active_profile(profiles, pids=None):
+    if pids is None:
+        pids = zen_processes()
+    if not pids:
+        return None
+    pid_set = set(pids)
+    for profile in profiles:
+        try:
+            target = os.readlink(profile / "lock")
+        except OSError:
+            continue
+        match = re.search(r":\+(\d+)$", target)
+        if match and int(match.group(1)) in pid_set:
+            return profile
+    if len(profiles) == 1:
+        return profiles[0]
+    return None
+
+
+def zen_mod_targets(profile):
+    """The installed Zen mods that contain the transparency preferences we manage.
+
+    Each checkbox in a mod's preferences dialog is created in the order of the
+    checkbox entries of its preferences.json, which is what maps the accessibility
+    check boxes back to preference names.
+    """
+    wanted = set(ZEN_TRANSPARENCY_PREFS)
+    try:
+        themes = json.loads((profile / "zen-themes.json").read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if not isinstance(themes, dict):
+        return []
+    found = []
+    for mod_id, info in themes.items():
+        if not isinstance(info, dict):
+            continue
+        pref_file = profile / "chrome" / "zen-themes" / str(mod_id) / "preferences.json"
+        try:
+            entries = json.loads(pref_file.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(entries, list):
+            continue
+        checks = []
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("type") != "checkbox":
+                continue
+            prop = entry.get("property")
+            if not isinstance(prop, str):
+                continue
+            checks.append((prop, str(entry.get("label") or ""), bool(entry.get("defaultValue", False))))
+        if any(prop in wanted for prop, _, _ in checks):
+            found.append({
+                "id": str(mod_id),
+                "name": str(info.get("name") or mod_id),
+                "checks": checks,
+            })
+    return found
+
+
+def _a11y_get_enabled():
+    out = subprocess.check_output(
+        ["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+         "--method", "org.freedesktop.DBus.Properties.Get", "org.a11y.Status", "IsEnabled"],
+        text=True, timeout=2,
+    )
+    match = re.search(r"<(\w+)>", out)
+    return None if match is None else match.group(1) == "true"
+
+
+def _a11y_set_enabled(enabled):
+    subprocess.run(
+        ["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+         "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled",
+         "<true>" if enabled else "<false>"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
+    )
+
+
+def _a11y_walk(node, max_depth=40):
+    stack = [(node, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if current is None:
+            continue
+        yield current
+        if depth >= max_depth:
+            continue
+        try:
+            count = min(current.get_child_count(), 200)
+            children = []
+            for index in range(count):
+                child = current.get_child_at_index(index)
+                if child is not None:
+                    children.append(child)
+        except Exception:
+            continue
+        for child in reversed(children):
+            stack.append((child, depth + 1))
+
+
+def _a11y_first(node, predicate):
+    for item in _a11y_walk(node):
+        try:
+            if predicate(item):
+                return item
+        except Exception:
+            continue
+    return None
+
+
+def _a11y_role(node):
+    try:
+        return node.get_role_name() or ""
+    except Exception:
+        return ""
+
+
+def _a11y_name(node):
+    try:
+        return node.get_name() or ""
+    except Exception:
+        return ""
+
+
+def _a11y_has_state(node, name):
+    try:
+        return any(state.value_nick == name for state in node.get_state_set().get_states())
+    except Exception:
+        return False
+
+
+def _a11y_clear_cache(node):
+    try:
+        node.clear_cache()
+    except Exception:
+        pass
+
+
+def _a11y_press(node):
+    try:
+        if node.get_n_actions() > 0:
+            return bool(node.do_action(0))
+    except Exception:
+        pass
+    return False
+
+
+def _zen_atspi_open():
+    pids = set(zen_processes())
+    if not pids:
+        return None
+    enabled_before = None
+    try:
+        enabled_before = _a11y_get_enabled()
+    except Exception:
+        enabled_before = None
+    if enabled_before is False:
+        _a11y_set_enabled(True)
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except Exception:
+        if enabled_before is False:
+            _a11y_set_enabled(False)
+        return None
+    deadline = time.time() + 3.0
+    while time.time() < deadline:
+        try:
+            desktop = Atspi.get_desktop(0)
+            for index in range(desktop.get_child_count()):
+                app = desktop.get_child_at_index(index)
+                if app is None:
+                    continue
+                try:
+                    pid = app.get_process_id()
+                    name = (app.get_name() or "").lower()
+                except Exception:
+                    continue
+                if pid in pids and "zen" in name:
+                    return {"Atspi": Atspi, "app": app, "enabled_before": enabled_before}
+        except Exception:
+            pass
+        time.sleep(0.1)
+    if enabled_before is False:
+        _a11y_set_enabled(False)
+    return None
+
+
+def _zen_settings_doc(app, mods):
+    docs = []
+    for node in _a11y_walk(app):
+        if _a11y_role(node) == "document web":
+            docs.append(node)
+    for doc in docs:
+        if _a11y_name(doc) == "Settings":
+            return doc
+    # Localized title fallback: the preferences page is the document that has the
+    # Zen Mods category or one of our mod cards in it.
+    names = [mod["name"] for mod in mods]
+    for doc in docs:
+        for node in _a11y_walk(doc, 20):
+            role = _a11y_role(node)
+            name = _a11y_name(node)
+            if role == "label" and any(name.startswith(prefix + " (") for prefix in names):
+                return doc
+            if role == "heading" and any(name.startswith(prefix + " (") for prefix in names):
+                return doc
+            if role == "page tab" and name == "Zen Mods":
+                return doc
+    return None
+
+
+def _zen_accessible_settings_doc(app, mods):
+    doc = _zen_settings_doc(app, mods)
+    if doc is None:
+        return None
+    try:
+        if doc.get_child_count() == 0:
+            return None
+    except Exception:
+        return None
+    return doc
+
+
+def _zen_file_pref_meta(prefs_path, key, default):
+    original = zen_read_original(prefs_path, key)
+    if not original.get("present"):
+        return {"present": False, "line": None, "value": "true" if default else "false"}
+    line = original.get("line") or ""
+    match = re.search(r",\s*(true|false)\s*\)", line)
+    value = (match.group(1) == "true") if match else bool(default)
+    return {"present": True, "line": line, "value": "true" if value else "false"}
+
+
+def _zen_doc_dialogs(doc):
+    return [node for node in _a11y_walk(doc) if _a11y_role(node) == "dialog"]
+
+
+def _zen_dialog_matches(dialog, mod_name):
+    heading = _a11y_first(dialog, lambda n: _a11y_role(n) == "heading")
+    name = _a11y_name(heading) if heading is not None else ""
+    return name.startswith(mod_name + " (") or name == mod_name
+
+
+def _zen_open_dialog_for(app, mods, mod_name):
+    doc = _zen_accessible_settings_doc(app, mods)
+    if doc is None:
+        return None, None
+    for dialog in _zen_doc_dialogs(doc):
+        if _zen_dialog_matches(dialog, mod_name):
+            return dialog, doc
+    return None, doc
+
+
+def _zen_close_dialog(app, mods, mod_name):
+    dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
+    if dialog is None:
+        return True
+    button = _a11y_first(
+        dialog,
+        lambda n: _a11y_role(n) == "button" and _a11y_name(n) in ("Close", "close"),
+    )
+    if button is None:
+        return False
+    _a11y_press(button)
+    deadline = time.time() + 1.5
+    while time.time() < deadline:
+        dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
+        if dialog is None:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _zen_selected_pane(doc):
+    tabs = []
+    for node in _a11y_walk(doc, 20):
+        if _a11y_role(node) == "page tab":
+            name = _a11y_name(node)
+            if name:
+                tabs.append((name, node))
+    for name, node in tabs:
+        if _a11y_has_state(node, "selected") and not (
+            node.get_parent() is not None and _a11y_role(node.get_parent()) == "page tab list"
+        ):
+            return name
+    for name, node in tabs:
+        if _a11y_has_state(node, "selected"):
+            return name
+    return None
+
+
+def _zen_show_mods_pane(app, mods):
+    doc = _zen_accessible_settings_doc(app, mods)
+    if doc is None:
+        return None
+    tab = _a11y_first(
+        doc,
+        lambda n: _a11y_role(n) == "page tab" and _a11y_name(n) == "Zen Mods",
+    )
+    if tab is None:
+        return None
+    if not _a11y_has_state(tab, "selected"):
+        _a11y_press(tab)
+        time.sleep(0.3)
+    return _zen_accessible_settings_doc(app, mods)
+
+
+def _zen_restore_pane(app, mods, pane_name):
+    if not pane_name:
+        return
+    doc = _zen_accessible_settings_doc(app, mods)
+    if doc is None:
+        return
+    # Dialogs hide the pane navigation; only restore when no modal is open.
+    if _zen_doc_dialogs(doc):
+        return
+    tab = _a11y_first(
+        doc,
+        lambda n: _a11y_role(n) == "page tab" and _a11y_name(n) == pane_name,
+    )
+    if tab is not None and not _a11y_has_state(tab, "selected"):
+        _a11y_press(tab)
+
+
+def _zen_find_configure_button(app, mods, mod_name):
+    doc = _zen_accessible_settings_doc(app, mods)
+    if doc is None:
+        return None
+    label = _a11y_first(
+        doc,
+        lambda n: _a11y_role(n) == "label" and _a11y_name(n).startswith(mod_name + " ("),
+    )
+    if label is None:
+        return None
+    parent = label.get_parent()
+    if parent is None:
+        return None
+    try:
+        index = label.get_index_in_parent()
+        count = parent.get_child_count()
+    except Exception:
+        return None
+    for position in range(index + 1, min(count, index + 24)):
+        sibling = parent.get_child_at_index(position)
+        if sibling is None:
+            continue
+        role = _a11y_role(sibling)
+        if role == "button":
+            name = _a11y_name(sibling)
+            if name == "Remove mod":
+                break
+            if name == "":
+                return sibling
+    return None
+
+
+def _zen_open_mod_dialog(app, mods, mod_name):
+    dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
+    if dialog is not None:
+        return dialog, False
+    # Another modal is open: do not close the user's dialog just to reach this mod.
+    doc = _zen_accessible_settings_doc(app, mods)
+    if doc is None:
+        deadline = time.time() + 1.5
+        while time.time() < deadline and doc is None:
+            try:
+                app.clear_cache()
+            except Exception:
+                pass
+            doc = _zen_accessible_settings_doc(app, mods)
+            if doc is None:
+                time.sleep(0.05)
+    if doc is None or _zen_doc_dialogs(doc):
+        return None, False
+    _zen_show_mods_pane(app, mods)
+    deadline = time.time() + 2.0
+    button = None
+    while time.time() < deadline:
+        button = _zen_find_configure_button(app, mods, mod_name)
+        if button is not None:
+            break
+        time.sleep(0.1)
+    if button is None:
+        return None, False
+    _a11y_press(button)
+    deadline = time.time() + 2.0
+    while time.time() < deadline:
+        dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
+        if dialog is not None:
+            return dialog, True
+        time.sleep(0.05)
+    return None, False
+
+
+def _zen_dialog_checkboxes(app, mods, mod_name):
+    dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
+    if dialog is None:
+        return None, None
+    boxes = [node for node in _a11y_walk(dialog) if _a11y_role(node) == "check box"]
+    return dialog, boxes
+
+
+def _zen_find_atspi_app(Atspi, pids):
+    try:
+        desktop = Atspi.get_desktop(0)
+        for index in range(desktop.get_child_count()):
+            app = desktop.get_child_at_index(index)
+            if app is None:
+                continue
+            try:
+                if app.get_process_id() in pids and "zen" in (app.get_name() or "").lower():
+                    return app
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0):
+    deadline = time.time() + timeout
+    last = None
+    while time.time() < deadline:
+        app = _zen_find_atspi_app(Atspi, pids)
+        if app is not None:
+            doc = _zen_accessible_settings_doc(app, mods)
+            if doc is not None:
+                last = (app, doc)
+                # Make sure it has the mod list or a dialog underneath it.
+                if _a11y_first(doc, lambda n: _a11y_role(n) == "dialog" or (
+                    _a11y_role(n) == "page tab" and _a11y_name(n) == "Zen Mods"
+                )) is not None:
+                    return app, doc
+        time.sleep(0.1)
+    return last if last is not None else (None, None)
+
+
+def _zen_zen_launcher():
+    running = zen_processes()
+    if not running:
+        return None
+    try:
+        exe = Path(os.readlink("/proc/%d/exe" % running[0]))
+    except Exception:
+        exe = None
+    candidates = []
+    if exe is not None:
+        candidates.extend([exe.with_name("zen"), exe])
+    candidates.extend([Path("/opt/zen-browser-bin/zen"), Path("/opt/zen-browser-bin/zen-bin")])
+    for candidate in candidates:
+        if candidate.exists() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _zen_open_background_settings():
+    launcher = _zen_zen_launcher()
+    if launcher is None:
+        return False
+    try:
+        subprocess.run(
+            [str(launcher), "--url-background", "about:preferences#zenMarketplace"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=5, check=False,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def zen_live_sync(profile, desired, open_settings=True):
+    """Set the target Zen mod checkboxes to desired values in the running Zen.
+
+    Works on an already open Zen settings modal / the Settings tab through AT-SPI
+    in the background: nothing is focused, no tab is selected and no window is
+    touched. Mod preferences whose dialog is not available are read from prefs.js;
+    if they need changing without their dialog being reachable, the sync is
+    refused (returns None) and the caller falls back to the file update.
+    Returns the preferences' values before the change, or None when unavailable.
+    """
+    if not desired:
+        return {}
+    mods = zen_mod_targets(profile)
+    if not mods:
+        return None
+    target_mods = []
+    for mod in mods:
+        relevant = [(prop, label, default) for prop, label, default in mod["checks"] if prop in desired]
+        if relevant:
+            target_mods.append((mod, relevant))
+    if not target_mods:
+        return {}
+    prefs_path = profile / "prefs.js"
+    ctx = _zen_atspi_open()
+    if ctx is None:
+        return None
+    Atspi = ctx["Atspi"]
+    pids = set(zen_processes())
+    try:
+        app, doc = _zen_wait_settings_doc(Atspi, pids, mods, timeout=1.5)
+        if doc is None and open_settings:
+            if _zen_open_background_settings():
+                app, doc = _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0)
+        if doc is None:
+            return None
+        open_dialogs = _zen_doc_dialogs(doc)
+        open_mod = None
+        if open_dialogs:
+            if len(open_dialogs) != 1:
+                return None
+            for mod, _ in target_mods:
+                if _zen_dialog_matches(open_dialogs[0], mod["name"]):
+                    open_mod = mod
+                    break
+        pane_before = _zen_selected_pane(doc) if open_mod is None else None
+
+        # Current states: exact from the open modal, from prefs.js for the others.
+        before = {}
+        diffs = []  # (mod, relevant list, {prop: want})
+        for mod, relevant in target_mods:
+            if open_mod is not None and mod["name"] == open_mod["name"]:
+                dialog = open_dialogs[0]
+                boxes = [node for node in _a11y_walk(dialog) if _a11y_role(node) == "check box"]
+                by_name = {}
+                for box in boxes:
+                    by_name.setdefault(_a11y_name(box), box)
+                mapping = {}
+                if all(label in by_name for _, label, _ in relevant) and len(boxes) >= len(relevant):
+                    for prop, label, default in relevant:
+                        mapping[prop] = (by_name[label], default)
+                elif len(boxes) == len(mod["checks"]):
+                    for (prop, label, default), box in zip(mod["checks"], boxes):
+                        mapping[prop] = (box, default)
+                else:
+                    return None
+                mod_diffs = {}
+                for prop, label, default in relevant:
+                    if prop not in mapping:
+                        return None
+                    box, default = mapping[prop]
+                    checked = _a11y_has_state(box, "checked")
+                    before[prop] = {
+                        "present": checked != bool(default),
+                        "line": None,
+                        "value": "true" if checked else "false",
+                    }
+                    want = bool(desired[prop])
+                    if checked != want:
+                        mod_diffs[prop] = (want, box)
+                if mod_diffs:
+                    diffs.append((mod, relevant, mod_diffs, True))
+            else:
+                mod_diffs = {}
+                for prop, label, default in relevant:
+                    meta = _zen_file_pref_meta(prefs_path, prop, default)
+                    before[prop] = meta
+                    want = bool(desired[prop])
+                    if zen_pref_bool(meta) != want:
+                        mod_diffs[prop] = (want, None)
+                if mod_diffs:
+                    diffs.append((mod, relevant, mod_diffs, False))
+        if not diffs:
+            return before
+
+        changed = []
+        try:
+            # If a different modal is open and changes are needed elsewhere, close
+            # it (in the background) and reopen it afterwards.
+            closed_preexisting = None
+            if open_mod is not None and any(not is_open for _, _, _, is_open in diffs):
+                if not _zen_close_dialog(app, mods, open_mod["name"]):
+                    return None
+                closed_preexisting = open_mod["name"]
+                time.sleep(0.05)
+                if _zen_accessible_settings_doc(app, mods) is None:
+                    # The hidden tab's page tree went away with the modal.
+                    _zen_open_mod_dialog(app, mods, closed_preexisting)
+                    return None
+                pane_before = _zen_selected_pane(_zen_settings_doc(app, mods))
+            for mod, relevant, mod_diffs, is_open in diffs:
+                if is_open:
+                    dialog = _zen_open_dialog_for(app, mods, mod["name"])[0]
+                    opened = False
+                else:
+                    dialog, opened = _zen_open_mod_dialog(app, mods, mod["name"])
+                if dialog is None:
+                    # Undo any toggles already made.
+                    for undo_mod, undo_props in reversed(changed):
+                        undo_dialog, undo_opened = _zen_open_mod_dialog(app, mods, undo_mod)
+                        if undo_dialog is None:
+                            break
+                        undo_boxes = [n for n in _a11y_walk(undo_dialog) if _a11y_role(n) == "check box"]
+                        by_name = {}
+                        for box in undo_boxes:
+                            by_name.setdefault(_a11y_name(box), box)
+                        undo_checks = next((m["checks"] for m in mods if m["name"] == undo_mod), [])
+                        if all(label in by_name for _, label, _ in undo_checks) and undo_boxes:
+                            undo_map = {prop: by_name[label] for prop, label, _ in undo_checks}
+                        else:
+                            undo_map = {prop: box for (prop, _, _), box in zip(undo_checks, undo_boxes)}
+                        for prop, was in undo_props.items():
+                            box = undo_map.get(prop)
+                            if box is None:
+                                continue
+                            is_checked = _a11y_has_state(box, "checked")
+                            if is_checked != was:
+                                _a11y_press(box)
+                                time.sleep(0.1)
+                        if undo_opened:
+                            _zen_close_dialog(app, mods, undo_mod)
+                    if closed_preexisting:
+                        _zen_open_mod_dialog(app, mods, closed_preexisting)
+                    return None
+                boxes = [node for node in _a11y_walk(dialog) if _a11y_role(node) == "check box"]
+                by_name = {}
+                for box in boxes:
+                    by_name.setdefault(_a11y_name(box), box)
+                mapping = {}
+                if all(label in by_name for _, label, _ in relevant) and len(boxes) >= len(relevant):
+                    for prop, label, default in relevant:
+                        mapping[prop] = (by_name[label], default)
+                elif len(boxes) == len(mod["checks"]):
+                    for (prop, label, default), box in zip(mod["checks"], boxes):
+                        mapping[prop] = (box, default)
+                else:
+                    if opened:
+                        _zen_close_dialog(app, mods, mod["name"])
+                    return None
+                live_before = {}
+                for prop, label, default in relevant:
+                    if prop not in mapping:
+                        if opened:
+                            _zen_close_dialog(app, mods, mod["name"])
+                        return None
+                    box, default = mapping[prop]
+                    checked = _a11y_has_state(box, "checked")
+                    live_before[prop] = checked
+                    if not is_open:
+                        before[prop] = {
+                            "present": checked != bool(default),
+                            "line": None,
+                            "value": "true" if checked else "false",
+                        }
+                for prop, (want, old_box) in mod_diffs.items():
+                    box, default = mapping[prop]
+                    checked = live_before[prop]
+                    if checked == want:
+                        continue
+                    ok = False
+                    for _ in range(2):
+                        _a11y_press(box)
+                        time.sleep(0.15)
+                        _a11y_clear_cache(box)
+                        if _a11y_has_state(box, "checked") == want:
+                            ok = True
+                            break
+                    if not ok:
+                        if opened:
+                            _zen_close_dialog(app, mods, mod["name"])
+                        return None
+                    changed.append((mod["name"], {prop: checked}))
+                if opened:
+                    _zen_close_dialog(app, mods, mod["name"])
+            if closed_preexisting:
+                _zen_open_mod_dialog(app, mods, closed_preexisting)
+            elif pane_before:
+                _zen_restore_pane(app, mods, pane_before)
+            return before
+        finally:
+            pass
+    finally:
+        if ctx.get("enabled_before") is False:
+            _a11y_set_enabled(False)
+
+
+def zen_pref_bool(meta):
+    if not isinstance(meta, dict):
+        return False
+    value = meta.get("value")
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        if value.strip().lower() == "true":
+            return True
+        if value.strip().lower() == "false":
+            return False
+    line = meta.get("line")
+    if isinstance(line, str):
+        match = re.search(r",\s*(true|false)\s*\)", line)
+        if match:
+            return match.group(1) == "true"
+    return False
+
+
+def zen_live_meta(value):
+    return {"present": True, "line": None, "value": "true" if value else "false"}
+
+
 def apply_zen(glass, state):
     profiles = zen_profile_dirs()
     if not profiles:
@@ -540,39 +1264,76 @@ def apply_zen(glass, state):
     if glass == "off" and saved is None:
         saved = {}
         state["zen"] = {"prefs": saved}
+    if saved is None:
+        saved = {}
+
+    pids = zen_processes()
+    active = zen_active_profile(profiles, pids) if pids else None
+    live_before = None
+    if active is not None:
+        if glass == "off":
+            live_before = zen_live_sync(active, {key: False for key in ZEN_TRANSPARENCY_PREFS})
+        else:
+            active_orig = saved.get(str(active))
+            if active_orig:
+                live_before = zen_live_sync(active, {
+                    key: zen_pref_bool(active_orig.get(key)) for key in ZEN_TRANSPARENCY_PREFS
+                })
+
     if glass == "off":
         for profile in profiles:
             keypath = str(profile)
             orig = saved.setdefault(keypath, {})
             prefs = profile / "prefs.js"
-            lines = read_lines(prefs)
-            for key in ZEN_TRANSPARENCY_PREFS:
-                if key not in orig:
-                    orig[key] = zen_read_original(prefs, key)
-                lines = zen_set_pref_lines(lines, key, "false")
-            write_if_changed(prefs, lines)
+            if profile == active and live_before is not None:
+                for key in ZEN_TRANSPARENCY_PREFS:
+                    if key not in orig:
+                        value = live_before.get(key)
+                        if isinstance(value, dict):
+                            orig[key] = value
+                        elif value is not None:
+                            orig[key] = zen_live_meta(zen_pref_bool(value))
+                        else:
+                            orig[key] = {"present": False, "line": None, "value": "false"}
+                # The running browser updates prefs.js itself; only user.js is
+                # written here so the setting survives a restart.
+            else:
+                lines = read_lines(prefs)
+                for key in ZEN_TRANSPARENCY_PREFS:
+                    if key not in orig:
+                        orig[key] = zen_read_original(prefs, key)
+                    lines = zen_set_pref_lines(lines, key, "false")
+                write_if_changed(prefs, lines)
             desired = "false"
             user_lines = ['user_pref("%s", %s);' % (key, desired) for key in ZEN_TRANSPARENCY_PREFS]
             set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
     else:
-        saved = (state.get("zen") or {}).get("prefs")
         for profile in profiles:
-            prefs = profile / "prefs.js"
             keypath = str(profile)
-            orig = (saved or {}).get(keypath)
+            prefs = profile / "prefs.js"
+            orig = saved.get(keypath)
             if orig:
-                lines = read_lines(prefs)
-                user_lines = []
-                for key in ZEN_TRANSPARENCY_PREFS:
-                    meta = orig.get(key) or {"present": False}
-                    lines = zen_restore_pref_lines(lines, key, meta)
-                    if meta.get("present"):
-                        user_lines.append('user_pref("%s", %s);' % (key, meta.get("value", "false")))
-                write_if_changed(prefs, lines)
-                if user_lines:
+                if profile == active and live_before is not None:
+                    user_lines = []
+                    for key in ZEN_TRANSPARENCY_PREFS:
+                        meta = orig.get(key) or {"present": False}
+                        if meta.get("present"):
+                            user_lines.append('user_pref("%s", %s);' % (
+                                key, "true" if zen_pref_bool(meta) else "false"))
                     set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
                 else:
-                    set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
+                    lines = read_lines(prefs)
+                    user_lines = []
+                    for key in ZEN_TRANSPARENCY_PREFS:
+                        meta = orig.get(key) or {"present": False}
+                        lines = zen_restore_pref_lines(lines, key, meta)
+                        if meta.get("present"):
+                            user_lines.append('user_pref("%s", %s);' % (key, meta.get("value", "false")))
+                    write_if_changed(prefs, lines)
+                    if user_lines:
+                        set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
+                    else:
+                        set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
             else:
                 set_managed_block(profile / "user.js", None, BEGIN_ZEN, END_ZEN)
         state.pop("zen", None)
