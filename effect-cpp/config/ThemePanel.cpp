@@ -2160,7 +2160,7 @@ void ThemePanel::updateModePreviews()
                          outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, optionsForMode(mode));
         preview->setSelected(mode == currentMode);
     }
-    if (m_appearanceModePreview && !currentMode.isEmpty()) {
+    if (!currentMode.isEmpty()) {
         const QColor tintCol = parseTint(value(currentMode, Tint));
         const QColor opaqueWindow = opaqueWindowForMode(currentMode);
         const QColor outlineActive = parseRgbText(value(currentMode, OutlineActive));
@@ -2169,11 +2169,26 @@ void ThemePanel::updateModePreviews()
         const bool glassOn = m_glassToggle ? m_glassToggle->isChecked() : ThemeStorage::glassEnabled();
         const bool outlineOn = parseBoolValue(extraValue(currentMode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(currentMode, QStringLiteral("SHADOW_ENABLED")), true);
-        m_appearanceModePreview->setMode(modeLabel(currentMode), value(currentMode, Wallpaper), tintCol, opaqueWindow, glassOn,
-                                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, optionsForMode(currentMode));
-        m_appearanceModePreview->setSelected(true);
+        m_currentPreviewContext.name = modeLabel(currentMode);
+        m_currentPreviewContext.wallpaper = value(currentMode, Wallpaper);
+        m_currentPreviewContext.tint = tintCol;
+        m_currentPreviewContext.opaqueWindow = opaqueWindow;
+        m_currentPreviewContext.outlineActive = outlineActive;
+        m_currentPreviewContext.outlineInactive = outlineInactive;
+        m_currentPreviewContext.shadow = shadowCol;
+        m_currentPreviewContext.glassOn = glassOn;
+        m_currentPreviewContext.outlineOn = outlineOn;
+        m_currentPreviewContext.shadowOn = shadowOn;
+        m_currentPreviewContext.options = optionsForMode(currentMode);
+        if (m_appearanceModePreview) {
+            m_appearanceModePreview->setMode(modeLabel(currentMode), value(currentMode, Wallpaper), tintCol, opaqueWindow, glassOn,
+                                             outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn,
+                                             m_currentPreviewContext.options);
+            m_appearanceModePreview->setSelected(true);
+        }
     }
     updateAppearanceModeButtonStyles();
+    Q_EMIT previewUpdated();
 }
 
 void ThemePanel::markDirty()

@@ -277,6 +277,16 @@ GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarNa
     m_enabled->setObjectName(QStringLiteral("enableGlass"));
     m_enabled->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     layout->addWidget(m_enabled);
+    if (!m_modeOverrides) {
+        auto *previewRow = new QHBoxLayout;
+        previewRow->addStretch(1);
+        m_preview = new ThemeModePreview(page);
+        m_preview->setFixedSize(320, 140);
+        m_preview->hide();
+        previewRow->addWidget(m_preview);
+        previewRow->addStretch(1);
+        layout->addLayout(previewRow);
+    }
     m_content = new QWidget(page);
     m_content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     layout->addWidget(m_content, 1);
@@ -327,6 +337,8 @@ GlassSettingsPanel::GlassSettingsPanel(QObject *parent, const QString &sidebarNa
         m_dirty = true;
         if (m_modeOverrides) {
             refreshResetControls();
+        } else {
+            refreshPreview();
         }
     });
     if (m_modeOverrides) {
@@ -410,6 +422,7 @@ void GlassSettingsPanel::setEnabledState(bool enabled)
     const QSignalBlocker blocker(m_enabled);
     m_enabled->setChecked(enabled);
     updateEnabledControls();
+    refreshPreview();
 }
 
 void GlassSettingsPanel::load()
@@ -426,6 +439,8 @@ void GlassSettingsPanel::load()
     updateEnabledControls();
     if (m_modeOverrides) {
         refreshResetControls();
+    } else {
+        refreshPreview();
     }
     m_dirty = false;
 }
@@ -515,8 +530,38 @@ void GlassSettingsPanel::defaults()
     updateEnabledControls();
     if (m_modeOverrides) {
         refreshResetControls();
+    } else {
+        refreshPreview();
     }
     m_dirty = true;
+}
+
+void GlassSettingsPanel::setPreviewContext(const ThemePreviewContext &context)
+{
+    m_previewContext = context;
+    refreshPreview();
+}
+
+void GlassSettingsPanel::refreshPreview()
+{
+    if (!m_preview) {
+        return;
+    }
+    if (m_previewContext.name.isEmpty()) {
+        m_preview->hide();
+        return;
+    }
+    ThemePreviewOptions options = m_previewContext.options;
+    options.blurStrength = previewBlurStrength();
+    options.noiseStrength = previewNoiseStrength();
+    options.brightness = previewBrightness();
+    options.contrast = previewContrast();
+    options.saturation = previewSaturation();
+    m_preview->setMode(m_previewContext.name, m_previewContext.wallpaper, m_previewContext.tint,
+                       m_previewContext.opaqueWindow, isEnabled(),
+                       m_previewContext.outlineActive, m_previewContext.outlineInactive, m_previewContext.outlineOn,
+                       m_previewContext.shadow, m_previewContext.shadowOn, options);
+    m_preview->show();
 }
 
 void GlassSettingsPanel::setupResetControls()
@@ -590,6 +635,16 @@ RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const 
     m_enabled->setObjectName(QStringLiteral("enableRoundedCorners"));
     m_enabled->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     layout->addWidget(m_enabled);
+    if (!m_modeOverrides) {
+        auto *previewRow = new QHBoxLayout;
+        previewRow->addStretch(1);
+        m_preview = new ThemeModePreview(page);
+        m_preview->setFixedSize(320, 140);
+        m_preview->hide();
+        previewRow->addWidget(m_preview);
+        previewRow->addStretch(1);
+        layout->addLayout(previewRow);
+    }
     m_content = new QWidget(page);
     m_content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     layout->addWidget(m_content, 1);
@@ -793,6 +848,8 @@ RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const 
         m_dirty = true;
         if (m_modeOverrides) {
             refreshResetControls();
+        } else {
+            refreshPreview();
         }
     });
     if (m_modeOverrides) {
@@ -892,6 +949,7 @@ void RoundedCornersSettingsPanel::setEnabledState(bool enabled)
     const QSignalBlocker blocker(m_enabled);
     m_enabled->setChecked(enabled);
     updateEnabledControls();
+    refreshPreview();
 }
 
 void RoundedCornersSettingsPanel::load()
@@ -910,6 +968,8 @@ void RoundedCornersSettingsPanel::load()
     updateEnabledControls();
     if (m_modeOverrides) {
         refreshResetControls();
+    } else {
+        refreshPreview();
     }
     m_dirty = false;
 }
@@ -1034,8 +1094,41 @@ void RoundedCornersSettingsPanel::defaults()
     updateEnabledControls();
     if (m_modeOverrides) {
         refreshResetControls();
+    } else {
+        refreshPreview();
     }
     m_dirty = true;
+}
+
+void RoundedCornersSettingsPanel::setPreviewContext(const ThemePreviewContext &context)
+{
+    m_previewContext = context;
+    refreshPreview();
+}
+
+void RoundedCornersSettingsPanel::refreshPreview()
+{
+    if (!m_preview) {
+        return;
+    }
+    if (m_previewContext.name.isEmpty()) {
+        m_preview->hide();
+        return;
+    }
+    ThemePreviewOptions options = m_previewContext.options;
+    options.cornerRadius = previewCornerRadius();
+    options.outlineThickness = previewOutlineThickness();
+    options.secondOutlineThickness = previewSecondOutlineThickness();
+    options.outerOutlineThickness = previewOuterOutlineThickness();
+    options.outlineColor = previewOutlineColor();
+    options.secondOutlineColor = previewSecondOutlineColor();
+    options.outerOutlineColor = previewOuterOutlineColor();
+    options.hasPanelOutlineColors = true;
+    m_preview->setMode(m_previewContext.name, m_previewContext.wallpaper, m_previewContext.tint,
+                       m_previewContext.opaqueWindow, m_previewContext.glassOn,
+                       m_previewContext.outlineActive, m_previewContext.outlineInactive, isEnabled(),
+                       m_previewContext.shadow, m_previewContext.shadowOn, options);
+    m_preview->show();
 }
 
 void RoundedCornersSettingsPanel::setupResetControls()

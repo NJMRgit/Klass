@@ -19,6 +19,7 @@
 
 #include "KlassGlassConfig.h"
 #include "KlassRoundedConfig.h"
+#include "ThemePanel.h"
 
 class QCheckBox;
 class KColorButton;
@@ -51,6 +52,7 @@ public:
     void save();
     void saveForMode(const QString &mode);
     void defaults();
+    void setPreviewContext(const ThemePreviewContext &context);
 
 Q_SIGNALS:
     void modified();
@@ -71,6 +73,7 @@ private:
     void resetControl(int index);
     void applyOverrides(const QJsonObject &overrides);
     QJsonObject collectOverrides() const;
+    void refreshPreview();
 
     QWidget *m_widget = nullptr;
     QWidget *m_content = nullptr;
@@ -81,6 +84,8 @@ private:
     KConfigDialogManager *m_manager = nullptr;
     SettingsSearch *m_filter = nullptr;
     QVector<ResetControl> m_resetControls;
+    ThemeModePreview *m_preview = nullptr;
+    ThemePreviewContext m_previewContext;
     bool m_modeOverrides = false;
     bool m_dirty = false;
 };
@@ -110,6 +115,7 @@ public:
     void save();
     void saveForMode(const QString &mode);
     void defaults();
+    void setPreviewContext(const ThemePreviewContext &context);
 
 Q_SIGNALS:
     void modified();
@@ -136,6 +142,7 @@ private:
     void resetControl(int index);
     void applyOverrides(const QJsonObject &overrides);
     QJsonObject collectOverrides() const;
+    void refreshPreview();
 
     QWidget *m_widget = nullptr;
     QWidget *m_content = nullptr;
@@ -153,6 +160,8 @@ private:
     QSpinBox *m_urgentAngle = nullptr;
     SettingsSearch *m_filter = nullptr;
     QVector<ResetControl> m_resetControls;
+    ThemeModePreview *m_preview = nullptr;
+    ThemePreviewContext m_previewContext;
     bool m_modeOverrides = false;
     bool m_dirty = false;
 };

@@ -404,6 +404,15 @@ public:
         if (m_roundedPanel) {
             m_roundedPanel->load();
         }
+        if (m_themePanel) {
+            const ThemePreviewContext previewContext = m_themePanel->currentPreviewContext();
+            if (m_glassPanel) {
+                m_glassPanel->setPreviewContext(previewContext);
+            }
+            if (m_roundedPanel) {
+                m_roundedPanel->setPreviewContext(previewContext);
+            }
+        }
         refreshAll();
         refreshKeyHints();
     }
@@ -944,6 +953,15 @@ private:
                         });
                         if (m_themePanel) {
                             connect(m_themePanel, &ThemePanel::glassStateChanged, m_glassPanel, &GlassSettingsPanel::setEnabledState);
+                            connect(m_themePanel, &ThemePanel::previewUpdated, this, [this] {
+                                const ThemePreviewContext previewContext = m_themePanel->currentPreviewContext();
+                                if (m_glassPanel) {
+                                    m_glassPanel->setPreviewContext(previewContext);
+                                }
+                                if (m_roundedPanel) {
+                                    m_roundedPanel->setPreviewContext(previewContext);
+                                }
+                            });
                         }
                         connect(m_roundedPanel, &RoundedCornersSettingsPanel::modified, this, [this] { markAsChanged(); });
                         connect(m_appearanceSearch, &QLineEdit::textChanged, this, [this] { applyAppearanceSearch(); });

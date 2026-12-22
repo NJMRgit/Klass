@@ -100,6 +100,21 @@ struct ThemePreviewOptions
     bool hasPanelOutlineColors = false;
 };
 
+struct ThemePreviewContext
+{
+    QString name;
+    QString wallpaper;
+    QColor tint;
+    QColor opaqueWindow;
+    QColor outlineActive;
+    QColor outlineInactive;
+    QColor shadow;
+    bool glassOn = false;
+    bool outlineOn = true;
+    bool shadowOn = true;
+    ThemePreviewOptions options;
+};
+
 // A small preview card for one mode: its wallpaper with a window showing the Glass tint and outline colours.
 class ThemeModePreview : public QWidget
 {
@@ -162,10 +177,12 @@ public:
     void defaults();
     void writeGlobalShadowOptions();
     void writeEffectiveEffects(bool selectedMode);
+    ThemePreviewContext currentPreviewContext() const { return m_currentPreviewContext; }
 
 signals:
     void modified();
     void glassStateChanged(bool enabled);
+    void previewUpdated();
 
 private:
     enum Field { Tint, OutlineActive, OutlineInactive, ShadowActive, ShadowInactive, Wallpaper, FfLogo, FfLogoColor, Rgb, FieldCount };
@@ -313,4 +330,5 @@ private:
     bool m_dirty = false;
     bool m_loadingFields = false;
     bool m_autoOn = false;
+    ThemePreviewContext m_currentPreviewContext;
 };
