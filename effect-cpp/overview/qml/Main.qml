@@ -257,9 +257,16 @@ FocusScope {
         id: ghost
         required property string wid
         readonly property var tile: { root.modelTick; return wid !== "" ? root.tileOf(wid) : null; }
-        property bool blurReady: false
-        property Item blurTex: null
-        property var blurInfo: null
+        property bool decorationBlurReady: false
+        property Item decorationBlurTex: null
+        property var decorationBlurInfo: null
+        property bool contentBlurReady: false
+        property Item contentBlurTex: null
+        property var contentBlurInfo: null
+        readonly property bool useContentBlur: tile !== null && tile.contentBlur === true
+        readonly property bool blurReady: useContentBlur ? contentBlurReady : decorationBlurReady
+        readonly property Item blurTex: useContentBlur ? contentBlurTex : decorationBlurTex
+        readonly property var blurInfo: useContentBlur ? contentBlurInfo : decorationBlurInfo
         readonly property bool blurOn: tile !== null && tile.blur && blurReady && blurTex !== null
         visible: tile !== null && tile.visible && tile.opacity > 0.001
         x: tile ? tile.x : 0
@@ -460,8 +467,10 @@ FocusScope {
                     const k = root.effect.tileLook(w.wid);
                     const c = k.crop || [0, 0, 1, 1];
                     if (w.cx !== c[0] || w.cy !== c[1] || w.cw !== c[2] || w.ch !== c[3] || w.bare !== (k.bare === true)
+                        || w.blur !== (k.blur === true) || w.contentBlur !== (k.contentBlur === true)
                         || w.shape !== (k.shape === true) || w.outline !== (k.outline === true)) {
                         model.set(i, { cx: c[0], cy: c[1], cw: c[2], ch: c[3], bare: k.bare === true, shadow: k.shadow === true,
+                                       blur: k.blur === true, contentBlur: k.contentBlur === true,
                                        shape: k.shape === true, outline: k.outline === true });
                     }
                 }
@@ -590,14 +599,18 @@ FocusScope {
     property int modelTick: 0
     property bool anyTiledBlur: false
     property bool anyFloatBlur: false
+    property bool anyTiledContentBlur: false
+    property bool anyFloatContentBlur: false
+    property bool anyFloatDecorationBlur: false
 
     function flatten(l) {
         const out = [];
         const look = w => {
             const k = effect.tileLook(w.id);
             const c = k.crop || [0, 0, 1, 1];
-            return { blur: k.blur, round: k.round, bare: k.bare === true, shadow: k.shadow === true, shape: k.shape === true,
-                     outline: k.outline === true, cx: c[0], cy: c[1], cw: c[2], ch: c[3] };
+            return { blur: k.blur === true, contentBlur: k.contentBlur === true, round: k.round, bare: k.bare === true,
+                     shadow: k.shadow === true, shape: k.shape === true, outline: k.outline === true,
+                     cx: c[0], cy: c[1], cw: c[2], ch: c[3] };
         };
         l.desktops.forEach((d, di) => {
             d.cols.forEach((c, ci) => {
@@ -608,8 +621,8 @@ FocusScope {
                     out.push({ wid: w.id, did: d.id, di: di, lscroll: d.scroll,
                         rx: rx, ry: ry, rw: w.w, rh: w.h, col: ci, row: wi,
                         colw: c.w, floating: false, shown: shown, active: w.id === l.active, title: w.t || "", cls: w.c || "",
-                        blur: k.blur, round: k.round, bare: k.bare, shadow: k.shadow, shape: k.shape, outline: k.outline,
-                        cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
+                        blur: k.blur, contentBlur: k.contentBlur, round: k.round, bare: k.bare, shadow: k.shadow,
+                        shape: k.shape, outline: k.outline, cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
                 });
             });
             (d.floats || []).forEach((w, wi) => {
@@ -617,8 +630,8 @@ FocusScope {
                 out.push({ wid: w.id, did: d.id, di: di, lscroll: d.scroll,
                     rx: w.x - l.screen.x, ry: w.y - l.screen.y, rw: w.w, rh: w.h, col: -1, row: wi,
                     colw: 0, floating: true, shown: true, active: w.id === l.active, title: w.t || "", cls: w.c || "",
-                    blur: k.blur, round: k.round, bare: k.bare, shadow: k.shadow, shape: k.shape, outline: k.outline,
-                    cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
+                    blur: k.blur, contentBlur: k.contentBlur, round: k.round, bare: k.bare, shadow: k.shadow,
+                    shape: k.shape, outline: k.outline, cx: k.cx, cy: k.cy, cw: k.cw, ch: k.ch });
             });
         });
         return out;
@@ -662,6 +675,9 @@ FocusScope {
         });
         anyTiledBlur = want.some(w => w.blur && w.shown && !w.floating);
         anyFloatBlur = want.some(w => w.blur && w.floating);
+        anyTiledContentBlur = want.some(w => w.blur && w.shown && !w.floating && w.contentBlur);
+        anyFloatContentBlur = want.some(w => w.blur && w.floating && w.contentBlur);
+        anyFloatDecorationBlur = want.some(w => w.blur && w.floating && !w.contentBlur);
         modelTick++;
     }
 
@@ -1364,12 +1380,19 @@ FocusScope {
     // keep the blurred overview layers alive through the closing hand-over (p can reach 0 a frame before the scene goes away)
     readonly property bool blurLive: root.p > 0 || root.effect.running
     // overview-wide blurred backdrops, in screen space (see the loaders below the tile layers)
+    readonly property bool dragContentBlur: grabbed.src !== null && grabbed.src.contentBlur === true
     readonly property Item wallBlurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
     readonly property var wallBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
     readonly property bool wallBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
-    readonly property Item tiledBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.level1 : null
-    readonly property var tiledBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.info : null
-    readonly property bool tiledBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.ready
+    readonly property Item wallContentBlurTex: wallBlurLoader.item ? wallBlurLoader.item.contentLevel1 : null
+    readonly property var wallContentBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.contentInfo : null
+    readonly property bool wallContentBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.contentReady
+    readonly property Item tiledDecorationBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.decorationLevel1 : null
+    readonly property var tiledDecorationBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.decorationInfo : null
+    readonly property bool tiledDecorationBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.decorationReady
+    readonly property Item tiledContentBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.contentLevel1 : null
+    readonly property var tiledContentBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.contentInfo : null
+    readonly property bool tiledContentBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.contentReady
     readonly property Item dragBlurTex: fullBlurLoader.item ? fullBlurLoader.item.level1 : null
     readonly property var dragBlurInfo: fullBlurLoader.item ? fullBlurLoader.item.info : null
     readonly property bool dragBlurReady: fullBlurLoader.item !== null && fullBlurLoader.item.ready
@@ -2197,6 +2220,7 @@ FocusScope {
             required property string title
             required property string cls
             required property bool blur
+            required property bool contentBlur
             required property bool round
             required property bool bare
             required property bool shadow
@@ -2218,9 +2242,15 @@ FocusScope {
             // The blur behind the window comes from the whole overview: tiled windows sit on the
             // wallpapers/desktop layer, floating windows on the layer with all tiled windows added.
             // The backdrop is in screen space, so it is right across desktop boundaries too.
-            readonly property bool blurOn: blur && (floating ? root.tiledBlurReady : root.wallBlurReady)
-            readonly property Item blurTexture: floating ? root.tiledBlurTex : root.wallBlurTex
-            readonly property var blurParameters: floating ? root.tiledBlurInfo : root.wallBlurInfo
+            readonly property bool blurOn: blur && (floating
+                ? (contentBlur ? root.tiledContentBlurReady : root.tiledDecorationBlurReady)
+                : (contentBlur ? root.wallContentBlurReady : root.wallBlurReady))
+            readonly property Item blurTexture: floating
+                ? (contentBlur ? root.tiledContentBlurTex : root.tiledDecorationBlurTex)
+                : (contentBlur ? root.wallContentBlurTex : root.wallBlurTex)
+            readonly property var blurParameters: floating
+                ? (contentBlur ? root.tiledContentBlurInfo : root.tiledDecorationBlurInfo)
+                : (contentBlur ? root.wallContentBlurInfo : root.wallBlurInfo)
             // the window's own (decoration) shadow, in the thumbnail's texture around the frame: drawn when Klass's is off, as the
             // normal view shows it, instead of cropping it away
             readonly property bool nativeShadow: !shadow && !bare && (cw < 0.9999 || ch < 0.9999)
@@ -2564,6 +2594,9 @@ FocusScope {
             readonly property Item level1: wallChain.level1
             readonly property var info: wallChain.info
             readonly property bool ready: wallChain.ready
+            readonly property Item contentLevel1: wallContentChain.level1
+            readonly property var contentInfo: wallContentChain.info
+            readonly property bool contentReady: wallContentChain.ready
             OverviewBlur {
                 id: wallChain
                 sourceItem: baseLayerContent
@@ -2573,6 +2606,17 @@ FocusScope {
                 convertInput: true
                 decorationBlur: true
             }
+            // Glass blurs windows that request content blur (Dolphin's view/sidebar, menus...) with the
+            // content settings and force-blurred windows with the decoration settings; keep both ready
+            // so a tile samples the same blur the real window gets.
+            OverviewBlur {
+                id: wallContentChain
+                sourceItem: baseLayerContent
+                hideSource: false
+                live: root.blurLive
+                active: root.anyTiledContentBlur
+                convertInput: true
+            }
         }
     }
 
@@ -2581,9 +2625,12 @@ FocusScope {
         id: tiledBlurLoader
         active: root.mine && root.blurLive && (root.anyFloatBlur || root.dragBlur)
         sourceComponent: Item {
-            readonly property Item level1: tiledChain.level1
-            readonly property var info: tiledChain.info
-            readonly property bool ready: tiledChain.ready
+            readonly property Item contentLevel1: tiledContentChain.level1
+            readonly property var contentInfo: tiledContentChain.info
+            readonly property bool contentReady: tiledContentChain.ready
+            readonly property Item decorationLevel1: tiledDecorationChain.level1
+            readonly property var decorationInfo: tiledDecorationChain.info
+            readonly property bool decorationReady: tiledDecorationChain.ready
             Item {
                 id: tiledBackdropScene
                 width: root.width
@@ -2603,18 +2650,31 @@ FocusScope {
                 Repeater {
                     model: tiledModel
                     delegate: BackdropGhost {
-                        blurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
-                        blurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
-                        blurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                        decorationBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
+                        decorationBlurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
+                        decorationBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                        contentBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.contentReady
+                        contentBlurTex: wallBlurLoader.item ? wallBlurLoader.item.contentLevel1 : null
+                        contentBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.contentInfo : null
                     }
                 }
             }
+            // Floating windows pick the chain matching their own blur type; keep the content chain on
+            // when no decoration-blurred floating window is there so it also hides the backdrop scene.
             OverviewBlur {
-                id: tiledChain
+                id: tiledContentChain
                 sourceItem: tiledBackdropScene
                 hideSource: true
                 live: root.blurLive
-                active: true
+                active: root.anyFloatContentBlur || !root.anyFloatDecorationBlur
+            }
+            OverviewBlur {
+                id: tiledDecorationChain
+                sourceItem: tiledBackdropScene
+                hideSource: true
+                live: root.blurLive
+                active: root.anyFloatDecorationBlur
+                decorationBlur: true
             }
         }
     }
@@ -2648,17 +2708,23 @@ FocusScope {
                 Repeater {
                     model: tiledModel
                     delegate: BackdropGhost {
-                        blurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
-                        blurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
-                        blurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                        decorationBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.ready
+                        decorationBlurTex: wallBlurLoader.item ? wallBlurLoader.item.level1 : null
+                        decorationBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.info : null
+                        contentBlurReady: wallBlurLoader.item !== null && wallBlurLoader.item.contentReady
+                        contentBlurTex: wallBlurLoader.item ? wallBlurLoader.item.contentLevel1 : null
+                        contentBlurInfo: wallBlurLoader.item ? wallBlurLoader.item.contentInfo : null
                     }
                 }
                 Repeater {
                     model: floatingModel
                     delegate: BackdropGhost {
-                        blurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.ready
-                        blurTex: tiledBlurLoader.item ? tiledBlurLoader.item.level1 : null
-                        blurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.info : null
+                        decorationBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.decorationReady
+                        decorationBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.decorationLevel1 : null
+                        decorationBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.decorationInfo : null
+                        contentBlurReady: tiledBlurLoader.item !== null && tiledBlurLoader.item.contentReady
+                        contentBlurTex: tiledBlurLoader.item ? tiledBlurLoader.item.contentLevel1 : null
+                        contentBlurInfo: tiledBlurLoader.item ? tiledBlurLoader.item.contentInfo : null
                     }
                 }
             }
@@ -2668,7 +2734,7 @@ FocusScope {
                 hideSource: true
                 live: root.blurLive
                 active: true
-                decorationBlur: !root.dragFloating
+                decorationBlur: !root.dragContentBlur
             }
         }
     }

@@ -141,11 +141,13 @@ public:
     int colorRevision() const { return m_colorRevision; }
     bool targetSrgb() const { return m_targetSrgb; }
     qreal desktopCornerRadius() const { return m_desktopCornerRadius; }
-    // How the normal view draws one window: {blur: a blur effect blurs what is behind it, round: it has rounded corners
-    // (not full screen or maximized), outline: the rounded-corners effect draws an outline, shape: ShapeCorners applies}
+    // How the normal view draws one window: {blur: a blur effect blurs what is behind it, contentBlur: the blur uses
+    // Glass's content blur settings (the client asked for blur) rather than the decoration settings, round: it has
+    // rounded corners (not full screen or maximized), outline: the rounded-corners effect draws an outline, shape:
+    // ShapeCorners applies}
     Q_INVOKABLE QVariantMap tileLook(const QString &windowId);
-    // the passes of the blur effect's blur behind windows: {iterations, offset, saturation, noise} (see BlurMatch::passes)
-    // Tiled windows are rendered with Glass's decoration blur settings, floating windows with content blur settings.
+    // the passes of the blur effect's blur behind windows: {iterations, offset, saturation, noise} (see BlurMatch::passes);
+    // each window uses contentBlurPasses() when its tileLook() says contentBlur, decorationBlurPasses() otherwise
     Q_INVOKABLE QVariantMap decorationBlurPasses() const;
     Q_INVOKABLE QVariantMap contentBlurPasses() const;
     Q_INVOKABLE QVariantMap blurPasses() const { return m_decorationBlurPasses; }

@@ -2386,13 +2386,14 @@ void OverviewEffect::scrollView(const QString &desktopId, qreal delta, const QSt
 QVariantMap OverviewEffect::tileLook(const QString &windowId)
 {
     FT_SCOPE("tileLook");
-    QVariantMap look{{QStringLiteral("blur"), false}, {QStringLiteral("round"), m_cornerRadius > 0},
+    QVariantMap look{{QStringLiteral("blur"), false}, {QStringLiteral("contentBlur"), false}, {QStringLiteral("round"), m_cornerRadius > 0},
                      {QStringLiteral("outline"), false}, {QStringLiteral("shape"), false}};
     EffectWindow *w = effects->findWindow(QUuid::fromString(windowId));
     if (!w) {
         return look;
     }
     look[QStringLiteral("blur")] = m_blur.blurs(w);
+    look[QStringLiteral("contentBlur")] = look[QStringLiteral("blur")].toBool() && m_blur.usesContentBlur(w);
     // the thumbnail's texture holds the whole visible window, shadow included: where the frame is in it (0..1)
     const RectF visible = w->window()->visibleGeometry();
     const qreal left = std::floor(visible.left()), top = std::floor(visible.top());

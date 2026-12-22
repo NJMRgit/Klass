@@ -126,8 +126,9 @@ public:
         const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
         config->reparseConfiguration();
         const KConfigGroup group = config->group(configGroup(effect));
-        // Klass tiles normally have no client content-blur region, so the normal view uses Glass's
-        // decoration blur settings for them; floating windows keep the content blur settings.
+        // Glass uses its content blur settings for windows with a client content-blur region and its
+        // decoration blur settings for the rest (forced blur over the window/decorations), e.g. Dolphin
+        // asks for blur behind its view and sidebar while ordinary windows are only force-blurred.
         const char *strengthKey = (glass && decoration) ? "DecorationBlurStrength" : "BlurStrength";
         const int strength = std::clamp(group.readEntry(strengthKey, glass ? 6 : 15), 1, 15);
         // {minOffset, maxOffset} per downsample iteration; the 15 strength steps are spread over them by their offset range
@@ -213,13 +214,13 @@ public:
         return result;
     }
 
-    bool blurs(EffectWindow *w)
+    // Whether the client asked for blur behind its content (a surface blur region), rather than the blur
+    // effect force-blurring the window's decorations. Glass renders such windows with its content blur settings.
+    static bool contentBlurRequested(EffectWindow *w)
     {
-        const QString effect = loadedEffect();
-        if (effect.isEmpty()) {
+        if (!w) {
             return false;
         }
-        const bool forceMatch = effect == QLatin1String("better_blur_dx") || effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
 #ifdef KLASS_SURFACE_BLUR
 #ifdef KLASS_KWIN_66
         // 6.6: the surface has a blur object while the client asks for blur (an empty region means all of it)
@@ -232,6 +233,29 @@ public:
         }
 #endif
 #endif
+        return false;
+    }
+
+    bool usesContentBlur(EffectWindow *w) const
+    {
+        if (!w) {
+            return false;
+        }
+        const QString effect = loadedEffect();
+        const bool glass = effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
+        return glass && contentBlurRequested(w);
+    }
+
+    bool blurs(EffectWindow *w)
+    {
+        const QString effect = loadedEffect();
+        if (effect.isEmpty()) {
+            return false;
+        }
+        const bool forceMatch = effect == QLatin1String("better_blur_dx") || effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
+        if (contentBlurRequested(w)) {
+            return true;
+        }
         if (!forceMatch || !w->window()) {
             return false;
         }
