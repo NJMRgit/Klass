@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build and install the Darkly fork into the user's home so upstream Darkly
+# Build and install the Dorkly fork into the user's home so upstream Darkly
 # updates in /usr cannot overwrite it.  The fork registers itself under the
-# style key "DarklyFork" and plugin filename darklyfork6.so.
+# style key "Dorkly" and plugin filename dorkly6.so.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -12,8 +12,8 @@ cmake -B build -S . \
     -DCMAKE_BUILD_TYPE=Release -Wno-dev
 cmake --build build --target darkly6 -j "$(nproc)"
 
-install -Dm755 build/bin/darklyfork6.so "$HOME/.local/lib/qt6/plugins/styles/darklyfork6.so"
-install -Dm644 kstyle/darklyfork.themerc "$HOME/.local/share/kstyle/themes/darklyfork.themerc"
+install -Dm755 build/bin/dorkly6.so "$HOME/.local/lib/qt6/plugins/styles/dorkly6.so"
+install -Dm644 kstyle/dorkly.themerc "$HOME/.local/share/kstyle/themes/dorkly.themerc"
 install -Dm644 colors/glassd.colors "$HOME/.local/share/color-schemes/glassd.colors"
 install -Dm644 colors/glassd-opaque.colors "$HOME/.local/share/color-schemes/glassd-opaque.colors"
 if [ -d desktoptheme ]; then
@@ -30,17 +30,17 @@ if [ -d desktoptheme ]; then
 fi
 
 mkdir -p "$HOME/.config/environment.d" "$HOME/.config/plasma-workspace/env"
-cat > "$HOME/.config/environment.d/50-darkly-fork.conf" <<EOF
+cat > "$HOME/.config/environment.d/50-dorkly.conf" <<EOF
 QT_PLUGIN_PATH=$HOME/.local/lib/qt6/plugins
 EOF
-cat > "$HOME/.config/plasma-workspace/env/50-darkly-fork.sh" <<EOF
+cat > "$HOME/.config/plasma-workspace/env/50-dorkly.sh" <<EOF
 export QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins\${QT_PLUGIN_PATH:+:\$QT_PLUGIN_PATH}"
 EOF
 if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
     systemctl --user set-environment QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins"
 fi
 if command -v kwriteconfig6 >/dev/null; then
-    kwriteconfig6 --file "$HOME/.config/kdeglobals" --group KDE --key widgetStyle DarklyFork
+    kwriteconfig6 --file "$HOME/.config/kdeglobals" --group KDE --key widgetStyle Dorkly
 fi
 if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
     plasma-apply-colorscheme glassd >/dev/null 2>&1 || true

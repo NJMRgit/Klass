@@ -430,7 +430,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
 if [ -d "$darkly" ] && ! $effects_only; then
-    echo "  - install the bundled DarklyFork application style, Glass'd colour schemes and the Klass Opaque Plasma style"
+    echo "  - install the bundled Dorkly application style, Glass'd colour schemes and the Klass Opaque Plasma style"
 fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
@@ -675,16 +675,17 @@ if $effects_only; then
     exit 0
 fi
 
-# ---- bundled DarklyFork application style and Glass'd colour scheme ------------------------------------------------
-# DarklyFork is the local Darkly fork with early ARGB surface setup for Qt Widgets; together with the Glass'd colour
+# ---- bundled Dorkly application style and Glass'd colour scheme ------------------------------------------------
+# Dorkly is Klass's fork of Darkly with early ARGB surface setup for Qt Widgets; together with the Glass'd colour
 # scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
 if [ -d "$darkly" ]; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
-    step 90 "Installing the DarklyFork application style, colour schemes and Klass Opaque Plasma style"
+    step 90 "Installing the Dorkly application style, colour schemes and Klass Opaque Plasma style"
     mkdir -p "$data/color-schemes" "$data/kstyle/themes" "$data/plasma/desktoptheme"
     install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
     install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
-    install -m 644 "$darkly/kstyle/darklyfork.themerc" "$data/kstyle/themes/darklyfork.themerc"
+    install -m 644 "$darkly/kstyle/dorkly.themerc" "$data/kstyle/themes/dorkly.themerc"
+    rm -f "$data/kstyle/themes/darklyfork.themerc" "$plugindir/styles/darklyfork6.so"
     if [ -d "$darkly/desktoptheme" ]; then
         opaque_theme_dir="$data/plasma/desktoptheme/klass-opaque"
         rm -rf "$opaque_theme_dir"
@@ -718,26 +719,27 @@ if [ -d "$darkly" ]; then
                     -DKDE_INSTALL_USE_QT_SYS_PATHS=ON -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
                     -DCMAKE_BUILD_TYPE=Release -Wno-dev && \
                  cmake --build "$builddir/darkly" --target darkly6 -j "$(nproc)"; } >>"$log" 2>&1 &&
-               [ -f "$builddir/darkly/bin/darklyfork6.so" ]; then
+               [ -f "$builddir/darkly/bin/dorkly6.so" ]; then
                 mkdir -p "$plugindir/styles"
-                cp "$builddir/darkly/bin/darklyfork6.so" "$plugindir/styles/.darklyfork6.so.new"
-                chmod 755 "$plugindir/styles/.darklyfork6.so.new"
-                mv -f "$plugindir/styles/.darklyfork6.so.new" "$plugindir/styles/darklyfork6.so"
+                cp "$builddir/darkly/bin/dorkly6.so" "$plugindir/styles/.dorkly6.so.new"
+                chmod 755 "$plugindir/styles/.dorkly6.so.new"
+                mv -f "$plugindir/styles/.dorkly6.so.new" "$plugindir/styles/dorkly6.so"
                 darkly_installed=true
             else
                 bar_clear
-                echo "Skipping the DarklyFork style build (missing Qt6/KF6 development packages?); the Glass'd colour scheme is still installed." >&2
+                echo "Skipping the Dorkly style build (missing Qt6/KF6 development packages?); the Glass'd colour scheme is still installed." >&2
             fi
         else
             bar_clear
-            echo "Skipping the DarklyFork style build: Qt6/KF6 development packages are missing; the Glass'd colour scheme is still installed." >&2
+            echo "Skipping the Dorkly style build: Qt6/KF6 development packages are missing; the Glass'd colour scheme is still installed." >&2
         fi
     fi
-    if $darkly_installed || [ -f "$plugindir/styles/darklyfork6.so" ]; then
+    if $darkly_installed || [ -f "$plugindir/styles/dorkly6.so" ]; then
         use_plugin_path "$plugindir"
-        rm -f "$cfgdir/environment.d/50-darkly-fork.conf" "$cfgdir/plasma-workspace/env/50-darkly-fork.sh"
+        rm -f "$cfgdir/environment.d/50-darkly-fork.conf" "$cfgdir/plasma-workspace/env/50-darkly-fork.sh" \
+            "$cfgdir/environment.d/50-dorkly.conf" "$cfgdir/plasma-workspace/env/50-dorkly.sh"
         if command -v kwriteconfig6 >/dev/null 2>&1; then
-            kwriteconfig6 --file "$cfgdir/kdeglobals" --group KDE --key widgetStyle DarklyFork
+            kwriteconfig6 --file "$cfgdir/kdeglobals" --group KDE --key widgetStyle Dorkly
             if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
                 plasma-apply-colorscheme glassd >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme glassd
             else
@@ -745,7 +747,7 @@ if [ -d "$darkly" ]; then
             fi
         fi
         bar_clear
-        echo "Installed the DarklyFork application style, Glass'd colour schemes and Klass Opaque Plasma style."
+        echo "Installed the Dorkly application style, Glass'd colour schemes and Klass Opaque Plasma style."
     fi
 fi
 

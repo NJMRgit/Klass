@@ -57,7 +57,7 @@ kconfig_add_kcfg_files(darkly_PART_SRCS ../kdecoration/darklysettings.kcfgc)
 kconfig_add_kcfg_files(darkly_PART_SRCS darklystyleconfigdata.kcfgc)
 
 add_library(darkly${QT_MAJOR_VERSION} MODULE ${darkly_PART_SRCS})
-set_target_properties(darkly${QT_MAJOR_VERSION} PROPERTIES OUTPUT_NAME darklyfork${QT_MAJOR_VERSION})
+set_target_properties(darkly${QT_MAJOR_VERSION} PROPERTIES OUTPUT_NAME dorkly${QT_MAJOR_VERSION})
 
 ################# find Qt modules #################
 if(QT_MAJOR_VERSION EQUAL 6)
@@ -131,7 +131,7 @@ endif()
 install(TARGETS darkly${QT_MAJOR_VERSION} DESTINATION ${LIB_TARGET})
 
 if (NOT FOR_FLATPAK)
-    install(FILES darklyfork.themerc  DESTINATION  ${KDE_INSTALL_DATADIR}/kstyle/themes)
+    install(FILES dorkly.themerc  DESTINATION  ${KDE_INSTALL_DATADIR}/kstyle/themes)
 endif()
 
 ########### subdirectories ###############

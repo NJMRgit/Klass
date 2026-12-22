@@ -23,11 +23,11 @@ manually or on a schedule.
   with time, sunrise, sunset and solar-noon anchors.
 - Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
-- Bundled DarklyFork application style (a fork of [Darkly](https://github.com/Bali10050/Darkly)) and the Glass'd
+- Bundled Dorkly application style (a fork of [Darkly](https://github.com/Bali10050/Darkly)) and the Glass'd
   (`glassd.colors`) colour scheme, which provide the translucent window surfaces needed for transparency to work
   correctly. Glass is one global switch shared by every theme: disabling it switches to a generated opaque,
   theme-tinted `glassd-opaque` colour scheme, an opaque `Klass Opaque` Plasma style that follows the colour scheme,
-  and opaque settings for Dolphin/DarklyFork, kitty, Zen Browser (including Zen Internet page themes) and Yapfast
+  and opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes) and Yapfast
   (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings), restored when Glass is enabled
   again. Disabling Glass shows a reminder that open applications may need a restart for all changes to take full
   effect.
@@ -44,7 +44,7 @@ Then run the installer from the repository or the unpacked release:
     ./install.sh
 
 `./install.sh` explains each change and asks before applying it. It also builds and installs the bundled
-DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style when the Qt6/KF6 development packages are
+Dorkly style, Glass'd colour schemes and Klass Opaque Plasma style when the Qt6/KF6 development packages are
 available. Interactive installs also offer the optional additions that STTM's installer provided: Pillow for wallpaper colour
 generation, OpenRGB RGB profiles, the Iridescent-round Plasma theme, the We10X GTK theme, and Matugen for
 Material You colour generation. The effects are built against the installed KWin. `./uninstall.sh` removes Klass
@@ -59,7 +59,7 @@ Glass/opaque application integration. Run `klass` for the available modes or `kl
 ## Credits
 
 Klass is forked from the original [Kiri](https://github.com/SeniorMatt/kiri) project by Senior Matthew, which in
-turn is a fork of [Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The bundled DarklyFork
+turn is a fork of [Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The bundled Dorkly
 style is a fork of the [Darkly](https://github.com/Bali10050/Darkly) theme by Bali10050.
 
 ## Build

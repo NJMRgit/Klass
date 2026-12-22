@@ -12,8 +12,8 @@ parts the KDE colour scheme does not cover:
 
   * Plasma style: switches to the bundled opaque, colour-scheme-following desktop theme
     (klass-opaque) and restores the previous style when Glass is enabled again.
-  * DarklyFork/Dolphin: sets the Darkly opacity sliders to 100 and adds Dolphin to
-    OpaqueApps, then asks running DarklyFork applications to reload their configuration.
+  * Dorkly/Dolphin: sets the Darkly opacity sliders to 100 and adds Dolphin to
+    OpaqueApps, then asks running Dorkly applications to reload their configuration.
   * kitty: adds an overridden background_opacity/background block to kitty.conf and the
     quick-access terminal configuration, and removes it again when Glass is enabled.
   * Zen Browser: keeps the Transparent Zen mod's two master transparency switches
@@ -342,7 +342,7 @@ def ini_delete(path, group, key):
     return write_if_changed(path, new_lines)
 
 
-# ---- DarklyFork / Dolphin ------------------------------------------------------------------------
+# ---- Dorkly / Dolphin ------------------------------------------------------------------------
 
 
 def notify_darkly():

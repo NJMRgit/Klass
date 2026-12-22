@@ -1,7 +1,7 @@
 #!/bin/sh
 # Removes what install.sh put on this machine: the Klass script, the klass_animations effect, the compiled
 # effects (klass_decorations, klass_desktop_switch, klass_motion, klass_swipe, klass_mirror, klass_overview, plus the
-# folded-in glassfix / kwin4_effect_shapecorners effects and their settings pages), the bundled DarklyFork application
+# folded-in glassfix / kwin4_effect_shapecorners effects and their settings pages), the bundled Dorkly application
 # style, Glass'd colour schemes and Klass Opaque Plasma style, and the build cache, and turns Plasma's own effects back on.
 # On atomic distros it also removes the effects in ~/.local/lib/qt6/plugins, the QT_PLUGIN_PATH files and the klass-build container.
 # It lists what it is going to do and asks first, then asks again whether to delete your Klass settings and
@@ -34,7 +34,7 @@ echo "This removes Klass. It will:"
 echo "  - switch back to Plasma mode: Plasma's effects, your focus policy, wrap-around and desktop rows come back"
 echo "  - give back the keys Klass put on KWin's own actions (keys you set yourself stay)"
 echo "  - remove the Klass KWin script, the klass-mode and klass-update commands (and their timers) and the shortcut"
-echo "  - remove Klass's compiled effects and settings page, the bundled DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
+echo "  - remove Klass's compiled effects and settings page, the bundled Dorkly style, Glass'd colour schemes and Klass Opaque Plasma style, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
 own_plugins=$HOME/.local/lib/qt6/plugins
 [ -n "$(find "$own_plugins/kwin" -name 'klass_*.so' -o -name 'kcm_klass.so' 2>/dev/null | head -1)" ] || [ -f "$config_dir/environment.d/klass.conf" ] &&
     echo "  - remove the effects in $own_plugins, the QT_PLUGIN_PATH files for them and the klass-build container"
@@ -239,12 +239,14 @@ if [ -n "$home_effects" ] || [ -f "$home_kcm" ]; then
     rm -f "$data"/kwin/shaders/klass_* "$data"/kwin/shaders/shapecorners.frag "$data"/kwin/shaders/shapecorners_core.frag
     relogin=true
 fi
-# the bundled DarklyFork style, Glass'd colour schemes and Klass Opaque Plasma style (installed by install.sh)
-rm -f "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
+# the bundled Dorkly style, Glass'd colour schemes and Klass Opaque Plasma style (installed by install.sh)
+rm -f "$own_plugins/styles/dorkly6.so" "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/dorkly.themerc" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
 if [ -f "$config_dir/kdeglobals" ] && command -v kwriteconfig6 >/dev/null 2>&1; then
-    if [ "$(kreadconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle 2>/dev/null)" = DarklyFork ]; then
-        kwriteconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle --delete
-    fi
+    case "$(kreadconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle 2>/dev/null)" in
+        Dorkly|DarklyFork)
+            kwriteconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle --delete
+            ;;
+    esac
     case "$(kreadconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme 2>/dev/null)" in
         glassd|glassd-opaque)
             kwriteconfig6 --file "$config_dir/kdeglobals" --group General --key ColorScheme --delete
@@ -256,7 +258,8 @@ find "$HOME/.local/lib/qt6" -type d -empty -delete 2>/dev/null || true
 rmdir "$data/kwin/shaders" 2>/dev/null || true
 rm -f "$config_dir/environment.d/klass.conf" "$config_dir/plasma-workspace/env/klass.sh" \
     "$config_dir/environment.d/klass-path.conf" "$config_dir/plasma-workspace/env/klass-path.sh" \
-    "$config_dir/environment.d/50-darkly-fork.conf" "$config_dir/plasma-workspace/env/50-darkly-fork.sh"
+    "$config_dir/environment.d/50-darkly-fork.conf" "$config_dir/plasma-workspace/env/50-darkly-fork.sh" \
+    "$config_dir/environment.d/50-dorkly.conf" "$config_dir/plasma-workspace/env/50-dorkly.sh"
 rmdir "$data/kwin/shaders" "$own_plugins/plasma/kcms/systemsettings" "$own_plugins/plasma/kcms" "$own_plugins/plasma" "$own_plugins/kwin/effects/configs" "$own_plugins/kwin/effects" "$own_plugins/kwin" "$own_plugins/styles" "$own_plugins" "$data/kstyle/themes" "$data/kstyle" "$data/color-schemes" "$HOME/.local/lib/qt6" "$HOME/.local/lib" "$sysd" "$config_dir/systemd" "$config_dir/environment.d" "$config_dir/plasma-workspace/env" "$config_dir/plasma-workspace" 2>/dev/null || true
 if command -v toolbox >/dev/null 2>&1 && toolbox list -c 2>/dev/null | awk '$2 == "klass-build" { f = 1 } END { exit !f }'; then
     toolbox rm --force klass-build >/dev/null 2>&1 && echo "Removed the klass-build toolbox."

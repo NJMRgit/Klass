@@ -1,0 +1,6 @@
+[Misc]
+Name=Dorkly
+ConfigPage=kstyle_config/darklystyleconfig
+Comment=Widget style for Qt Applications (Dorkly, a fork of Darkly with early ARGB windows)
+[KDE]
+WidgetStyle=Dorkly

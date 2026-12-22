@@ -399,7 +399,7 @@ else
     fi
 fi
 
-# The colour scheme alone does not cover the Plasma style, Dolphin/DarklyFork opacity, kitty,
+# The colour scheme alone does not cover the Plasma style, Dolphin/Dorkly opacity, kitty,
 # Zen Browser or Yapfast. The helper switches those with the same Glass state (and stores
 # their original values so enabling Glass again restores them).
 integrate_helper=""
