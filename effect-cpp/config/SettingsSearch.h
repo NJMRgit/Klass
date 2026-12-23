@@ -28,7 +28,9 @@ public:
     SettingsSearch(QWidget *page, QListWidget *sections, QStackedWidget *pages, QLineEdit *search = nullptr, QObject *parent = nullptr);
     void refresh();
     void setQuery(const QString &query);
-    QString query() const { return m_query; }
+    // apply a pending debounced search now (e.g. before an action reads the results)
+    void flush();
+    QString query() const { return m_pending ? m_pendingQuery : m_query; }
     bool hasMatches() const { return m_matches > 0; }
 
 Q_SIGNALS:
@@ -46,6 +48,7 @@ private:
     struct Section
     {
         QString title;
+        QString lowerTitle;
         QList<Row> rows;
     };
 
@@ -59,9 +62,12 @@ private:
     QStackedWidget *m_pages = nullptr;
     QLineEdit *m_search = nullptr;
     QLabel *m_noResults = nullptr;
+    QTimer *m_debounce = nullptr;
     QList<Section> m_data;
     QString m_query;
+    QString m_pendingQuery;
     int m_matches = 0;
     bool m_built = false;
     bool m_updating = false;
+    bool m_pending = false;
 };

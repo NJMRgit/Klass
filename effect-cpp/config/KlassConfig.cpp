@@ -961,7 +961,18 @@ private:
                             });
                         }
                         connect(m_roundedPanel, &RoundedCornersSettingsPanel::modified, this, [this] { markAsChanged(); });
-                        connect(m_appearanceSearch, &QLineEdit::textChanged, this, [this] { applyAppearanceSearch(); });
+                        m_appearanceSearchTimer = new QTimer(this);
+                        m_appearanceSearchTimer->setSingleShot(true);
+                        m_appearanceSearchTimer->setInterval(130);
+                        connect(m_appearanceSearchTimer, &QTimer::timeout, this, [this] { applyAppearanceSearch(); });
+                        connect(m_appearanceSearch, &QLineEdit::textChanged, this, [this](const QString &text) {
+                            if (text.trimmed().isEmpty()) {
+                                m_appearanceSearchTimer->stop();
+                                applyAppearanceSearch(); // clearing ends filtering at once
+                            } else {
+                                m_appearanceSearchTimer->start();
+                            }
+                        });
                         connect(subTabs, &QTabWidget::currentChanged, this, [this](int) {
                             if (m_appearanceSearchUpdating || !m_appearanceSearch || m_appearanceSearch->text().isEmpty()) {
                                 return;
@@ -2758,6 +2769,7 @@ private:
     GlassSettingsPanel *m_glassPanel = nullptr;
     RoundedCornersSettingsPanel *m_roundedPanel = nullptr;
     QLineEdit *m_appearanceSearch = nullptr;
+    QTimer *m_appearanceSearchTimer = nullptr;
     SettingsSearch *m_appearanceKlassFilter = nullptr;
     bool m_appearanceSearchUpdating = false;
     // the Shortcuts tab is loaded after the others (see createUi); this is its file until then

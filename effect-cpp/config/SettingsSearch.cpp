@@ -10,7 +10,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
-#include <QRegularExpression>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QTextEdit>
@@ -29,6 +28,30 @@ bool allWordsMatch(const QString &haystack, const QStringList &words)
         }
     }
     return true;
+}
+
+// same splitting as QRegularExpression("\\s+") with Qt::SkipEmptyParts, without building a regex per apply()
+QStringList splitWords(const QString &query)
+{
+    QStringList words;
+    int start = -1;
+    const auto flush = [&](int end) {
+        if (start >= 0) {
+            words << query.mid(start, end - start);
+            start = -1;
+        }
+    };
+    for (int i = 0; i < query.size(); ++i) {
+        const ushort c = query.at(i).unicode();
+        const bool space = c == 0x20 || (c >= 0x09 && c <= 0x0d);
+        if (space) {
+            flush(i);
+        } else if (start < 0) {
+            start = i;
+        }
+    }
+    flush(query.size());
+    return words;
 }
 }
 
@@ -50,8 +73,23 @@ SettingsSearch::SettingsSearch(QWidget *page, QListWidget *sections, QStackedWid
     m_pages->setCurrentIndex(m_sections->currentRow() >= 0 ? m_sections->currentRow() : 0);
 
     if (m_search) {
+        m_debounce = new QTimer(this);
+        m_debounce->setSingleShot(true);
+        m_debounce->setInterval(130);
+        connect(m_debounce, &QTimer::timeout, this, [this] { flush(); });
         m_query = m_search->text();
-        connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) { setQuery(text); });
+        connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
+            if (text.trimmed().isEmpty()) {
+                setQuery(text); // clearing the search ends filtering at once
+                return;
+            }
+            if (text == m_query && !m_pending) {
+                return;
+            }
+            m_pendingQuery = text;
+            m_pending = true;
+            m_debounce->start(); // restarts the single-shot timer
+        });
         auto *find = new QShortcut(QKeySequence::Find, m_page);
         find->setContext(Qt::WidgetWithChildrenShortcut);
         connect(find, &QShortcut::activated, this, [this] {
@@ -87,12 +125,29 @@ SettingsSearch::SettingsSearch(QWidget *page, QListWidget *sections, QStackedWid
 
 void SettingsSearch::setQuery(const QString &query)
 {
-    m_query = query;
-    if (m_search && m_search->text() != query) {
+    const QString nextQuery = query;
+    if (m_debounce) {
+        m_debounce->stop();
+    }
+    m_pending = false;
+    m_query = nextQuery;
+    m_pendingQuery.clear();
+    if (m_search && m_search->text() != nextQuery) {
         const QSignalBlocker block(m_search);
-        m_search->setText(query);
+        m_search->setText(nextQuery);
     }
     apply();
+}
+
+void SettingsSearch::flush()
+{
+    if (!m_pending) {
+        if (m_debounce) {
+            m_debounce->stop();
+        }
+        return;
+    }
+    setQuery(m_pendingQuery);
 }
 
 void SettingsSearch::collectWidgets(QLayoutItem *item, QList<QWidget *> &out)
@@ -162,6 +217,7 @@ void SettingsSearch::buildRows()
     for (int i = 0; i < count; ++i) {
         Section section;
         section.title = m_sections->item(i) ? m_sections->item(i)->text() : QString();
+        section.lowerTitle = section.title.toLower();
         QWidget *page = m_pages->widget(i);
         if (!page) {
             m_data.append(section);
@@ -220,6 +276,18 @@ void SettingsSearch::buildRows()
 
 void SettingsSearch::refresh()
 {
+    if (m_debounce) {
+        m_debounce->stop();
+    }
+    if (m_pending) {
+        m_pending = false;
+        m_query = m_pendingQuery;
+        m_pendingQuery.clear();
+        if (m_search && m_search->text() != m_query) {
+            const QSignalBlocker block(m_search);
+            m_search->setText(m_query);
+        }
+    }
     buildRows();
     apply();
 }
@@ -234,15 +302,25 @@ void SettingsSearch::apply()
     }
     m_updating = true;
     const QString query = m_query.trimmed().toLower();
-    const QStringList words = query.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    const QStringList words = splitWords(query);
+    const int oldMatches = m_matches;
+    bool changed = false;
     if (words.isEmpty()) {
         for (int i = 0; i < m_data.size(); ++i) {
             if (QListWidgetItem *item = m_sections->item(i)) {
-                item->setHidden(false);
+                if (item->isHidden()) {
+                    item->setHidden(false);
+                    changed = true;
+                }
             }
             for (const Row &row : std::as_const(m_data[i].rows)) {
                 for (int k = 0; k < row.widgets.size(); ++k) {
-                    row.widgets[k]->setVisible(!row.wasHidden.value(k, false));
+                    QWidget *w = row.widgets[k];
+                    const bool show = !row.wasHidden.value(k, false);
+                    if (w->isHidden() == show) {
+                        w->setVisible(show);
+                        changed = true;
+                    }
                 }
             }
         }
@@ -255,17 +333,25 @@ void SettingsSearch::apply()
                     break;
                 }
             }
-            m_sections->setCurrentRow(current);
+            if (m_sections->currentRow() != current) {
+                m_sections->setCurrentRow(current);
+                changed = true;
+            }
         }
-        if (current >= 0 && current < m_data.size()) {
+        if (current >= 0 && current < m_data.size() && m_pages->currentIndex() != current) {
             m_pages->setCurrentIndex(current);
+            changed = true;
         }
         m_matches = m_sections->count();
-        m_updating = false;
-        if (m_noResults) {
+        if (m_noResults && !m_noResults->isHidden()) {
             m_noResults->hide();
+            changed = true;
         }
-        Q_EMIT filterChanged();
+        changed = changed || m_matches != oldMatches;
+        m_updating = false;
+        if (changed) {
+            Q_EMIT filterChanged();
+        }
         return;
     }
 
@@ -273,7 +359,7 @@ void SettingsSearch::apply()
     int matches = 0;
     for (int i = 0; i < m_data.size(); ++i) {
         const Section &section = m_data[i];
-        bool sectionMatch = allWordsMatch(section.title.toLower(), words);
+        const bool sectionMatch = allWordsMatch(section.lowerTitle, words);
         bool anyMatch = false;
         for (const Row &row : std::as_const(section.rows)) {
             const bool match = sectionMatch || allWordsMatch(row.text, words);
@@ -281,12 +367,20 @@ void SettingsSearch::apply()
                 anyMatch = true;
             }
             for (int k = 0; k < row.widgets.size(); ++k) {
-                row.widgets[k]->setVisible(match && !row.wasHidden.value(k, false));
+                QWidget *w = row.widgets[k];
+                const bool show = match && !row.wasHidden.value(k, false);
+                if (w->isHidden() == show) {
+                    w->setVisible(show);
+                    changed = true;
+                }
             }
         }
-        const bool visible = sectionMatch || anyMatch || section.rows.isEmpty() && sectionMatch;
+        const bool visible = sectionMatch || anyMatch;
         if (QListWidgetItem *item = m_sections->item(i)) {
-            item->setHidden(!visible);
+            if (item->isHidden() == visible) {
+                item->setHidden(!visible);
+                changed = true;
+            }
         }
         if (visible) {
             ++matches;
@@ -296,21 +390,34 @@ void SettingsSearch::apply()
         }
     }
     m_matches = matches;
+    changed = changed || m_matches != oldMatches;
 
     if (firstMatch < 0) {
-        m_sections->clearSelection();
-        m_sections->setCurrentRow(-1);
-        if (m_noResults) {
+        if (m_sections->currentRow() != -1 || !m_sections->selectedItems().isEmpty()) {
+            m_sections->clearSelection();
+            m_sections->setCurrentRow(-1);
+            changed = true;
+        }
+        if (m_noResults && m_pages->currentWidget() != m_noResults) {
             m_pages->setCurrentWidget(m_noResults);
+            changed = true;
         }
     } else {
         int current = m_sections->currentRow();
         if (current < 0 || current >= m_data.size() || m_sections->item(current)->isHidden()) {
             current = firstMatch;
-            m_sections->setCurrentRow(current);
+            if (m_sections->currentRow() != current) {
+                m_sections->setCurrentRow(current);
+                changed = true;
+            }
         }
-        m_pages->setCurrentIndex(current);
+        if (m_pages->currentIndex() != current) {
+            m_pages->setCurrentIndex(current);
+            changed = true;
+        }
     }
     m_updating = false;
-    Q_EMIT filterChanged();
+    if (changed) {
+        Q_EMIT filterChanged();
+    }
 }

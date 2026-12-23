@@ -87,12 +87,16 @@ protected:
     // the same class twice does nothing more
     void refreshWarnings() override
     {
+        const QString tip = tr("This class is listed above already.");
         QSet<QString> seen;
         for (ClassRow *row : rowsAs<ClassRow>()) {
             const QString line = row->edit->text().trimmed();
-            const bool dup = !line.isEmpty() && seen.contains(line);
-            seen.insert(line);
-            markDuplicate(row, dup, tr("This class is listed above already."));
+            bool dup = false;
+            if (!line.isEmpty()) {
+                dup = seen.contains(line);
+                seen.insert(line);
+            }
+            markDuplicate(row, dup, tip);
         }
     }
 
@@ -266,15 +270,19 @@ protected:
     // the first rule of a class wins
     void refreshWarnings() override
     {
+        const QString tip = tr("This class has a rule above already.");
         QSet<QString> seen;
         for (WidthRow *row : rowsAs<WidthRow>()) {
             if (row->kind != WidthRow::Bind) {
                 continue;
             }
             const QString name = row->classEdit->text().trimmed();
-            const bool dup = !name.isEmpty() && seen.contains(name);
-            seen.insert(name);
-            markDuplicate(row, dup, tr("This class has a rule above already."));
+            bool dup = false;
+            if (!name.isEmpty()) {
+                dup = seen.contains(name);
+                seen.insert(name);
+            }
+            markDuplicate(row, dup, tip);
         }
     }
 
@@ -454,17 +462,27 @@ protected:
 
     void refreshWarnings() override
     {
+        const QString tip = tr("This name is listed above already, so this one is ignored.");
         QSet<QString> seen;
         const QList<NameRow *> rows = rowsAs<NameRow>();
         for (int i = 0; i < rows.size(); ++i) {
             NameRow *row = rows.at(i);
             const QString name = row->edit->text().trimmed();
-            const bool dup = !name.isEmpty() && seen.contains(name);
-            seen.insert(name);
-            markDuplicate(row, dup, tr("This name is listed above already, so this one is ignored."));
+            bool dup = false;
+            if (!name.isEmpty()) {
+                dup = seen.contains(name);
+                seen.insert(name);
+            }
+            markDuplicate(row, dup, tip);
             if (row->up) {
-                row->up->setEnabled(i > 0);
-                row->down->setEnabled(i < rows.size() - 1);
+                const bool canUp = i > 0;
+                if (row->up->isEnabled() != canUp) {
+                    row->up->setEnabled(canUp);
+                }
+                const bool canDown = i < rows.size() - 1;
+                if (row->down->isEnabled() != canDown) {
+                    row->down->setEnabled(canDown);
+                }
             }
         }
     }
@@ -507,14 +525,9 @@ private:
         if (from < 0 || to < 0 || to >= rows.size()) {
             return;
         }
-        QStringList names;
-        for (const NameRow *r : rows) {
-            names << r->edit->text();
-        }
-        names.swapItemsAt(from, to);
-        for (int i = 0; i < rows.size(); ++i) {
-            rows.at(i)->edit->setText(names.at(i)); // the rows stay, their texts trade places
-        }
+        const QString moved = rows.at(from)->edit->text();
+        rows.at(from)->edit->setText(rows.at(to)->edit->text());
+        rows.at(to)->edit->setText(moved);
         write();
     }
 

@@ -6,15 +6,18 @@
 */
 #pragma once
 
+#include <QSet>
+
 #include "JsonEditCommon.h"
 
 namespace KlassWindowRules
 {
 using namespace KlassJsonEdit;
 
-inline Schema matchSchema()
+// cached once: these schemas are shared by every card and refreshed summary
+inline const Schema &matchSchema()
 {
-    return {
+    static const Schema schema{
         textField(QStringLiteral("class"), tr("Window class (regex)"), tr("Regular expression for the whole window class"), QStringLiteral("^firefox$")),
         textField(QStringLiteral("caption"), tr("Window title, whole (regex)"), tr("Klass's own regex for the whole caption")),
         textField(QStringLiteral("appId"), tr("App id (regex)"), tr("niri's app-id: a regex that matches anywhere"), QStringLiteral("^steam$")),
@@ -27,6 +30,19 @@ inline Schema matchSchema()
         boolField(QStringLiteral("isWindowCastTarget"), tr("Is a screen cast target")),
         boolField(QStringLiteral("atStartup"), tr("Opened at startup"), tr("Only within the first 60 seconds after Klass starts")),
     };
+    return schema;
+}
+
+inline const QSet<QString> &matchKeys()
+{
+    static const QSet<QString> keys = [] {
+        QSet<QString> out;
+        for (const Field &f : matchSchema()) {
+            out.insert(f.key);
+        }
+        return out;
+    }();
+    return keys;
 }
 
 // "Active color", "Inactive gradient" ...: whole texts, so that a translation can put the words in its own order
@@ -63,22 +79,27 @@ inline Schema gradientsOf(const QStringList &names)
     return s;
 }
 
-inline Schema lookSchema(bool ring)
+inline const Schema &lookSchema(bool ring)
 {
-    Schema s;
-    if (ring) {
-        s << boolField(QStringLiteral("enabled"), tr("Enabled"))
-          << numberField(QStringLiteral("width"), tr("Width"), 0, 99, 0, 1, QStringLiteral(" px"))
-          << boolField(QStringLiteral("useAccent"), tr("Use the accent color"));
-    }
-    const QStringList states{QStringLiteral("active"), QStringLiteral("inactive"), QStringLiteral("urgent")};
-    s << colorsOf(states) << gradientsOf(states);
-    return s;
+    const auto build = [](bool withRing) {
+        Schema s;
+        if (withRing) {
+            s << boolField(QStringLiteral("enabled"), tr("Enabled"))
+              << numberField(QStringLiteral("width"), tr("Width"), 0, 99, 0, 1, QStringLiteral(" px"))
+              << boolField(QStringLiteral("useAccent"), tr("Use the accent color"));
+        }
+        const QStringList states{QStringLiteral("active"), QStringLiteral("inactive"), QStringLiteral("urgent")};
+        s << colorsOf(states) << gradientsOf(states);
+        return s;
+    };
+    static const Schema withRing = build(true);
+    static const Schema plain = build(false);
+    return ring ? withRing : plain;
 }
 
-inline Schema shadowSchema()
+inline const Schema &shadowSchema()
 {
-    return {
+    static const Schema schema{
         boolField(QStringLiteral("enabled"), tr("Enabled")),
         numberField(QStringLiteral("offsetX"), tr("Offset X"), -999, 999, 0, 1, QStringLiteral(" px")),
         numberField(QStringLiteral("offsetY"), tr("Offset Y"), -999, 999, 0, 1, QStringLiteral(" px")),
@@ -88,49 +109,53 @@ inline Schema shadowSchema()
         colorField(QStringLiteral("color"), tr("Color")),
         colorField(QStringLiteral("inactiveColor"), tr("Inactive color")),
     };
+    return schema;
 }
 
-inline Schema propertySchema()
+inline const Schema &propertySchema()
 {
-    const QStringList sides{QStringLiteral("top-left"), QStringLiteral("top-right"), QStringLiteral("bottom-left"),
-                            QStringLiteral("bottom-right"), QStringLiteral("top"), QStringLiteral("bottom"),
-                            QStringLiteral("left"), QStringLiteral("right")};
-    Schema position{
-        numberField(QStringLiteral("x"), tr("X"), -100000, 100000, 2, 1, {}, tr("Distance from the corner or edge; a share of the screen below 1 as niri")),
-        numberField(QStringLiteral("y"), tr("Y"), -100000, 100000, 2, 1),
-        enumField(QStringLiteral("relativeTo"), tr("Relative to"), sides),
-    };
-    position[0].initial = 0;
-    position[1].initial = 0;
-    Field tile = boolField(QStringLiteral("tile"), tr("Tile it (no = open floating)"), tr("false: the window opens floating"), false);
-    return {
-        tile,
-        textField(QStringLiteral("width"), tr("Width"), tr("A share (50%), pixels (800px), a fraction (1/3) or fixed"), QStringLiteral("50%")),
-        textField(QStringLiteral("height"), tr("Height"), tr("Like the width"), QStringLiteral("50%")),
-        boolField(QStringLiteral("fullscreen"), tr("Open full-screen")),
-        boolField(QStringLiteral("maximized"), tr("Open maximized (column)")),
-        boolField(QStringLiteral("maximizedToEdges"), tr("Open maximized to the edges")),
-        boolField(QStringLiteral("focused"), tr("Take the focus when opened")),
-        textField(QStringLiteral("workspace"), tr("Open on desktop (name)"), tr("A virtual desktop name")),
-        enumField(QStringLiteral("columnDisplay"), tr("Column display"), {QStringLiteral("normal"), QStringLiteral("tabbed")}),
-        objectField(QStringLiteral("floatingPosition"), tr("Floating position"), position, tr("niri's default-floating-position"),
-                    QJsonObject{{QStringLiteral("x"), 0}, {QStringLiteral("y"), 0}}),
-        numberField(QStringLiteral("minWidth"), tr("Minimum width"), 0, 100000, 0, 1, QStringLiteral(" px")),
-        numberField(QStringLiteral("minHeight"), tr("Minimum height"), 0, 100000, 0, 1, QStringLiteral(" px")),
-        numberField(QStringLiteral("maxWidth"), tr("Maximum width"), 0, 100000, 0, 1, QStringLiteral(" px")),
-        numberField(QStringLiteral("maxHeight"), tr("Maximum height"), 0, 100000, 0, 1, QStringLiteral(" px")),
-        numberField(QStringLiteral("opacity"), tr("Opacity (0 to 1)"), 0, 1, 2, 0.05),
-        objectField(QStringLiteral("focusRing"), tr("Focus ring"), lookSchema(true)),
-        objectField(QStringLiteral("border"), tr("Border"), lookSchema(true)),
-        objectField(QStringLiteral("shadow"), tr("Shadow"), shadowSchema()),
-        objectField(QStringLiteral("tabIndicator"), tr("Tab indicator"), lookSchema(false)),
-        numberField(QStringLiteral("cornerRadius"), tr("Corner radius"), 0, 999, 1, 1, QStringLiteral(" px")),
-        boolField(QStringLiteral("clipToGeometry"), tr("Clip to geometry")),
-        boolField(QStringLiteral("drawBorderWithBackground"), tr("Draw the border with a background"),
-                  tr("false: the border and focus ring are outlines only; true: a solid rectangle under the window")),
-        boolField(QStringLiteral("babaIsFloat"), tr("Bob up and down (baba is float)")),
-        boolField(QStringLiteral("tiledState"), tr("Tell the window it is tiled"), tr("false lets the window keep its own rounded corners and shadow")),
-    };
+    static const Schema schema = [] {
+        const QStringList sides{QStringLiteral("top-left"), QStringLiteral("top-right"), QStringLiteral("bottom-left"),
+                                QStringLiteral("bottom-right"), QStringLiteral("top"), QStringLiteral("bottom"),
+                                QStringLiteral("left"), QStringLiteral("right")};
+        Schema position{
+            numberField(QStringLiteral("x"), tr("X"), -100000, 100000, 2, 1, {}, tr("Distance from the corner or edge; a share of the screen below 1 as niri")),
+            numberField(QStringLiteral("y"), tr("Y"), -100000, 100000, 2, 1),
+            enumField(QStringLiteral("relativeTo"), tr("Relative to"), sides),
+        };
+        position[0].initial = 0;
+        position[1].initial = 0;
+        const Field tile = boolField(QStringLiteral("tile"), tr("Tile it (no = open floating)"), tr("false: the window opens floating"), false);
+        return Schema{
+            tile,
+            textField(QStringLiteral("width"), tr("Width"), tr("A share (50%), pixels (800px), a fraction (1/3) or fixed"), QStringLiteral("50%")),
+            textField(QStringLiteral("height"), tr("Height"), tr("Like the width"), QStringLiteral("50%")),
+            boolField(QStringLiteral("fullscreen"), tr("Open full-screen")),
+            boolField(QStringLiteral("maximized"), tr("Open maximized (column)")),
+            boolField(QStringLiteral("maximizedToEdges"), tr("Open maximized to the edges")),
+            boolField(QStringLiteral("focused"), tr("Take the focus when opened")),
+            textField(QStringLiteral("workspace"), tr("Open on desktop (name)"), tr("A virtual desktop name")),
+            enumField(QStringLiteral("columnDisplay"), tr("Column display"), {QStringLiteral("normal"), QStringLiteral("tabbed")}),
+            objectField(QStringLiteral("floatingPosition"), tr("Floating position"), position, tr("niri's default-floating-position"),
+                        QJsonObject{{QStringLiteral("x"), 0}, {QStringLiteral("y"), 0}}),
+            numberField(QStringLiteral("minWidth"), tr("Minimum width"), 0, 100000, 0, 1, QStringLiteral(" px")),
+            numberField(QStringLiteral("minHeight"), tr("Minimum height"), 0, 100000, 0, 1, QStringLiteral(" px")),
+            numberField(QStringLiteral("maxWidth"), tr("Maximum width"), 0, 100000, 0, 1, QStringLiteral(" px")),
+            numberField(QStringLiteral("maxHeight"), tr("Maximum height"), 0, 100000, 0, 1, QStringLiteral(" px")),
+            numberField(QStringLiteral("opacity"), tr("Opacity (0 to 1)"), 0, 1, 2, 0.05),
+            objectField(QStringLiteral("focusRing"), tr("Focus ring"), lookSchema(true)),
+            objectField(QStringLiteral("border"), tr("Border"), lookSchema(true)),
+            objectField(QStringLiteral("shadow"), tr("Shadow"), shadowSchema()),
+            objectField(QStringLiteral("tabIndicator"), tr("Tab indicator"), lookSchema(false)),
+            numberField(QStringLiteral("cornerRadius"), tr("Corner radius"), 0, 999, 1, 1, QStringLiteral(" px")),
+            boolField(QStringLiteral("clipToGeometry"), tr("Clip to geometry")),
+            boolField(QStringLiteral("drawBorderWithBackground"), tr("Draw the border with a background"),
+                      tr("false: the border and focus ring are outlines only; true: a solid rectangle under the window")),
+            boolField(QStringLiteral("babaIsFloat"), tr("Bob up and down (baba is float)")),
+            boolField(QStringLiteral("tiledState"), tr("Tell the window it is tiled"), tr("false lets the window keep its own rounded corners and shadow")),
+        };
+    }();
+    return schema;
 }
 
 // the body of one rule card
@@ -151,11 +176,7 @@ public:
             exceptOk = exceptOk && e.isObject();
         }
         for (auto it = rule.begin(); it != rule.end(); ++it) {
-            bool isMatch = false;
-            for (const Field &f : m_matchSchema) {
-                isMatch = isMatch || f.key == it.key();
-            }
-            if (isMatch) {
+            if (matchKeys().contains(it.key())) {
                 matches.insert(it.key(), it.value());
             } else if (it.key() == QStringLiteral("exclude") && exceptOk) {
                 except = it.value().toArray();
@@ -250,7 +271,7 @@ private:
     }
 
     std::function<void()> m_changed;
-    Schema m_matchSchema;
+    const Schema &m_matchSchema;
     ObjectRows *m_matches = nullptr;
     ObjectRows *m_props = nullptr;
     QVBoxLayout *m_exceptBox = nullptr;
@@ -267,10 +288,6 @@ inline QString summaryOf(const QJsonObject &rule)
 {
     QStringList match;
     QStringList props;
-    QSet<QString> matchKeys;
-    for (const Field &f : matchSchema()) {
-        matchKeys.insert(f.key);
-    }
     for (const Field &f : matchSchema()) {
         if (!rule.contains(f.key)) {
             continue;
@@ -290,16 +307,17 @@ inline QString summaryOf(const QJsonObject &rule)
     if (order.removeOne(QStringLiteral("tile"))) {
         order.prepend(QStringLiteral("tile"));
     }
+    const QSet<QString> &matchedKeys = matchKeys();
     for (const QString &key : order) {
-        const auto it = rule.find(key);
-        if (matchKeys.contains(it.key()) || it.key() == QStringLiteral("exclude")) {
+        if (matchedKeys.contains(key) || key == QStringLiteral("exclude")) {
             continue;
         }
-        if (it.key() == QStringLiteral("tile") && it.value().isBool()) {
-            props << (it.value().toBool() ? tr("tile") : tr("float"));
+        const QJsonValue value = rule.value(key);
+        if (key == QStringLiteral("tile") && value.isBool()) {
+            props << (value.toBool() ? tr("tile") : tr("float"));
         } else {
-            const QString s = scalarText(it.value());
-            props << (s.isEmpty() ? it.key() : it.key() + QLatin1Char(' ') + (it.value().isString() ? it.value().toString() : s));
+            const QString s = scalarText(value);
+            props << (s.isEmpty() ? key : key + QLatin1Char(' ') + (value.isString() ? value.toString() : s));
         }
     }
     if (props.size() > 4) {
@@ -313,14 +331,16 @@ inline QString summaryOf(const QJsonObject &rule)
 inline QWidget *create(QPlainTextEdit *text)
 {
     auto self = std::make_shared<QPointer<CardsEditor>>();
-    auto notify = [self] {
-        if (*self) {
-            (*self)->edited();
-        }
-    };
-    CardsEditor::Maker maker = [notify](const QString &, const QJsonValue &value) -> Card * {
-        auto *body = new RuleBody(value.toObject(), notify);
+    CardsEditor::Maker maker = [self](const QString &, const QJsonValue &value) -> Card * {
+        auto cardPtr = std::make_shared<QPointer<Card>>();
+        auto cardChanged = [self, cardPtr] {
+            if (*self) {
+                (*self)->edited(*cardPtr ? *cardPtr : nullptr);
+            }
+        };
+        auto *body = new RuleBody(value.toObject(), cardChanged);
         auto *card = new Card(body);
+        *cardPtr = card;
         card->value = [body] { return QJsonValue(body->value()); };
         card->summarize = [body] { return summaryOf(body->value()); };
         return card;

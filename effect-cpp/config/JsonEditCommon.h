@@ -10,22 +10,26 @@
 #pragma once
 
 #include <QAbstractButton>
+#include <QApplication>
 #include <QCheckBox>
 #include <QColor>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -34,7 +38,9 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSpinBox>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -53,6 +59,29 @@ inline QString tr(const char *text)
 {
     return QCoreApplication::translate("KlassJsonEdit", text);
 }
+
+// the widget whose editor signalled the change, so CardsEditor refreshes only its card
+inline QWidget *&editOrigin()
+{
+    thread_local QWidget *origin = nullptr;
+    return origin;
+}
+
+class EditOriginGuard
+{
+public:
+    explicit EditOriginGuard(QWidget *widget)
+        : m_previous(editOrigin())
+    {
+        editOrigin() = widget;
+    }
+    ~EditOriginGuard() { editOrigin() = m_previous; }
+    EditOriginGuard(const EditOriginGuard &) = delete;
+    EditOriginGuard &operator=(const EditOriginGuard &) = delete;
+
+private:
+    QWidget *m_previous;
+};
 
 enum class Kind { Bool, Int, Double, String, Color, Enum, Object };
 
@@ -279,6 +308,9 @@ public:
         bar->addWidget(m_add);
         bar->addStretch();
         outer->addLayout(bar);
+        for (int i = 0; i < m_schema.size(); ++i) {
+            m_fieldIndex.insert(m_schema.at(i).key, i);
+        }
     }
 
     QJsonObject value() const
@@ -322,12 +354,8 @@ private:
 
     const Field *find(const QString &key) const
     {
-        for (const Field &f : m_schema) {
-            if (f.key == key) {
-                return &f;
-            }
-        }
-        return nullptr;
+        const auto it = m_fieldIndex.constFind(key);
+        return it == m_fieldIndex.constEnd() ? nullptr : &m_schema.at(*it);
     }
 
     bool used(const QString &key) const
@@ -343,6 +371,7 @@ private:
     void changed()
     {
         if (m_changed) {
+            EditOriginGuard guard(this);
             m_changed();
         }
     }
@@ -350,9 +379,13 @@ private:
     void fillMenu()
     {
         m_menu->clear();
+        QSet<QString> usedKeys;
+        for (const auto &row : m_data) {
+            usedKeys.insert(row->key);
+        }
         bool any = false;
         for (const Field &f : m_schema) {
-            if (used(f.key)) {
+            if (usedKeys.contains(f.key)) {
                 continue;
             }
             any = true;
@@ -418,7 +451,8 @@ private:
         for (const Field &other : m_schema) {
             row->combo->addItem(other.label, other.key);
         }
-        row->combo->setCurrentIndex(row->combo->findData(f.key));
+        const int fieldIndex = m_fieldIndex.value(f.key, -1);
+        row->combo->setCurrentIndex(fieldIndex >= 0 ? fieldIndex : row->combo->findData(f.key));
         row->combo->setToolTip(f.tip);
         row->holder = new QWidget;
         auto *hv = new QHBoxLayout(row->holder);
@@ -463,6 +497,7 @@ private:
     QVBoxLayout *m_rows = nullptr;
     QToolButton *m_add = nullptr;
     QMenu *m_menu = nullptr;
+    QHash<QString, int> m_fieldIndex;
     std::vector<std::shared_ptr<Row>> m_data;
 };
 
@@ -475,7 +510,10 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
         auto *box = new QComboBox;
         box->addItems({tr("yes"), tr("no")});
         box->setCurrentIndex(v.toBool(true) ? 0 : 1);
-        QObject::connect(box, &QComboBox::currentIndexChanged, box, [changed](int) { changed(); });
+        QObject::connect(box, &QComboBox::currentIndexChanged, box, [box, changed](int) {
+            EditOriginGuard guard(box);
+            changed();
+        });
         ed.widget = box;
         ed.get = [box] { return QJsonValue(box->currentIndex() == 0); };
         break;
@@ -485,7 +523,10 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
         spin->setRange(int(f.lo), int(f.hi));
         spin->setSuffix(f.suffix);
         spin->setValue(int(v.toDouble()));
-        QObject::connect(spin, &QSpinBox::valueChanged, spin, [changed](int) { changed(); });
+        QObject::connect(spin, &QSpinBox::valueChanged, spin, [spin, changed](int) {
+            EditOriginGuard guard(spin);
+            changed();
+        });
         ed.widget = spin;
         ed.get = [spin] { return QJsonValue(spin->value()); };
         break;
@@ -497,7 +538,10 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
         spin->setSingleStep(f.step);
         spin->setSuffix(f.suffix);
         spin->setValue(v.toDouble());
-        QObject::connect(spin, &QDoubleSpinBox::valueChanged, spin, [changed](double) { changed(); });
+        QObject::connect(spin, &QDoubleSpinBox::valueChanged, spin, [spin, changed](double) {
+            EditOriginGuard guard(spin);
+            changed();
+        });
         ed.widget = spin;
         ed.get = [spin] { return QJsonValue(spin->value()); };
         break;
@@ -505,7 +549,10 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
     case Kind::String: {
         auto *line = new QLineEdit(v.toString());
         line->setPlaceholderText(f.placeholder);
-        QObject::connect(line, &QLineEdit::textChanged, line, [changed](const QString &) { changed(); });
+        QObject::connect(line, &QLineEdit::textChanged, line, [line, changed](const QString &) {
+            EditOriginGuard guard(line);
+            changed();
+        });
         ed.widget = line;
         ed.get = [line] { return QJsonValue(line->text()); };
         break;
@@ -522,13 +569,19 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
         swatch->setFixedWidth(34);
         auto paint = [line, swatch] {
             const QColor c = parseColor(line->text());
-            swatch->setStyleSheet(c.isValid() ? QStringLiteral("QToolButton { background-color: %1; }").arg(c.name(QColor::HexArgb))
-                                              : QString());
-            swatch->setText(c.isValid() ? QString() : QStringLiteral("?"));
+            const QString style = c.isValid() ? QStringLiteral("QToolButton { background-color: %1; }").arg(c.name(QColor::HexArgb)) : QString();
+            const QString text = c.isValid() ? QString() : QStringLiteral("?");
+            if (swatch->styleSheet() != style) {
+                swatch->setStyleSheet(style);
+            }
+            if (swatch->text() != text) {
+                swatch->setText(text);
+            }
         };
         paint();
-        QObject::connect(line, &QLineEdit::textChanged, line, [paint, changed](const QString &) {
+        QObject::connect(line, &QLineEdit::textChanged, line, [line, paint, changed](const QString &) {
             paint();
+            EditOriginGuard guard(line);
             changed();
         });
         QObject::connect(swatch, &QToolButton::clicked, line, [line, swatch] {
@@ -550,7 +603,10 @@ inline Editor makeEditor(const Field &f, const QJsonValue &v, const std::functio
             combo->addItem(f.choiceLabels.value(i, f.choices.at(i)), f.choices.at(i));
         }
         combo->setCurrentIndex(f.byIndex ? int(v.toDouble()) : combo->findData(v.toString()));
-        QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [changed](int) { changed(); });
+        QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [combo, changed](int) {
+            EditOriginGuard guard(combo);
+            changed();
+        });
         ed.widget = combo;
         const bool byIndex = f.byIndex;
         ed.get = [combo, byIndex] {
@@ -642,8 +698,12 @@ public:
     void refresh()
     {
         const QString s = summarize ? summarize() : QString();
-        m_summary->setText(s);
-        m_summary->setToolTip(s);
+        if (m_summary->text() != s) {
+            m_summary->setText(s);
+        }
+        if (m_summary->toolTip() != s) {
+            m_summary->setToolTip(s);
+        }
     }
 
 private:
@@ -702,7 +762,8 @@ public:
         auto *bar = new QHBoxLayout;
         bar->addWidget(m_add);
         bar->addStretch();
-        m_textButton = KlassListEditor::makeEditAsTextButton(text, outer, outer->indexOf(m_cardsHolder), {m_warning, m_cardsHolder, m_add}, false, {},
+        m_textButton = KlassListEditor::makeEditAsTextButton(text, outer, outer->indexOf(m_cardsHolder), {m_warning, m_cardsHolder, m_add}, false,
+                                                            [this] { flush(); },
                                                             [this](bool on) {
                                                                 if (!on) {
                                                                     load(); // the cards of what was typed
@@ -715,11 +776,17 @@ public:
         outer->addWidget(text); // stays hidden: it is only the storage
         text->hide();
 
+        m_writeTimer = new QTimer(this);
+        m_writeTimer->setSingleShot(true);
+        m_writeTimer->setInterval(120);
+        QObject::connect(m_writeTimer, &QTimer::timeout, this, [this] { writeNow(); });
+
         QObject::connect(m_add, &QPushButton::clicked, this, [this] {
             const auto fresh = m_fresh();
             Card *c = addCard(fresh.first, fresh.second);
             c->setExpanded(true);
-            edited();
+            c->refresh();
+            requestWrite();
         });
         QObject::connect(start, &QPushButton::clicked, this, [this] {
             write(m_object ? QString() : QStringLiteral("[]"));
@@ -731,6 +798,16 @@ public:
             }
         });
         load();
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            app->installEventFilter(this);
+        }
+    }
+
+    ~CardsEditor() override
+    {
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            app->removeEventFilter(this);
+        }
     }
 
     // an entry the cards cannot show: a card with the JSON as it is
@@ -747,12 +824,114 @@ public:
         return c;
     }
 
-    // called by the cards after any edit
-    void edited()
+    // called by the cards after any edit (the card is optional: an edit callback of one card can pass itself)
+    void edited(Card *changedCard = nullptr)
     {
-        for (Card *c : m_cards) {
-            c->refresh();
+        Card *changed = changedCard;
+        if (!changed || !m_cards.contains(changed)) {
+            changed = cardFromWidget(editOrigin());
         }
+        if (!changed) {
+            changed = cardFromWidget(QApplication::focusWidget());
+        }
+        if (changed) {
+            changed->refresh();
+        } else {
+            for (Card *c : m_cards) {
+                c->refresh();
+            }
+        }
+        if (m_syncing) {
+            return;
+        }
+        requestWrite();
+    }
+
+    // apply a debounced write now, e.g. before leaving the visual editor or saving
+    void flush()
+    {
+        if (m_writePending) {
+            m_writeTimer->stop();
+            writeNow();
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (!m_writePending || !m_writeTimer) {
+            return QWidget::eventFilter(watched, event);
+        }
+        const auto inside = [this](QObject *o) {
+            return o == this || (o && o->isWidgetType() && isAncestorOf(static_cast<QWidget *>(o)));
+        };
+        bool flushNow = false;
+        switch (event->type()) {
+        case QEvent::FocusOut:
+        case QEvent::FocusAboutToChange:
+        case QEvent::ShortcutOverride:
+        case QEvent::Shortcut:
+        case QEvent::WindowDeactivate:
+        case QEvent::ApplicationStateChange:
+        case QEvent::Hide:
+        case QEvent::Close:
+        case QEvent::Quit:
+            flushNow = true;
+            break;
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::Wheel:
+        case QEvent::MetaCall:
+            flushNow = !inside(watched);
+            break;
+        case QEvent::KeyPress: {
+            auto *key = static_cast<QKeyEvent *>(event);
+            const bool command = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Escape
+                || key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+            flushNow = !inside(watched) || command;
+            break;
+        }
+        default:
+            break;
+        }
+        if (flushNow) {
+            flush();
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    Card *cardFromWidget(QWidget *widget) const
+    {
+        if (!widget) {
+            return nullptr;
+        }
+        for (QObject *o = widget; o; o = o->parent()) {
+            if (auto *card = dynamic_cast<Card *>(o)) {
+                return m_cards.contains(card) ? card : nullptr;
+            }
+        }
+        return nullptr;
+    }
+
+    void requestWrite()
+    {
+        if (m_syncing) {
+            return;
+        }
+        m_writePending = true;
+        m_writeTimer->start();
+    }
+
+    void writeNow()
+    {
+        if (!m_writePending) {
+            return;
+        }
+        if (m_writeTimer) {
+            m_writeTimer->stop();
+        }
+        m_writePending = false;
         if (m_syncing) {
             return;
         }
@@ -776,7 +955,6 @@ public:
         write(out);
     }
 
-private:
     void write(const QString &s)
     {
         if (m_text->toPlainText() == s) {
@@ -808,13 +986,13 @@ private:
             m_cards.removeOne(c);
             c->hide();
             c->deleteLater();
-            edited();
+            requestWrite();
         };
         c->onDuplicate = [this, c] {
             const QString name = c->name ? c->name() : QString();
             Card *copy = addCard(m_object && !name.isEmpty() ? name + QStringLiteral(" copy") : name, c->value(), m_cards.indexOf(c) + 1);
             copy->setExpanded(true);
-            edited();
+            requestWrite();
         };
         if (at < 0 || at > m_cards.size()) {
             at = m_cards.size();
@@ -835,11 +1013,15 @@ private:
         m_cards.move(from, to);
         m_cardsBox->removeWidget(c);
         m_cardsBox->insertWidget(to, c);
-        edited();
+        requestWrite();
     }
 
     void load()
     {
+        if (m_writeTimer) {
+            m_writeTimer->stop();
+        }
+        m_writePending = false;
         clearCards();
         const QString raw = m_text->toPlainText();
         bool ok = true;
@@ -875,6 +1057,8 @@ private:
     Maker m_maker;
     Fresh m_fresh;
     bool m_syncing = false;
+    bool m_writePending = false;
+    QTimer *m_writeTimer = nullptr;
     QFrame *m_warning = nullptr;
     QPlainTextEdit *m_raw = nullptr;
     QWidget *m_cardsHolder = nullptr;

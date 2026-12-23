@@ -560,6 +560,7 @@ public:
     QString raw;
     bool touched = false;
     bool loading = false;
+    int duplicateState = -1; // -1: not marked yet, 0: normal, 1: duplicate warning
     QLineEdit *rawEdit = nullptr;
     QToolButton *removeButton = nullptr;
     QLabel *warnIcon = nullptr;
@@ -701,6 +702,7 @@ protected:
             row->deleteLater();
         }
         m_frames.clear();
+        m_structureDirty = true;
     }
 
     QWidget *rowParent() const { return m_rows; }
@@ -709,6 +711,7 @@ protected:
     {
         m_frames << row;
         m_rowsLayout->addWidget(row);
+        m_structureDirty = true;
         if (row->kind == RowFrame::Comment) {
             row->hide();
         }
@@ -726,6 +729,7 @@ protected:
     // (and the window would be too narrow for them); clear them by hand
     void invalidateSizes()
     {
+        m_structureDirty = false;
         alignColumns();
         m_rowsLayout->invalidate();
         for (QWidget *p = this; p; p = p->parentWidget()) {
@@ -744,6 +748,7 @@ protected:
         row->hide();
         m_rowsLayout->removeWidget(row);
         row->deleteLater();
+        m_structureDirty = true;
         write();
     }
 
@@ -758,7 +763,11 @@ protected:
         }
         refreshWarnings();
         updateEmpty();
-        invalidateSizes();
+        if (m_structureDirty) {
+            invalidateSizes();
+        } else {
+            alignColumns();
+        }
     }
 
     QToolButton *makeRemoveButton(RowFrame *row, const QString &tip)
@@ -808,15 +817,22 @@ protected:
     }
 
     // a row that repeats an earlier one gets the warning colour
-    static void markDuplicate(QFrame *row, bool dup, const QString &tip)
+    static void markDuplicate(RowFrame *row, bool dup, const QString &tip)
     {
-        row->setAutoFillBackground(dup);
-        QPalette pal = QApplication::palette();
-        if (dup) {
-            pal.setColor(QPalette::Window, warningBackground());
+        const int state = dup ? 1 : 0;
+        if (row->duplicateState != state) {
+            row->duplicateState = state;
+            row->setAutoFillBackground(dup);
+            QPalette pal = QApplication::palette();
+            if (dup) {
+                pal.setColor(QPalette::Window, warningBackground());
+            }
+            row->setPalette(pal);
         }
-        row->setPalette(pal);
-        row->setToolTip(dup ? tip : QString());
+        const QString tooltip = dup ? tip : QString();
+        if (row->toolTip() != tooltip) {
+            row->setToolTip(tooltip);
+        }
     }
 
     // the rows of a list share their column widths: each column (a widget of the row's box layout, not the stretching
@@ -845,7 +861,10 @@ protected:
                     if (!x->property("klassBaseMin").isValid()) {
                         x->setProperty("klassBaseMin", x->minimumWidth());
                     }
-                    x->setMinimumWidth(qMax(x->property("klassBaseMin").toInt(), widest));
+                    const int wanted = qMax(x->property("klassBaseMin").toInt(), widest);
+                    if (x->minimumWidth() != wanted) {
+                        x->setMinimumWidth(wanted);
+                    }
                 }
             }
         }
@@ -857,7 +876,9 @@ protected:
         for (const RowFrame *row : std::as_const(m_frames)) {
             any = any || row->kind != RowFrame::Comment;
         }
-        m_empty->setVisible(!any);
+        if (m_empty->isHidden() != any) {
+            m_empty->setVisible(!any);
+        }
     }
 
     QPushButton *m_add = nullptr;
@@ -866,6 +887,7 @@ protected:
     QWidget *m_visual = nullptr;
     QToolButton *m_textButton = nullptr;
     bool m_syncing = false;
+    bool m_structureDirty = false;
 
 private:
     QWidget *m_text;
