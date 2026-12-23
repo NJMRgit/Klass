@@ -65,6 +65,23 @@ DARKLY_OPAQUE_KEYS = {
     "TransparentDolphinView": "false",
 }
 
+# Glass mode uses Dorkly's translucent slider values (the defaults of the
+# Glass'd look: 20% for popup menus, 18% for tab bars and Dolphin panes) so the
+# window colour and Glass effect show through. MenuBar/ToolBar/alt-row keys are
+# left at their defaults, which already follow the translucent window palette.
+DARKLY_GLASS_KEYS = {
+    "MenuOpacity": "20",
+    "TabBarOpacity": "18",
+    "DolphinSidebarOpacity": "18",
+    "DolphinViewOpacity": "18",
+}
+DARKLY_GLASS_RESET_KEYS = (
+    "MenuBarOpacity",
+    "ToolBarOpacity",
+    "DolphinAltRowOpacity",
+    "TransparentDolphinView",
+)
+
 # Both master switches are required by Zen: if either is off, transparency stops
 # working after a restart. The Linux-specific switch also takes effect live, so it
 # is what Glass-off toggles to make the running browser opaque without a restart.
@@ -476,9 +493,11 @@ def apply_darkly(glass, state):
                     pass
         elif cfg.exists():
             # Older/missing integration state must not leave Dolphin in OpaqueApps or
-            # the slider values stuck at 100 from an opaque mode.
-            for key, value in DARKLY_OPAQUE_KEYS.items():
+            # the Glass slider values stuck at 100 from an opaque mode.
+            for key, value in DARKLY_GLASS_KEYS.items():
                 changed |= ini_set(cfg, "Style", key, value)
+            for key in DARKLY_GLASS_RESET_KEYS:
+                changed |= ini_delete(cfg, "Style", key)
             opaque = ini_get(cfg, "Style", "OpaqueApps") or ""
             apps = [a.strip() for a in opaque.split(",") if a.strip()]
             filtered = [a for a in apps if a.lower() != "dolphin"]

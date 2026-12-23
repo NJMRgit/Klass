@@ -1,8 +1,10 @@
-# QML popup style overrides
+# QML menu style overrides
 
-`org.kde.desktop/` and `org.kde.breeze/` contain the QtQuick Controls style files
-whose popup, menu, tooltip, dialog, drawer and search-popup backgrounds are changed
-to use `KlassPopup.surface()` instead of the raw colour-scheme background colour.
+`org.kde.desktop/` and `org.kde.breeze/` contain the QtQuick Controls style
+`Menu.qml` files whose popup menu background is changed to use
+`KlassPopup.surface()` instead of the raw colour-scheme background colour. This is
+deliberately limited to menus: dialogs, drawers and tooltips keep their normal
+translucent appearance.
 
 Glass'd gives window backgrounds alpha 1 so KWin's Glass effect can show through
 them. QML menus are normally rendered inside the application window, over the app's

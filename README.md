@@ -29,9 +29,9 @@ manually or on a schedule.
   theme-tinted `glassd-opaque` colour scheme, an opaque `Klass Opaque` Plasma style that follows the colour scheme,
   and opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes) and Yapfast
   (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings), restored when Glass is enabled
-  again. Small QtQuick style overrides are installed alongside them so QML menus, dropdowns, tooltips, dialogs
-  and drawers get an opaque theme surface in Glass mode instead of showing the window content through them,
-  while ordinary QML windows stay translucent. A mode can also enable Light theme to generate its opaque
+  again. Small QtQuick style overrides are installed alongside them so QML menus and dropdowns get an opaque
+  theme surface in Glass mode instead of showing the window content through them, while ordinary QML windows
+  and other popups stay translucent. A mode can also enable Light theme to generate its opaque
   colour scheme, Yapfast theme, kitty background and Zen palette with light surfaces and dark text instead of
   the default dark palette.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
