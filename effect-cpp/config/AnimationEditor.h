@@ -10,17 +10,23 @@
 #pragma once
 
 #include <QAbstractButton>
+#include <QCoreApplication>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPointer>
+#include <QScreen>
 #include <QSlider>
 #include <QStringList>
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include "ListEditorCommon.h"
 #include "NiriAnim.h"
@@ -162,8 +168,171 @@ struct Curve
     }
 };
 
+// A playing preview: the shared frame driver wakes every target once per frame tick, and the target decides
+// whether it still needs more frames.
+class PreviewTarget
+{
+public:
+    virtual ~PreviewTarget() = default;
+    virtual bool previewTick() = 0;
+    virtual QScreen *previewScreen() const = 0;
+};
+
+// One precise frame timer shared by all playing CurveViews, so the cards stay in step and a page with several
+// previews does not have several independent timers drifting against the compositor's vsync.
+class PreviewDriver : public QObject
+{
+public:
+    explicit PreviewDriver(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        m_timer.setTimerType(Qt::PreciseTimer);
+        connect(&m_timer, &QTimer::timeout, this, [this] { tickAll(); });
+    }
+
+    ~PreviewDriver() override { m_timer.stop(); }
+
+    void setPlaying(PreviewTarget *target, bool playing)
+    {
+        if (playing) {
+            if (std::find(m_targets.begin(), m_targets.end(), target) == m_targets.end()) {
+                m_targets.push_back(target);
+            }
+            retune();
+        } else {
+            const auto it = std::find(m_targets.begin(), m_targets.end(), target);
+            if (it != m_targets.end()) {
+                *it = m_targets.back();
+                m_targets.pop_back();
+            }
+            if (m_targets.empty()) {
+                m_timer.stop();
+                disconnectScreen();
+            } else {
+                retune();
+            }
+        }
+    }
+
+    // Call when a view's screen (or DPR) changed so the timer follows that screen's refresh rate.
+    void refreshScreen()
+    {
+        if (!m_targets.empty()) {
+            retune();
+        }
+    }
+
+private:
+    static int frameIntervalMs(QScreen *screen)
+    {
+        qreal hz = screen ? screen->refreshRate() : 0.0;
+        if (!(hz > 0.0) || !std::isfinite(hz)) {
+            hz = 60.0;
+        }
+        hz = std::clamp(hz, 15.0, 360.0);
+        const double frameMs = 1000.0 / hz;
+        // The timer and the compositor's vsync have independent phases, so wake twice per display frame
+        // (clamped to 2..16 ms): each compositor frame then has a fresh partial update ready, without a busy loop.
+        return std::clamp(int(std::floor(frameMs * 0.5)), 2, 16);
+    }
+
+    void retune()
+    {
+        QScreen *screen = nullptr;
+        for (PreviewTarget *target : m_targets) {
+            if ((screen = target->previewScreen())) {
+                break;
+            }
+        }
+        if (!screen) {
+            screen = QGuiApplication::primaryScreen();
+        }
+        if (screen != m_screen) {
+            disconnectScreen();
+            m_screen = screen;
+            if (m_screen) {
+                m_refreshConn = connect(m_screen, &QScreen::refreshRateChanged, this, [this](qreal) { retune(); });
+                m_destroyedConn = connect(m_screen, &QObject::destroyed, this, [this] {
+                    m_refreshConn = {};
+                    m_destroyedConn = {};
+                    m_screen = nullptr;
+                    // The widget may not have moved to another screen yet; retune once that has settled.
+                    QTimer::singleShot(0, this, [this] {
+                        if (!m_targets.empty()) {
+                            retune();
+                        }
+                    });
+                });
+            }
+        }
+        const int interval = frameIntervalMs(m_screen);
+        if (m_timer.interval() != interval) {
+            m_timer.setInterval(interval);
+        }
+        if (!m_targets.empty() && !m_timer.isActive()) {
+            m_timer.start();
+        }
+    }
+
+    void disconnectScreen()
+    {
+        if (m_refreshConn) {
+            disconnect(m_refreshConn);
+        }
+        if (m_destroyedConn) {
+            disconnect(m_destroyedConn);
+        }
+        m_refreshConn = {};
+        m_destroyedConn = {};
+        m_screen = nullptr;
+    }
+
+    void tickAll()
+    {
+        for (size_t i = 0; i < m_targets.size();) {
+            if (!m_targets[i]->previewTick()) {
+                m_targets[i] = m_targets.back();
+                m_targets.pop_back();
+            } else {
+                ++i;
+            }
+        }
+        if (m_targets.empty()) {
+            m_timer.stop();
+            disconnectScreen();
+        }
+    }
+
+    QTimer m_timer;
+    std::vector<PreviewTarget *> m_targets;
+    QPointer<QScreen> m_screen;
+    QMetaObject::Connection m_refreshConn;
+    QMetaObject::Connection m_destroyedConn;
+};
+
+// Owned by the QApplication so it is torn down at the right time; the QPointer keeps the lookup safe during shutdown.
+inline QPointer<PreviewDriver> &previewDriverStorage()
+{
+    static QPointer<PreviewDriver> driver;
+    return driver;
+}
+
+inline PreviewDriver *previewDriver()
+{
+    QPointer<PreviewDriver> &driver = previewDriverStorage();
+    if (!driver && QCoreApplication::instance()) {
+        driver = new PreviewDriver(QCoreApplication::instance());
+    }
+    return driver;
+}
+
+inline PreviewDriver *existingPreviewDriver()
+{
+    return previewDriverStorage().data();
+}
+
 // the strip: the curve over time with a playhead, and under it the preview box moving along a track by the same curve
-class CurveView : public QWidget
+class CurveView : public QWidget, private PreviewTarget
 {
 public:
     std::function<void(double, double, double, double)> onHandles; // a bezier handle was dragged
@@ -177,8 +346,6 @@ public:
         setFixedHeight(84);
         setCursor(Qt::PointingHandCursor);
         setToolTip(tr("Click to play the animation again"));
-        m_timer.setInterval(16);
-        connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });
         m_showTimer.setSingleShot(true);
         m_showTimer.setInterval(200);
         connect(&m_showTimer, &QTimer::timeout, this, [this] {
@@ -187,6 +354,13 @@ public:
             }
         });
         rebuildCurve();
+    }
+
+    ~CurveView() override
+    {
+        if (PreviewDriver *d = existingPreviewDriver()) {
+            d->setPlaying(static_cast<PreviewTarget *>(this), false);
+        }
     }
 
     void setModel(const Model &m)
@@ -221,7 +395,13 @@ public:
         }
         m_clock.start();
         m_playing = true;
-        m_timer.start();
+        m_frameValue = m_curve->at(0.0);
+        m_framePlayhead = 0.0;
+        m_lastBoxDirty = boxDirtyFor(m_frameValue);
+        m_lastPlayheadDirty = playheadDirtyFor(m_framePlayhead);
+        if (PreviewDriver *d = previewDriver()) {
+            d->setPlaying(static_cast<PreviewTarget *>(this), true);
+        }
         update();
     }
 
@@ -238,10 +418,22 @@ protected:
     void hideEvent(QHideEvent *e) override
     {
         // Do not keep ticking (or holding a pending show replay) while the page is hidden.
-        m_timer.stop();
         m_showTimer.stop();
-        m_playing = false;
+        if (m_playing) {
+            m_playing = false;
+            if (PreviewDriver *d = existingPreviewDriver()) {
+                d->setPlaying(static_cast<PreviewTarget *>(this), false);
+            }
+        }
+        refreshFrameState();
         QWidget::hideEvent(e);
+    }
+
+    void resizeEvent(QResizeEvent *e) override
+    {
+        QWidget::resizeEvent(e);
+        // The playhead/box positions depend on the plot width, and a resize repaints the whole widget anyway.
+        refreshFrameState();
     }
 
     void changeEvent(QEvent *e) override
@@ -259,6 +451,11 @@ protected:
         case QEvent::LanguageChange:
             m_cacheValid = false;
             update();
+            if (e->type() == QEvent::DevicePixelRatioChange || e->type() == QEvent::ScreenChangeInternal) {
+                if (PreviewDriver *d = existingPreviewDriver()) {
+                    d->refreshScreen();
+                }
+            }
             break;
         default:
             break;
@@ -310,14 +507,22 @@ protected:
         }
     }
 
-    void paintEvent(QPaintEvent *) override
+    void paintEvent(QPaintEvent *e) override
     {
         ensureStaticCache();
         if (m_cache.isNull()) {
             return;
         }
+        const QRegion region = e->region();
+        const QRect exposed = region.boundingRect().intersected(rect());
+        if (exposed.isEmpty()) {
+            return;
+        }
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        // Clipping (and painting only the exposed region) keeps the raster blit to the dirty strips;
+        // a sub-rect drawPixmap would misalign the cached pixmap at fractional device pixel ratios.
+        p.setClipRegion(region);
         p.drawPixmap(QPointF(0, 0), m_cache);
 
         const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
@@ -327,35 +532,32 @@ protected:
         mid.setAlphaF(0.6);
 
         const QRectF r = plot();
-        if (m_model.type != Model::Off && m_playing) {
-            const double f = std::clamp(playTime() / std::max(m_curve->seconds, 0.001), 0.0, 1.0);
-            p.setPen(QPen(mid, 1));
-            p.drawLine(QPointF(r.left() + f * r.width(), r.top()), QPointF(r.left() + f * r.width(), r.bottom()));
+        if (m_model.type != Model::Off && m_framePlayhead >= 0.0) {
+            const double x = r.left() + m_framePlayhead * r.width();
+            const QRect lineBounds = QRectF(x - 1.0, r.top(), 2.0, r.height()).toAlignedRect();
+            if (exposed.intersects(lineBounds)) {
+                p.setPen(QPen(mid, 1));
+                p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()));
+            }
         }
 
-        // the track and the box (the track and its overshoot markers are part of the cached strip)
-        const QRectF track(r.left(), r.bottom() + 12, r.width(), 14);
-        const double boxW = 22;
-        const double span = std::max(track.width() - boxW, 1.0);
-        const auto centerFor = [&](double value) {
-            const double f = (std::clamp(value, m_trackLo, m_trackHi) - m_trackLo) / std::max(m_trackHi - m_trackLo, 0.001);
-            return track.left() + boxW / 2.0 + f * span;
-        };
-        const double v = m_playing ? valueNow() : 1.0; // at rest the box is where the animation ends
-        const double bx = centerFor(v) - boxW / 2.0;
-        QColor boxColor = accent;
-        if (boxColor.lightness() < 120) {
-            boxColor = boxColor.lighter(155);
-        } else if (boxColor.lightness() > 215) {
-            boxColor = boxColor.darker(145);
+        // the moving box; the track and its overshoot markers are part of the cached strip
+        const QRectF box = boxRectFor(m_frameValue);
+        if (exposed.intersects(box.toAlignedRect().adjusted(-2, -2, 2, 2))) {
+            QColor boxColor = accent;
+            if (boxColor.lightness() < 120) {
+                boxColor = boxColor.lighter(155);
+            } else if (boxColor.lightness() > 215) {
+                boxColor = boxColor.darker(145);
+            }
+            const QColor boxBorder = boxColor.lightness() > 145 ? QColor(0, 0, 0, 180) : QColor(255, 255, 255, 235);
+            p.setBrush(boxColor);
+            p.setPen(QPen(boxBorder, 1.5));
+            p.drawRoundedRect(box, 4, 4);
+            p.setPen(QPen(QColor(255, 255, 255, 70), 1.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRectF(box.left() + 1.25, box.top() + 1.25, box.width() - 2.5, box.height() - 2.5), 3, 3);
         }
-        const QColor boxBorder = boxColor.lightness() > 145 ? QColor(0, 0, 0, 180) : QColor(255, 255, 255, 235);
-        p.setBrush(boxColor);
-        p.setPen(QPen(boxBorder, 1.5));
-        p.drawRoundedRect(QRectF(bx, track.top(), boxW, track.height()), 4, 4);
-        p.setPen(QPen(QColor(255, 255, 255, 70), 1.0));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(bx + 1.25, track.top() + 1.25, boxW - 2.5, track.height() - 2.5), 3, 3);
     }
 
 private:
@@ -372,10 +574,62 @@ private:
     qint64 m_cachePaletteKey = 0;
     QFont m_cacheFont;
     bool m_cacheEnabled = false;
+    // Moving-frame state: previewTick evaluates the curve once per frame and paint uses these stored values,
+    // so the dirty rectangles and what is drawn always match even if paint happens slightly after the tick.
+    double m_frameValue = 1.0;
+    double m_framePlayhead = -1.0; // 0..1 fraction of the plot width, or <0 when there is no playhead
+    QRect m_lastBoxDirty;          // bounds of the drawn box, with room for its border/antialiasing
+    QRect m_lastPlayheadDirty;     // bounds of the drawn playhead, with room for its antialiased stroke
 
     QRectF plot() const
     {
         return QRectF(6, 6, width() - 12, height() - 6 - 34);
+    }
+
+    QRectF trackRect() const
+    {
+        const QRectF r = plot();
+        return QRectF(r.left(), r.bottom() + 12, r.width(), 14);
+    }
+
+    QRectF boxRectFor(double value) const
+    {
+        const QRectF track = trackRect();
+        const double boxW = 22;
+        const double span = std::max(track.width() - boxW, 1.0);
+        const double f = (std::clamp(value, m_trackLo, m_trackHi) - m_trackLo) / std::max(m_trackHi - m_trackLo, 0.001);
+        const double bx = track.left() + boxW / 2.0 + f * span - boxW / 2.0;
+        return QRectF(bx, track.top(), boxW, track.height());
+    }
+
+    QRect boxDirtyFor(double value) const
+    {
+        // Room for the box's 1.5 px border and antialiasing.
+        return boxRectFor(value).toAlignedRect().adjusted(-2, -2, 2, 2).intersected(rect());
+    }
+
+    QRect playheadDirtyFor(double fraction) const
+    {
+        if (fraction < 0.0) {
+            return {};
+        }
+        const QRectF r = plot();
+        const double x = r.left() + fraction * r.width();
+        return QRectF(x - 1.0, r.top(), 2.0, r.height()).toAlignedRect().adjusted(-2, -2, 2, 2).intersected(rect());
+    }
+
+    void refreshFrameState()
+    {
+        if (m_playing) {
+            const double t = playTime();
+            m_framePlayhead = std::clamp(t / std::max(m_curve->seconds, 0.001), 0.0, 1.0);
+            m_frameValue = m_curve->at(t);
+        } else {
+            m_frameValue = 1.0;
+            m_framePlayhead = -1.0;
+        }
+        m_lastBoxDirty = boxDirtyFor(m_frameValue);
+        m_lastPlayheadDirty = playheadDirtyFor(m_framePlayhead);
     }
 
     void rebuildCurve()
@@ -413,6 +667,7 @@ private:
         }
 
         m_cacheValid = false;
+        refreshFrameState();
     }
 
     double yPixel(double v) const
@@ -442,11 +697,6 @@ private:
     double playTime() const
     {
         return m_clock.elapsed() / 1000.0 / factor();
-    }
-
-    double valueNow() const
-    {
-        return m_curve->at(playTime());
     }
 
     void ensureStaticCache()
@@ -563,22 +813,43 @@ private:
         m_cacheValid = true;
     }
 
-    void tick()
+    bool previewTick() override
     {
         if (!m_playing) {
-            m_timer.stop();
-            return;
+            return false;
         }
-        if (playTime() >= m_curve->seconds) {
+        const QRect oldBoxDirty = m_lastBoxDirty;
+        const QRect oldPlayheadDirty = m_lastPlayheadDirty;
+        const double t = playTime();
+        const double duration = m_curve->seconds;
+        if (t >= duration) {
             m_playing = false;
             m_done = true;
-            m_timer.stop();
+            m_frameValue = 1.0;
+            m_framePlayhead = -1.0;
+        } else {
+            m_framePlayhead = std::clamp(t / std::max(duration, 0.001), 0.0, 1.0);
+            m_frameValue = m_curve->at(t);
         }
-        update();
+        m_lastBoxDirty = boxDirtyFor(m_frameValue);
+        m_lastPlayheadDirty = playheadDirtyFor(m_framePlayhead);
+        const QRect boxDirty = oldBoxDirty.united(m_lastBoxDirty);
+        const QRect playheadDirty = oldPlayheadDirty.united(m_lastPlayheadDirty);
+        if (!boxDirty.isEmpty()) {
+            update(boxDirty);
+        }
+        if (!playheadDirty.isEmpty()) {
+            update(playheadDirty);
+        }
+        return m_playing;
+    }
+
+    QScreen *previewScreen() const override
+    {
+        return screen();
     }
 
     Model m_model;
-    QTimer m_timer;
     QTimer m_showTimer;
     QElapsedTimer m_clock;
     bool m_playing = false;
