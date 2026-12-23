@@ -1,28 +1,58 @@
-# Patched Yapfast extra (2026-12-11, r6)
+# Yapfast extra (2026-12-11, r6)
 
-Klass integrates with Yapfast through its custom themes and live `--theme-dev` theme folder.
-This extra contains the local patch set and helpers used for that build of
-[Yapfast](https://github.com/yapfast/yapfast), pinned to upstream commit
-`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0, the iced-window client).
+Klass integrates with Yapfast through its custom themes, its `--theme-dev` live
+theme folder and its upstream See-through window support. Those are features
+of [upstream Yapfast](https://github.com/yapfast/yapfast) itself (pinned here
+to commit `c02ce74c66a61f44b81b772fd40781e47e3c7505`, 2026-12-10, after v0.5.0,
+the iced-window client): **none of the local patches add or change theming**.
+The Glass'd theme, `apply-glass-theme.sh` and Klass's generated themes under
+`~/.local/share/yapfast/themes/klass/` therefore work with an **unpatched**
+upstream Yapfast build as well.
+
+The optional local patch set only adds unrelated desktop conveniences
+(monochrome tray icon, tray left-click toggle, server-rail inset, touchpad
+momentum) plus copies of these helper scripts for convenience.
 
 ## What is here
 
 ```
-local-patches.patch     the complete local diff against the pinned upstream commit
+local-patches.patch     optional local diff against the pinned upstream commit
 apply-glass-theme.sh    enable the standalone Glass'd theme + See-through window in a profile
 glass-theme.json        the standalone Glass'd theme layout
-build.sh / install.sh   build the patched tree and install it under ~/.local
-BUILD.md                full build notes: dependencies, pinned WebRTC, what the patches change
+build.sh / install.sh   build and install either a patched or unpatched source tree
+BUILD.md                full build notes: dependencies, pinned WebRTC, patches, theming
 LICENSE                 Yapfast's GPL-3.0-or-later licence
 ```
 
-The patch adds the build scripts and `BUILD.md` to the upstream tree; the copies here are included
-so the pieces are visible and can be inspected without applying the patch first.
+The patch adds copies of `build.sh`, `install.sh`, `apply-glass-theme.sh`,
+`glass-theme.json` and `BUILD.md` to the patched tree; the same files live here
+so they can be used without applying the patch.
 
 ## Build and install
 
-You need an upstream Yapfast checkout at the pinned commit and the dependencies listed in
-`BUILD.md`. From the root of your `klass` checkout:
+Both workflows use the dependencies listed in `BUILD.md`.
+
+### Unpatched upstream source
+
+```bash
+git clone https://github.com/yapfast/yapfast
+cd yapfast
+git checkout c02ce74c66a61f44b81b772fd40781e47e3c7505
+
+/path/to/klass/extras/yapfast/build.sh "$PWD"
+YAPFAST_SRC="$PWD" /path/to/klass/extras/yapfast/install.sh --no-mime
+/path/to/klass/extras/yapfast/apply-glass-theme.sh
+```
+
+`build.sh` accepts a source directory as its argument or via `YAPFAST_SRC` and
+builds `.build/target/release/yapfast` inside that checkout. `install.sh` also
+works from this directory with `YAPFAST_SRC` pointing at an upstream checkout
+or with `YAPFAST_BIN=/path/to/yapfast` pointing at an existing build; it
+installs the desktop entry with the `--theme-dev` flag and does not touch
+`layout.json`. The Glass'd theme helper uses only upstream Yapfast fields
+(`custom_themes`, `see_through`, `gpu_rendering`).
+
+### With the optional local patches
 
 ```bash
 git clone https://github.com/yapfast/yapfast
@@ -33,16 +63,15 @@ git apply /path/to/klass/extras/yapfast/local-patches.patch
 ./install.sh --no-mime     # leaves discord:// link handling alone
 ```
 
-`./build.sh` downloads the pinned WebRTC archive into `.build/` and builds
-`.build/target/release/yapfast` (the first build takes roughly 20–45 minutes and 5–8 GiB of disk).
-Use the commands above with the exact commit from the patch header if the short hash differs;
-`BUILD.md` has the full dependency list and notes. The direct copies of `build.sh` and
+The first build takes roughly 20–45 minutes and 5–8 GiB of disk. Use the exact
+commit from the patch header if the short hash differs; `BUILD.md` has the
+full dependency list and notes. The direct copies of `build.sh` and
 `install.sh` here are the same files the patch adds.
 
 The standalone Glass'd theme can be enabled in a profile with:
 
 ```bash
-./apply-glass-theme.sh     # close Yapfast first; it writes layout.json on exit
+/path/to/klass/extras/yapfast/apply-glass-theme.sh     # close Yapfast first; it writes layout.json on exit
 ```
 
 Klass itself also manages the generated Glass'd and opaque `Klass` themes in
@@ -61,15 +90,18 @@ so launch Yapfast with `--theme-dev` pointing at that folder for live mode/tint 
 `~/.local/share/applications/io.github.yapfast.Yapfast.desktop` and
 `~/.config/autostart/io.github.yapfast.Yapfast.desktop` (using the absolute path
 `~/.local/share/yapfast/themes/klass/live`), and `install.sh` writes it into its launcher too.
+`--theme-dev` and `yapfast theme check` are upstream Yapfast features, so this
+works with unpatched builds too.
 The template Klass starts from is `tools/glass-yapfast-theme.json` in the Klass repository.
 
 ## Patches
 
-The patch set and the upstream features it relies on are documented in `BUILD.md`. In short, it
-keeps the tray icon/click toggle, server-rail inset, touchpad momentum and Glass'd/See-through
-behaviour used on this machine. The generated theme packages that Klass writes already follow
-Yapfast's theme package format (`theme_api` 1, `catppuccin-latte` for light variants and contrast
-checks in `--theme-dev`).
+The four code patches are unrelated to theming: monochrome tray icon, tray
+click toggle, server-rail top inset, and touchpad scroll momentum. They are
+documented in `BUILD.md`. The patch set also puts the Glass'd theme files and
+helpers into the checkout, but those only consume upstream Yapfast capabilities
+(`theme_api` 1 custom themes, `catppuccin-latte` for light variants, contrast
+checks, `--theme-dev` and `see_through`).
 
 ## Licence
 

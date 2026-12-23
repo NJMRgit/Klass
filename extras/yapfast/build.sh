@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
-# Build this patched Yapfast from source. Everything it downloads stays in
-# .build/, and the binary lands in .build/target/release/yapfast.
+# Build Yapfast from a source checkout (unpatched upstream or with local patches).
+# Everything it downloads stays in <source>/.build/, and the binary lands in
+# <source>/.build/target/release/yapfast.
+# Usage: ./build.sh [YAPFAST_SRC]
 set -euo pipefail
-cd "$(dirname "$0")"
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+SRC="${1:-${YAPFAST_SRC:-}}"
+if [ -z "$SRC" ]; then
+    if [ -f "$HERE/Cargo.toml" ]; then
+        SRC="$HERE"
+    else
+        echo "build.sh: run this from a Yapfast checkout, or pass YAPFAST_SRC=/path/to/yapfast." >&2
+        exit 2
+    fi
+fi
+if [ ! -d "$SRC" ]; then
+    echo "build.sh: source directory not found: $SRC" >&2
+    exit 2
+fi
+SRC=$(cd "$SRC" && pwd)
+if [ ! -f "$SRC/Cargo.toml" ]; then
+    echo "build.sh: $SRC is not a Yapfast source checkout (no Cargo.toml)." >&2
+    exit 2
+fi
+cd "$SRC"
 
 WORK="${YAPFAST_BUILD_DIR:-$PWD/.build}"
 NATIVE="$WORK/native"
 CARGO_TARGET_DIR="$WORK/target"
 export CARGO_TARGET_DIR
 export CARGO_HOME="$WORK/cargo"
-# The toolchain the repository pins (rust-toolchain.toml).
-export RUSTUP_TOOLCHAIN=1.100.1
+# Use the checkout's rust-toolchain.toml via rustup if present; do not force a
+# different toolchain on an unpatched upstream checkout.
 # The window's C++ media stack takes a few GiB to compile; on a smaller
 # machine set CARGO_BUILD_JOBS=2, as docs/building.md says.
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(nproc)}"
@@ -54,10 +76,10 @@ export CC=clang CXX=clang++
 export PROTOC="${PROTOC:-$(command -v protoc)}"
 export LK_CUSTOM_WEBRTC="$NATIVE/linux-x64-release"
 
-echo "building (this takes a while on a first build)"
+echo "building $SRC (this takes a while on a first build)"
 cargo build --locked --release --no-default-features --features desktop,discord
 
 BIN="$CARGO_TARGET_DIR/release/yapfast"
 echo
 echo "built: $BIN"
-echo "install for this user with: ./install.sh"
+echo "install for this user with: $HERE/install.sh"

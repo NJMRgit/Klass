@@ -10,29 +10,48 @@ index 39b60ba0..39b570de 100644
 +/local-patches.patch
 diff --git a/BUILD.md b/BUILD.md
 new file mode 100644
-index 00000000..ab212483
+index 00000000..b43d1a6d
 --- /dev/null
 +++ b/BUILD.md
-@@ -0,0 +1,207 @@
-+# Patched Yapfast — build notes
+@@ -0,0 +1,228 @@
++# Yapfast build notes (unpatched or patched)
 +
-+This tree is upstream `yapfast/yapfast` at commit
-+`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0) with the
-+local patch set applied. That upstream is the **iced** window
++These notes cover upstream `yapfast/yapfast` at commit
++`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0), with or
++without the optional local patch set. That upstream is the **iced** window
 +(`crates/yapfast-iced`), the one that replaced Slint at `57d199ce` (2026-11-17);
 +there is no Slint tree after `0694104`. It builds the Discord desktop app
 +(`desktop,discord` features).
++
++**Theming is upstream:** custom themes, `--theme-dev`, `yapfast theme check`,
++See-through window (`see_through`) and GPU rendering (`gpu_rendering`) are
++Yapfast features and are not changed by `local-patches.patch`. The Glass'd
++theme and `apply-glass-theme.sh` work on an unpatched upstream checkout too.
 +
 +The last Slint-era sync is the `sync-slint` branch (tag `patched-0694104`); this
 +branch, `sync-iced`, is its successor.
 +
 +## Quick start
 +
++From a checkout, with either unpatched upstream sources or the local patch set
++applied:
++
 +```bash
 +./build.sh      # downloads the pinned native deps into .build/, then builds
 +./install.sh    # installs to ~/.local (or PREFIX=/somewhere)
 +~/.local/bin/yapfast
 +```
++
++When running the helpers from Klass's `extras/yapfast/` against an unpatched
++checkout, pass the checkout path:
++
++```bash
++/path/to/klass/extras/yapfast/build.sh /path/to/yapfast
++YAPFAST_SRC=/path/to/yapfast /path/to/klass/extras/yapfast/install.sh --no-mime
++```
++
++`install.sh` also accepts `YAPFAST_BIN=/path/to/yapfast` for an already-built
++binary.
 +
 +`build.sh` needs internet for the pinned native archive and Cargo crates. The
 +first build takes roughly 20–45 minutes and 5–8 GiB of disk. Later builds are
@@ -84,9 +103,11 @@ index 00000000..ab212483
 +
 +## What the patches change
 +
-+Four patches remain local, plus the Glass'd theme. Everything else the local
-+Slint patch set used to change is now upstream's own code in the iced window; see
-+the next section.
++Four code patches remain local, plus the Glass'd theme data/helper files.
++None of the patches touch Yapfast's theme loader, theme package format,
++`--theme-dev`, See-through window or rendering code; all of that is upstream.
++Everything else the local Slint patch set used to change is now upstream's own
++code in the iced window; see the next section.
 +
 +1. **Monochrome tray icon** (`src/icon.rs`): the default tray logo is white
 +   instead of marigold, and unread messages are shown as a cut-out bite in its
@@ -116,11 +137,11 @@ index 00000000..ab212483
 +   slower than 50 px/s, doesn't coast; a new delta takes the list back at once,
 +   a press, the wheel or a jump stops it, and Reduce motion turns it off.
 +5. **Glass'd theme through See-through** (`glass-theme.json`,
-+   `apply-glass-theme.sh`): the local dark theme now keeps solid colours, and
-+   the window gets its transparency from Appearance's **See-through window**
-+   (`see_through` in `layout.json`), the iced window's own way of letting the
-+   desktop through. The helper writes both, keeping window sizes, accounts and
-+   other preferences.
++   `apply-glass-theme.sh`): a theme layout and helper using upstream's
++   **See-through window** (`see_through` in `layout.json`), the iced window's
++   own way of letting the desktop through. The helper writes both, keeping
++   window sizes, accounts and other preferences. This is data/scripting only;
++   the same theme and helper work on unpatched Yapfast builds.
 +
 +### What upstream now does itself
 +
@@ -291,23 +312,45 @@ index 00000000..d23bcac0
 +echo "Restart Yapfast; Settings -> Appearance should show Glass'd selected and See-through on."
 diff --git a/build.sh b/build.sh
 new file mode 100755
-index 00000000..b7b55ff0
+index 00000000..b1934595
 --- /dev/null
 +++ b/build.sh
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,85 @@
 +#!/usr/bin/env bash
-+# Build this patched Yapfast from source. Everything it downloads stays in
-+# .build/, and the binary lands in .build/target/release/yapfast.
++# Build Yapfast from a source checkout (unpatched upstream or with local patches).
++# Everything it downloads stays in <source>/.build/, and the binary lands in
++# <source>/.build/target/release/yapfast.
++# Usage: ./build.sh [YAPFAST_SRC]
 +set -euo pipefail
-+cd "$(dirname "$0")"
++
++HERE=$(cd "$(dirname "$0")" && pwd)
++SRC="${1:-${YAPFAST_SRC:-}}"
++if [ -z "$SRC" ]; then
++    if [ -f "$HERE/Cargo.toml" ]; then
++        SRC="$HERE"
++    else
++        echo "build.sh: run this from a Yapfast checkout, or pass YAPFAST_SRC=/path/to/yapfast." >&2
++        exit 2
++    fi
++fi
++if [ ! -d "$SRC" ]; then
++    echo "build.sh: source directory not found: $SRC" >&2
++    exit 2
++fi
++SRC=$(cd "$SRC" && pwd)
++if [ ! -f "$SRC/Cargo.toml" ]; then
++    echo "build.sh: $SRC is not a Yapfast source checkout (no Cargo.toml)." >&2
++    exit 2
++fi
++cd "$SRC"
 +
 +WORK="${YAPFAST_BUILD_DIR:-$PWD/.build}"
 +NATIVE="$WORK/native"
 +CARGO_TARGET_DIR="$WORK/target"
 +export CARGO_TARGET_DIR
 +export CARGO_HOME="$WORK/cargo"
-+# The toolchain the repository pins (rust-toolchain.toml).
-+export RUSTUP_TOOLCHAIN=1.100.1
++# Use the checkout's rust-toolchain.toml via rustup if present; do not force a
++# different toolchain on an unpatched upstream checkout.
 +# The window's C++ media stack takes a few GiB to compile; on a smaller
 +# machine set CARGO_BUILD_JOBS=2, as docs/building.md says.
 +export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(nproc)}"
@@ -351,13 +394,13 @@ index 00000000..b7b55ff0
 +export PROTOC="${PROTOC:-$(command -v protoc)}"
 +export LK_CUSTOM_WEBRTC="$NATIVE/linux-x64-release"
 +
-+echo "building (this takes a while on a first build)"
++echo "building $SRC (this takes a while on a first build)"
 +cargo build --locked --release --no-default-features --features desktop,discord
 +
 +BIN="$CARGO_TARGET_DIR/release/yapfast"
 +echo
 +echo "built: $BIN"
-+echo "install for this user with: ./install.sh"
++echo "install for this user with: $HERE/install.sh"
 diff --git a/crates/yapfast-iced-kit/src/widgets/smooth.rs b/crates/yapfast-iced-kit/src/widgets/smooth.rs
 index 7684003c..5bb9aaab 100644
 --- a/crates/yapfast-iced-kit/src/widgets/smooth.rs
@@ -1054,15 +1097,18 @@ index 00000000..771dfbc0
 +}
 diff --git a/install.sh b/install.sh
 new file mode 100755
-index 00000000..45210448
+index 00000000..0dcfc1b1
 --- /dev/null
 +++ b/install.sh
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,103 @@
 +#!/usr/bin/env bash
-+# Install the patched Yapfast for this user under $PREFIX (default ~/.local).
-+# Usage: ./install.sh [--no-mime]
++# Install Yapfast for this user under $PREFIX (default ~/.local).
++# Works with an unpatched upstream Yapfast build/source checkout as well as the
++# locally patched tree. Usage: ./install.sh [--no-mime]
 +set -euo pipefail
-+cd "$(dirname "$0")"
++
++HERE=$(cd "$(dirname "$0")" && pwd)
++cd "$HERE"
 +
 +PREFIX="${PREFIX:-$HOME/.local}"
 +DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -1074,22 +1120,51 @@ index 00000000..45210448
 +    esac
 +done
 +
++SRC="${YAPFAST_SRC:-}"
++if [ -z "$SRC" ] && [ -f "$HERE/Cargo.toml" ]; then
++    SRC="$HERE"
++fi
++if [ -n "$SRC" ]; then
++    if [ ! -d "$SRC" ] || [ ! -f "$SRC/Cargo.toml" ]; then
++        echo "install.sh: YAPFAST_SRC is not a Yapfast source checkout: $SRC" >&2
++        exit 1
++    fi
++    SRC=$(cd "$SRC" && pwd)
++fi
++
 +BIN="${YAPFAST_BIN:-}"
 +if [ -z "$BIN" ]; then
-+    for candidate in "$PWD/.build/target/release/yapfast" "$PWD/target/release/yapfast"; do
++    candidates=("$HERE/.build/target/release/yapfast" "$HERE/target/release/yapfast")
++    if [ -n "$SRC" ]; then
++        candidates+=("$SRC/.build/target/release/yapfast" "$SRC/target/release/yapfast")
++    fi
++    for candidate in "${candidates[@]}"; do
 +        if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
 +    done
 +fi
 +if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
-+    echo "install.sh: no built binary found; run ./build.sh first or set YAPFAST_BIN." >&2
++    echo "install.sh: no built binary found; run build.sh first or set YAPFAST_BIN=/path/to/yapfast (and YAPFAST_SRC for icons)." >&2
 +    exit 1
 +fi
++
++ICON=""
++for candidate in \
++    "$HERE/assets/icons/app/icon.svg" \
++    ${SRC:+"$SRC/assets/icons/app/icon.svg"} \
++    /usr/local/share/icons/hicolor/scalable/apps/io.github.yapfast.Yapfast.svg \
++    /usr/share/icons/hicolor/scalable/apps/io.github.yapfast.Yapfast.svg; do
++    if [ -f "$candidate" ]; then ICON="$candidate"; break; fi
++done
 +
 +mkdir -p "$PREFIX/opt/yapfast" "$PREFIX/bin" "$PREFIX/share/applications" \
 +         "$PREFIX/share/icons/hicolor/scalable/apps" "$DATA/yapfast"
 +install -m755 "$BIN" "$PREFIX/opt/yapfast/yapfast"
 +ln -sfn "$PREFIX/opt/yapfast/yapfast" "$PREFIX/bin/yapfast"
-+install -m644 assets/icons/app/icon.svg "$PREFIX/share/icons/hicolor/scalable/apps/io.github.yapfast.Yapfast.svg"
++if [ -n "$ICON" ]; then
++    install -m644 "$ICON" "$PREFIX/share/icons/hicolor/scalable/apps/io.github.yapfast.Yapfast.svg"
++else
++    echo "install.sh: warning: assets/icons/app/icon.svg not found; keeping the existing desktop icon." >&2
++fi
 +
 +cat > "$PREFIX/share/applications/io.github.yapfast.Yapfast.desktop" <<EOF
 +[Desktop Entry]
@@ -1097,7 +1172,7 @@ index 00000000..45210448
 +Name=Yapfast
 +GenericName=Chat
 +Comment=Chat and voice for Matrix and Discord
-+Exec="$PREFIX/bin/yapfast" --open-link %u
++Exec="$PREFIX/bin/yapfast" --theme-dev "$DATA/yapfast/themes/klass/live" --open-link %u
 +TryExec=$PREFIX/bin/yapfast
 +Icon=io.github.yapfast.Yapfast
 +Terminal=false
@@ -1127,7 +1202,7 @@ index 00000000..45210448
 +echo "installed: $PREFIX/bin/yapfast"
 +echo "run:       $PREFIX/bin/yapfast"
 +echo "Sign in by scanning Discord's QR code. Yapfast starts with its default Yap theme."
-+echo "For the optional Glass'd glass theme, close Yapfast and run: $PWD/apply-glass-theme.sh"
++echo "For the optional Glass'd glass theme, close Yapfast and run: $HERE/apply-glass-theme.sh"
 +echo "Glass'd is the theme and Appearance's See-through window (apply-glass-theme.sh sets both); it needs GPU rendering, which that enables, and a compositor blur effect such as KWin's Glass."
 diff --git a/src/desktop.rs b/src/desktop.rs
 index da22c0d1..e3755d0e 100644

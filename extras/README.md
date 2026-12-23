@@ -7,8 +7,9 @@ effects:
 - **[zen](zen/README.md)** — the Klass Zen Browser extension and native messaging bridge. It
   adds the transparency toggle, keeps Zen's transparency prefs in step with Klass, and applies the
   live Klass palette to web pages in opaque or glass mode.
-- **[yapfast](yapfast/README.md)** — the local patch set, build/install scripts and Glass'd
-  theme helper for the iced Yapfast client. Klass writes its generated Glass'd and opaque Yapfast
-  themes under `~/.local/share/yapfast/themes/klass/`.
+- **[yapfast](yapfast/README.md)** — build/install and Glass'd theme helpers for the iced
+  Yapfast client, plus an optional local patch set. The theming helpers work with unpatched
+  upstream Yapfast too; Klass writes its generated Glass'd and opaque Yapfast themes under
+  `~/.local/share/yapfast/themes/klass/`.
 
 Each extra has its own README with installation and update instructions.

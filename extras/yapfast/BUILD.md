@@ -1,22 +1,41 @@
-# Patched Yapfast — build notes
+# Yapfast build notes (unpatched or patched)
 
-This tree is upstream `yapfast/yapfast` at commit
-`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0) with the
-local patch set applied. That upstream is the **iced** window
+These notes cover upstream `yapfast/yapfast` at commit
+`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0), with or
+without the optional local patch set. That upstream is the **iced** window
 (`crates/yapfast-iced`), the one that replaced Slint at `57d199ce` (2026-11-17);
 there is no Slint tree after `0694104`. It builds the Discord desktop app
 (`desktop,discord` features).
+
+**Theming is upstream:** custom themes, `--theme-dev`, `yapfast theme check`,
+See-through window (`see_through`) and GPU rendering (`gpu_rendering`) are
+Yapfast features and are not changed by `local-patches.patch`. The Glass'd
+theme and `apply-glass-theme.sh` work on an unpatched upstream checkout too.
 
 The last Slint-era sync is the `sync-slint` branch (tag `patched-0694104`); this
 branch, `sync-iced`, is its successor.
 
 ## Quick start
 
+From a checkout, with either unpatched upstream sources or the local patch set
+applied:
+
 ```bash
 ./build.sh      # downloads the pinned native deps into .build/, then builds
 ./install.sh    # installs to ~/.local (or PREFIX=/somewhere)
 ~/.local/bin/yapfast
 ```
+
+When running the helpers from Klass's `extras/yapfast/` against an unpatched
+checkout, pass the checkout path:
+
+```bash
+/path/to/klass/extras/yapfast/build.sh /path/to/yapfast
+YAPFAST_SRC=/path/to/yapfast /path/to/klass/extras/yapfast/install.sh --no-mime
+```
+
+`install.sh` also accepts `YAPFAST_BIN=/path/to/yapfast` for an already-built
+binary.
 
 `build.sh` needs internet for the pinned native archive and Cargo crates. The
 first build takes roughly 20–45 minutes and 5–8 GiB of disk. Later builds are
@@ -68,9 +87,11 @@ machine with less than 8 GB of memory set `CARGO_BUILD_JOBS=2`, as upstream's
 
 ## What the patches change
 
-Four patches remain local, plus the Glass'd theme. Everything else the local
-Slint patch set used to change is now upstream's own code in the iced window; see
-the next section.
+Four code patches remain local, plus the Glass'd theme data/helper files.
+None of the patches touch Yapfast's theme loader, theme package format,
+`--theme-dev`, See-through window or rendering code; all of that is upstream.
+Everything else the local Slint patch set used to change is now upstream's own
+code in the iced window; see the next section.
 
 1. **Monochrome tray icon** (`src/icon.rs`): the default tray logo is white
    instead of marigold, and unread messages are shown as a cut-out bite in its
@@ -100,11 +121,11 @@ the next section.
    slower than 50 px/s, doesn't coast; a new delta takes the list back at once,
    a press, the wheel or a jump stops it, and Reduce motion turns it off.
 5. **Glass'd theme through See-through** (`glass-theme.json`,
-   `apply-glass-theme.sh`): the local dark theme now keeps solid colours, and
-   the window gets its transparency from Appearance's **See-through window**
-   (`see_through` in `layout.json`), the iced window's own way of letting the
-   desktop through. The helper writes both, keeping window sizes, accounts and
-   other preferences.
+   `apply-glass-theme.sh`): a theme layout and helper using upstream's
+   **See-through window** (`see_through` in `layout.json`), the iced window's
+   own way of letting the desktop through. The helper writes both, keeping
+   window sizes, accounts and other preferences. This is data/scripting only;
+   the same theme and helper work on unpatched Yapfast builds.
 
 ### What upstream now does itself
 
