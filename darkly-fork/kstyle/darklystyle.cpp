@@ -1876,6 +1876,32 @@ void Style::drawItemText(QPainter *painter,
 
 bool Style::eventFilter(QObject *object, QEvent *event)
 {
+    // Klass's settings page asks for an alpha-capable window from creation, even while the
+    // current palette is opaque. Then switching from an opaque theme to Glass only flips
+    // WA_TranslucentBackground instead of destroying/recreating the settings window (which
+    // looked like it closed and relaunched).
+    if (event->type() == QEvent::WinIdChange && object->isWidgetType() && !_inWinIdRepair
+        && qApp->property("klassAlphaWindows").toBool()) {
+        QWidget *widget = static_cast<QWidget *>(object);
+        if (widget->isWindow() && widget->windowHandle() && widget->windowHandle()->handle() && !_isPlasma && !_subApp
+            && !_isLibreoffice && !_isKonsole && !widget->inherits("QSplashScreen") && !widget->inherits("QTipLabel")
+            && !qobject_cast<QMenu *>(widget) && !qobject_cast<QFrame *>(widget)) {
+            const auto type = widget->windowFlags() & Qt::WindowType_Mask;
+            if (type == Qt::Window || type == Qt::Dialog || type == Qt::Popup || type == Qt::ToolTip || type == Qt::Sheet) {
+                QWindow *window = widget->windowHandle();
+                QSurfaceFormat format = window->requestedFormat();
+                if (format.alphaBufferSize() < 8) {
+                    format.setAlphaBufferSize(8);
+                    window->setFormat(format);
+                    _inWinIdRepair = true;
+                    window->destroy();
+                    window->create();
+                    _inWinIdRepair = false;
+                }
+            }
+        }
+    }
+
     // A Qt Widgets top-level window can be created before the style gets a chance to polish it:
     // kcm_keys does `new QDialog; dialog->winId(); ...` to set a transient parent. On Wayland that
     // first QWindow is created opaque (alpha buffer 0), and a translucent palette (alpha 1) is then
@@ -2591,6 +2617,56 @@ void Style::loadConfiguration()
                 widget->setAttribute(Qt::WA_NoSystemBackground, false);
                 widget->update();
             }
+        }
+    }
+
+    // Switching the colour scheme from an opaque one back to Glass'd must also make windows
+    // that were created while opaque translucent again. On Wayland a QWidget whose first
+    // QWindow was created with an opaque surface keeps that format after only setting
+    // WA_TranslucentBackground, and paints its translucent palette as opaque black. Add the
+    // attribute and recreate the platform window with an alpha buffer, mirroring the
+    // WinIdChange repair above.
+    if (!_isOpaque && !_isKonsole && !_isPlasma && !_subApp && !_isLibreoffice && _helper->compositingActive()) {
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (!widget || !widget->isWindow() || _translucentWidgets.contains(widget)
+                || widget->testAttribute(Qt::WA_TranslucentBackground) || widget->testAttribute(Qt::WA_NoSystemBackground)
+                || widget->autoFillBackground() || widget->testAttribute(Qt::WA_PaintOnScreen)
+                || widget->testAttribute(Qt::WA_X11NetWmWindowTypeDesktop) || widget->inherits("KScreenSaver")
+                || widget->inherits("QSplashScreen") || widget->inherits("QTipLabel") || qobject_cast<QMenu *>(widget)
+                || qobject_cast<QFrame *>(widget)) {
+                continue;
+            }
+            const auto type = widget->windowFlags() & Qt::WindowType_Mask;
+            if (type != Qt::Window && type != Qt::Dialog && type != Qt::Popup && type != Qt::ToolTip && type != Qt::Sheet) {
+                continue;
+            }
+            if (widget->windowFlags().testFlag(Qt::FramelessWindowHint)
+                || !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
+                continue;
+            }
+            widget->setAttribute(Qt::WA_TranslucentBackground);
+            if (!widget->testAttribute(Qt::WA_StyledBackground)) {
+                widget->setAttribute(Qt::WA_StyledBackground);
+            }
+            _translucentWidgets.insert(widget);
+            addEventFilter(widget);
+            _blurHelper->registerWidget(widget, _isDolphin);
+            if (QWindow *window = widget->windowHandle()) {
+                QSurfaceFormat format = window->requestedFormat();
+                if (format.alphaBufferSize() < 8) {
+                    const bool wasVisible = widget->isVisible();
+                    format.setAlphaBufferSize(8);
+                    window->setFormat(format);
+                    _inWinIdRepair = true;
+                    window->destroy();
+                    window->create();
+                    _inWinIdRepair = false;
+                    if (wasVisible) {
+                        window->show();
+                    }
+                }
+            }
+            widget->update();
         }
     }
 

@@ -213,23 +213,15 @@ fi
 # read active mode values; empty vars are left unapplied so prior/manual values persist
 MODE_UPPER=$(echo "$ACTIVE_MODE" | tr '[:lower:]' '[:upper:]')
 
-for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB GLASS_ENABLED; do
+for var in TINT OUTLINE_COLOR_ACTIVE OUTLINE_COLOR_INACTIVE SHADOW_COLOR SHADOW_COLOR_INACTIVE WALLPAPER FF_LOGO FF_LOGO_COLOR RGB GLASS_ENABLED LIGHT_THEME; do
     eval "$var=\"\${${MODE_UPPER}_$var}\""
 done
-
-# Glass is a single global switch shared by every theme (stored in klass-theme-defaults).
-klass_glass_global=""
-if command -v kreadconfig6 >/dev/null 2>&1; then
-    klass_glass_global=$(kreadconfig6 --file klass-theme-defaults --group Klass --key GlassEnabled 2>/dev/null || true)
-fi
-if [ -n "$klass_glass_global" ]; then
-    GLASS_ENABLED="$klass_glass_global"
-fi
 
 # nothing to change if all key vars are empty for this mode
 if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INACTIVE" ] && \
    [ -z "$SHADOW_COLOR" ] && [ -z "$SHADOW_COLOR_INACTIVE" ] && \
-   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ] && [ -z "$GLASS_ENABLED" ]; then
+   [ -z "$WALLPAPER" ] && [ -z "$FF_LOGO" ] && [ -z "$FF_LOGO_COLOR" ] && [ -z "$RGB" ] && [ -z "$GLASS_ENABLED" ] && \
+   [ -z "$LIGHT_THEME" ]; then
     exit 0
 fi
 
@@ -344,6 +336,10 @@ glass_on=true
 case "$(printf '%s' "$GLASS_ENABLED" | tr '[:upper:]' '[:lower:]')" in
     false|0|off|no) glass_on=false ;;
 esac
+theme_mode="dark"
+case "$(printf '%s' "$LIGHT_THEME" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes|on) theme_mode="light" ;;
+esac
 klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
 scheme_dir="$klass_data/color-schemes"
 scheme_opaque="$scheme_dir/glassd-opaque.colors"
@@ -354,11 +350,29 @@ for p in "$klass_data/klass/theme-colorscheme.py" "$(dirname "$0")/theme-colorsc
     if [ -f "$p" ]; then scheme_helper="$p"; break; fi
 done
 apply_klass_colorscheme() {
+    target="$1"
     if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-        plasma-apply-colorscheme "$1" >/dev/null 2>&1 && return 0
+        current=""
+        if command -v kreadconfig6 >/dev/null 2>&1; then
+            current=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
+        fi
+        # plasma-apply-colorscheme treats the already-active name as a no-op, so a
+        # regenerated glassd-opaque keeps its previous colours in kdeglobals and in
+        # already-running Qt apps. Apply a temporary opaque copy with the new colours
+        # first, so the palette never flickers through translucent Glass'd (which made
+        # Dorkly recreate the settings window) before switching back to the target.
+        if [ -n "$current" ] && [ "$current" = "$target" ] && [ "$target" = "glassd-opaque" ] && [ -f "$scheme_opaque" ]; then
+            tmp_scheme="$scheme_dir/klass-refresh-$$.colors"
+            refresh_id="klass-refresh-$$"
+            if sed -e "s/^ColorScheme=.*/ColorScheme=$refresh_id/" -e "s/^Name=.*/Name=Klass Refresh/" "$scheme_opaque" > "$tmp_scheme" 2>/dev/null; then
+                plasma-apply-colorscheme "$refresh_id" >/dev/null 2>&1 || true
+            fi
+            rm -f "$tmp_scheme"
+        fi
+        plasma-apply-colorscheme "$target" >/dev/null 2>&1 && return 0
     fi
     if command -v kwriteconfig6 >/dev/null 2>&1; then
-        kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$1" 2>/dev/null || return 1
+        kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$target" 2>/dev/null || return 1
         kwriteconfig6 --file kdeglobals --group General --key ColorSchemeHash --delete 2>/dev/null || true
         return 0
     fi
@@ -384,7 +398,7 @@ if ! $glass_on; then
     mkdir -p "$scheme_dir"
     if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then
         python3 "$scheme_helper" opaque --base "$scheme_glassd" --output "$scheme_opaque" \
-            --active "$theme_active" --inactive "$theme_inactive" >/dev/null 2>&1 || true
+            --active "$theme_active" --inactive "$theme_inactive" --mode "$theme_mode" >/dev/null 2>&1 || true
     fi
     if [ -f "$scheme_opaque" ]; then
         apply_klass_colorscheme glassd-opaque
@@ -410,8 +424,8 @@ if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
     # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
     python3 "$integrate_helper" --glass "$glass_state" \
-        --active "$theme_active" --inactive "$theme_inactive" --desktop-theme klass-opaque \
-        >/dev/null 2>&1 </dev/null &
+        --active "$theme_active" --inactive "$theme_inactive" --mode "$theme_mode" \
+        --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null &
 fi
 
 # Save current mode

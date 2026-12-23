@@ -14,11 +14,11 @@
 #include "KeyNone.h"
 #include "ThemePanel.h"
 #include "EffectPanels.h"
-#include "ThemeStorage.h"
 #include "SettingsSearch.h"
 #include <KPluginFactory>
 #include <KSharedConfig>
 
+#include <QApplication>
 #include <QColor>
 #include <QAbstractItemView>
 #include <QBuffer>
@@ -368,6 +368,8 @@ public:
         : KCModule(parent, KPluginMetaData())
         , m_id(pluginId)
     {
+        qApp->setProperty("klassAlphaWindows", true); // Dorkly creates the settings window alpha-capable for live Glass switches
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [] { QFile::remove(klassSettingsOpenMarkerPath()); });
         QCoreApplication::installTranslator(new KlassTranslator(this)); // before any text is made
         widget()->installEventFilter(this); // the Show event starts the work that waits for the window
         createUi();
@@ -419,7 +421,6 @@ public:
 
     void save() override
     {
-        const bool glassBefore = (m_themePanel || m_glassPanel) ? ThemeStorage::glassEnabled() : true;
         const bool themeDirty = m_themePanel && m_themePanel->isDirty();
         const bool glassDirty = m_glassPanel && m_glassPanel->isDirty();
         const bool roundedDirty = m_roundedPanel && m_roundedPanel->isDirty();
@@ -474,11 +475,6 @@ public:
         if (themeDirty && m_themePanel) {
             m_themePanel->apply();
         }
-        if (glassBefore && !ThemeStorage::glassEnabled()) {
-            QMessageBox::information(
-                widget(), tr("Glass disabled"),
-                tr("Glass is now disabled for every theme. Some open applications may need to be restarted for all changes to take full effect."));
-        }
         if (rc->group(QStringLiteral("Script-") + m_id).keyList().isEmpty()) {
             SettingsBackup::clear();
         } else {
@@ -515,6 +511,7 @@ public:
 
     ~KlassConfig() override
     {
+        QFile::remove(klassSettingsOpenMarkerPath());
         // System Settings keeps running after the page is closed: the next page takes the name over
         if (m_ownsService) {
             QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/Settings"));

@@ -230,40 +230,6 @@ void ensureDefaults()
     ensureGroupDefaults<KlassSettings::RoundedConfig>(QLatin1String(kRoundedGroup));
 }
 
-bool glassEnabled()
-{
-    auto cfg = defaultsConfig();
-    if (!cfg) {
-        return true;
-    }
-    KConfigGroup marker(cfg, QStringLiteral("Klass"));
-    if (marker.hasKey(QStringLiteral("GlassEnabled"))) {
-        return marker.readEntry(QStringLiteral("GlassEnabled"), true);
-    }
-    // Migrate the old per-mode switch: the current [Plugins] state becomes the
-    // one global Glass setting shared by every theme.
-    bool enabled = true;
-    auto kwin = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    if (kwin) {
-        kwin->reparseConfiguration();
-        enabled = kwin->group(QStringLiteral("Plugins")).readEntry(QStringLiteral("glassfixEnabled"), true);
-    }
-    marker.writeEntry(QStringLiteral("GlassEnabled"), enabled, KConfigBase::Notify);
-    syncConfig(cfg);
-    return enabled;
-}
-
-void setGlassEnabled(bool enabled)
-{
-    auto cfg = defaultsConfig();
-    if (!cfg) {
-        return;
-    }
-    KConfigGroup marker(cfg, QStringLiteral("Klass"));
-    marker.writeEntry(QStringLiteral("GlassEnabled"), enabled, KConfigBase::Notify);
-    syncConfig(cfg);
-}
-
 void sync(const KSharedConfig::Ptr &cfg)
 {
     syncConfig(cfg);

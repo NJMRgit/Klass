@@ -434,7 +434,7 @@ void GlassSettingsPanel::load()
     m_config.load();
     m_manager->updateWidgets();
     const QSignalBlocker blocker(m_enabled);
-    m_enabled->setChecked(ThemeStorage::glassEnabled());
+    m_enabled->setChecked(effectEnabled(QStringLiteral("glassfixEnabled"), false));
     updateControls();
     updateEnabledControls();
     if (m_modeOverrides) {
@@ -500,7 +500,6 @@ void GlassSettingsPanel::save()
     m_manager->updateSettings();
     m_config.save();
     ThemeStorage::sync(ThemeStorage::defaultsConfig());
-    ThemeStorage::setGlassEnabled(isEnabled());
     writeEffectEnabled(QStringLiteral("glassfixEnabled"), isEnabled());
     m_dirty = false;
 }

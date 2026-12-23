@@ -161,6 +161,10 @@ private:
     ThemePreviewOptions m_options;
 };
 
+// A runtime marker file that tells klass-theme-auto to hold the scheduled mode while
+// the settings window has a manual override in effect.
+QString klassSettingsOpenMarkerPath();
+
 class ThemePanel : public QObject
 {
     Q_OBJECT
@@ -248,7 +252,7 @@ private:
     void applyKlassShadowForMode(const QString &mode);
     void applyModeCoreColorsToKwin(const QString &mode);
     void syncAdvancedPanelsForMode(const QString &mode);
-    void setAllModesGlassEnabled(bool enabled);
+    bool manualThemeWarningDisabled() const;
     void refreshShadowResetButtons();
     void onApplyFinished(int exitCode, QProcess::ExitStatus status);
     QString scriptPath() const;
@@ -277,6 +281,7 @@ private:
     QIcon m_editIcon;
     QIcon m_editIconDark;
     bool m_editMode = false;
+    QCheckBox *m_lightTheme = nullptr;
     QCheckBox *m_glassToggle = nullptr;
     QCheckBox *m_outlineToggle = nullptr;
     QCheckBox *m_shadowToggle = nullptr;

@@ -163,5 +163,6 @@ interface Config {
     niriConfig: string;
     themeTabEnabled: boolean;
     themeTabFirst: boolean;
+    themeDisableScheduleWarning: boolean;
     shortcutKeys: Record<string, string[]>;
 }

@@ -956,6 +956,11 @@ const configDef = [
         type: "Bool",
         default: false, // place the Theme tab first in the tab bar
     },
+    {
+        name: "themeDisableScheduleWarning",
+        type: "Bool",
+        default: false, // do not warn when manually changing the theme while the schedule is enabled
+    },
 ];
 
 // a function, so that code in files that come before this one can ask for the list without a use-before-declaration

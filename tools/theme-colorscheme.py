@@ -3,12 +3,14 @@
 
 Usage: theme-colorscheme.py opaque --base glassd.colors --output glassd-opaque.colors
                                    [--active r,g,b or #AARRGGBB] [--inactive r,g,b]
+                                   [--mode dark|light]
 
 Glass'd uses translucent window colours so the Glass effect can blur behind them. When Glass
 is disabled those surfaces must be opaque, but they should still follow the active Klass
 theme's colour. This takes the Glass'd palette, composites its translucent backgrounds onto
-an opaque dark base, tints them with the active/inactive theme colours, and writes a new
-KDE colour scheme (glassd-opaque.colors).
+an opaque base, tints them with the active/inactive theme colours, and writes a new KDE
+colour scheme (glassd-opaque.colors). The dark base preserves the original look; light mode
+builds a light base and dark foregrounds so a mode can switch to a light opaque theme.
 """
 import argparse
 import configparser
@@ -16,6 +18,27 @@ import os
 import sys
 
 BASE_SURFACE = (35, 35, 35)
+LIGHT_BASE_SURFACE = (242, 242, 242)
+
+# Light variants keep the same hierarchy as the dark Glass'd scheme, but tint their
+# surfaces from white towards the mode colour so the result is a coloured pastel rather
+# than a neutral white/grey theme. The values are the fraction of the mode colour in
+# white: Window is the main tinted ground, View/raised areas are lighter, and buttons,
+# headers and complementary surfaces carry a little more colour.
+LIGHT_BACKGROUND_TINTS = {
+    "Colors:Window": 0.47,
+    "Colors:View": 0.37,
+    "Colors:Button": 0.49,
+    "Colors:Header": 0.51,
+    "Colors:Header][Inactive": 0.45,
+    "Colors:Tooltip": 0.29,
+    "Colors:Complementary": 0.55,
+}
+
+
+def tint_light(theme_colour, amount):
+    """Mix a mode colour into white for a light, coloured surface."""
+    return mix((255, 255, 255), theme_colour, amount)
 
 
 def parse_color(text):
@@ -62,11 +85,11 @@ def lighten(c, amount):
     return mix(c, (255, 255, 255), amount)
 
 
-def composite(c):
-    """Composite an RGBA colour over the dark base surface and make it opaque."""
+def composite(c, base=BASE_SURFACE):
+    """Composite an RGBA colour over the base surface and make it opaque."""
     r, g, b, a = c
     f = a / 255.0
-    return clamp_rgb((r * f + BASE_SURFACE[i] * (1.0 - f) for i, r in enumerate((r, g, b))))
+    return clamp_rgb((r * f + base[i] * (1.0 - f) for i, r in enumerate((r, g, b))))
 
 
 def luminance(c):
@@ -78,17 +101,99 @@ def fmt(c):
     return "%d,%d,%d" % (r, g, b)
 
 
-def opaque(parsed):
+def opaque(parsed, base=BASE_SURFACE):
     if parsed[3] >= 255:
         return clamp_rgb(parsed)
-    return composite(parsed)
+    return composite(parsed, base)
+
+
+def darken(c, amount):
+    return mix(c, (0, 0, 0), amount)
+
+
+def readable_on_light(c, target_luminance=0.36):
+    """Scale a foreground colour down until it is readable on a light surface."""
+    current = luminance(c)
+    if current <= target_luminance or current <= 0.0:
+        return clamp_rgb(c)
+    factor = target_luminance / current
+    return clamp_rgb(x * factor for x in c)
 
 
 def blend_theme(base, theme, amount):
     return mix(base, theme, amount)
 
 
-def generate(base_path, output_path, active, inactive):
+def generate_light(parser, out, active, inactive):
+    for section in parser.sections():
+        if not section.startswith("Colors:"):
+            continue
+        is_selection = section == "Colors:Selection"
+        is_inactive = "Inactive" in section
+        theme_colour = inactive if is_inactive else active
+        selection_text = (20, 22, 24) if luminance(theme_colour) > 0.55 else (245, 245, 245)
+        tint_amount = LIGHT_BACKGROUND_TINTS.get(section, 0.26)
+        for key, value in parser.items(section):
+            parsed = parse_color(value)
+            if parsed is None:
+                continue
+            if key == "BackgroundNormal":
+                if is_selection:
+                    colour = theme_colour
+                else:
+                    colour = tint_light(theme_colour, tint_amount)
+            elif key == "BackgroundAlternate":
+                if is_selection:
+                    colour = darken(theme_colour, 0.12)
+                else:
+                    colour = tint_light(theme_colour, min(1.0, tint_amount + 0.07))
+            elif key == "DecorationFocus":
+                colour = theme_colour
+            elif key == "DecorationHover":
+                colour = darken(theme_colour, 0.14)
+            elif key.startswith("Foreground"):
+                if is_selection:
+                    if key in ("ForegroundNormal", "ForegroundActive", "ForegroundInactive"):
+                        colour = selection_text
+                    else:
+                        colour = readable_on_light(mix(parsed, theme_colour, 0.15), 0.30)
+                elif key == "ForegroundNormal":
+                    colour = mix((24, 26, 30), theme_colour, 0.05)
+                elif key == "ForegroundActive":
+                    colour = mix(theme_colour, (18, 20, 24), 0.35)
+                elif key == "ForegroundInactive":
+                    colour = mix((96, 101, 108), theme_colour, 0.08)
+                elif key == "ForegroundLink":
+                    colour = readable_on_light(mix(parsed, theme_colour, 0.15), 0.34)
+                else:
+                    colour = readable_on_light(parsed, 0.36)
+            else:
+                colour = opaque(parsed, LIGHT_BASE_SURFACE)
+            out.set(section, key, fmt(colour))
+
+    if parser.has_section("WM"):
+        for key, value in parser.items("WM"):
+            parsed = parse_color(value)
+            if parsed is None:
+                continue
+            if key == "activeBackground":
+                out.set("WM", key, fmt(tint_light(active, 0.53)))
+            elif key == "inactiveBackground":
+                out.set("WM", key, fmt(tint_light(inactive, 0.43)))
+            elif key == "activeForeground":
+                out.set("WM", key, fmt(mix((24, 26, 30), active, 0.05)))
+            elif key == "inactiveForeground":
+                out.set("WM", key, fmt(mix((102, 107, 114), inactive, 0.06)))
+            else:
+                out.set("WM", key, fmt(opaque(parsed, LIGHT_BASE_SURFACE)))
+
+    if out.has_section("ColorEffects:Disabled"):
+        out.set("ColorEffects:Disabled", "Color", fmt(tint_light(active, 0.55)))
+    if out.has_section("ColorEffects:Inactive"):
+        out.set("ColorEffects:Inactive", "Color", fmt(mix(tint_light(active, 0.70), (90, 94, 100), 0.25)))
+
+
+def generate(base_path, output_path, active, inactive, light=False):
     parser = configparser.ConfigParser(interpolation=None)
     parser.optionxform = str
     with open(base_path, encoding="utf-8") as f:
@@ -102,6 +207,23 @@ def generate(base_path, output_path, active, inactive):
         for key, value in parser.items(section):
             out.set(section, key, value)
 
+    if light:
+        generate_light(parser, out, active, inactive)
+    else:
+        generate_dark(parser, out, active, inactive)
+
+    if out.has_section("General"):
+        out.set("General", "ColorScheme", "glassd-opaque")
+        out.set("General", "Name", "Glass'd Opaque Light" if light else "Glass'd Opaque")
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    tmp = output_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        out.write(f, space_around_delimiters=False)
+    os.replace(tmp, output_path)
+
+
+def generate_dark(parser, out, active, inactive):
     background_amounts = {
         "Colors:Window": (0.18, 0.24),
         "Colors:View": (0.14, 0.20),
@@ -169,15 +291,6 @@ def generate(base_path, output_path, active, inactive):
             else:
                 out.set("WM", key, fmt(opaque(parsed)))
 
-    if out.has_section("General"):
-        out.set("General", "ColorScheme", "glassd-opaque")
-        out.set("General", "Name", "Glass'd Opaque")
-
-    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    tmp = output_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        out.write(f, space_around_delimiters=False)
-    os.replace(tmp, output_path)
 
 
 def main():
@@ -188,6 +301,7 @@ def main():
     opaque_parser.add_argument("--output", required=True)
     opaque_parser.add_argument("--active", default="")
     opaque_parser.add_argument("--inactive", default="")
+    opaque_parser.add_argument("--mode", choices=("dark", "light"), default="dark")
     args = parser.parse_args()
 
     if args.command != "opaque":
@@ -198,7 +312,7 @@ def main():
         # A neutral fallback based on Glass'd's own window accent.
         active = active or (76, 91, 91, 255)
         inactive = inactive or (67, 74, 74, 255)
-    generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive))
+    generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive), light=(args.mode == "light"))
     return 0
 
 

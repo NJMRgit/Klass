@@ -25,12 +25,12 @@ manually or on a schedule.
   profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
 - Bundled Dorkly application style (a fork of [Darkly](https://github.com/Bali10050/Darkly)) and the Glass'd
   (`glassd.colors`) colour scheme, which provide the translucent window surfaces needed for transparency to work
-  correctly. Glass is one global switch shared by every theme: disabling it switches to a generated opaque,
+  correctly. Each theme has its own Glass toggle: disabling Glass for a mode switches to a generated opaque,
   theme-tinted `glassd-opaque` colour scheme, an opaque `Klass Opaque` Plasma style that follows the colour scheme,
   and opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes) and Yapfast
   (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings), restored when Glass is enabled
-  again. Disabling Glass shows a reminder that open applications may need a restart for all changes to take full
-  effect.
+  again. A mode can also enable Light theme to generate its opaque colour scheme, Yapfast theme, kitty background
+  and Zen palette with light surfaces and dark text instead of the default dark palette.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install

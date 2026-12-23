@@ -253,6 +253,7 @@ FIELDS = [
     F("niriConfig", "Advanced", "Import niri config", "", "Paste your niri config.kdl; Klass applies it on top of the other tabs", lines=14, above=True, placeholder="layout {\n    gaps 16\n}\nbinds {\n    Mod+H { focus-column-left; }\n}"),
     F("themeTabEnabled", "Advanced", "Theme", "", "Show the Theme tab in Klass's settings page", label_text="Enabled theme tab"),
     F("themeTabFirst", "Advanced", "Theme", "", "Place the Theme tab first in the tab bar", label_text="Theme tab first"),
+    F("themeDisableScheduleWarning", "Advanced", "Theme", "", "Do not show a warning when manually changing the theme while the schedule is enabled", label_text="Disable manual theme warning"),
 ]
 
 # One-line hints shown at the top of a group: (tab, group) -> text. Keep them to a line or two, details go in tooltips.

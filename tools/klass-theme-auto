@@ -15,6 +15,7 @@ Options:
 """
 import argparse
 import datetime as dt
+import glob
 import json
 import math
 import os
@@ -44,6 +45,41 @@ def read_config(path):
         data["entries"] = entries
     return data
 
+
+
+def settings_window_open():
+    """True while a Klass settings window has a live marker file."""
+    dirs = []
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        dirs.append(runtime)
+    dirs.append(os.path.join(os.path.expanduser("~"), ".cache"))
+    seen = set()
+    for directory in dirs:
+        if not directory or directory in seen:
+            continue
+        seen.add(directory)
+        for path in glob.glob(os.path.join(directory, "klass-settings-open-*")):
+            try:
+                pid = int(os.path.basename(path).rsplit("-", 1)[1])
+            except (ValueError, IndexError):
+                continue
+            if pid <= 0:
+                continue
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                continue
+            except PermissionError:
+                pass
+            except OSError:
+                continue
+            return True
+    return False
 
 def parse_hhmm(text):
     try:
@@ -278,19 +314,6 @@ def apply_klass_shadow(script_path, mode):
         pass
 
 
-def global_glass_enabled():
-    try:
-        out = subprocess.check_output(
-            ["kreadconfig6", "--file", "klass-theme-defaults", "--group", "Klass", "--key", "GlassEnabled"],
-            stderr=subprocess.DEVNULL, text=True, timeout=2,
-        ).strip()
-        if out:
-            return out
-    except Exception:
-        pass
-    return None
-
-
 def apply_effect_toggles(script_path, mode):
     try:
         with open(script_path, encoding="utf-8") as f:
@@ -300,12 +323,8 @@ def apply_effect_toggles(script_path, mode):
     if not values:
         return
     active = None
-    global_glass = global_glass_enabled()
     for key, plugin in (("GLASS_ENABLED", "glassfix"), ("OUTLINE_ENABLED", "kwin4_effect_shapecorners")):
-        if key == "GLASS_ENABLED" and global_glass is not None:
-            text = global_glass.strip().lower()
-        else:
-            text = values.get(key, "").strip().lower()
+        text = values.get(key, "").strip().lower()
         if not text:
             continue
         enabled = text not in ("false", "0", "off", "no")
@@ -351,6 +370,9 @@ def main():
     if not chosen or not chosen["mode"]:
         return 0
     if cfg.get("auto") is False:
+        return 0
+    if settings_window_open():
+        # A manual mode chosen from the open settings page stays until it is closed.
         return 0
     mode = chosen["mode"]
     schedule_file = os.path.join(os.path.expanduser("~"), ".klass-schedule")
