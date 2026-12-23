@@ -244,23 +244,6 @@ template struct Rob<QStyle_setName, &QStyle::setName>;
 }
 #endif
 
-namespace {
-// QPalette::Button and similar surfaces are translucent in the Glass'd colour
-// scheme so the blurred window background shows through. Header views are
-// thin strips over the window content; composite them over the window colour
-// so they stay opaque and uniform instead of showing blurred shapes through.
-QColor opaqueOverBackground(QColor color, const QColor &background)
-{
-    if (color.alpha() >= 255)
-        return color;
-    const qreal alpha = color.alphaF();
-    return QColor(qRound(color.red() * alpha + background.red() * (1.0 - alpha)),
-                  qRound(color.green() * alpha + background.green() * (1.0 - alpha)),
-                  qRound(color.blue() * alpha + background.blue() * (1.0 - alpha)),
-                  255);
-}
-}
-
 void Style::updateDolphinSelectionStyle()
 {
     const QString name = (_isDolphin && StyleConfigData::newDolphinSelectionStyle())
@@ -7093,17 +7076,25 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
         color = hover;
     else
         color = normal;
-    color = opaqueOverBackground(color, palette.color(QPalette::Window));
 
     // make the top left corner of the first header rounded so that it doest poke out of the view
     if (isFirst && horizontal) {
+        // Fill the rounded shape in one pass: overlapping a rounded rectangle with
+        // rectangles painted the translucent header color multiple times in the
+        // overlap, producing uneven bands. A single path keeps the alpha uniform.
         const int radius = StyleConfigData::cornerRadius();
+        const QRectF r(rect);
+        QPainterPath path;
+        path.moveTo(r.left(), r.top() + radius);
+        path.arcTo(QRectF(r.left(), r.top(), radius * 2, radius * 2), 180, -90);
+        path.lineTo(r.right(), r.top());
+        path.lineTo(r.right(), r.bottom());
+        path.lineTo(r.left(), r.bottom());
+        path.closeSubpath();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->setBrush(color);
         painter->setPen(Qt::NoPen);
-        painter->drawRoundedRect(QRect(rect.topLeft().x(), rect.topLeft().y(), radius + 2, radius + 2), radius + 1, radius + 1);
-        painter->drawRect(rect.topLeft().x(), rect.topLeft().y() + radius, rect.width(), rect.height() - radius);
-        painter->drawRect(rect.topLeft().x() + radius, rect.topLeft().y(), rect.width() - radius, rect.height());
+        painter->drawPath(path);
         painter->setRenderHint(QPainter::Antialiasing, false);
     } else {
         painter->setRenderHint(QPainter::Antialiasing, false);
@@ -7146,7 +7137,7 @@ bool Style::drawHeaderEmptyAreaControl(const QStyleOption *option, QPainter *pai
 
     // fill
     painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setBrush(opaqueOverBackground(palette.color(QPalette::Button), palette.color(QPalette::Window)));
+    painter->setBrush(palette.color(QPalette::Button));
     painter->setPen(Qt::NoPen);
     painter->drawRect(rect);
 
