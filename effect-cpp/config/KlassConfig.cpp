@@ -348,6 +348,107 @@ public:
     }
 };
 
+// Placeholder for the Outlines panel. The real panel is expensive to construct and is only
+// built when Appearance is opened, but Qt sizes the settings window from the tab's size hint
+// at show time, so the placeholder reports the size the panel's layout would have. The numbers
+// are the panel's sizeHint/minimumSizeHint at a few font heights, measured for the common
+// styles; values between them are interpolated from the font metrics.
+class LazyOutlinesPlaceholder : public QWidget
+{
+public:
+    explicit LazyOutlinesPlaceholder(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+    }
+
+    QSize sizeHint() const override
+    {
+        if (layout() && layout()->count() > 0) {
+            return QWidget::sizeHint();
+        }
+        return panelSizes().hint;
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        if (layout() && layout()->count() > 0) {
+            return QWidget::minimumSizeHint();
+        }
+        return panelSizes().minimum;
+    }
+
+private:
+    struct Sample
+    {
+        int fontHeight;
+        int hintWidth, hintHeight;
+        int minWidth, minHeight;
+    };
+    struct PanelSizes
+    {
+        QSize hint;
+        QSize minimum;
+    };
+
+    PanelSizes panelSizes() const
+    {
+        static constexpr Sample breeze[] = {
+            {15, 720, 656, 650, 383},
+            {17, 745, 717, 699, 392},
+            {18, 771, 749, 746, 400},
+            {22, 890, 877, 890, 440},
+            {26, 1032, 1005, 1032, 480},
+        };
+        static constexpr Sample darkly[] = {
+            {15, 725, 683, 654, 406},
+            {17, 750, 747, 703, 422},
+            {18, 776, 779, 750, 430},
+            {22, 894, 907, 894, 466},
+            {26, 1036, 1035, 1036, 506},
+        };
+        static constexpr Sample fusion[] = {
+            {15, 722, 647, 658, 376},
+            {17, 747, 711, 707, 396},
+            {18, 773, 743, 754, 406},
+            {22, 898, 871, 898, 446},
+            {26, 1040, 1002, 1040, 486},
+        };
+        const QString styleName = QApplication::style()->objectName().toLower();
+        const Sample *samples = fusion;
+        size_t count = std::size(fusion);
+        if (styleName.contains(QLatin1String("darkly"))) {
+            samples = darkly;
+            count = std::size(darkly);
+        } else if (styleName.contains(QLatin1String("breeze"))) {
+            samples = breeze;
+            count = std::size(breeze);
+        }
+        const int height = fontMetrics().height();
+        size_t lo = 0;
+        if (height <= samples[0].fontHeight) {
+            lo = 0;
+        } else if (height >= samples[count - 1].fontHeight) {
+            lo = count - 2;
+        } else {
+            while (lo + 2 < count && height >= samples[lo + 1].fontHeight) {
+                ++lo;
+            }
+        }
+        const Sample &a = samples[lo];
+        const Sample &b = samples[lo + 1];
+        const int span = std::max(1, b.fontHeight - a.fontHeight);
+        const auto at = [&](int Sample::*field) {
+            return a.*field + qRound(double((b.*field) - (a.*field)) * (height - a.fontHeight) / span);
+        };
+        // QTabWidget's outer QWidgetItem caches its page-sized hint with 6 px less
+        // vertical tab-bar height than a freshly queried QTabWidget::sizeHint(); report the
+        // value the outer layout uses so the settings window keeps its original height.
+        constexpr int outerLayoutSlack = 6;
+        return {QSize(at(&Sample::hintWidth), at(&Sample::hintHeight) - outerLayoutSlack),
+                QSize(at(&Sample::minWidth), at(&Sample::minHeight) - outerLayoutSlack)};
+    }
+};
+
 class StruckTabWidget : public QTabWidget
 {
 public:
@@ -879,15 +980,25 @@ private:
             return;
         }
         ensureThemeLoaded();
-        if (!m_glassPanel && m_glassPlaceholder && m_roundedPlaceholder) {
+        if (!m_glassPanel && m_glassPlaceholder) {
             m_glassPanel = new GlassSettingsPanel(this);
-            m_roundedPanel = new RoundedCornersSettingsPanel(this);
             if (auto *layout = qobject_cast<QVBoxLayout *>(m_glassPlaceholder->layout())) {
                 layout->addWidget(m_glassPanel->widget());
             }
-            if (auto *layout = qobject_cast<QVBoxLayout *>(m_roundedPlaceholder->layout())) {
-                layout->addWidget(m_roundedPanel->widget());
+            m_appearancePendingReload = true;
+        }
+        if (!m_roundedPanel && m_roundedPlaceholder) {
+            m_roundedPanel = new RoundedCornersSettingsPanel(this);
+            auto *layout = qobject_cast<QVBoxLayout *>(m_roundedPlaceholder->layout());
+            if (!layout) {
+                layout = new QVBoxLayout(m_roundedPlaceholder);
+                layout->setContentsMargins(0, 0, 0, 0);
             }
+            layout->addWidget(m_roundedPanel->widget());
+            m_appearancePendingReload = true;
+        }
+        if (!m_appearanceWired && m_glassPanel && m_roundedPanel) {
+            m_appearanceWired = true;
             connect(m_glassPanel, &GlassSettingsPanel::modified, this, [this] { markAsChanged(); });
             connect(m_glassPanel, &GlassSettingsPanel::enabledChanged, this, [this](bool enabled) {
                 if (m_themePanel) {
@@ -913,7 +1024,6 @@ private:
                     }
                 });
             }
-            m_appearancePendingReload = true;
         }
         if (m_appearancePendingReload && m_glassPanel && m_roundedPanel) {
             m_appearancePendingReload = false;
@@ -1070,14 +1180,13 @@ private:
                         delete oldItem;
                         m_appearanceTab = appearance;
                         m_appearanceTabs = subTabs;
-                        // Placeholders: the real panels are constructed/loaded on first view of
-                        // Appearance (see ensureAppearancePanels).
+                        // Both panels are constructed/loaded on first view of Appearance (see
+                        // ensureAppearancePanels). The placeholders keep the sub-tabs in place;
+                        // the Outlines one also reports the panel's opening size hint.
                         m_glassPlaceholder = new QWidget(subTabs);
-                        m_roundedPlaceholder = new QWidget(subTabs);
+                        m_roundedPlaceholder = new LazyOutlinesPlaceholder(subTabs);
                         auto *glassPlaceholderLayout = new QVBoxLayout(m_glassPlaceholder);
                         glassPlaceholderLayout->setContentsMargins(0, 0, 0, 0);
-                        auto *roundedPlaceholderLayout = new QVBoxLayout(m_roundedPlaceholder);
-                        roundedPlaceholderLayout->setContentsMargins(0, 0, 0, 0);
                         subTabs->addTab(m_glassPlaceholder, tr("Glass"));
                         subTabs->addTab(m_roundedPlaceholder, tr("Outlines"));
                         m_appearanceSearchTimer = new QTimer(this);
@@ -1143,6 +1252,10 @@ private:
         }
         addResetButtons(form);
         addImportButton(form);
+        // The page's "Reset page" row is part of its opening size hint. Add the one on
+        // Appearance up front (its individual reset buttons stay lazy) so the window keeps
+        // the height it had when every page's reset row was built eagerly.
+        addPageResetButton(m_appearanceTab);
         if (m_shortcutsBuilt) {
             setupShortcuts(form);
         }
@@ -2574,6 +2687,49 @@ private:
         }
     }
 
+    // Add the "Reset page" button at the bottom right of the tab. Its click handler resets the
+    // page's units, which may still be filled in lazily later.
+    void addPageResetButton(QWidget *pageWidget)
+    {
+        if (!pageWidget || !m_form) {
+            return;
+        }
+        auto *tabs = m_form->findChild<QTabWidget *>();
+        if (!tabs) {
+            return;
+        }
+        const int page = tabs->indexOf(pageWidget);
+        if (page < 0 || page >= m_pageButtons.size() || m_pageButtons[page]
+            || (page == m_shortcutsTab && !m_shortcutsBuilt)) {
+            return;
+        }
+        auto *button = new QPushButton(undoIcon(), tr("Reset page"));
+        button->setToolTip(tr("Reset every setting on this page to its default"));
+        auto *row = new QHBoxLayout;
+        const QMargins m = pageMargins();
+        const bool inPage = page == m_shortcutsTab && m_shortcutsPageLayout;
+        row->setContentsMargins(inPage ? 0 : m.left(), 0, inPage ? 0 : m.right(), inPage ? 0 : m.bottom());
+        row->addStretch();
+        row->addWidget(button);
+        QBoxLayout *target = inPage ? qobject_cast<QBoxLayout *>(m_shortcutsPageLayout) : qobject_cast<QBoxLayout *>(pageWidget->layout());
+        if (!target) {
+            delete row;
+            delete button;
+            return;
+        }
+        target->addLayout(row);
+        m_pageButtons[page] = button;
+        connect(button, &QPushButton::clicked, this, [this, button] {
+            const int index = m_pageButtons.indexOf(button);
+            if (index < 0) {
+                return;
+            }
+            for (int u : std::as_const(m_pageUnits[index])) {
+                resetUnit(u);
+            }
+        });
+    }
+
     void buildPageResetControls(QWidget *pageWidget)
     {
         if (!pageWidget || !m_form || pageWidget == m_themeTab || m_resetPagesBuilt.contains(pageWidget)) {
@@ -2649,33 +2805,7 @@ private:
         }
 
         // "Reset page" at the bottom right of the tab
-        if (!m_pageButtons[page] && !(page == m_shortcutsTab && !m_shortcutsBuilt)) {
-            auto *button = new QPushButton(undoIcon(), tr("Reset page"));
-            button->setToolTip(tr("Reset every setting on this page to its default"));
-            auto *row = new QHBoxLayout;
-            const QMargins m = pageMargins();
-            const bool inPage = page == m_shortcutsTab && m_shortcutsPageLayout;
-            row->setContentsMargins(inPage ? 0 : m.left(), 0, inPage ? 0 : m.right(), inPage ? 0 : m.bottom());
-            row->addStretch();
-            row->addWidget(button);
-            QBoxLayout *target = inPage ? qobject_cast<QBoxLayout *>(m_shortcutsPageLayout) : qobject_cast<QBoxLayout *>(pageWidget->layout());
-            if (target) {
-                target->addLayout(row);
-                m_pageButtons[page] = button;
-                connect(button, &QPushButton::clicked, this, [this, button] {
-                    const int index = m_pageButtons.indexOf(button);
-                    if (index < 0) {
-                        return;
-                    }
-                    for (int u : std::as_const(m_pageUnits[index])) {
-                        resetUnit(u);
-                    }
-                });
-            } else {
-                delete row;
-                delete button;
-            }
-        }
+        addPageResetButton(pageWidget);
         for (int u = firstUnit; u < m_units.size(); ++u) {
             refreshUnit(u);
         }
@@ -2972,6 +3102,7 @@ private:
     QWidget *m_roundedPlaceholder = nullptr;
     GlassSettingsPanel *m_glassPanel = nullptr;
     RoundedCornersSettingsPanel *m_roundedPanel = nullptr;
+    bool m_appearanceWired = false;
     bool m_appearancePendingReload = false;
     QLineEdit *m_appearanceSearch = nullptr;
     QTimer *m_appearanceSearchTimer = nullptr;
