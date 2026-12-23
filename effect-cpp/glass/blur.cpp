@@ -522,15 +522,17 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
 
     const auto matches = m_decorWindowClasses.contains(windowClass) || m_decorWindowClasses.contains(resourceName);
 
+    const bool isPopupWindow = w->isMenu() || w->isDropdownMenu() ||
+        w->isPopupMenu() || w->isPopupWindow();
+
     if (
         (m_decorWhitelist == matches) &&
-        !(
-            w->isDock() ||
-            w->isMenu() ||
-            w->isDropdownMenu() ||
-            w->isPopupMenu() ||
-            w->isPopupWindow()
-        )
+        !w->isDock() &&
+        // Menus and popups without their own blur request (QtQuick/Kirigami menus
+        // use the translucent colour-scheme alpha directly) need the same glass
+        // backing as normal windows, otherwise they are see-through and unreadable.
+        // Popups that request blur themselves keep their requested content region.
+        (!isPopupWindow || !content.has_value())
     ) {
 #ifdef GLASS_X11
         frame = BlurRegion(w->frameGeometry().translated(-w->x(), -w->y()).toRect());

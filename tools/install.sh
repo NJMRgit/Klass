@@ -430,7 +430,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
 if [ -d "$darkly" ] && ! $effects_only; then
-    echo "  - install the bundled Dorkly application style, Glass'd colour schemes and the Klass Opaque Plasma style"
+    echo "  - install the bundled Dorkly application style, Glass'd colour schemes, QML popup fixes and the Klass Opaque Plasma style"
 fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
@@ -523,6 +523,66 @@ use_plugin_path() {
     case ":$QT_PLUGIN_PATH:" in *":$1:"*) ;; *) need_login=true ;; esac
 }
 need_login=false
+# Qt reads the org.kde.desktop and org.kde.breeze QML style from the C++ style plugins, which embed the QML
+# files in their resources. Put a shadow copy of those modules first in QML_IMPORT_PATH, symlinking the
+# installed QML files and replacing only the popup backgrounds with Klass's opaque versions so QML menus stay
+# readable in Glass mode while normal QML windows keep using the translucent colour scheme.
+use_qml_import_path() {
+    envd=${XDG_CONFIG_HOME:-$HOME/.config}/environment.d
+    mkdir -p "$envd" "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env"
+    # shellcheck disable=SC2016
+    printf 'QML_IMPORT_PATH=%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}\n' "$1" >"$envd/klass-qml.conf"
+    # shellcheck disable=SC2016
+    printf 'case ":$QML_IMPORT_PATH:" in *":%s:"*) ;; *) export QML_IMPORT_PATH="%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" ;; esac\n' "$1" "$1" >"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/klass-qml.sh"
+    case ":$QML_IMPORT_PATH:" in *":$1:"*) ;; *) need_login=true ;; esac
+}
+install_qml_overrides() {
+    src=$1
+    [ -d "$src" ] || return 0
+    qmlroot=
+    for c in qtpaths6 qtpaths-qt6 qmake6 qmake-qt6 qtpaths qmake; do
+        command -v "$c" >/dev/null 2>&1 || continue
+        qmlroot=$("$c" -query QT_INSTALL_QML 2>/dev/null) || qmlroot=$("$c" --query QT_INSTALL_QML 2>/dev/null) || qmlroot=
+        [ -n "$qmlroot" ] && [ -d "$qmlroot/org/kde/desktop" ] && break
+        qmlroot=
+    done
+    if [ -z "$qmlroot" ]; then
+        for d in /usr/lib/qt6/qml /usr/lib64/qt6/qml /usr/lib/qt6/qml6 /usr/lib/x86_64-linux-gnu/qt6/qml /usr/lib/aarch64-linux-gnu/qt6/qml; do
+            [ -d "$d/org/kde/desktop" ] && { qmlroot=$d; break; }
+        done
+    fi
+    [ -n "$qmlroot" ] || return 0
+    destroot=$data/lib/qt6/qml/org/kde
+    mkdir -p "$destroot"
+    installed=false
+    for style in desktop breeze; do
+        sys=$qmlroot/org/kde/$style
+        srcstyle=$src/org.kde.$style
+        [ -f "$sys/qmldir" ] || continue
+        [ -d "$srcstyle" ] && [ -f "$src/KlassPopup.js" ] || continue
+        dest=$destroot/$style
+        rm -rf "$dest"
+        mkdir -p "$dest"
+        for f in "$sys"/*.qml; do
+            [ -f "$f" ] || continue
+            ln -s "$f" "$dest/$(basename "$f")"
+        done
+        for f in "$srcstyle"/*.qml; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f")
+            rm -f "$dest/$name"
+            install -m 644 "$f" "$dest/$name"
+        done
+        install -m 644 "$src/KlassPopup.js" "$dest/KlassPopup.js"
+        # No plugin/prefer lines: the shadow module is plain QML, so its own
+        # files (including the popup overrides) are loaded instead of the
+        # resources embedded in the style plugin.
+        sed -e '/^prefer /d' -e '/^optional plugin /d' -e '/^classname /d' -e '/^typeinfo /d' -e '/^linktarget /d' "$sys/qmldir" > "$dest/qmldir"
+        installed=true
+    done
+    $installed && use_qml_import_path "$data/lib/qt6/qml"
+    return 0
+}
 
 # builds in the container (atomic distros); the files land in $builddir/stage and are copied to ~/.local after
 build_in_box() {
@@ -680,11 +740,12 @@ fi
 # scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
 if [ -d "$darkly" ]; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
-    step 90 "Installing the Dorkly application style, colour schemes and Klass Opaque Plasma style"
+    step 90 "Installing the Dorkly application style, colour schemes, QML popup fixes and Klass Opaque Plasma style"
     mkdir -p "$data/color-schemes" "$data/kstyle/themes" "$data/plasma/desktoptheme"
     install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
     install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
     install -m 644 "$darkly/kstyle/dorkly.themerc" "$data/kstyle/themes/dorkly.themerc"
+    install_qml_overrides "$darkly/qml"
     rm -f "$data/kstyle/themes/darklyfork.themerc" "$plugindir/styles/darklyfork6.so"
     if [ -d "$darkly/desktoptheme" ]; then
         opaque_theme_dir="$data/plasma/desktoptheme/klass-opaque"
@@ -747,7 +808,7 @@ if [ -d "$darkly" ]; then
             fi
         fi
         bar_clear
-        echo "Installed the Dorkly application style, Glass'd colour schemes and Klass Opaque Plasma style."
+        echo "Installed the Dorkly application style, Glass'd colour schemes, QML popup fixes and Klass Opaque Plasma style."
     fi
 fi
 
