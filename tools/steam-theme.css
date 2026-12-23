@@ -80,14 +80,15 @@ html.MillenniumWindow_MainSteamWindow .MillenniumSettings ._1-vlriAtKYDViAEunue4
 /* ===== Friends List ===== */
 html.MillenniumWindow_FriendsList { background: transparent !important; }
 html.MillenniumWindow_FriendsList body {
-    background: radial-gradient(at 25% 0%, rgba(102, 108, 255, 0.2), rgba(0, 0, 0, 0) 65%),
-                linear-gradient(135deg, rgba(64, 68, 78, 0.2), rgba(20, 24, 30, 0.2)) !important;
+    background: linear-gradient(135deg, rgba(64, 68, 78, 0.2), rgba(20, 24, 30, 0.2)) !important;
     background-color: transparent !important;
 }
 html.MillenniumWindow_FriendsList .friendlistListContainer {
-    background: radial-gradient(at 25% 0%, rgba(102, 108, 255, 0.2), rgba(0, 0, 0, 0) 65%),
-                linear-gradient(135deg, rgba(64, 68, 78, 0.2), rgba(20, 24, 30, 0.2)) !important;
+    background: linear-gradient(135deg, rgba(64, 68, 78, 0.2), rgba(20, 24, 30, 0.2)) !important;
     background-color: transparent !important;
+}
+html.MillenniumWindow_FriendsList .friendsListSectionTitle.chatSectionTitle {
+    background: linear-gradient(90deg, rgba(102, 108, 255, 0.2) 0%, rgba(35, 38, 46, 0.2) 100%) !important;
 }
 html.MillenniumWindow_FriendsList .friendListHeaderContainer { background: transparent !important; }
 html.MillenniumWindow_FriendsList .friendsListSectionTitle,
