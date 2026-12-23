@@ -16,6 +16,7 @@ Options:
 import argparse
 import datetime as dt
 import glob
+import importlib.util
 import json
 import math
 import os
@@ -255,14 +256,49 @@ def parse_klass_vars(text, mode):
     return values
 
 
-def apply_effective_effects(mode):
-    candidates = [
+def effective_helper_candidates():
+    return [
         os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(os.path.expanduser("~"), ".local", "share")),
                      "klass", "theme-effective.py"),
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "theme-effective.py"),
         "/usr/share/klass/theme-effective.py",
     ]
-    for helper in candidates:
+
+
+_effective_module_checked = False
+_effective_module = None
+
+
+def load_effective_module():
+    """Import the newer theme-effective helper once so batch edits need no subprocess."""
+    global _effective_module_checked, _effective_module
+    if _effective_module_checked:
+        return _effective_module
+    _effective_module_checked = True
+    for helper in effective_helper_candidates():
+        if not os.path.isfile(helper):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location("klass_theme_effective", helper)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            if all(hasattr(module, name) for name in ("apply_effective", "write_config_ops", "parse_kconfig", "config_home")):
+                _effective_module = module
+        except Exception:
+            _effective_module = None
+        break
+    return _effective_module
+
+
+def apply_effective_effects(mode):
+    module = load_effective_module()
+    if module is not None:
+        try:
+            module.apply_effective(mode, notify=False)
+            return
+        except Exception:
+            pass
+    for helper in effective_helper_candidates():
         if os.path.isfile(helper):
             try:
                 subprocess.run([sys.executable, helper, mode], check=False,
@@ -272,12 +308,30 @@ def apply_effective_effects(mode):
             return
 
 
-def apply_klass_shadow(script_path, mode):
-    try:
-        with open(script_path, encoding="utf-8") as f:
-            values = parse_klass_vars(f.read(), mode)
-    except Exception:
+def write_kwinrc_ops(ops, module=None):
+    if not ops:
         return
+    if module is not None:
+        try:
+            module.write_config_ops("kwinrc", ops, notify=False)
+            return
+        except Exception:
+            pass
+    for group, key, value in ops:
+        kwrite(key, value, group)
+
+
+def script_capabilities(text):
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    handles_effective = "theme-effective.py" in code and "python3" in code
+    handles_glass_toggle = all(token in code for token in ("GLASS_ENABLED", "glassfixEnabled", "glassfix", "qdbus6"))
+    handles_outline_reload = (handles_glass_toggle
+                              and "unloadEffect kwin4_effect_shapecorners" in code
+                              and "loadEffect kwin4_effect_shapecorners" in code)
+    return handles_effective, handles_glass_toggle, handles_outline_reload
+
+
+def apply_klass_shadow(values):
     if not values:
         return
     enabled_text = values.get("SHADOW_ENABLED", "").strip().lower()
@@ -286,27 +340,38 @@ def apply_klass_shadow(script_path, mode):
     if not enabled_text and not has_shadow:
         return
     enabled = enabled_text not in ("false", "0", "off", "no") if enabled_text else True
-    kwrite("shadowEnabled", "true" if enabled else "false")
+    module = load_effective_module()
+    existing = None
+    if module is not None:
+        try:
+            existing = module.parse_kconfig(module.config_home() / "kwinrc", ("Script-klass",)).get("Script-klass", {})
+        except Exception:
+            existing = None
+    if existing is None:
+        existing = {"shadowColor": kread("shadowColor", ""), "shadowInactiveColor": kread("shadowInactiveColor", "")}
+    ops = [("Script-klass", "shadowEnabled", "true" if enabled else "false")]
     if not enabled:
+        write_kwinrc_ops(ops, module)
         return
     active_rgb = parse_rgb(values.get("SHADOW_COLOR", ""))
     inactive_rgb = parse_rgb(values.get("SHADOW_COLOR_INACTIVE", ""))
     if active_rgb:
-        color = with_alpha(active_rgb, kread("shadowColor", ""), 0x77)
+        color = with_alpha(active_rgb, existing.get("shadowColor", ""), 0x77)
         if color:
-            kwrite("shadowColor", color)
+            ops.append(("Script-klass", "shadowColor", color))
     if inactive_rgb:
-        color = with_alpha(inactive_rgb, kread("shadowInactiveColor", ""), 0x50)
+        color = with_alpha(inactive_rgb, existing.get("shadowInactiveColor", ""), 0x50)
         if color:
-            kwrite("shadowInactiveColor", color)
+            ops.append(("Script-klass", "shadowInactiveColor", color))
     for src, dst in (("SHADOW_SOFTNESS", "shadowSoftness"), ("SHADOW_SPREAD", "shadowSpread"),
                      ("SHADOW_OFFSET_X", "shadowOffsetX"), ("SHADOW_OFFSET_Y", "shadowOffsetY")):
         value = values.get(src, "").strip()
         if value:
             try:
-                kwrite(dst, str(int(round(float(value)))))
+                ops.append(("Script-klass", dst, str(int(round(float(value))))))
             except Exception:
                 pass
+    write_kwinrc_ops(ops, module)
     try:
         subprocess.run(["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "klass_decorations"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
@@ -314,21 +379,28 @@ def apply_klass_shadow(script_path, mode):
         pass
 
 
-def apply_effect_toggles(script_path, mode):
-    try:
-        with open(script_path, encoding="utf-8") as f:
-            values = parse_klass_vars(f.read(), mode)
-    except Exception:
-        return
+def apply_effect_toggles(values, handles_glass_toggle=False, handles_outline_reload=False):
     if not values:
         return
+    module = load_effective_module()
     active = None
     for key, plugin in (("GLASS_ENABLED", "glassfix"), ("OUTLINE_ENABLED", "kwin4_effect_shapecorners")):
         text = values.get(key, "").strip().lower()
         if not text:
             continue
         enabled = text not in ("false", "0", "off", "no")
-        kwrite(plugin + "Enabled", "true" if enabled else "false", "Plugins")
+        if plugin == "glassfix" and handles_glass_toggle:
+            # The klass script already wrote Plugins/glassfixEnabled and
+            # loaded/unloaded/reconfigured the effect for this mode.
+            continue
+        if plugin == "kwin4_effect_shapecorners" and handles_outline_reload:
+            # klass already unloaded/reloaded ShapeCorners for the new colours;
+            # only the plugin enable key (and disabling) remains for us.
+            write_kwinrc_ops([("Plugins", plugin + "Enabled", "true" if enabled else "false")], module)
+            if not enabled:
+                qdbus_call("unloadEffect", plugin)
+            continue
+        write_kwinrc_ops([("Plugins", plugin + "Enabled", "true" if enabled else "false")], module)
         if active is None:
             active = active_effects()
         if enabled:
@@ -395,14 +467,27 @@ def main():
     if not os.path.exists(script):
         print("klass-theme-auto: klass script not found", file=sys.stderr)
         return 1
-    apply_effective_effects(mode)
+    try:
+        with open(script, encoding="utf-8", errors="replace") as f:
+            script_text = f.read()
+    except Exception:
+        script_text = ""
+    handles_effective, handles_glass_toggle, handles_outline_reload = script_capabilities(script_text)
+    if not handles_effective:
+        apply_effective_effects(mode)
     try:
         subprocess.run([script, mode.lower()], check=False)
     except Exception as e:
         print("klass-theme-auto: could not run %s: %s" % (script, e), file=sys.stderr)
         return 1
-    apply_klass_shadow(script, mode)
-    apply_effect_toggles(script, mode)
+    try:
+        with open(script, encoding="utf-8", errors="replace") as f:
+            post_text = f.read()
+    except Exception:
+        post_text = script_text
+    values = parse_klass_vars(post_text, mode) if post_text else {}
+    apply_klass_shadow(values)
+    apply_effect_toggles(values, handles_glass_toggle, handles_outline_reload)
     return 0
 
 

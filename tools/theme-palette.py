@@ -4,9 +4,8 @@
 Usage: theme-palette.py <image> [dominant|average|vibrant|muted]
 Prints one #RRGGBB colour.
 """
-import colorsys
+import os
 import sys
-from PIL import Image
 
 if len(sys.argv) not in (2, 3):
     print("usage: theme-palette.py <image> [dominant|average|vibrant|muted]", file=sys.stderr)
@@ -14,8 +13,87 @@ if len(sys.argv) not in (2, 3):
 
 path = sys.argv[1]
 method = (sys.argv[2] if len(sys.argv) == 3 else "dominant").lower()
+
+CACHE_LIMIT = 128
+
+
+def cache_path():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "klass", "theme-palette-cache.txt")
+
+
+def load_cache():
+    entries = {}
+    try:
+        with open(cache_path(), "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) != 6 or parts[0] != "v1":
+                    continue
+                key = (parts[1], parts[2], parts[3], parts[4])
+                if len(parts[5]) == 7 and parts[5].startswith("#"):
+                    entries[key] = parts[5]
+    except Exception:
+        pass
+    return entries
+
+
+def save_cache(entries):
+    try:
+        target = cache_path()
+        directory = os.path.dirname(target)
+        os.makedirs(directory, exist_ok=True)
+        latest = load_cache()
+        latest.update(entries)
+        if len(latest) > CACHE_LIMIT:
+            latest = dict(list(latest.items())[-CACHE_LIMIT:])
+        text = "".join(
+            "v1\t%s\t%s\t%s\t%s\t%s\n" % (key[0], key[1], key[2], key[3], value)
+            for key, value in latest.items()
+        )
+        tmp = os.path.join(directory, ".theme-palette-%d-%s.tmp" % (os.getpid(), os.urandom(4).hex()))
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, target)
+            tmp = None
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+cache_key = None
 try:
-    img = Image.open(path).convert("RGB")
+    st = os.stat(path)
+    cache_key = (os.fsencode(os.path.realpath(path)).hex(), str(st.st_mtime_ns), str(st.st_size), method)
+except OSError:
+    cache_key = None
+
+entries = {}
+if cache_key is not None:
+    entries = load_cache()
+    cached = entries.get(cache_key)
+    if isinstance(cached, str):
+        print(cached)
+        sys.exit(0)
+
+from PIL import Image
+
+try:
+    img = Image.open(path)
+    # JPEG/MPO can decode directly at a reduced DCT scale instead of loading
+    # every pixel of a 4K+ wallpaper just to compute a 100x100 palette.
+    try:
+        img.draft("RGB", (100, 100))
+    except Exception:
+        pass
+    img = img.convert("RGB")
 except Exception as e:  # unreadable file: let the caller keep its current colour
     print(str(e), file=sys.stderr)
     sys.exit(1)
@@ -55,12 +133,11 @@ if method == "average":
         round(sum(p[1] for p in pixels) / count),
         round(sum(p[2] for p in pixels) / count),
     )
-elif method == "vibrant":
+elif method in ("vibrant", "muted"):
+    import colorsys
     palette = img.quantize(colors=8)
-    choice = from_palette(palette, lambda cs: max(cs, key=score_vibrant))
-elif method == "muted":
-    palette = img.quantize(colors=8)
-    choice = from_palette(palette, lambda cs: max(cs, key=score_muted))
+    score = score_vibrant if method == "vibrant" else score_muted
+    choice = from_palette(palette, lambda cs: max(cs, key=score))
 else:
     palette = img.quantize(colors=5)
     choice = from_palette(palette, lambda cs: cs[0])
@@ -69,4 +146,8 @@ if choice is None:
     print("no colours in image", file=sys.stderr)
     sys.exit(1)
 
-print("#%02X%02X%02X" % choice)
+result = "#%02X%02X%02X" % choice
+if cache_key is not None:
+    entries[cache_key] = result
+    save_cache(entries)
+print(result)

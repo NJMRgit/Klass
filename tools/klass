@@ -225,27 +225,57 @@ if [ -z "$TINT" ] && [ -z "$OUTLINE_COLOR_ACTIVE" ] && [ -z "$OUTLINE_COLOR_INAC
     exit 0
 fi
 
+# Glass/light state is needed both for the config batch and the colour scheme switch below.
+glass_on=true
+case "$GLASS_ENABLED" in
+    [Ff][Aa][Ll][Ss][Ee]|0|[Oo][Ff][Ff]|[Nn][Oo]) glass_on=false ;;
+esac
+theme_mode="dark"
+case "$LIGHT_THEME" in
+    [Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss]|[Oo][Nn]) theme_mode="light" ;;
+esac
+
 # Merge the Appearance defaults with this mode's Advanced overrides into kwinrc before the
-# mode's own tint/outline/shadow colours below overwrite the colour keys they own.
+# mode's own tint/outline/shadow colours below overwrite the colour keys they own. A single
+# helper invocation writes the merged settings and all mode colours atomically.
 klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
 effective_helper=""
+batch_cfg=false
 for p in "$klass_data/klass/theme-effective.py" "$(dirname "$0")/theme-effective.py" "/usr/share/klass/theme-effective.py"; do
     if [ -f "$p" ]; then effective_helper="$p"; break; fi
 done
-if [ -n "$effective_helper" ] && command -v python3 >/dev/null 2>&1; then
-    python3 "$effective_helper" "$ACTIVE_MODE" >/dev/null 2>&1 || true
+if [ -n "$effective_helper" ] && command -v python3 >/dev/null 2>&1 && grep -q 'KLASS_EFFECTIVE_BATCH_V1' "$effective_helper" 2>/dev/null; then
+    set -- --mode "$ACTIVE_MODE" --notify
+    [ -n "$TINT" ] && set -- "$@" --set Effect-blurplus TintColor "$TINT"
+    [ -n "$SHADOW_COLOR" ] && set -- "$@" --set Round-Corners ShadowColor "$SHADOW_COLOR"
+    [ -n "$SHADOW_COLOR_INACTIVE" ] && set -- "$@" --set Round-Corners InactiveShadowColor "$SHADOW_COLOR_INACTIVE"
+    [ -n "$OUTLINE_COLOR_ACTIVE" ] && set -- "$@" --set Round-Corners OutlineColor "$OUTLINE_COLOR_ACTIVE"
+    [ -n "$OUTLINE_COLOR_INACTIVE" ] && set -- "$@" --set Round-Corners InactiveOutlineColor "$OUTLINE_COLOR_INACTIVE"
+    [ -n "$OUTLINE_COLOR_ACTIVE" ] && set -- "$@" --set Round-Corners SecondOutlineColor "$OUTLINE_COLOR_ACTIVE"
+    [ -n "$OUTLINE_COLOR_INACTIVE" ] && set -- "$@" --set Round-Corners InactiveSecondOutlineColor "$OUTLINE_COLOR_INACTIVE"
+    if [ -n "$GLASS_ENABLED" ]; then
+        if $glass_on; then glass_value=true; else glass_value=false; fi
+        set -- "$@" --set Plugins glassfixEnabled "$glass_value"
+    fi
+    if python3 "$effective_helper" "$@" >/dev/null 2>&1; then
+        batch_cfg=true
+    fi
 fi
+if ! $batch_cfg; then
+    if [ -n "$effective_helper" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "$effective_helper" "$ACTIVE_MODE" >/dev/null 2>&1 || true
+    fi
+    # update glass variables
+    [ -n "$TINT" ] && kwriteconfig6 --notify --file kwinrc --group Effect-blurplus --key TintColor $TINT
 
-# update glass variables
-[ -n "$TINT" ] && kwriteconfig6 --notify --file kwinrc --group Effect-blurplus --key TintColor $TINT
-
-# update kde-rounded-corners shadow and outline variables
-[ -n "$SHADOW_COLOR" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key ShadowColor $SHADOW_COLOR
-[ -n "$SHADOW_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveShadowColor $SHADOW_COLOR_INACTIVE
-[ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key OutlineColor $OUTLINE_COLOR_ACTIVE
-[ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveOutlineColor $OUTLINE_COLOR_INACTIVE
-[ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key SecondOutlineColor $OUTLINE_COLOR_ACTIVE
-[ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveSecondOutlineColor $OUTLINE_COLOR_INACTIVE
+    # update kde-rounded-corners shadow and outline variables
+    [ -n "$SHADOW_COLOR" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key ShadowColor $SHADOW_COLOR
+    [ -n "$SHADOW_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveShadowColor $SHADOW_COLOR_INACTIVE
+    [ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key OutlineColor $OUTLINE_COLOR_ACTIVE
+    [ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveOutlineColor $OUTLINE_COLOR_INACTIVE
+    [ -n "$OUTLINE_COLOR_ACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key SecondOutlineColor $OUTLINE_COLOR_ACTIVE
+    [ -n "$OUTLINE_COLOR_INACTIVE" ] && kwriteconfig6 --notify --file kwinrc --group "Round-Corners" --key InactiveSecondOutlineColor $OUTLINE_COLOR_INACTIVE
+fi
 
 # change openrgb profile
 [ -n "$RGB" ] && openrgb -p "$RGB"
@@ -325,21 +355,17 @@ fi
 # reload kwin effects (fixes issue with some effects not updating correctly)
 # The blur/glass plugin is installed as "glassfix" (kwin-effects-glass was renamed
 # from "glass"): reconfigureEffect on the old name was a silent no-op, so the glass
-# tint never refreshed while rounded-corners did. Reload both so colours stay in sync.
-qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix #update glass config
+# tint never refreshed while rounded-corners did. When the mode sets GLASS_ENABLED,
+# the glass block below loads/reconfigures or unloads it, so only reload it here for
+# modes that do not manage Glass themselves.
+if [ -z "$GLASS_ENABLED" ]; then
+    qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix #update glass config
+fi
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners #unload rounded-corners so colors update properly
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners #reload rounded-corners
 
 # Switch between the translucent Glass'd scheme and its opaque, theme-tinted variant.
 # When Glass is disabled, windows must not stay translucent (there is no blur behind them).
-glass_on=true
-case "$(printf '%s' "$GLASS_ENABLED" | tr '[:upper:]' '[:lower:]')" in
-    false|0|off|no) glass_on=false ;;
-esac
-theme_mode="dark"
-case "$(printf '%s' "$LIGHT_THEME" | tr '[:upper:]' '[:lower:]')" in
-    true|1|yes|on) theme_mode="light" ;;
-esac
 klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
 scheme_dir="$klass_data/color-schemes"
 scheme_opaque="$scheme_dir/glassd-opaque.colors"
@@ -351,11 +377,11 @@ for p in "$klass_data/klass/theme-colorscheme.py" "$(dirname "$0")/theme-colorsc
 done
 apply_klass_colorscheme() {
     target="$1"
+    current="${2-}"
+    if [ $# -lt 2 ] && command -v kreadconfig6 >/dev/null 2>&1; then
+        current=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
+    fi
     if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-        current=""
-        if command -v kreadconfig6 >/dev/null 2>&1; then
-            current=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
-        fi
         # plasma-apply-colorscheme treats the already-active name as a no-op, so a
         # regenerated glassd-opaque keeps its previous colours in kdeglobals and in
         # already-running Qt apps. Apply a temporary opaque copy with the new colours
@@ -386,13 +412,21 @@ theme_inactive="$OUTLINE_COLOR_INACTIVE"
 [ -n "$theme_inactive" ] || theme_inactive="$theme_active"
 if [ -n "$GLASS_ENABLED" ]; then
     if $glass_on; then
-        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled true
+        if ! $batch_cfg; then
+            command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled true
+        fi
         qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glassfix >/dev/null 2>&1 || true
         qdbus6 org.kde.KWin /Effects reconfigureEffect glassfix >/dev/null 2>&1 || true
     else
-        command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled false
+        if ! $batch_cfg; then
+            command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --notify --file kwinrc --group Plugins --key glassfixEnabled false
+        fi
         qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glassfix >/dev/null 2>&1 || true
     fi
+fi
+current_scheme=""
+if command -v kreadconfig6 >/dev/null 2>&1; then
+    current_scheme=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
 fi
 if ! $glass_on; then
     mkdir -p "$scheme_dir"
@@ -401,15 +435,11 @@ if ! $glass_on; then
             --active "$theme_active" --inactive "$theme_inactive" --mode "$theme_mode" >/dev/null 2>&1 || true
     fi
     if [ -f "$scheme_opaque" ]; then
-        apply_klass_colorscheme glassd-opaque
+        apply_klass_colorscheme glassd-opaque "$current_scheme"
     fi
 else
-    current_scheme=""
-    if command -v kreadconfig6 >/dev/null 2>&1; then
-        current_scheme=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
-    fi
     if [ "$current_scheme" = "glassd-opaque" ]; then
-        apply_klass_colorscheme glassd
+        apply_klass_colorscheme glassd "$current_scheme"
     fi
 fi
 

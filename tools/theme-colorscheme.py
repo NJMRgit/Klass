@@ -234,15 +234,12 @@ def generate_dark(parser, out, active, inactive):
         "Colors:Complementary": (0.28, 0.34),
     }
 
-    selection_colours = {}
     for section in parser.sections():
         if not section.startswith("Colors:"):
             continue
         is_selection = section == "Colors:Selection"
         is_inactive = "Inactive" in section
         theme_colour = inactive if is_inactive else active
-        if is_selection:
-            selection_colours[section] = theme_colour
         amounts = background_amounts.get(section, (0.18, 0.24))
         text = None
         for key, value in parser.items(section):
