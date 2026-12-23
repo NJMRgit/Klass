@@ -52,27 +52,27 @@ html.MillenniumWindow_ContextMenu ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFld
 }
 
 /* ===== Steam Settings and Millennium settings ===== */
-html.MillenniumWindow_Settings body.ModalDialogBody { background: transparent !important; }
-html.MillenniumWindow_Settings .DialogContentTransition,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) body.ModalDialogBody { background: transparent !important; }
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .DialogContentTransition,
 html.MillenniumWindow_MainSteamWindow .MillenniumSettings .DialogContentTransition {
     background: radial-gradient(circle at left top, rgba(74, 81, 92, 0.2) 0%, rgba(75, 81, 92, 0) 60%), rgba(37, 40, 46, 0.2) !important;
 }
-html.MillenniumWindow_Settings .DialogContent,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .DialogContent,
 html.MillenniumWindow_MainSteamWindow .MillenniumSettings .DialogContent {
     background-color: rgba(23, 29, 37, 0.2) !important;
 }
-html.MillenniumWindow_Settings .PageListColumn,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .PageListColumn,
 html.MillenniumWindow_MainSteamWindow .MillenniumSettings .PageListColumn {
     background-color: rgba(42, 45, 52, 0.2) !important;
 }
-html.MillenniumWindow_Settings .eKmEXJCm_lgme24Fp_HWt,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .eKmEXJCm_lgme24Fp_HWt,
 html.MillenniumWindow_MainSteamWindow .MillenniumSettings .eKmEXJCm_lgme24Fp_HWt {
     background-color: rgba(35, 38, 46, 0.2) !important;
 }
-html.MillenniumWindow_Settings .JA6JIY08WWMEfWP-sZkZ2 {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .JA6JIY08WWMEfWP-sZkZ2 {
     background-color: rgba(35, 38, 46, 0.2) !important;
 }
-html.MillenniumWindow_Settings ._1-vlriAtKYDViAEunue4VO._2DpXjzK3WWsOtUWUrcuOG7,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._1-vlriAtKYDViAEunue4VO._2DpXjzK3WWsOtUWUrcuOG7,
 html.MillenniumWindow_MainSteamWindow .MillenniumSettings ._1-vlriAtKYDViAEunue4VO._2DpXjzK3WWsOtUWUrcuOG7 {
     background-color: rgba(61, 68, 80, 0.2) !important;
 }
@@ -314,16 +314,16 @@ html.friendsui-container body .BuOf-FVyBVY- {
 
 
 /* ===== Steam Settings (current build) ===== */
-html.MillenniumWindow_Settings .kwxrGJQL5-4- {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .kwxrGJQL5-4- {
     background: rgba(35, 38, 46, 0.2) !important;
 }
-html.MillenniumWindow_Settings button._0MmUrot5OVQ- {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button._0MmUrot5OVQ- {
     background-color: rgba(35, 38, 46, 0.2) !important;
 }
-html.MillenniumWindow_Settings .rB0bL-tvRQQ- {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .rB0bL-tvRQQ- {
     background-color: rgba(61, 68, 80, 0.2) !important;
 }
-html.MillenniumWindow_Settings button.XLOnFhzOwb0- {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.XLOnFhzOwb0- {
     background-color: rgba(61, 68, 80, 0.2) !important;
 }
 
@@ -343,39 +343,432 @@ html.MillenniumWindow_MainSteamWindow .jMO7czlJARs-:hover,
 html.MillenniumWindow_MainSteamWindow .FUKKf8hvFls-:hover,
 html.MillenniumWindow_MainSteamWindow .-RwMs73Mz64-:hover,
 html.MillenniumWindow_MainSteamWindow a._3pSPluBgf0NeR1kkCLWMhR:hover,
-html.MillenniumWindow_Settings .rB0bL-tvRQQ-:hover:not(.mSrabfQ3MsQ-),
-html.MillenniumWindow_Settings button.XLOnFhzOwb0-:hover,
-html.MillenniumWindow_Settings button._0MmUrot5OVQ-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .rB0bL-tvRQQ-:hover:not(.mSrabfQ3MsQ-),
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.XLOnFhzOwb0-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button._0MmUrot5OVQ-:hover,
 html.MillenniumWindow_FriendsList .CKeTo7GUttw-:hover,
 html.friendsui-container .CKeTo7GUttw-:hover {
     background-color: rgba(45, 51, 60, 0.2) !important;
 }
 html.MillenniumWindow_MainSteamWindow a.B9s47JCLQwQ-.BEV02P-kgMM-,
 html.MillenniumWindow_MainSteamWindow a.B9s47JCLQwQ-.Vr1UZJgB-Oc-,
-html.MillenniumWindow_MainSteamWindow .-RwMs73Mz64-.m4Uw1LHj1yE-,
+html.MillenniumWindow_MainSteamWindow .-RwMs73Mz64-.ODPRTCMa5g0-,
+html.MillenniumWindow_MainSteamWindow .ODPRTCMa5g0- .-RwMs73Mz64-,
 html.MillenniumWindow_MainSteamWindow a._3pSPluBgf0NeR1kkCLWMhR._30KGSfPjPskFlnrSxBfkiK,
-html.MillenniumWindow_Settings .rB0bL-tvRQQ-.mSrabfQ3MsQ-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .rB0bL-tvRQQ-.mSrabfQ3MsQ-,
 html.MillenniumWindow_FriendsList .CKeTo7GUttw-.vkipGY2XbEk-,
 html.friendsui-container .CKeTo7GUttw-.vkipGY2XbEk- {
     background-color: rgba(0, 200, 240, 0.2) !important;
 }
-html.MillenniumWindow_Settings button.XLOnFhzOwb0-:active,
-html.MillenniumWindow_Settings button._0MmUrot5OVQ-:active {
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.XLOnFhzOwb0-:active,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button._0MmUrot5OVQ-:active {
     background-color: rgba(0, 200, 240, 0.2) !important;
 }
 
 
 /* ===== In-window context menus (main UI, Friends List, Settings) ===== */
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) :is(.JFSzUCtMXFw-, .n2n5yuvfD-s-) {
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.JFSzUCtMXFw-, .n2n5yuvfD-s-) {
     background-color: rgba(61, 68, 80, 0.2) !important;
 }
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) .contextMenuItem:hover,
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) .contextMenuItem._1Zkw8Hwe0PE-,
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) .odv3qL0jKrQ-._7kRaAK4EOMc-:hover,
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) ._1n7Wloe5jZ6fSuvV18NNWI:hover,
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFldRK {
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) .contextMenuItem:hover,
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) .contextMenuItem._1Zkw8Hwe0PE-,
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) .odv3qL0jKrQ-._7kRaAK4EOMc-:hover,
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) ._1n7Wloe5jZ6fSuvV18NNWI:hover,
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFldRK {
     background-color: rgba(0, 200, 240, 0.2) !important;
 }
-:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, html.MillenniumWindow_Settings) button.xplDJzQRG2A- {
+:is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) button.xplDJzQRG2A- {
     background-color: rgba(61, 68, 80, 0.2) !important;
+}
+
+
+/* ===== Current-build Settings controls, game pages, scrollbars ===== */
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar,
+html.friendsui-container ::-webkit-scrollbar,
+html.MillenniumWindow_ContextMenu ::-webkit-scrollbar {
+    width: 12px !important;
+    height: 12px !important;
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar-track,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar-track,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar-track,
+html.friendsui-container ::-webkit-scrollbar-track,
+html.MillenniumWindow_ContextMenu ::-webkit-scrollbar-track,
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar-corner,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar-corner,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar-corner,
+html.friendsui-container ::-webkit-scrollbar-corner {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar-thumb,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar-thumb,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar-thumb,
+html.friendsui-container ::-webkit-scrollbar-thumb,
+html.MillenniumWindow_ContextMenu ::-webkit-scrollbar-thumb {
+    background-color: rgba(102, 108, 255, 0.2) !important;
+    border: 2px solid rgba(35, 38, 46, 0.2) !important;
+    border-radius: 6px !important;
+    background-clip: padding-box !important;
+}
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar-thumb:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar-thumb:hover,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar-thumb:hover,
+html.friendsui-container ::-webkit-scrollbar-thumb:hover,
+html.MillenniumWindow_ContextMenu ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ::-webkit-scrollbar-button,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ::-webkit-scrollbar-button,
+html.MillenniumWindow_FriendsList ::-webkit-scrollbar-button,
+html.friendsui-container ::-webkit-scrollbar-button,
+html.MillenniumWindow_ContextMenu ::-webkit-scrollbar-button {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+/* Settings: radio groups, dropdowns, cards and dialogs */
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .S-ML1xJ2g6g- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._6zj1EJeADnw- {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._6zj1EJeADnw-:not(.TjMqoWzoLY4-):hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._6zj1EJeADnw-.mHUNUyJB78w-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._6zj1EJeADnw-.mHUNUyJB78w-:hover {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.DialogDropDown {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.DialogDropDown:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.DialogDropDown.Active {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec-.gpfocus {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec-.wUV6ipJKOzY- {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec- .geY4Y2WGjNE- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec- .geY4Y2WGjNE-.o-AemyQqSJI- {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .K-l5fUV0QZA- {
+    background-color: rgba(23, 29, 37, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) ._24Zx17JSvEc- {
+    background: radial-gradient(circle at 50% 100%, rgba(45, 51, 60, 0.2), rgba(35, 38, 46, 0.2)) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .ADaOr0jpvAs- .q9q7-hVsHGo-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .ADaOr0jpvAs-.RghuKd3Orxo- .q9q7-hVsHGo- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .BfBoDdNJ2hc- {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+
+/* Main window game pages and cards */
+html.MillenniumWindow_MainSteamWindow .PbWfCuawz0Q- {
+    background: linear-gradient(rgba(23, 29, 37, 0.2) 0%, rgba(35, 38, 46, 0.2) 82px, rgba(45, 51, 60, 0.2) 80%, rgba(23, 29, 37, 0.2) 100%) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._1Xf7shL-iHY- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .gBdJVA30Ado-,
+html.MillenniumWindow_MainSteamWindow .gBdJVA30Ado-.RhVzW00srq8- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .iu02kPaiRx4-,
+html.MillenniumWindow_MainSteamWindow .mODD0iSWLEQ-,
+html.MillenniumWindow_MainSteamWindow .ZuNCnLlCLBQ-,
+html.MillenniumWindow_MainSteamWindow .EC0eE-6D7cU-,
+html.MillenniumWindow_MainSteamWindow .EbDIB4Z1fD4-.zWuReAvfrRg- {
+    background: radial-gradient(100% 80% at 64% 95%, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 55%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .xHIANR30EtQ- {
+    background: linear-gradient(90deg, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 95%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .xHIANR30EtQ- .iQZH-aqcFTY- {
+    background: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._7Ul8rpgfZss- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+    background-image: none !important;
+}
+html.MillenniumWindow_MainSteamWindow .xtBr-L5Owus- {
+    background: transparent !important;
+}
+html.MillenniumWindow_MainSteamWindow ._4zOfrIgara8- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._4zOfrIgara8-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow button.BCC9TVr8XcI- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow button.BCC9TVr8XcI-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .sa-yPhXDpWI- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .u0Z54CBaCPE- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .A3ZlQse4O50- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .nXL8r1X8zLo- {
+    background: rgba(23, 29, 37, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .wKfbYb0vfPk- {
+    background: none !important;
+}
+html.MillenniumWindow_MainSteamWindow .VqBHOVNze5M-,
+html.MillenniumWindow_MainSteamWindow ._3pKfin8hHyw-,
+html.MillenniumWindow_MainSteamWindow .MT95s3XfSEU-,
+html.MillenniumWindow_MainSteamWindow .wtOWS2NgsTY-,
+html.MillenniumWindow_MainSteamWindow .O6-bj2KvXcU-,
+html.MillenniumWindow_MainSteamWindow .hhLsBRPeYJU-,
+html.MillenniumWindow_MainSteamWindow button.Q-Dm9chvlNI-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.Q-Dm9chvlNI-,
+html.MillenniumWindow_MainSteamWindow button.DialogButton.d3J8HVSgp8Y-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.DialogButton.d3J8HVSgp8Y- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .hhLsBRPeYJU-:hover,
+html.MillenniumWindow_MainSteamWindow button.Q-Dm9chvlNI-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.Q-Dm9chvlNI-:hover,
+html.MillenniumWindow_MainSteamWindow button.DialogButton.d3J8HVSgp8Y-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) button.DialogButton.d3J8HVSgp8Y-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .qGe1GQebZIg- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .mF7P-GaWW84- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .mF7P-GaWW84-::before {
+    background-color: rgba(102, 108, 255, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .jMO7czlJARs- svg,
+html.MillenniumWindow_MainSteamWindow .FUKKf8hvFls- svg {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+
+/* In-window and popup menu images (Friends List menus use a gradient background) */
+:is(html.MillenniumWindow_ContextMenu, html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.JFSzUCtMXFw-, .n2n5yuvfD-s-, .PP7LM0Ow1K5qkR8WElLpt, ._2EstNjFIIZm_WUSKm5Wt7n) {
+    background: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_ContextMenu, html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.contextMenuItem:hover, .contextMenuItem._1Zkw8Hwe0PE-, .odv3qL0jKrQ-._7kRaAK4EOMc-:hover, ._1n7Wloe5jZ6fSuvV18NNWI:hover, ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFldRK) {
+    background: rgba(0, 200, 240, 0.2) !important;
+}
+
+/* Additional Settings page surfaces */
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .GWoTl7XqUdw- .lKEFAr8Gjoc- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .GWoTl7XqUdw- .lKEFAr8Gjoc-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .GWoTl7XqUdw- .lKEFAr8Gjoc-:focus {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .pmgBBAjPnoA-.DialogButton,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .pmgBBAjPnoA-.DialogButton.DesktopUI {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .pmgBBAjPnoA-.DialogButton:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .pmgBBAjPnoA-.DialogButton._6Nhp5MR9AA0- {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .g4noNqBtBXA- {
+    background: repeating-linear-gradient(315deg, rgba(45, 51, 60, 0.2), rgba(45, 51, 60, 0.2) 10px, rgba(35, 38, 46, 0.2) 10px, rgba(35, 38, 46, 0.2) 20px) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .TTZ9NSR4SCU- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .TTZ9NSR4SCU-:hover,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .TTZ9NSR4SCU-:focus {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .ThQH2C25hxo- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+
+/* Selected/hover list rows and remaining game page panels */
+html.MillenniumWindow_MainSteamWindow .-RwMs73Mz64-.m4Uw1LHj1yE-:not(.ODPRTCMa5g0-) {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .mfVnvBmTnpI- {
+    background: radial-gradient(100% 80% at 64% 95%, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 55%) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._3SZtknmYAk4- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._3SZtknmYAk4-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow ._2qaCGzBcyVI- {
+    background-color: rgba(23, 29, 37, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .gBdJVA30Ado-,
+html.MillenniumWindow_MainSteamWindow .mfVnvBmTnpI-,
+html.MillenniumWindow_MainSteamWindow .EbDIB4Z1fD4-.zWuReAvfrRg-,
+html.MillenniumWindow_MainSteamWindow .xHIANR30EtQ-,
+html.MillenniumWindow_MainSteamWindow .ZuNCnLlCLBQ-,
+html.MillenniumWindow_MainSteamWindow .iu02kPaiRx4-,
+html.MillenniumWindow_MainSteamWindow .EC0eE-6D7cU-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .lTCTwzSuWec-,
+:is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings) .kwxrGJQL5-4- {
+    border: 1px solid rgba(61, 68, 80, 0.2) !important;
+}
+
+html.MillenniumWindow_MainSteamWindow .jxUdB556VLE- {
+    background: linear-gradient(90deg, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 95%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .uk8iAn5JlA8- {
+    background: linear-gradient(90deg, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 95%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .jxUdB556VLE-.ew6U2Bxg9VQ- {
+    background: linear-gradient(90deg, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 95%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .mfVnvBmTnpI-,
+html.MillenniumWindow_MainSteamWindow .jxUdB556VLE- {
+    border: 1px solid rgba(61, 68, 80, 0.2) !important;
+}
+
+/* ===== Friends List / chat window controls ===== */
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+    border: 1px solid rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer input {
+    background: transparent !important;
+    color: inherit !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer input::placeholder {
+    color: inherit !important;
+    opacity: 0.72 !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .chatHeader {
+    background: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .doqBDS-zTtg-,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .DHv28C3kLqY- {
+    background: none !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .FriendChatTypingNotification {
+    background: linear-gradient(0deg, rgba(45, 51, 60, 0.2) 0%, rgba(45, 51, 60, 0.2) 12px, rgba(35, 38, 46, 0.2) 80%) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .CVH0kQ-5qJ4- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+    box-shadow: none !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .ChatMessageEntryVoice.Inactive {
+    background: rgba(61, 68, 80, 0.2) !important;
+    border-color: rgba(61, 68, 80, 0.2) !important;
+    outline-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+    border-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle.Inactive:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+    border-color: rgba(35, 38, 46, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-:hover,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-._1zsmA-mI3cU-:hover,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-.KRQYA30hbUE-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-._4X5-n9MaD8g- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+
+/* Friends chat dark-accent bars and controls */
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .chatHeader {
+    background: rgba(102, 108, 255, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .doqBDS-zTtg- {
+    background: linear-gradient(rgba(102, 108, 255, 0.2) 0%, rgba(102, 108, 255, 0) 100%) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .DHv28C3kLqY- {
+    background: linear-gradient(rgba(102, 108, 255, 0) 0%, rgba(102, 108, 255, 0.2) 100%) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .FriendChatTypingNotification {
+    background: linear-gradient(0deg, rgba(102, 108, 255, 0.2) 0%, rgba(102, 108, 255, 0.2) 12px, rgba(102, 108, 255, 0) 80%) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer {
+    background-color: rgba(102, 108, 255, 0.2) !important;
+    border-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .CVH0kQ-5qJ4-,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .ChatMessageEntryVoice.Inactive {
+    background-color: rgba(102, 108, 255, 0.2) !important;
+    border-color: rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-:hover,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle.Inactive:hover {
+    background-color: rgba(0, 200, 240, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-._4X5-n9MaD8g- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+
+/* Downloads page current build */
+html.MillenniumWindow_MainSteamWindow .kBw3oxuz7a0- {
+    background: radial-gradient(at 0px 0px, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 90%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .qydqUDB15Ng- {
+    background: linear-gradient(90deg, rgba(45, 51, 60, 0.2) 0%, rgba(35, 38, 46, 0.2) 100%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .JrWOCrOivs0- {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .pGpKExu33WQ- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow button._7857uPIMnqs-,
+html.MillenniumWindow_MainSteamWindow button.dRzpcGhHR1M- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow button._7857uPIMnqs-:hover,
+html.MillenniumWindow_MainSteamWindow button.dRzpcGhHR1M-:hover {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
+
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer .friendSearchInput,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer input {
+    background: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    color: inherit !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer .friendSearchInput:focus,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer input:focus {
+    background: none !important;
+    box-shadow: none !important;
+    outline: none !important;
 }

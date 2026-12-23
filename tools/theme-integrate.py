@@ -2893,6 +2893,8 @@ def steam_opaque_css(template, palette):
     link_hover = rgb_hex(palette["linkHover"])
     border = rgb_hex(palette["border"])
     control_bg = rgb_hex(palette["controlBg"])
+    surface = rgb_hex(palette["surface"])
+    accent = rgb_hex(palette["accent"])
     scheme = "light" if relative_luminance(palette["bg"]) >= 0.18 else "dark"
     selectors = [
         "html.MillenniumWindow_MainSteamWindow",
@@ -2916,7 +2918,7 @@ def steam_opaque_css(template, palette):
 {roots} {{
     background-color: {rgb_hex(palette["bg"])} !important;
     color: {text} !important;
-    scrollbar-color: {border} transparent !important;
+    scrollbar-color: {accent} {surface} !important;
 }}
 {everything} {{
     color: {text} !important;
