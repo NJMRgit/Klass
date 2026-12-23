@@ -474,6 +474,21 @@ def apply_darkly(glass, state):
                         cfg.unlink()
                 except Exception:
                     pass
+        elif cfg.exists():
+            # Older/missing integration state must not leave Dolphin in OpaqueApps or
+            # the slider values stuck at 100 from an opaque mode.
+            for key, value in DARKLY_OPAQUE_KEYS.items():
+                changed |= ini_set(cfg, "Style", key, value)
+            opaque = ini_get(cfg, "Style", "OpaqueApps") or ""
+            apps = [a.strip() for a in opaque.split(",") if a.strip()]
+            filtered = [a for a in apps if a.lower() != "dolphin"]
+            if filtered != apps:
+                if filtered:
+                    changed |= ini_set(cfg, "Style", "OpaqueApps", ",".join(filtered))
+                else:
+                    changed |= ini_delete(cfg, "Style", "OpaqueApps")
+            if changed:
+                notify_darkly()
 
 
 # ---- kitty ---------------------------------------------------------------------------------------

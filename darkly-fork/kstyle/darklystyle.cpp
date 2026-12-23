@@ -2322,9 +2322,13 @@ bool Style::eventFilterDockWidget(QDockWidget *dockWidget, QEvent *event)
 
                 _helper->renderTransparentArea(&painter, rect);
 
-                // draw background
+                // draw background; at 100 keep the palette's own alpha so translucent
+                // colour schemes stay see-through instead of forcing the sidebar opaque.
                 QColor backgroundColor = palette.color(QPalette::Window);
-                backgroundColor.setAlphaF(effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), dockWidget) / 100.0);
+                const int sidebarOpacity = effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), dockWidget);
+                if (sidebarOpacity < 100) {
+                    backgroundColor.setAlphaF(sidebarOpacity / 100.0);
+                }
                 painter.setBrush(backgroundColor);
 
                 bool darkTheme = _helper->isDarkTheme(palette);
@@ -2563,6 +2567,17 @@ QIcon Style::standardIconImplementation(StandardPixmap standardPixmap, const QSt
 void Style::loadConfiguration()
 {
     StyleConfigData::self()->load();
+
+    // Keep _isOpaque in step with OpaqueApps/ForceOpaque when the settings change.
+    // Without this, removing an app from OpaqueApps left it opaque until restart.
+    if (qApp) {
+        const QString appName = qApp->applicationName();
+        const qreal dpr = qApp->devicePixelRatio();
+        const bool nonIntegerScale = (dpr > static_cast<qreal>(1) && static_cast<qreal>(qRound(dpr)) != dpr);
+        _isOpaque = StyleConfigData::opaqueApps().contains(appName, Qt::CaseInsensitive)
+            || StyleConfigData::forceOpaque().contains(appName, Qt::CaseInsensitive)
+            || nonIntegerScale;
+    }
 
     updateDolphinSelectionStyle();
 
@@ -6435,7 +6450,9 @@ bool Style::drawToolBarBackgroundControl(const QStyleOption *option, QPainter *p
 
     if (sideToolbarDolphin && _isDolphin) {
         const int sidebarOpacity = effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), widget);
-        backgroundColor.setAlphaF(sidebarOpacity < 100 ? sidebarOpacity / 100.0 - 0.15 : 1.0);
+        if (sidebarOpacity < 100) {
+            backgroundColor.setAlphaF(sidebarOpacity / 100.0 - 0.15);
+        }
         painter->fillRect(rect, backgroundColor);
 
         bool darkTheme(_helper->isDarkTheme(palette));
