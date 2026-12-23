@@ -2883,8 +2883,9 @@ def steam_opaque_css(template, palette):
 
     css = re.sub(r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", replace_rgba, template)
     css = re.sub(r"(?<![-\w])transparent(?![-\w])", rgb_hex(palette["bg"]), css)
-    css = css.replace("#dfe3e6", rgb_hex(palette["text"]))
     text = rgb_hex(palette["text"])
+    css = css.replace("#dfe3e6", text)
+    css = re.sub(r"(?<![-a-zA-Z])color\s*:\s*rgb\([^)]*\)", lambda _m: "color: " + text, css)
     link = rgb_hex(palette["link"])
     link_hover = rgb_hex(palette["linkHover"])
     border = rgb_hex(palette["border"])

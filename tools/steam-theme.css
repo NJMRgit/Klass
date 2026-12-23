@@ -229,3 +229,77 @@ html:has(._1OOQPJx0nCNP9ME9toCmV7) body {
     border: 3px solid rgba(38, 41, 44, 0.2) !important;
     border-radius: 2px !important;
 }
+
+/* ===== Current Steam UI build (1797451042) class refresh ===== */
+/* Root backdrop / window shell */
+html.MillenniumWindow_MainSteamWindow .q3O-Z2poN58-.yykO4xP2AMw- { background: transparent !important; }
+
+/* Top title/nav bar + 12px strip below it */
+html.MillenniumWindow_MainSteamWindow .d6lC1DgobB8- { background: rgba(23, 29, 37, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow ._1vRnipgcEJM- { background: rgba(23, 29, 37, 0.2) !important; }
+
+/* Left sidebar */
+html.MillenniumWindow_MainSteamWindow .jsz9DAW75D8- {
+    background: linear-gradient(rgba(45, 51, 60, 0.2) 0%, rgba(36, 40, 47, 0.2) 30%) !important;
+}
+
+/* Sidebar Home row / view buttons / search / filters */
+html.MillenniumWindow_MainSteamWindow .OMX-rn-oGME- { background: rgba(23, 29, 37, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow a.B9s47JCLQwQ- { background: rgba(62, 64, 71, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow a.B9s47JCLQwQ-.Vr1UZJgB-Oc- { background: rgba(37, 39, 45, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow .RcfQhG7l5pc- { background-color: rgba(33, 33, 36, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow .jMO7czlJARs- { background-color: rgba(33, 33, 36, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow .FUKKf8hvFls- { background-color: rgba(63, 64, 71, 0.2) !important; }
+
+/* Sidebar group headers and selected game row */
+html.MillenniumWindow_MainSteamWindow .MSDmMwRUhl8- {
+    background: linear-gradient(to right, rgba(41, 47, 59, 0.2) 40%, rgba(62, 78, 105, 0) 100%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .-RwMs73Mz64- { background-color: rgba(62, 78, 105, 0.2) !important; }
+
+/* Right pane + inner page surface */
+html.MillenniumWindow_MainSteamWindow ._5vCM-W9orgY- {
+    background: linear-gradient(rgba(45, 51, 60, 0.2) 0%, rgba(35, 39, 45, 0.2) 20%, rgba(23, 29, 37, 0.2) 60%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .xOfwJtO8ewM- {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Bottom bar and blue update/download bars behind it */
+html.MillenniumWindow_MainSteamWindow ._--1xTZwIX4E- { background: rgba(23, 29, 37, 0.2) !important; }
+html.MillenniumWindow_MainSteamWindow .JZ8485HPDBE- { background-color: transparent !important; }
+
+/* Context menu surfaces and hover state (current build) */
+html.MillenniumWindow_ContextMenu .JFSzUCtMXFw-,
+html.MillenniumWindow_ContextMenu .n2n5yuvfD-s- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+html.MillenniumWindow_ContextMenu .contextMenuItem:hover,
+html.MillenniumWindow_ContextMenu .contextMenuItem._1Zkw8Hwe0PE-,
+html.MillenniumWindow_ContextMenu .odv3qL0jKrQ-._7kRaAK4EOMc-:hover {
+    background-color: rgba(70, 77, 88, 0.2) !important;
+    color: rgb(220, 222, 223) !important;
+}
+html.MillenniumWindow_ContextMenu .n2n5yuvfD-s-.utQL2z8t8js- {
+    background-color: rgba(37, 40, 46, 0.2) !important;
+}
+html.MillenniumWindow_ContextMenu button.xplDJzQRG2A- {
+    background-color: rgba(61, 68, 80, 0.2) !important;
+}
+
+/* Library Home page surfaces (current build) */
+html.MillenniumWindow_MainSteamWindow .CejrUD0B-k8-._4jbG0oe2QO4- { background: transparent !important; }
+html.MillenniumWindow_MainSteamWindow .txLryFC2Jig- {
+    background: linear-gradient(rgba(45, 51, 60, 0.2) 20%, rgba(23, 29, 37, 0.2) 100%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .-Jz-lDb1AVM- { background: transparent !important; }
+
+/* Friends List / chat window active tab + small controls (current build) */
+html.MillenniumWindow_FriendsList .CKeTo7GUttw-,
+html.friendsui-container .CKeTo7GUttw- {
+    background-color: rgba(58, 62, 70, 0.2) !important;
+}
+html.MillenniumWindow_FriendsList .inviteAnotherFriendButton {
+    background-color: rgba(31, 33, 38, 0.2) !important;
+}
