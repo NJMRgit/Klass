@@ -14,10 +14,13 @@
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QPainterPath>
+#include <QPixmap>
 #include <QSlider>
 #include <QStringList>
+#include <QTimer>
 
 #include <cmath>
+#include <optional>
 
 #include "ListEditorCommon.h"
 #include "NiriAnim.h"
@@ -38,6 +41,12 @@ struct Model
     double ms = 150;
     double x1 = 0.25, y1 = 0.1, x2 = 0.25, y2 = 1.0;
 };
+
+inline bool operator==(const Model &a, const Model &b)
+{
+    return a.type == b.type && a.damping == b.damping && a.stiffness == b.stiffness && a.epsilon == b.epsilon
+        && a.ms == b.ms && a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2;
+}
 
 inline QString typeWord(Model::Type t)
 {
@@ -170,21 +179,42 @@ public:
         setToolTip(tr("Click to play the animation again"));
         m_timer.setInterval(16);
         connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });
+        m_showTimer.setSingleShot(true);
+        m_showTimer.setInterval(200);
+        connect(&m_showTimer, &QTimer::timeout, this, [this] {
+            if (isVisible() && !m_playing) {
+                replay();
+            }
+        });
+        rebuildCurve();
     }
 
     void setModel(const Model &m)
     {
-        m_model = m;
+        bool changed = false;
+        if (!(m == m_model)) {
+            m_model = m;
+            changed = true;
+        }
         if (m_drag < 0) {
             // the bezier editor's vertical range: room for both handles, kept while one is dragged
-            m_lo = std::min({-0.25, m.y1 - 0.15, m.y2 - 0.15});
-            m_hi = std::max({1.25, m.y1 + 0.15, m.y2 + 0.15});
+            const double lo = std::min({-0.25, m.y1 - 0.15, m.y2 - 0.15});
+            const double hi = std::max({1.25, m.y1 + 0.15, m.y2 + 0.15});
+            if (lo != m_lo || hi != m_hi) {
+                m_lo = lo;
+                m_hi = hi;
+                changed = true;
+            }
         }
-        update();
+        if (changed) {
+            rebuildCurve();
+            update();
+        }
     }
 
     void replay()
     {
+        m_showTimer.stop();
         if (!isVisible() || !isEnabled()) {
             update();
             return;
@@ -196,14 +226,43 @@ public:
     }
 
 protected:
-    void showEvent(QShowEvent *) override
+    void showEvent(QShowEvent *e) override
     {
+        QWidget::showEvent(e);
         // Replay whenever this card's page becomes visible (e.g. switching sidebar tabs).
-        QTimer::singleShot(200, this, [this] {
-            if (isVisible()) {
-                replay();
-            }
-        });
+        if (!m_playing) {
+            m_showTimer.start();
+        }
+    }
+
+    void hideEvent(QHideEvent *e) override
+    {
+        // Do not keep ticking (or holding a pending show replay) while the page is hidden.
+        m_timer.stop();
+        m_showTimer.stop();
+        m_playing = false;
+        QWidget::hideEvent(e);
+    }
+
+    void changeEvent(QEvent *e) override
+    {
+        QWidget::changeEvent(e);
+        switch (e->type()) {
+        case QEvent::EnabledChange:
+        case QEvent::PaletteChange:
+        case QEvent::ApplicationPaletteChange:
+        case QEvent::FontChange:
+        case QEvent::ApplicationFontChange:
+        case QEvent::StyleChange:
+        case QEvent::DevicePixelRatioChange:
+        case QEvent::ScreenChangeInternal:
+        case QEvent::LanguageChange:
+            m_cacheValid = false;
+            update();
+            break;
+        default:
+            break;
+        }
     }
 
     void mousePressEvent(QMouseEvent *e) override
@@ -235,6 +294,7 @@ protected:
             m_model.x2 = x;
             m_model.y2 = y;
         }
+        rebuildCurve();
         update();
         if (onHandles) {
             onHandles(m_model.x1, m_model.y1, m_model.x2, m_model.y2);
@@ -252,95 +312,36 @@ protected:
 
     void paintEvent(QPaintEvent *) override
     {
+        ensureStaticCache();
+        if (m_cache.isNull()) {
+            return;
+        }
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        p.drawPixmap(QPointF(0, 0), m_cache);
+
         const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
         const QColor ink = palette().color(group, QPalette::WindowText);
         const QColor accent = palette().color(group, QPalette::Highlight);
-        QColor faint = ink;
-        faint.setAlphaF(0.25);
         QColor mid = ink;
         mid.setAlphaF(0.6);
 
         const QRectF r = plot();
-        p.setPen(QPen(faint, 1));
-        p.setBrush(palette().color(group, QPalette::Base));
-        p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 4, 4);
-
-        const Curve c(m_model);
-        if (m_model.type == Model::Off) {
-            p.setPen(mid);
-            p.drawText(r, Qt::AlignCenter, tr("No animation: it ends at once"));
-        } else {
-            // the guide lines at 0 and 1
-            p.setPen(QPen(faint, 1, Qt::DashLine));
-            p.drawLine(QPointF(r.left(), yPixel(1)), QPointF(r.right(), yPixel(1)));
-            p.drawLine(QPointF(r.left(), yPixel(0)), QPointF(r.right(), yPixel(0)));
-            QPainterPath path;
-            const int steps = qMax(40, int(r.width()));
-            for (int i = 0; i <= steps; ++i) {
-                const double f = double(i) / steps;
-                const QPointF pt(r.left() + f * r.width(), yPixel(c.at(f * c.seconds)));
-                i == 0 ? path.moveTo(pt) : path.lineTo(pt);
-            }
-            p.save();
-            p.setClipRect(r.adjusted(0, -3, 0, 3));
-            p.setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(path);
-            p.restore();
-            p.setPen(mid);
-            QFont small = font();
-            small.setPointSizeF(small.pointSizeF() * 0.85);
-            p.setFont(small);
-            p.drawText(r.adjusted(4, 0, -4, -2), Qt::AlignRight | Qt::AlignBottom, tr("%1 ms").arg(qRound(c.seconds * 1000)));
-            if (m_model.type == Model::Custom) {
-                p.setPen(QPen(mid, 1));
-                p.drawLine(QPointF(r.left(), yPixel(0)), handle(0));
-                p.drawLine(QPointF(r.right(), yPixel(1)), handle(1));
-                p.setBrush(accent);
-                p.setPen(QPen(palette().color(group, QPalette::Base), 1.5));
-                p.drawEllipse(handle(0), 5.5, 5.5);
-                p.drawEllipse(handle(1), 5.5, 5.5);
-            }
-            // the playhead
-            if (m_playing) {
-                const double f = std::clamp(playTime() / std::max(c.seconds, 0.001), 0.0, 1.0);
-                p.setPen(QPen(mid, 1));
-                p.drawLine(QPointF(r.left() + f * r.width(), r.top()), QPointF(r.left() + f * r.width(), r.bottom()));
-            }
+        if (m_model.type != Model::Off && m_playing) {
+            const double f = std::clamp(playTime() / std::max(m_curve->seconds, 0.001), 0.0, 1.0);
+            p.setPen(QPen(mid, 1));
+            p.drawLine(QPointF(r.left() + f * r.width(), r.top()), QPointF(r.left() + f * r.width(), r.bottom()));
         }
-        // the track and the box
+
+        // the track and the box (the track and its overshoot markers are part of the cached strip)
         const QRectF track(r.left(), r.bottom() + 12, r.width(), 14);
-        p.setPen(Qt::NoPen);
-        p.setBrush(faint);
-        p.drawRoundedRect(QRectF(track.left(), track.center().y() - 1.5, track.width(), 3), 1.5, 1.5);
-
-        // Include the curve's overshoot in the track range so a spring visibly bounces back and forth
-        // on its way to the end instead of being clamped there.
-        double vlo = 0.0, vhi = 1.0;
-        if (m_model.type != Model::Off && c.seconds > 0.0) {
-            const int samples = 160;
-            for (int i = 0; i <= samples; ++i) {
-                const double value = c.at(c.seconds * i / samples);
-                vlo = std::min(vlo, value);
-                vhi = std::max(vhi, value);
-            }
-        }
         const double boxW = 22;
         const double span = std::max(track.width() - boxW, 1.0);
         const auto centerFor = [&](double value) {
-            const double f = (std::clamp(value, vlo, vhi) - vlo) / std::max(vhi - vlo, 0.001);
+            const double f = (std::clamp(value, m_trackLo, m_trackHi) - m_trackLo) / std::max(m_trackHi - m_trackLo, 0.001);
             return track.left() + boxW / 2.0 + f * span;
         };
-        if (m_model.type != Model::Off && (vlo < 0.0 || vhi > 1.0)) {
-            // Mark the normal 0..1 travel; the box uses the extra room for the spring's overshoot.
-            p.setBrush(mid);
-            const double start = centerFor(0.0) - boxW / 2.0;
-            const double end = centerFor(1.0) + boxW / 2.0;
-            p.drawRoundedRect(QRectF(start, track.center().y() - 1.5, std::max(end - start, 3.0), 3), 1.5, 1.5);
-        }
-        const double v = m_playing ? valueNow(c) : 1.0; // at rest the box is where the animation ends
+        const double v = m_playing ? valueNow() : 1.0; // at rest the box is where the animation ends
         const double bx = centerFor(v) - boxW / 2.0;
         QColor boxColor = accent;
         if (boxColor.lightness() < 120) {
@@ -359,47 +360,71 @@ protected:
 
 private:
     double m_lo = -0.25, m_hi = 1.25;
+    // Cached from m_model: building a Curve computes a Spring's duration and evaluates it, so keep it out of paint/tick.
+    std::optional<Curve> m_curve;
+    double m_plotLo = -0.08, m_plotHi = 1.08; // vertical range of the curve plot (overshoot included)
+    double m_trackLo = 0.0, m_trackHi = 1.0;  // curve's own range, used to fit overshoot in the preview track
+    // Static strip (everything except the playhead and moving box), cached until model/size/theme/DPI changes.
+    QPixmap m_cache;
+    bool m_cacheValid = false;
+    QSize m_cacheSize;
+    qreal m_cacheDpr = 0;
+    qint64 m_cachePaletteKey = 0;
+    QFont m_cacheFont;
+    bool m_cacheEnabled = false;
 
     QRectF plot() const
     {
         return QRectF(6, 6, width() - 12, height() - 6 - 34);
     }
 
-    // the vertical range: the curve's own, with room for an overshoot; the bezier editor keeps a fixed one so the handles stay
-    void range(double &lo, double &hi) const
+    void rebuildCurve()
     {
-        lo = 0;
-        hi = 1;
+        m_curve.emplace(m_model);
+        const Curve &c = *m_curve;
+
+        // the vertical range: the curve's own, with room for an overshoot; the bezier editor keeps a fixed one so the handles stay
         if (m_model.type == Model::Custom) {
-            lo = m_lo;
-            hi = m_hi;
-            return;
+            m_plotLo = m_lo;
+            m_plotHi = m_hi;
+        } else {
+            double lo = 0.0, hi = 1.0;
+            for (int i = 0; i <= 80; ++i) {
+                const double v = c.at(c.seconds * i / 80.0);
+                lo = std::min(lo, v);
+                hi = std::max(hi, v);
+            }
+            const double pad = 0.08 * (hi - lo);
+            m_plotLo = lo - pad;
+            m_plotHi = hi + pad;
         }
-        const Curve c(m_model);
-        for (int i = 0; i <= 80; ++i) {
-            const double v = c.at(c.seconds * i / 80.0);
-            lo = std::min(lo, v);
-            hi = std::max(hi, v);
+
+        // Include the curve's overshoot in the track range so a spring visibly bounces back and forth
+        // on its way to the end instead of being clamped there.
+        m_trackLo = 0.0;
+        m_trackHi = 1.0;
+        if (m_model.type != Model::Off && c.seconds > 0.0) {
+            constexpr int samples = 160;
+            for (int i = 0; i <= samples; ++i) {
+                const double v = c.at(c.seconds * i / samples);
+                m_trackLo = std::min(m_trackLo, v);
+                m_trackHi = std::max(m_trackHi, v);
+            }
         }
-        const double pad = 0.08 * (hi - lo);
-        lo -= pad;
-        hi += pad;
+
+        m_cacheValid = false;
     }
 
     double yPixel(double v) const
     {
-        double lo, hi;
-        range(lo, hi);
         const QRectF r = plot();
-        return r.bottom() - (v - lo) / (hi - lo) * r.height();
+        return r.bottom() - (v - m_plotLo) / (m_plotHi - m_plotLo) * r.height();
     }
 
     double yFromPixel(double py) const
     {
-        double lo, hi;
-        range(lo, hi);
         const QRectF r = plot();
-        return lo + (r.bottom() - py) / r.height() * (hi - lo);
+        return m_plotLo + (r.bottom() - py) / r.height() * (m_plotHi - m_plotLo);
     }
 
     QPointF handle(int i) const
@@ -419,15 +444,132 @@ private:
         return m_clock.elapsed() / 1000.0 / factor();
     }
 
-    double valueNow(const Curve &c) const
+    double valueNow() const
     {
-        return c.at(playTime());
+        return m_curve->at(playTime());
+    }
+
+    void ensureStaticCache()
+    {
+        if (width() <= 0 || height() <= 0) {
+            m_cacheValid = false;
+            return;
+        }
+        const qreal dpr = devicePixelRatioF();
+        if (m_cacheValid
+            && m_cacheSize == size()
+            && m_cacheDpr == dpr
+            && m_cachePaletteKey == palette().cacheKey()
+            && m_cacheFont == font()
+            && m_cacheEnabled == isEnabled()) {
+            return;
+        }
+        rebuildStaticCache();
+    }
+
+    void rebuildStaticCache()
+    {
+        if (!m_curve) {
+            rebuildCurve();
+        }
+        const qreal dpr = devicePixelRatioF();
+        const int pw = int(std::ceil(width() * dpr));
+        const int ph = int(std::ceil(height() * dpr));
+        if (pw <= 0 || ph <= 0) {
+            m_cacheValid = false;
+            return;
+        }
+        QPixmap cache(pw, ph);
+        cache.setDevicePixelRatio(dpr);
+        cache.fill(Qt::transparent);
+        {
+            QPainter p(&cache);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setFont(font());
+            const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
+            const QColor ink = palette().color(group, QPalette::WindowText);
+            const QColor accent = palette().color(group, QPalette::Highlight);
+            QColor faint = ink;
+            faint.setAlphaF(0.25);
+            QColor mid = ink;
+            mid.setAlphaF(0.6);
+
+            const QRectF r = plot();
+            p.setPen(QPen(faint, 1));
+            p.setBrush(palette().color(group, QPalette::Base));
+            p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 4, 4);
+
+            const Curve &c = *m_curve;
+            if (m_model.type == Model::Off) {
+                p.setPen(mid);
+                p.drawText(r, Qt::AlignCenter, tr("No animation: it ends at once"));
+            } else {
+                // the guide lines at 0 and 1
+                p.setPen(QPen(faint, 1, Qt::DashLine));
+                p.drawLine(QPointF(r.left(), yPixel(1)), QPointF(r.right(), yPixel(1)));
+                p.drawLine(QPointF(r.left(), yPixel(0)), QPointF(r.right(), yPixel(0)));
+                QPainterPath path;
+                const int steps = qMax(40, int(r.width()));
+                for (int i = 0; i <= steps; ++i) {
+                    const double f = double(i) / steps;
+                    const QPointF pt(r.left() + f * r.width(), yPixel(c.at(f * c.seconds)));
+                    i == 0 ? path.moveTo(pt) : path.lineTo(pt);
+                }
+                p.save();
+                p.setClipRect(r.adjusted(0, -3, 0, 3));
+                p.setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(Qt::NoBrush);
+                p.drawPath(path);
+                p.restore();
+                p.setPen(mid);
+                QFont small = font();
+                small.setPointSizeF(small.pointSizeF() * 0.85);
+                p.setFont(small);
+                p.drawText(r.adjusted(4, 0, -4, -2), Qt::AlignRight | Qt::AlignBottom, tr("%1 ms").arg(qRound(c.seconds * 1000)));
+                if (m_model.type == Model::Custom) {
+                    p.setPen(QPen(mid, 1));
+                    p.drawLine(QPointF(r.left(), yPixel(0)), handle(0));
+                    p.drawLine(QPointF(r.right(), yPixel(1)), handle(1));
+                    p.setBrush(accent);
+                    p.setPen(QPen(palette().color(group, QPalette::Base), 1.5));
+                    p.drawEllipse(handle(0), 5.5, 5.5);
+                    p.drawEllipse(handle(1), 5.5, 5.5);
+                }
+            }
+            // the track and, when the curve overshoots, the marker for its normal 0..1 travel
+            const QRectF track(r.left(), r.bottom() + 12, r.width(), 14);
+            p.setPen(Qt::NoPen);
+            p.setBrush(faint);
+            p.drawRoundedRect(QRectF(track.left(), track.center().y() - 1.5, track.width(), 3), 1.5, 1.5);
+            if (m_model.type != Model::Off && (m_trackLo < 0.0 || m_trackHi > 1.0)) {
+                const double boxW = 22;
+                const double span = std::max(track.width() - boxW, 1.0);
+                const auto centerFor = [&](double value) {
+                    const double f = (std::clamp(value, m_trackLo, m_trackHi) - m_trackLo) / std::max(m_trackHi - m_trackLo, 0.001);
+                    return track.left() + boxW / 2.0 + f * span;
+                };
+                p.setBrush(mid);
+                const double start = centerFor(0.0) - boxW / 2.0;
+                const double end = centerFor(1.0) + boxW / 2.0;
+                p.drawRoundedRect(QRectF(start, track.center().y() - 1.5, std::max(end - start, 3.0), 3), 1.5, 1.5);
+            }
+        }
+        m_cache = cache;
+        m_cacheSize = size();
+        m_cacheDpr = dpr;
+        m_cachePaletteKey = palette().cacheKey();
+        m_cacheFont = font();
+        m_cacheEnabled = isEnabled();
+        m_cacheValid = true;
     }
 
     void tick()
     {
-        const Curve c(m_model);
-        if (playTime() >= c.seconds) {
+        if (!m_playing) {
+            m_timer.stop();
+            return;
+        }
+        if (playTime() >= m_curve->seconds) {
             m_playing = false;
             m_done = true;
             m_timer.stop();
@@ -437,6 +579,7 @@ private:
 
     Model m_model;
     QTimer m_timer;
+    QTimer m_showTimer;
     QElapsedTimer m_clock;
     bool m_playing = false;
     bool m_done = false;
@@ -493,9 +636,17 @@ public:
 
     void setValueSilently(double v)
     {
+        if (spin->value() == v && slider->value() == m_to(spin->value())) {
+            return;
+        }
         m_busy = true;
-        spin->setValue(v);
-        slider->setValue(m_to(spin->value()));
+        if (spin->value() != v) {
+            spin->setValue(v);
+        }
+        const int pos = m_to(spin->value());
+        if (slider->value() != pos) {
+            slider->setValue(pos);
+        }
         m_busy = false;
     }
 
@@ -598,6 +749,13 @@ public:
             m_model.y1 = y1;
             m_model.x2 = x2;
             m_model.y2 = y2;
+            if (m_presented) {
+                // the view already plays these handles; keep the comparison model in sync so a later present() is a no-op
+                m_presentedModel.x1 = x1;
+                m_presentedModel.y1 = y1;
+                m_presentedModel.x2 = x2;
+                m_presentedModel.y2 = y2;
+            }
             m_touched = true;
             write();
         };
@@ -638,9 +796,16 @@ protected:
             }
             m_slow = top->findChild<QDoubleSpinBox *>(QStringLiteral("kcfg_animationsSlowdown"));
             if (m_slow) {
-                connect(m_slow, &QDoubleSpinBox::valueChanged, this, [this] { m_replay.start(); });
+                connect(m_slow, &QDoubleSpinBox::valueChanged, this, [this] { scheduleReplay(); });
             }
         }
+    }
+
+    void hideEvent(QHideEvent *e) override
+    {
+        // A pending edit replay must not fire while the page is hidden.
+        m_replay.stop();
+        QWidget::hideEvent(e);
     }
 
 private:
@@ -662,10 +827,27 @@ private:
             ok = parse(raw, parsed);
         }
         m_touched = false;
-        m_card->setVisible(ok);
-        m_warn->setVisible(!ok);
+        if (!m_layoutShown) {
+            m_layoutShown = true;
+            m_cardShown = ok;
+            m_warnShown = !ok;
+            m_card->setVisible(ok);
+            m_warn->setVisible(!ok);
+        } else {
+            if (m_cardShown != ok) {
+                m_cardShown = ok;
+                m_card->setVisible(ok);
+            }
+            if (m_warnShown != !ok) {
+                m_warnShown = !ok;
+                m_warn->setVisible(!ok);
+            }
+        }
         if (!ok) {
-            m_raw->setText(raw);
+            if (m_raw->text() != raw) {
+                m_raw->setText(raw);
+            }
+            m_replay.stop();
             return;
         }
         // the values of the other types stay, so a switch of type finds its old numbers again
@@ -685,18 +867,53 @@ private:
 
     void present(const Model &m)
     {
+        if (m_presented && m_presentedModel == m) {
+            return; // nothing the card shows has changed, so don't touch the controls or restart the replay
+        }
+        const bool first = !m_presented;
+        const Model::Type wasType = m_presentedModel.type;
         m_loading = true;
-        m_type->setCurrentIndex(m_type->findData(int(m.type)));
-        m_bounce->setValueSilently(m.damping);
-        m_stiff->setValueSilently(m.stiffness);
-        m_duration->setValueSilently(m.ms);
-        m_bounce->setVisible(m.type == Model::Spring);
-        m_stiff->setVisible(m.type == Model::Spring);
-        m_duration->setVisible(m.type != Model::Spring && m.type != Model::Off);
+        const int typeIndex = m_type->findData(int(m.type));
+        if (m_type->currentIndex() != typeIndex) {
+            m_type->setCurrentIndex(typeIndex);
+        }
+        if (first || m.damping != m_presentedModel.damping) {
+            m_bounce->setValueSilently(m.damping);
+        }
+        if (first || m.stiffness != m_presentedModel.stiffness) {
+            m_stiff->setValueSilently(m.stiffness);
+        }
+        if (first || m.ms != m_presentedModel.ms) {
+            m_duration->setValueSilently(m.ms);
+        }
+        const bool spring = m.type == Model::Spring;
+        const bool durationShown = m.type != Model::Spring && m.type != Model::Off;
+        const bool viewShown = m.type != Model::Off;
+        if (first) {
+            m_bounce->setVisible(spring);
+            m_stiff->setVisible(spring);
+            m_duration->setVisible(durationShown);
+        } else {
+            if (spring != (wasType == Model::Spring)) {
+                m_bounce->setVisible(spring);
+                m_stiff->setVisible(spring);
+            }
+            if (durationShown != (wasType != Model::Spring && wasType != Model::Off)) {
+                m_duration->setVisible(durationShown);
+            }
+        }
         m_view->setModel(m);
-        m_view->setVisible(m.type != Model::Off); // nothing to plot or play
+        if (first || viewShown != (wasType != Model::Off)) {
+            m_view->setVisible(viewShown); // nothing to plot or play
+        }
         m_loading = false;
-        m_replay.start();
+        m_presentedModel = m;
+        m_presented = true;
+        if (!viewShown) {
+            m_replay.stop();
+        } else {
+            scheduleReplay();
+        }
     }
 
     void edited()
@@ -714,7 +931,14 @@ private:
             m_text->setText(t);
             m_syncing = false;
         }
-        m_view->setModel(m_model);
+        // The view already has m_model: present() passes it for control edits, and a handle drag updates it directly.
+    }
+
+    void scheduleReplay()
+    {
+        if (m_view && m_view->isVisible() && m_view->isEnabled()) {
+            m_replay.start();
+        }
     }
 
     QLineEdit *m_text;
@@ -731,6 +955,11 @@ private:
     QDoubleSpinBox *m_slow = nullptr;
     QTimer m_replay;
     Model m_model;
+    Model m_presentedModel; // what the controls and view show; avoids redoing work for unchanged values
+    bool m_presented = false;
+    bool m_layoutShown = false;
+    bool m_cardShown = false;
+    bool m_warnShown = false;
     bool m_touched = false;
     bool m_loading = false;
     bool m_syncing = false;
