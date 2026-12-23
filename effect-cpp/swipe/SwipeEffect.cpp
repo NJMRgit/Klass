@@ -1750,7 +1750,10 @@ double SwipeEffect::shiftAt(double frameTime) const
 
 bool SwipeEffect::scrolls(EffectWindow *w) const
 {
-    return m_ids.contains(plainId(w->internalId().toString())) || w->caption().startsWith(QLatin1String("klass-ring-"));
+    const QUuid &uuid = w->internalId();
+    return m_idUuids.contains(uuid)
+        || (m_hasStringIds && m_ids.contains(plainId(uuid.toString())))
+        || w->caption().startsWith(QLatin1String("klass-ring-"));
 }
 
 // how far the window has to be painted from its frame: where the swipe says it belongs minus where it is
@@ -1835,8 +1838,16 @@ bool SwipeEffect::command(const QString &json)
         m_x0 = o.value(QStringLiteral("x0")).toDouble();
         m_park = o.value(QStringLiteral("park")).toDouble(0.0);
         m_ids.clear();
+        m_idUuids.clear();
+        m_hasStringIds = false;
         for (const QJsonValue &v : o.value(QStringLiteral("ids")).toArray()) {
-            m_ids.insert(plainId(v.toString()));
+            const QString raw = v.toString();
+            m_ids.insert(plainId(raw));
+            if (const QUuid uuid = QUuid::fromString(raw); !uuid.isNull()) {
+                m_idUuids.insert(uuid);
+            } else {
+                m_hasStringIds = true;
+            }
         }
         const bool off = qEnvironmentVariableIsSet("KLASS_SWIPE_NOVISUAL"); // for measuring what the script alone does
         m_began = !off;
@@ -1889,6 +1900,12 @@ bool SwipeEffect::command(const QString &json)
 void SwipeEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     m_frameTime = nowSeconds();
+    const bool idle = m_visual == Visual::Off && m_drag.state == DragVis::State::Off && !tileActive()
+        && m_glide.isEmpty() && m_ghosts.isEmpty() && m_bridgeSince <= 0.0 && m_catchSince >= 0.0;
+    if (idle) {
+        effects->prePaintScreen(data KLASS_PT_ARG);
+        return;
+    }
     if (m_drag.state != DragVis::State::Off) {
         if (!m_drag.window || (m_drag.state == DragVis::State::Release && (m_frameTime - m_drag.since) * m_speed >= m_drag.spring.duration())) {
             m_drag = DragVis();

@@ -32,6 +32,7 @@
 #include "Config.h"
 #include "Window.h"
 #include "WindowManager.h"
+#include "../common/KlassRoles.h"
 
 #if KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 6, 80)
 #include "Utils.h"
@@ -93,6 +94,14 @@ ShapeCorners::Effect::Effect()
     Config::instance(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
     // Read configuration and initialize the effect.
     reconfigure(ReconfigureAll);
+    connect(Config::self(), &Config::configChanged, this, [this]() {
+        ++m_configRevision;
+    });
+    connect(KWin::effects, &KWin::EffectsHandler::windowDataChanged, this, [this](KWin::EffectWindow *, int role) {
+        if (role == KlassRoles::UrgentWindow) {
+            ++m_configRevision;
+        }
+    });
 
     // If the shader is valid, create the window manager and connect the windowAdded signal.
     if (m_shaderManager.IsValid()) {
@@ -113,6 +122,15 @@ ShapeCorners::Effect::Effect()
 
 ShapeCorners::Effect::~Effect()
 {
+    // The tracked windows belong to m_windowManager, which is destroyed after these containers.
+    const QSet<Window *> tracked = m_trackedWindows;
+    for (Window *window : tracked) {
+        QObject::disconnect(window, nullptr, this, nullptr);
+    }
+    m_trackedWindows.clear();
+    m_animatingWindows.clear();
+    m_configRevisionSeen.clear();
+
     // If the shader manager is valid, then the effect has been active, so some cleanup is needed.
     if (m_shaderManager.IsValid()) {
         // Restore Breeze outline setting when effect is unloaded:
@@ -126,6 +144,7 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
 
     // Reload configuration settings.
     Config::self()->read();
+    ++m_configRevision;
 
     if (!m_animation) {
         m_animation = std::make_unique<Animation>();
@@ -145,11 +164,23 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
                                           std::chrono::milliseconds time)
 #endif // KWIN_EFFECT_API_VERSION >= 237
 {
+    if (m_windowManager) {
+        m_windowManager->flushPendingTiledCheck();
+    }
     // Find the managed window structure.
     auto *window = m_windowManager->findWindow(kwindow);
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
+        if (!m_animatingWindows.isEmpty()) {
+            for (auto it = m_animatingWindows.begin(); it != m_animatingWindows.end();) {
+                if (it->isNull() || it->data() == window) {
+                    it = m_animatingWindows.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
 #if KWIN_EFFECT_API_VERSION >= 237
 #if KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 6, 80)
         OffscreenEffect::prePaintWindow(view, kwindow, data);
@@ -162,10 +193,41 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
         return;
     }
 
-    // Animate window properties for smooth transitions.
-    m_animation->update(*window);
+    // The config of a resting window only changes with configuration/palette/urgent changes;
+    // refresh all of them at a low frequency as a safety net for palette changes that send no signal.
+    const auto now = std::chrono::steady_clock::now();
+    if (now - m_lastConfigRefresh > std::chrono::milliseconds(500)) {
+        m_lastConfigRefresh = now;
+        ++m_configRevision;
+    }
+    if (!m_trackedWindows.contains(window)) {
+        m_trackedWindows.insert(window);
+        connect(window, &QObject::destroyed, this, [this, window]() {
+            m_trackedWindows.remove(window);
+            m_configRevisionSeen.remove(window);
+            for (auto it = m_animatingWindows.begin(); it != m_animatingWindows.end();) {
+                if (it->isNull() || it->data() == window) {
+                    it = m_animatingWindows.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        });
+    }
+
+    // Animate window properties for smooth transitions; resting windows skip the config rebuild unless stale.
+    if (window->isAnimating || m_configRevisionSeen.value(window, 0) != m_configRevision) {
+        m_animation->update(*window);
+        m_configRevisionSeen.insert(window, m_configRevision);
+    }
     if (window->isAnimating) {
+        const QPointer<Window> ptr(window);
+        if (!m_animatingWindows.contains(ptr)) {
+            m_animatingWindows.append(ptr);
+        }
         kwindow->addRepaintFull();
+    } else if (!m_animatingWindows.isEmpty()) {
+        m_animatingWindows.removeAll(QPointer<Window>(window));
     }
 
     // If the window should have rounded corners, adjust the paint and opaque regions.
@@ -220,10 +282,20 @@ void ShapeCorners::Effect::postPaintScreen()
 {
     KWin::effects->postPaintScreen();
     // Focus transitions continue without client content updates.
-    for (const auto &window: m_windowManager->getWindows() | std::views::values) {
-        if (window->isAnimating && window->hasEffect(false)) {
+    for (auto it = m_animatingWindows.begin(); it != m_animatingWindows.end();) {
+        if (it->isNull()) {
+            it = m_animatingWindows.erase(it);
+            continue;
+        }
+        Window *window = it->data();
+        if (!window->isAnimating) {
+            it = m_animatingWindows.erase(it);
+            continue;
+        }
+        if (window->hasEffect(false)) {
             window->w->addRepaintFull();
         }
+        ++it;
     }
 }
 

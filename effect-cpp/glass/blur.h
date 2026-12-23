@@ -74,6 +74,19 @@ struct BlurEffectData
      * Corner radius reported by the window before this effect overrides it.
      */
     std::optional<BorderRadius> originalCornerRadius;
+
+    /**
+     * Cached rounded content region while ignoreContentBlurRegion is active.
+     */
+    struct RoundedContentCache
+    {
+        bool valid = false;
+        QRect contentsRect;
+        qreal leftSideWidth = 0.0, rightSideWidth = 0.0, topHeight = 0.0, bottomHeight = 0.0;
+        BorderRadius cornerRadius;
+        BlurRegion region;
+    };
+    mutable RoundedContentCache roundedContentCache;
 };
 
 #ifdef GLASS_KWIN_68
@@ -149,7 +162,12 @@ private:
     BlurRegion blurRegion(EffectWindow *w, const BorderRadius *fallbackCornerRadius = nullptr) const;
     BlurRegion roundedContentRegion(const QRect &rect, const BorderRadius &cornerRadius, qreal leftSideWidth, qreal rightSideWidth, qreal topHeight, qreal bottomHeight) const;
     BorderRadius effectiveWindowCornerRadius(EffectWindow *w, const BorderRadius &declaredCornerRadius, bool *isOverRounded = nullptr, bool applyDynamicCorners = true) const;
+    bool shouldFlattenCornerUncached(KWin::EffectWindow *w, Qt::Corner corner) const;
+    void rebuildDynamicCornerCache() const;
     QRectF dynamicCornerRect(EffectWindow *w) const;
+    mutable std::unordered_map<EffectWindow *, unsigned char> m_dynamicCornerCache;
+    mutable bool m_dynamicCornerCacheValid = false;
+    mutable bool m_dynamicCornerCacheBuilding = false;
     BlurRegion decorationBlurRegion(const EffectWindow *w) const;
     bool decorationSupportsBlurBehind(const EffectWindow *w) const;
     bool shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const;

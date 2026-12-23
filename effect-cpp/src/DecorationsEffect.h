@@ -269,6 +269,23 @@ public Q_SLOTS:
 private:
     QHash<QUuid, QRectF> m_lastRing;
     int m_generation = KlassDBus::newGeneration();
+    struct FrameWindowState
+    {
+        bool decoratableKnown = false;
+        bool decoratable = false;
+        bool decoratedKnown = false;
+        bool decorated = false;
+        bool expandedKnown = false;
+        double expanded = 0.0;
+        bool lookKnown = false;
+        const Look *look = nullptr;
+        bool attachedBarKnown = false;
+        double attachedBar = 0.0;
+        bool shadowRadiusKnown[2] = {false, false};
+        double shadowRadius[2] = {0.0, 0.0};
+        int shadowUnderTiled = -1;
+    };
+    mutable QHash<KWin::EffectWindow *, FrameWindowState> m_frameState;
     void loadSettings();
     void applySettings();
     Settings parseSettings(const QVariantMap &map, bool klassEnabled) const;
@@ -317,7 +334,10 @@ private:
     bool m_kwinrcEnabled = false;    // [Plugins] klassEnabled, likewise
     bool m_shapeCornersOn = true;    // [Plugins] kwin4_effect_shapecornersEnabled: Rounded Corners draws corners and outlines
     double m_shapeRadiusActive = 20, m_shapeRadiusInactive = 20; // [Round-Corners] Size / InactiveCornerRadius, for Klass's shadow
-    bool m_blurLoaded = false;       // a blur effect is loaded, asked once per frame
+    bool m_blurLoaded = false;       // a blur effect is loaded, probed at low frequency and on reconfigure
+    bool m_blurProbeValid = false;
+    double m_blurProbeTime = 0.0;
+    void refreshBlurPresence();
     QVariantMap m_overrides;
     bool m_anyBaba = false;
     QHash<QUuid, Look> m_looks;
@@ -455,6 +475,7 @@ private:
     QHash<KWin::EffectWindow *, KWin::RectF> m_painted;
     void repaintPainted(KWin::EffectWindow *w);
     mutable QHash<KWin::EffectWindow *, ExpandedState> m_expanded;
+    mutable bool m_animRunning = true;
     QHash<QUuid, std::pair<double, bool>> m_tabOpen;
     std::chrono::steady_clock::time_point m_clockStart = std::chrono::steady_clock::now();
     double m_frameTime = 0;

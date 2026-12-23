@@ -20,9 +20,14 @@
 #pragma once
 
 #include <QObject>
+#include <QHash>
+#include <QList>
+#include <QPointer>
+#include <QSet>
 #include <chrono>
 #include <effect/offscreeneffect.h>
 #include "Shader.h"
+#include "Window.h"
 
 namespace ShapeCorners
 {
@@ -174,6 +179,12 @@ namespace ShapeCorners
         std::unique_ptr<WindowManager> m_windowManager;
         /// Manages the animation state for window corner effects.
         std::unique_ptr<Animation> m_animation;
+        /// Configuration revision; windows refresh their animated config when it changes or they animate.
+        quint64 m_configRevision = 1;
+        QHash<Window *, quint64> m_configRevisionSeen;
+        QSet<Window *> m_trackedWindows;
+        QList<QPointer<Window>> m_animatingWindows;
+        std::chrono::steady_clock::time_point m_lastConfigRefresh = std::chrono::steady_clock::now();
 
         void WriteBreezeConfig(bool set_disabled);
     };

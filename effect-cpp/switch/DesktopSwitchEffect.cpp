@@ -159,6 +159,16 @@ inline Region buildClipRegion(const QPoint &pos, int w, int h)
 
 void DesktopSwitchEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
+    if (!m_swipeObject) {
+        m_swipeObject = effects->property("klassSwipeObject").value<QObject *>();
+    }
+    m_swipeActive = false;
+    if (m_swipeObject) {
+        bool active = false;
+        if (QMetaObject::invokeMethod(m_swipeObject.data(), "isActive", Qt::DirectConnection, Q_RETURN_ARG(bool, active))) {
+            m_swipeActive = active;
+        }
+    }
     if (data.screen) {
         if (DesktopSwitchScreen *slideScreen = getDesktopSwitchScreen(data.screen)) {
             slideScreen->prePaintScreen(data KLASS_PT_ARG);
@@ -304,12 +314,15 @@ KLASS_PAINT_RET DesktopSwitchEffect::paintWindow(const RenderTarget &renderTarge
 
 KLASS_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceGeometry, WindowPaintData &data)
 {
-    bool carried = false;
-    if (QObject *swipe = effects->property("klassSwipeObject").value<QObject *>()) {
-        // a window the fingers carry (touchpad window drag) stays under them: it is not slid with the desktops
-        QMetaObject::invokeMethod(swipe, "carries", Qt::DirectConnection, Q_RETURN_ARG(bool, carried), Q_ARG(QObject *, w));
+    if (m_state == State::Inactive) {
+        return effects->paintWindow(renderTarget, viewport, w, mask, deviceGeometry, data);
     }
-    if (carried && m_state != State::Inactive && !w->isOnAllDesktops()) {
+    bool carried = false;
+    if (m_parent->m_swipeActive && m_parent->m_swipeObject) {
+        // a window the fingers carry (touchpad window drag) stays under them: it is not slid with the desktops
+        QMetaObject::invokeMethod(m_parent->m_swipeObject.data(), "carries", Qt::DirectConnection, Q_RETURN_ARG(bool, carried), Q_ARG(QObject *, w));
+    }
+    if (carried && !w->isOnAllDesktops()) {
         // painted under the fingers even when it is on neither desktop of the slide
         return effects->paintWindow(renderTarget, viewport, w, mask, deviceGeometry, data);
     }

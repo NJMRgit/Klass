@@ -40,6 +40,7 @@
 #include <QString>
 #include <QVariantMap>
 #include <QStringList>
+#include <QUuid>
 
 namespace KWin
 {
@@ -55,7 +56,7 @@ public:
 
     void reconfigure(ReconfigureFlags flags) override;
     void animSettingsChanged();
-    bool isActive() const override;
+    Q_INVOKABLE bool isActive() const override;
     int requestedEffectChainPosition() const override;
     void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL) override;
@@ -279,6 +280,8 @@ private:
     Visual m_visual = Visual::Off;
     QHash<EffectWindow *, double> m_g0; // frame x of every window when the swipe locked
     QSet<QString> m_ids;
+    QSet<QUuid> m_idUuids; // the UUID window ids of m_ids, checked without allocating strings per window
+    bool m_hasStringIds = false; // m_ids has an entry that did not parse as a UUID
     bool m_began = false; // the swipe is painted: the script's begin arrived, or the last one's is used until it does
     bool m_known = false; // a begin arrived since the effect was loaded, and the script took every swipe since
     quintptr m_lockScreen = 0;  // the output under the pointer when the swipe locked

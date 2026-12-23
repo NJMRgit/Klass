@@ -388,6 +388,12 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
     m_dockBlurRadius = m_settings.general.dockBlurRadius;
     m_dockUpsampleOffset = m_settings.general.dockUpsampleOffset;
 
+    m_dynamicCornerCache.clear();
+    m_dynamicCornerCacheValid = false;
+    for (auto &[window, data] : m_windows) {
+        data.roundedContentCache.valid = false;
+    }
+
     // If oklab saturation is enabled, the matrix should have a 
     // saturation value of 1.0 since the saturation is handled by the shader.
     const qreal matrixSaturation = m_settings.general.oklabSaturation ? 1.0 : m_settings.general.saturation;
@@ -449,6 +455,8 @@ BlurEffect::BlurPipelineSettings BlurEffect::pipelineSettingsForStrength(int blu
 
 void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
 {
+    m_dynamicCornerCache.clear();
+    m_dynamicCornerCacheValid = false;
     std::optional<BlurRegion> content;
     std::optional<BlurRegion> frame;
     std::optional<qreal> saturation;
@@ -669,6 +677,8 @@ void BlurEffect::slotWindowAdded(EffectWindow *w)
 
 void BlurEffect::slotWindowDeleted(EffectWindow *w)
 {
+    m_dynamicCornerCache.clear();
+    m_dynamicCornerCacheValid = false;
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         effects->makeOpenGLContextCurrent();
         m_windows.erase(it);
@@ -973,12 +983,23 @@ BlurRegion BlurEffect::contentRegion(EffectWindow *w, const BorderRadius *fallba
             const qreal rightSideWidth = std::max<qreal>(0.0, w->frameGeometry().width() - contentsRect.x() - contentsRect.width());
             const qreal topHeight = std::max<qreal>(0.0, contentsRect.y());
             const qreal bottomHeight = std::max<qreal>(0.0, w->frameGeometry().height() - contentsRect.y() - contentsRect.height());
-            region = roundedContentRegion(w->contentsRect().toRect(),
-                                          cornerRadius,
-                                          leftSideWidth,
-                                          rightSideWidth,
-                                          topHeight,
-                                          bottomHeight);
+            const QRect contentRect = contentsRect.toRect();
+            auto &cache = it->second.roundedContentCache;
+            if (cache.valid && cache.contentsRect == contentRect && cache.leftSideWidth == leftSideWidth
+                && cache.rightSideWidth == rightSideWidth && cache.topHeight == topHeight && cache.bottomHeight == bottomHeight
+                && cache.cornerRadius == cornerRadius) {
+                region = cache.region;
+            } else {
+                region = roundedContentRegion(contentRect, cornerRadius, leftSideWidth, rightSideWidth, topHeight, bottomHeight);
+                cache.valid = true;
+                cache.contentsRect = contentRect;
+                cache.leftSideWidth = leftSideWidth;
+                cache.rightSideWidth = rightSideWidth;
+                cache.topHeight = topHeight;
+                cache.bottomHeight = bottomHeight;
+                cache.cornerRadius = cornerRadius;
+                cache.region = region;
+            }
         }
 
     }
@@ -1020,6 +1041,8 @@ void BlurEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
 {
     m_paintedDeviceArea = BlurRegion();
     m_currentDeviceBlur = BlurRegion();
+    m_dynamicCornerCache.clear();
+    m_dynamicCornerCacheValid = false;
 #ifdef GLASS_X11
     m_currentOutput = effects->waylandDisplay() ? data.screen : nullptr;
 #else
@@ -1129,14 +1152,9 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
     const auto windowClass = w->window()->resourceClass();
     const auto resourceName = w->window()->resourceName();
 
-    auto classes = m_windowClasses;
-
-    // Add some apps to the exclusion list
-    if (!m_whitelist) {
-      classes << QString("xwaylandvideobridge");
-    }
-
-    const auto matches = classes.contains(windowClass) || classes.contains(resourceName);
+    // Add the xwaylandvideobridge exclusion without copying the class list per window and frame
+    const bool matches = m_windowClasses.contains(windowClass) || m_windowClasses.contains(resourceName)
+        || (!m_whitelist && (windowClass == QLatin1String("xwaylandvideobridge") || resourceName == QLatin1String("xwaylandvideobridge")));
 
     if ((m_whitelist && !matches) || (!m_whitelist && matches)) {
         return false;
@@ -1548,7 +1566,9 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     const QMatrix4x4 &colorMatrix = m_colorMatrix;
     const float modulation = opacity * opacity;
 
-    w->window()->setBorderRadius(cornerRadius);
+    if (Window *window = w->window(); window && window->borderRadius() != cornerRadius) {
+        window->setBorderRadius(cornerRadius);
+    }
 
 
     ShaderManager::instance()->pushShader(m_roundedOnscreenPass.shader.get());
@@ -1764,7 +1784,137 @@ bool BlurEffect::blocksDirectScanout() const
     return false;
 }
 
-bool BlurEffect::shouldFlattenCorner(KWin::EffectWindow *w, Qt::Corner corner) const {
+static inline unsigned char cornerMaskBit(Qt::Corner corner)
+{
+    switch (corner) {
+    case Qt::TopLeftCorner:
+        return 1;
+    case Qt::TopRightCorner:
+        return 2;
+    case Qt::BottomRightCorner:
+        return 4;
+    case Qt::BottomLeftCorner:
+        return 8;
+    }
+    return 0;
+}
+
+// Dynamic corners: a corner is flattened when it touches the desktop edge or an edge of another
+// managed window. The relation only changes when the scene changes, so it is computed once per
+// frame for all windows instead of rescanning every window for each window and corner.
+void BlurEffect::rebuildDynamicCornerCache() const
+{
+    if (m_dynamicCornerCacheBuilding) {
+        return;
+    }
+    m_dynamicCornerCacheBuilding = true;
+    m_dynamicCornerCache.clear();
+    m_dynamicCornerCacheValid = true;
+    if (!m_settings.roundedCorners.dynamicCorners) {
+        m_dynamicCornerCacheBuilding = false;
+        return;
+    }
+
+    struct Entry
+    {
+        EffectWindow *window;
+        QRectF rect;
+        bool otherOk;
+    };
+    std::vector<Entry> entries;
+    entries.reserve(m_windows.size());
+    for (const auto &[window, data] : m_windows) {
+        Q_UNUSED(data)
+        if (!window) {
+            continue;
+        }
+        entries.push_back(Entry{window, dynamicCornerRect(window),
+            !window->isMinimized() && window->isManaged() && window->isOnCurrentDesktop() && window->isOnCurrentActivity()});
+    }
+
+    const double margin = 1.0;
+    for (const Entry &self : entries) {
+        EffectWindow *w = self.window;
+        const bool excluded =
+            (m_settings.roundedCorners.dynamicCornersExcludeDocks && w->isDock())
+            || (m_settings.roundedCorners.dynamicCornersExcludeTooltips && w->isTooltip())
+            || (m_settings.roundedCorners.dynamicCornersExcludeMenus && !w->isTooltip()
+                && (w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow()))
+            || (m_settings.roundedCorners.dynamicCornersExcludeWindows && !w->isTooltip()
+                && !w->isMenu() && !w->isDropdownMenu() && !w->isPopupMenu() && !w->isPopupWindow() && !w->isDock());
+        unsigned char mask = 0;
+        if (!excluded) {
+            const QRectF &r = self.rect;
+            const double left = r.left(), right = r.right(), top = r.top(), bottom = r.bottom();
+            const QRectF screenRect = effects->clientArea(KWin::FullScreenArea, w);
+            const double screenBottom = screenRect.y() + screenRect.height();
+            bool tl = std::abs(left - screenRect.left()) < margin || std::abs(top - screenRect.top()) < margin;
+            bool tr = std::abs(right - screenRect.right()) < margin || std::abs(top - screenRect.top()) < margin;
+            bool bl = std::abs(left - screenRect.left()) < margin || std::abs(bottom - screenBottom) < margin;
+            bool br = std::abs(right - screenRect.right()) < margin || std::abs(bottom - screenBottom) < margin;
+            if (!(tl && tr && bl && br)) {
+                for (const Entry &other : entries) {
+                    if (other.window == w || !other.otherOk) {
+                        continue;
+                    }
+                    const QRectF &o = other.rect;
+                    if (!tl) {
+                        tl = (std::abs(left - o.right()) < margin && top >= o.top() - margin && top <= o.bottom() + margin)
+                            || (std::abs(top - o.bottom()) < margin && left >= o.left() - margin && left <= o.right() + margin);
+                    }
+                    if (!tr) {
+                        tr = (std::abs(right - o.left()) < margin && top >= o.top() - margin && top <= o.bottom() + margin)
+                            || (std::abs(top - o.bottom()) < margin && right >= o.left() - margin && right <= o.right() + margin);
+                    }
+                    if (!bl) {
+                        bl = (std::abs(left - o.right()) < margin && bottom >= o.top() - margin && bottom <= o.bottom() + margin)
+                            || (std::abs(bottom - o.top()) < margin && left >= o.left() - margin && left <= o.right() + margin);
+                    }
+                    if (!br) {
+                        br = (std::abs(right - o.left()) < margin && bottom >= o.top() - margin && bottom <= o.bottom() + margin)
+                            || (std::abs(bottom - o.top()) < margin && right >= o.left() - margin && right <= o.right() + margin);
+                    }
+                    if (tl && tr && bl && br) {
+                        break;
+                    }
+                }
+            }
+            if (tl) {
+                mask |= 1;
+            }
+            if (tr) {
+                mask |= 2;
+            }
+            if (br) {
+                mask |= 4;
+            }
+            if (bl) {
+                mask |= 8;
+            }
+        }
+        m_dynamicCornerCache.emplace(w, mask);
+    }
+    m_dynamicCornerCacheBuilding = false;
+}
+
+bool BlurEffect::shouldFlattenCorner(KWin::EffectWindow *w, Qt::Corner corner) const
+{
+    if (!w || !m_settings.roundedCorners.dynamicCorners) {
+        return false;
+    }
+    if (!m_dynamicCornerCacheValid && !m_dynamicCornerCacheBuilding) {
+        rebuildDynamicCornerCache();
+    }
+    if (m_dynamicCornerCacheValid && !m_dynamicCornerCacheBuilding) {
+        const auto it = m_dynamicCornerCache.find(w);
+        if (it != m_dynamicCornerCache.end()) {
+            return (it->second & cornerMaskBit(corner)) != 0;
+        }
+    }
+    return shouldFlattenCornerUncached(w, corner);
+}
+
+bool BlurEffect::shouldFlattenCornerUncached(KWin::EffectWindow *w, Qt::Corner corner) const {
     if (!w || !m_settings.roundedCorners.dynamicCorners) {
         return false;
     } else if (m_settings.roundedCorners.dynamicCornersExcludeDocks && w->isDock()) {

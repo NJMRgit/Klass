@@ -212,12 +212,16 @@ private Q_SLOTS:
     void windowDeleted(EffectWindow *w);
 
 private:
+    friend class DesktopSwitchScreen;
     void finishedSwitching(bool releaseFullScreen = true);
     bool eventFilter(QObject *watched, QEvent *event) override;
     DesktopSwitchScreen *getDesktopSwitchScreen(LogicalOutput *screen);
     void swipeFinish(std::chrono::microseconds time);
     void swipeApplyRelease();
     void swipeUpdateScreen(double row);
+
+    QPointer<QObject> m_swipeObject;
+    bool m_swipeActive = false;
 
     enum class SwipePhase { Idle, Pending, Vertical, Other };
     SwipePhase m_swipePhase = SwipePhase::Idle;

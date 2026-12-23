@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -86,6 +87,11 @@ namespace ShapeCorners
          */
         const WindowList &getWindows() const { return m_managed; }
 
+        /**
+         * @brief Runs a coalesced immediate tiled-state check before the window is painted.
+         */
+        void flushPendingTiledCheck();
+
     public Q_SLOTS:
         /**
          * @brief Returns a JSON string of all managed window titles and classes.
@@ -153,5 +159,13 @@ namespace ShapeCorners
          * @brief Checks and marks maximized for all windows.
          */
         void checkMaximized();
+
+        /**
+         * @brief Schedules a tiled-state check, coalescing bursts and debouncing live move/resize geometry.
+         * @param immediate Check at the latest before the next window is painted.
+         */
+        void scheduleTiledCheck(bool immediate);
+        QTimer m_tileCheckTimer;
+        bool m_tileCheckImmediate = false;
     };
 } // namespace ShapeCorners

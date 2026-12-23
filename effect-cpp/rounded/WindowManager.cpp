@@ -22,6 +22,13 @@ ShapeCorners::WindowManager::WindowManager()
     // Assign singleton instance
     self = this;
 
+    // Coalesce tiled checks from geometry bursts and debounce them during live move/resize.
+    m_tileCheckTimer.setSingleShot(true);
+    connect(&m_tileCheckTimer, &QTimer::timeout, this, [this]() {
+        m_tileCheckImmediate = false;
+        WindowManager::checkTiled();
+    });
+
     // Register D-Bus service and object for external communication
     registerDBus();
 
@@ -105,6 +112,9 @@ bool ShapeCorners::WindowManager::addWindow(KWin::EffectWindow *kwindow)
 
     // KWin reports geometry changes on each window.
     connect(kwindow, &KWin::EffectWindow::windowFrameGeometryChanged, this, &WindowManager::windowResized);
+    connect(kwindow, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this](KWin::EffectWindow *) {
+        scheduleTiledCheck(true);
+    });
     // KWin reports maximize state changes on each window.
     connect(kwindow, &KWin::EffectWindow::windowMaximizedStateChanged, this,
             &WindowManager::windowMaximizedStateChanged);
@@ -238,7 +248,31 @@ void ShapeCorners::WindowManager::windowResized(KWin::EffectWindow *kwindow, con
     qDebug() << "ShapeCorners: window resized" << kwindow->windowClass();
 #endif
     checkMaximized(kwindow);
-    checkTiled();
+    // Interactive move/resize produces a geometry update per frame; the tiled state is refreshed after the
+    // interaction settles instead of running the full TileChecker pass for every one of those frames.
+    scheduleTiledCheck(!(kwindow->isUserMove() || kwindow->isUserResize()));
+}
+
+void ShapeCorners::WindowManager::scheduleTiledCheck(bool immediate)
+{
+    static constexpr int LiveResizeDebounceMs = 100;
+    if (immediate) {
+        if (!m_tileCheckImmediate || !m_tileCheckTimer.isActive()) {
+            m_tileCheckImmediate = true;
+            m_tileCheckTimer.start(0);
+        }
+    } else if (!m_tileCheckImmediate) {
+        m_tileCheckTimer.start(LiveResizeDebounceMs);
+    }
+}
+
+void ShapeCorners::WindowManager::flushPendingTiledCheck()
+{
+    if (m_tileCheckTimer.isActive() && m_tileCheckImmediate) {
+        m_tileCheckTimer.stop();
+        m_tileCheckImmediate = false;
+        checkTiled();
+    }
 }
 
 void ShapeCorners::WindowManager::windowMaximizedStateChanged(KWin::EffectWindow *kwindow, bool horizontal,

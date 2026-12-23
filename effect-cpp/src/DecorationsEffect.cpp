@@ -342,6 +342,9 @@ void Effect::uni(KWin::GLShader *shader, const char *name, const T &value) const
 // like niri's expanded_progress: a spring from 0 to 1 when the window becomes full screen or reaches the screen edges
 double Effect::expandedProgress(KWin::EffectWindow *w) const
 {
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->expandedKnown) {
+        return cached->expanded;
+    }
     bool expanded = w->isFullScreen() && !w->screen();
     if (!expanded) {
         if (const auto *output = w->screen()) {
@@ -371,7 +374,14 @@ double Effect::expandedProgress(KWin::EffectWindow *w) const
     } else if (s.to != target) {
         s = ExpandedState{value(), target, t, true};
     }
-    return value();
+    if (s.from != s.to) {
+        m_animRunning = true;
+    }
+    const double result = value();
+    FrameWindowState &state = m_frameState[w];
+    state.expanded = result;
+    state.expandedKnown = true;
+    return result;
 }
 
 // niri's tab indicator open animation
@@ -393,16 +403,28 @@ double Effect::tabProgress(const TabGroup &group) const
     return std::max(0.0, 1.0 - NiriAnim::moveSpring().value(t));
 }
 
+void Effect::refreshBlurPresence()
+{
+    m_blurLoaded = KWin::effects->isEffectLoaded(QStringLiteral("blur")) || KWin::effects->isEffectLoaded(QStringLiteral("better_blur_dx")) || KWin::effects->isEffectLoaded(QStringLiteral("glass")) || KWin::effects->isEffectLoaded(QStringLiteral("glassfix")) || KWin::effects->isEffectLoaded(QStringLiteral("glasspatched"));
+    m_blurProbeTime = m_frameTime;
+    m_blurProbeValid = true;
+}
+
 void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
 {
+    // per-frame lookups/derived state for the windows are only valid for the frame being painted
+    m_frameState.clear();
     // A screencast paints the scene again with a view of its own, on its own timer: the animations belong to the output's
     // frames, the screencast shows the time of the last of them
     m_screencastPass = data.view && !data.view->backendOutput();
     if (!m_screencastPass) {
         m_frameTime = clock();
+        // plugin changes are not announced as kwinrc edits: probe the blur effect at a low frequency (a load/unload is
+        // noticed within a second), and immediately on reconfigure / Plugins conflict resolution
+        if (!m_blurProbeValid || m_frameTime - m_blurProbeTime >= 1.0) {
+            refreshBlurPresence();
+        }
     }
-    // asked once per frame, not once per window
-    m_blurLoaded = KWin::effects->isEffectLoaded(QStringLiteral("blur")) || KWin::effects->isEffectLoaded(QStringLiteral("better_blur_dx")) || KWin::effects->isEffectLoaded(QStringLiteral("glass")) || KWin::effects->isEffectLoaded(QStringLiteral("glassfix")) || KWin::effects->isEffectLoaded(QStringLiteral("glasspatched"));
     KWin::OffscreenEffect::prePaintScreen(data KLASS_PT_ARG);
 }
 
@@ -500,72 +522,76 @@ void Effect::postPaintScreen()
     if (!m_warmed && std::chrono::steady_clock::now() - m_clockStart > std::chrono::seconds(6)) {
         warmShaders();
     }
-    const double factor = NiriAnim::timeFactor();
-    const double speed = factor > 0 ? 1.0 / factor : 0;
-    bool again = false;
-    for (auto it = m_expanded.begin(); it != m_expanded.end();) {
-        if (it.key()->isDeleted() && it->to == 1) {
-            it = m_expanded.erase(it);
-            continue;
-        }
-        if (it->from != it->to && speed > 0 && !NiriAnim::resizeSpring().isDone((m_frameTime - it->start) * speed)) {
-            again = true;
-        }
-        ++it;
-    }
-    for (auto it = m_park.begin(); it != m_park.end();) {
-        const bool done = factor <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed);
-        if (it->toReal && done) {
-            m_parkPainted.remove(it.key());
-            it = m_park.erase(it);
-            again = true;
-            continue;
-        }
-        if (!done) {
-            again = true;
-        }
-        ++it;
-    }
-    if (hintBusy()) {
-        again = true;
-    }
-    for (auto it = m_alpha.begin(); it != m_alpha.end();) {
-        const bool done = speed <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed);
-        if (done && it->to == 1.0) {
-            it = m_alpha.erase(it);
-            again = true;
-        } else {
-            again = again || !done;
+    const bool busy = m_animRunning || m_anyBaba || hintBusy();
+    if (busy) {
+        const double factor = NiriAnim::timeFactor();
+        const double speed = factor > 0 ? 1.0 / factor : 0;
+        bool again = false;
+        for (auto it = m_expanded.begin(); it != m_expanded.end();) {
+            if (it.key()->isDeleted() && it->to == 1) {
+                it = m_expanded.erase(it);
+                continue;
+            }
+            if (it->from != it->to && speed > 0 && !NiriAnim::resizeSpring().isDone((m_frameTime - it->start) * speed)) {
+                again = true;
+            }
             ++it;
         }
-    }
-    for (auto it = m_tabOpen.begin(); it != m_tabOpen.end();) {
-        const double length = it->second ? NiriAnim::openAnim().duration() : NiriAnim::moveSpring().duration();
-        if (speed <= 0 || (m_frameTime - it->first) * speed >= length) {
-            it = m_tabOpen.erase(it);
-            again = true;
-        } else {
-            again = true;
+        for (auto it = m_park.begin(); it != m_park.end();) {
+            const bool done = factor <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed);
+            if (it->toReal && done) {
+                m_parkPainted.remove(it.key());
+                it = m_park.erase(it);
+                again = true;
+                continue;
+            }
+            if (!done) {
+                again = true;
+            }
             ++it;
         }
-    }
-    for (auto it = m_releasing.begin(); it != m_releasing.end();) {
-        if (it->start < 0 && m_frameTime - it->created > 0.3) {
-            it->start = m_frameTime;
-        }
-        if (it->start >= 0 && (speed <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed))) {
-            it = m_releasing.erase(it);
+        if (hintBusy()) {
             again = true;
-        } else {
-            again = true;
-            ++it;
         }
-    }
-    if (m_anyBaba) {
-        again = true;
-    }
-    if (again) {
-        KWin::effects->addRepaintFull();
+        for (auto it = m_alpha.begin(); it != m_alpha.end();) {
+            const bool done = speed <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed);
+            if (done && it->to == 1.0) {
+                it = m_alpha.erase(it);
+                again = true;
+            } else {
+                again = again || !done;
+                ++it;
+            }
+        }
+        for (auto it = m_tabOpen.begin(); it != m_tabOpen.end();) {
+            const double length = it->second ? NiriAnim::openAnim().duration() : NiriAnim::moveSpring().duration();
+            if (speed <= 0 || (m_frameTime - it->first) * speed >= length) {
+                it = m_tabOpen.erase(it);
+                again = true;
+            } else {
+                again = true;
+                ++it;
+            }
+        }
+        for (auto it = m_releasing.begin(); it != m_releasing.end();) {
+            if (it->start < 0 && m_frameTime - it->created > 0.3) {
+                it->start = m_frameTime;
+            }
+            if (it->start >= 0 && (speed <= 0 || NiriAnim::moveSpring().isDone((m_frameTime - it->start) * speed))) {
+                it = m_releasing.erase(it);
+                again = true;
+            } else {
+                again = true;
+                ++it;
+            }
+        }
+        if (m_anyBaba) {
+            again = true;
+        }
+        if (again) {
+            KWin::effects->addRepaintFull();
+        }
+        m_animRunning = again;
     }
     KWin::OffscreenEffect::postPaintScreen();
 }
@@ -948,6 +974,7 @@ Effect::Effect()
             const QUuid id = w->internalId();
             if (m_visualPositions.contains(id) && m_lastVisualOffset.contains(id)) {
                 m_releasing.insert(id, VisualRelease{m_lastVisualOffset.value(id), -1, clock()});
+                m_animRunning = true;
                 m_visualPositions.remove(id);
                 m_lastVisualOffset.remove(id);
                 KWin::effects->addRepaintFull();
@@ -967,6 +994,7 @@ Effect::Effect()
         connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, [this](KWin::EffectWindow *w, const KWin::RectF &old) {
             if (auto release = m_releasing.find(w->internalId()); release != m_releasing.end() && release->start < 0 && old.topLeft() != w->frameGeometry().topLeft()) {
                 release->start = clock();
+                m_animRunning = true;
             }
             // Klass has parked the window: it stays painted where it was until the place Klass wants for it arrives
             if (w->isX11Client() && w->isFullScreen() && !m_park.contains(w->internalId())) {
@@ -975,6 +1003,7 @@ Effect::Effect()
                 if (screen.isValid() && qFuzzyCompare(w->frameGeometry().x() + 1, parkPoint.x() + 1) && qFuzzyCompare(w->frameGeometry().y() + 1, parkPoint.y() + 1)) {
                     const QPointF there = m_parkPainted.value(w->internalId(), old.topLeft());
                     m_park.insert(w->internalId(), ParkAnim{there, there, false, clock()});
+                    m_animRunning = true;
                 }
             }
             const double reach = this->reach();
@@ -1044,6 +1073,7 @@ Effect::Effect()
         m_textureView.remove(w->internalId());
         m_viewDrawsWindow.remove(w->internalId());
         m_painted.remove(w);
+        m_frameState.remove(w);
         m_alpha.remove(w->internalId());
         m_expanded.remove(w);
         dropTabLabels([id = w->internalId()](const QUuid &label) { return label == id; });
@@ -1606,6 +1636,7 @@ void Effect::loadSettings()
             m_kwinrcMap.insert(key, klass.readEntry(key, QString()));
         }
     }
+    refreshBlurPresence();
     applySettings();
 }
 
@@ -1613,6 +1644,7 @@ void Effect::loadSettings()
 // the rules in m_overrides. The D-Bus setters that change only those call this, not loadSettings: kwinrc is not parsed again.
 void Effect::applySettings()
 {
+    m_frameState.clear();
     const bool enabled = m_kwinrcEnabled;
     QVariantMap map = m_config;
     if (!m_haveConfig) {
@@ -1643,6 +1675,7 @@ void Effect::applySettings()
     }
     updateReach();
     queueTiledSync();
+    m_frameState.clear();
 }
 
 void Effect::setConfig(const QString &json)
@@ -1706,13 +1739,20 @@ double Effect::babaOffset(KWin::EffectWindow *w) const
 
 const Look &Effect::lookOf(KWin::EffectWindow *w) const
 {
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->lookKnown) {
+        return *cached->look;
+    }
+    const Look *look = &m_settings.look;
     if (!m_looks.isEmpty()) {
         const auto it = m_looks.constFind(w->internalId());
         if (it != m_looks.constEnd()) {
-            return *it;
+            look = &*it;
         }
     }
-    return m_settings.look;
+    FrameWindowState &state = m_frameState[w];
+    state.look = look;
+    state.lookKnown = true;
+    return *look;
 }
 
 void Effect::updateReach()
@@ -1839,6 +1879,7 @@ void Effect::setInsertHint(const QString &json)
     if (hint == m_insertHint && dragged == m_hintWindow) {
         return;
     }
+    m_animRunning = true;
     if (!m_insertHint.isEmpty()) {
         KWin::effects->addRepaintFull();
     }
@@ -1895,8 +1936,11 @@ double Effect::hintAlpha() const
 
 bool Effect::hintBusy() const
 {
+    if (m_insertHint.isEmpty()) {
+        return false;
+    }
     const double factor = NiriAnim::timeFactor();
-    if (m_insertHint.isEmpty() || factor <= 0) {
+    if (factor <= 0) {
         return false;
     }
     return !NiriAnim::moveSpring().isDone((m_frameTime - m_hintStart) / factor);
@@ -1991,7 +2035,13 @@ KLASS_PAINT_RET Effect::paintScreen(const KWin::RenderTarget &renderTarget, cons
 // a tiled window: Klass's shadow is drawn for it and it is not floating (Klass keeps floating windows above the tiled ones)
 bool Effect::shadowUnderTiled(KWin::EffectWindow *w) const
 {
-    return decorated(w) && lookOf(w).shadow.on && lookOf(w).shadow.underTiled && !lookOf(w).floating && !w->keepAbove() && !w->data(CaptureRole).toBool();
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->shadowUnderTiled >= 0) {
+        return cached->shadowUnderTiled != 0;
+    }
+    const Look &look = lookOf(w);
+    const bool value = decorated(w) && look.shadow.on && look.shadow.underTiled && !look.floating && !w->keepAbove() && !w->data(CaptureRole).toBool();
+    m_frameState[w].shadowUnderTiled = value ? 1 : 0;
+    return value;
 }
 
 // where paintWindow puts the window this frame (the same offsets, without the scale)
@@ -2036,6 +2086,7 @@ void Effect::fadeTo(const QUuid &id, double to)
         return;
     }
     m_alpha.insert(id, AlphaAnim{from, to, clock()});
+    m_animRunning = true;
     KWin::effects->addRepaintFull();
 }
 
@@ -2077,6 +2128,7 @@ void Effect::setTabGroups(const QString &json)
             const bool known = std::any_of(group.windows.begin(), group.windows.end(), [this](const QUuid &id) { return m_tabGroupOf.contains(id); });
             if (!known && m_frameTime > 0) {
                 m_tabOpen.insert(group.windows.first(), {clock(), group.windows.size() == 1});
+                m_animRunning = true;
             }
         }
         m_tabGroups = groups;
@@ -2294,6 +2346,7 @@ void Effect::setParkedPositions(const QString &json)
         const bool instant = KWin::effects->property("klassSwipeVisual").toBool();
         const QPointF from = instant ? to : (m_parkPainted.contains(uuid) ? m_parkPainted.value(uuid) : w->frameGeometry().topLeft());
         m_park.insert(uuid, ParkAnim{from, to, false, clock()});
+        m_animRunning = true;
     }
     for (auto it = m_inputShaped.begin(); it != m_inputShaped.end();) {
         if (wanted.contains(*it)) {
@@ -2310,6 +2363,7 @@ void Effect::setParkedPositions(const QString &json)
             if (KWin::EffectWindow *w = KWin::effects->findWindow(it.key())) {
                 const QPointF from = m_parkPainted.contains(it.key()) ? m_parkPainted.value(it.key()) : w->frameGeometry().topLeft();
                 *it = ParkAnim{from, from, true, clock()};
+                m_animRunning = true;
             }
         }
     }
@@ -2354,6 +2408,7 @@ void Effect::setVisualPositions(const QString &json)
     m_visualPositions = positions;
     repaint(m_visualPositions);
     if (!m_releasing.isEmpty()) {
+        m_animRunning = true;
         KWin::effects->addRepaintFull();
     }
 }
@@ -2436,22 +2491,28 @@ static bool isPhantom(KWin::EffectWindow *w)
 // windows that get a ring, a border and rounded corners; like niri, floating windows too. Menus, panels, pop-ups and windows that skip the taskbar are left alone
 bool Effect::decoratable(KWin::EffectWindow *w) const
 {
-    if (!isActive() || w->isSpecialWindow() || isPlasmaShell(w) || isPhantom(w) || klassInvisible(w)) {
-        return false;
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->decoratableKnown) {
+        return cached->decoratable;
     }
-    if (!(w->isNormalWindow() || w->isDialog())) {
-        return false;
-    }
-    if (w->caption().startsWith(QLatin1String("klass-ring-"))) {
-        return false;
-    }
-    return true;
+    const bool value = isActive() && !w->isSpecialWindow() && !isPlasmaShell(w) && !isPhantom(w) && !klassInvisible(w)
+        && (w->isNormalWindow() || w->isDialog()) && !w->caption().startsWith(QLatin1String("klass-ring-"));
+    FrameWindowState &state = m_frameState[w];
+    state.decoratable = value;
+    state.decoratableKnown = true;
+    return value;
 }
 
 // decoratable and not expanded (maximized, full-screen)
 bool Effect::decorated(KWin::EffectWindow *w) const
 {
-    return decoratable(w) && expandedProgress(w) < 1.0;
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->decoratedKnown) {
+        return cached->decorated;
+    }
+    const bool value = decoratable(w) && expandedProgress(w) < 1.0;
+    FrameWindowState &state = m_frameState[w];
+    state.decorated = value;
+    state.decoratedKnown = true;
+    return value;
 }
 
 // niri's tiled-state (prefer-no-csd): windows that Klass decorates are told they are tiled, so libadwaita and GTK draw square corners
@@ -2522,13 +2583,23 @@ double Effect::radiusFor(KWin::EffectWindow *w) const
 // the corner radius the rounded-corners effect uses for this window; Klass's shadow and the tab bar follow it
 double Effect::shadowRadiusFor(KWin::EffectWindow *w, bool active) const
 {
-    if (!decorated(w) || !m_shapeCornersOn) {
-        return 0;
+    const int slot = active ? 1 : 0;
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->shadowRadiusKnown[slot]) {
+        return cached->shadowRadius[slot];
     }
-    const double base = active ? m_shapeRadiusActive : m_shapeRadiusInactive;
-    const double radius = base * (1.0 - expandedProgress(w));
-    const double bar = attachedBarOf(w);
-    return bar > 0 ? std::min(radius, bar) : radius;
+    double radius = 0.0;
+    if (decorated(w) && m_shapeCornersOn) {
+        const double base = active ? m_shapeRadiusActive : m_shapeRadiusInactive;
+        radius = base * (1.0 - expandedProgress(w));
+        const double bar = attachedBarOf(w);
+        if (bar > 0) {
+            radius = std::min(radius, bar);
+        }
+    }
+    FrameWindowState &state = m_frameState[w];
+    state.shadowRadius[slot] = radius;
+    state.shadowRadiusKnown[slot] = true;
+    return radius;
 }
 
 // an opaque border or ring covers the corner's edge, so the corner can reach under it without a seam between them
@@ -3121,15 +3192,21 @@ QString Effect::tabTitle(KWin::EffectWindow *w)
 // the height of the attached tab bar drawn on top of `w` (0: none), the shown window of a tabbed column
 double Effect::attachedBarOf(KWin::EffectWindow *w) const
 {
-    if (!m_settings.tabAttached || !m_settings.tabEnabled || !isActive() || !decorated(w)) {
-        return 0;
+    if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->attachedBarKnown) {
+        return cached->attachedBar;
     }
-    const TabGroup *group = tabGroupOf(w);
-    if (!group || group->windows.value(group->active) != w->internalId() || (group->windows.size() < 2 && m_settings.tabHideWhenSingle)) {
-        return 0;
+    double bar = 0.0;
+    if (m_settings.tabAttached && m_settings.tabEnabled && isActive() && decorated(w)) {
+        const TabGroup *group = tabGroupOf(w);
+        if (group && group->windows.value(group->active) == w->internalId() && (group->windows.size() >= 2 || !m_settings.tabHideWhenSingle)) {
+            const double scale = w->screen() ? w->screen()->scale() : 1.0;
+            bar = std::max(1.0, std::round(m_settings.tabWidth * scale)) / scale;
+        }
     }
-    const double scale = w->screen() ? w->screen()->scale() : 1.0;
-    return std::max(1.0, std::round(m_settings.tabWidth * scale)) / scale;
+    FrameWindowState &state = m_frameState[w];
+    state.attachedBar = bar;
+    state.attachedBarKnown = true;
+    return bar;
 }
 
 // a rounded rectangle in one gradient (the ring shader's fill)
