@@ -2958,13 +2958,15 @@ void ThemePanel::apply()
         return;
     }
     const QString selectedMode = m_modeCombo ? m_modeCombo->currentData().toString().toUpper() : QString();
-    if (m_autoOn && !selectedMode.isEmpty() && !manualThemeWarningDisabled()) {
+    static bool manualThemeWarningShown = false; // informational only: once per settings process launch
+    if (m_autoOn && !manualThemeWarningShown && !selectedMode.isEmpty() && !manualThemeWarningDisabled()) {
         int activeIndex = -1;
         resolvedSchedule(&activeIndex);
         const QString scheduledMode = (activeIndex >= 0 && activeIndex < m_schedule.size())
             ? m_schedule.at(activeIndex).mode.toUpper()
             : QString();
         if (!scheduledMode.isEmpty() && selectedMode != scheduledMode) {
+            manualThemeWarningShown = true;
             QMessageBox::warning(
                 m_widget, tr("Theme"),
                 tr("The theme schedule is on. This manual theme change will only last until the settings are closed.\n\n"
