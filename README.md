@@ -66,7 +66,7 @@ Optional pieces used with Klass live under [`extras/`](extras/README.md), each w
 - [`extras/zen/`](extras/zen/README.md) — the Klass Zen Browser extension and native messaging bridge
   for live transparency toggling and Klass-tinted web pages.
 - [`extras/yapfast/`](extras/yapfast/README.md) — Yapfast build/install helpers and the Glass'd
-  theme helper used by Klass's Yapfast integration (works with unpatched upstream Yapfast too),
+  theme helper used by Klass's Yapfast integration,
   plus an optional local patch set.
 
 ## Credits
