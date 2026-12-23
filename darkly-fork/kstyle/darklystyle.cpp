@@ -244,6 +244,23 @@ template struct Rob<QStyle_setName, &QStyle::setName>;
 }
 #endif
 
+namespace {
+// QPalette::Button and similar surfaces are translucent in the Glass'd colour
+// scheme so the blurred window background shows through. Header views are
+// thin strips over the window content; composite them over the window colour
+// so they stay opaque and uniform instead of showing blurred shapes through.
+QColor opaqueOverBackground(QColor color, const QColor &background)
+{
+    if (color.alpha() >= 255)
+        return color;
+    const qreal alpha = color.alphaF();
+    return QColor(qRound(color.red() * alpha + background.red() * (1.0 - alpha)),
+                  qRound(color.green() * alpha + background.green() * (1.0 - alpha)),
+                  qRound(color.blue() * alpha + background.blue() * (1.0 - alpha)),
+                  255);
+}
+}
+
 void Style::updateDolphinSelectionStyle()
 {
     const QString name = (_isDolphin && StyleConfigData::newDolphinSelectionStyle())
@@ -7076,6 +7093,7 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
         color = hover;
     else
         color = normal;
+    color = opaqueOverBackground(color, palette.color(QPalette::Window));
 
     // make the top left corner of the first header rounded so that it doest poke out of the view
     if (isFirst && horizontal) {
@@ -7128,7 +7146,7 @@ bool Style::drawHeaderEmptyAreaControl(const QStyleOption *option, QPainter *pai
 
     // fill
     painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setBrush(palette.color(QPalette::Button));
+    painter->setBrush(opaqueOverBackground(palette.color(QPalette::Button), palette.color(QPalette::Window)));
     painter->setPen(Qt::NoPen);
     painter->drawRect(rect);
 
