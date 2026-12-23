@@ -15,6 +15,23 @@ from pathlib import Path
 
 GROUPS = ("Effect-blurplus", "Round-Corners")
 
+# The selected mode's tint, outline and shadow colours belong to the theme
+# script, which writes them itself right after this merge. Do not copy the
+# Appearance defaults' copies of these keys into kwinrc first: the defaults may
+# hold another mode's colours, and reloading effects in between visibly flashes
+# that other theme before the chosen one is applied.
+MODE_COLOR_KEYS = {
+    "Effect-blurplus": {"TintColor"},
+    "Round-Corners": {
+        "ShadowColor",
+        "InactiveShadowColor",
+        "OutlineColor",
+        "InactiveOutlineColor",
+        "SecondOutlineColor",
+        "InactiveSecondOutlineColor",
+    },
+}
+
 
 def config_home():
     return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
@@ -91,6 +108,9 @@ def desired_groups(mode):
                 if isinstance(overrides, dict):
                     for key, value in overrides.items():
                         merged[group][str(key)] = format_value(value)
+    for group in GROUPS:
+        for key in MODE_COLOR_KEYS.get(group, ()):
+            merged[group].pop(key, None)
     return merged, current
 
 

@@ -29,6 +29,27 @@ namespace
 const char *kGlassGroup = "Effect-blurplus";
 const char *kRoundedGroup = "Round-Corners";
 
+// The selected mode's tint, outline and shadow colours belong to the theme
+// script, which writes them itself right after applyEffectiveEffects(). Do not
+// write the Appearance defaults' copies first: they may still hold another
+// mode's colours, and reloading the effects in between flashes that theme
+// before the selected one arrives.
+bool modeOwnedColorKey(const QString &group, const QString &key)
+{
+    if (group == QLatin1String(kGlassGroup)) {
+        return key == QLatin1String("TintColor");
+    }
+    if (group == QLatin1String(kRoundedGroup)) {
+        return key == QLatin1String("ShadowColor")
+            || key == QLatin1String("InactiveShadowColor")
+            || key == QLatin1String("OutlineColor")
+            || key == QLatin1String("InactiveOutlineColor")
+            || key == QLatin1String("SecondOutlineColor")
+            || key == QLatin1String("InactiveSecondOutlineColor");
+    }
+    return false;
+}
+
 void syncConfig(const KSharedConfig::Ptr &cfg)
 {
     if (!cfg) {
@@ -121,6 +142,9 @@ void applyGroupToKwin(const QString &group, const QString &mode, bool advanced)
     Config targetSkeleton(kwin);
     targetSkeleton.load();
     for (KConfigSkeletonItem *item : defaultsSkeleton.items()) {
+        if (modeOwnedColorKey(group, item->name())) {
+            continue;
+        }
         if (KConfigSkeletonItem *target = targetSkeleton.findItem(item->name())) {
             target->setProperty(item->property());
         }
@@ -128,6 +152,9 @@ void applyGroupToKwin(const QString &group, const QString &mode, bool advanced)
     if (advanced && !mode.isEmpty()) {
         const QJsonObject overrides = modeGroupOverrides(mode, group);
         for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
+            if (modeOwnedColorKey(group, it.key())) {
+                continue;
+            }
             KConfigSkeletonItem *target = targetSkeleton.findItem(it.key());
             if (!target) {
                 continue;

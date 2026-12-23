@@ -63,13 +63,22 @@ FocusScope {
         function onWindowAdded(w) { if (w && w.desktopWindow) root.deskGen++; }
         function onWindowRemoved(w) { if (w && w.desktopWindow) root.deskGen++; }
     }
-    // a DesktopBackground only looks its window up once, so it is made again when the desktop windows change
+    // a DesktopBackground only looks its window up once, so it is made again when the desktop windows change.
+    // Like the other thumbnail sources it must be released while the cached view is stopped (thumbsLive): keeping
+    // it attached would let a wallpaper change update its hidden source and leave a fence the next opening drops,
+    // flashing the previous wallpaper. Releasing it makes the first frame after an opening use the current one.
     component DeskWall: Loader {
         id: dw
         property QtObject desk
         readonly property int gen: root.deskGen
+        active: root.thumbsLive
         sourceComponent: bgComp
-        onGenChanged: { sourceComponent = null; sourceComponent = bgComp; }
+        onGenChanged: {
+            if (active) {
+                sourceComponent = null
+                sourceComponent = bgComp
+            }
+        }
         Component {
             id: bgComp
             KWinComponents.DesktopBackground {
@@ -390,34 +399,6 @@ FocusScope {
     // hand-over to the real (square) screen does not pop
     readonly property real deskRadius: Math.min(effect.desktopCornerRadius * zm * pc, Math.min(wsW, wsH) / 2)
 
-    // A cached overview view keeps the tiled blur textures from the last opening, so a wallpaper or theme change
-    // would leave them stale when the overview opens again. Keep the tiled blur chain live for a few frames on
-    // opening and whenever the theme changes, then freeze it again so a still overview stays cheap.
-    property bool refreshingBlur: false
-    property bool blurOpenSeen: false
-    function armBlurRefresh() {
-        if (p <= 0) {
-            return;
-        }
-        refreshingBlur = true;
-        blurRefreshTimer.restart();
-    }
-    onPChanged: {
-        if (p > 0) {
-            if (!blurOpenSeen) {
-                blurOpenSeen = true;
-                armBlurRefresh();
-            }
-        } else {
-            blurOpenSeen = false;
-        }
-    }
-    Timer {
-        id: blurRefreshTimer
-        interval: 120
-        onTriggered: root.refreshingBlur = false
-    }
-
     function wsY(i) {
         return (height - wsH) / 2 + (i - wsIndex) * (wsH + gap);
     }
@@ -446,11 +427,10 @@ FocusScope {
         return o === undefined ? scroll : o;
     }
 
-    // the corner radius or the blur setting changed: look at every window again, and refresh the blurred wallpaper
+    // the corner radius or the blur setting changed: look at every window again
     Connections {
         target: root.effect
-        function onOptionsChanged() { root.syncModel(); root.armBlurRefresh(); }
-        function onBlurChanged() { root.armBlurRefresh(); }
+        function onOptionsChanged() { root.syncModel(); }
     }
 
     // a window changed size or shadow after the layout was made: its tile crops the thumbnail to the frame again
