@@ -11,6 +11,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QHash>
 #include <QIcon>
 #include <QLabel>
@@ -45,6 +46,7 @@ class QStackedWidget;
 class QTabWidget;
 class QTimeEdit;
 class QToolButton;
+class QTimer;
 class QVBoxLayout;
 
 // A rounded, aspect-correct thumbnail of a theme's wallpaper. Clicking it opens the file picker.
@@ -78,6 +80,9 @@ private:
     QPixmap m_full;
     QPixmap m_rounded;
     QHash<QString, QPixmap> m_cache;
+    QSize m_roundedSize;
+    qreal m_roundedDpr = 0.0;
+    QTimer *m_rescaleTimer = nullptr;
     std::function<void()> m_clicked;
 };
 
@@ -138,15 +143,24 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
+    void invalidateCache();
+    void ensureCache();
+
     QString m_name;
     QString m_wallpaperPath;
     QPixmap m_wallpaper;
     QPixmap m_scaled;
+    QPixmap m_cachePixmap;
+    QSize m_cacheSize;
+    QFont m_cacheFont;
+    qreal m_cacheDpr = 0.0;
+    quint64 m_wallpaperRequest = 0;
     bool m_wallpaperPending = false;
     QColor m_tint;
     QColor m_opaqueWindow;
@@ -337,4 +351,7 @@ private:
     bool m_loadingFields = false;
     bool m_autoOn = false;
     ThemePreviewContext m_currentPreviewContext;
+    bool m_previewContextValid = false;
+    QString m_lastModePreviewSignature;
+    QString m_lastAppearanceButtonStyleSignature;
 };

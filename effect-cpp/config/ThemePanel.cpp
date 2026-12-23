@@ -192,7 +192,9 @@ void blurImage(QImage &image, int radius)
     if (image.isNull() || radius <= 0) {
         return;
     }
-    image = image.convertToFormat(QImage::Format_ARGB32);
+    if (image.format() != QImage::Format_ARGB32) {
+        image = image.convertToFormat(QImage::Format_ARGB32);
+    }
     const int w = image.width();
     const int h = image.height();
     if (w <= 0 || h <= 0) {
@@ -206,7 +208,8 @@ void blurImage(QImage &image, int radius)
         for (int o = 0; o < outer; ++o) {
             const auto at = [&](int i) -> QRgb {
                 i = std::clamp(i, 0, inner - 1);
-                return horizontal ? src.pixel(i, o) : src.pixel(o, i);
+                return horizontal ? reinterpret_cast<const QRgb *>(src.constScanLine(o))[i]
+                                  : reinterpret_cast<const QRgb *>(src.constScanLine(i))[o];
             };
             long long sr = 0, sg = 0, sb = 0, sa = 0;
             for (int i = -radius; i <= radius; ++i) {
@@ -219,9 +222,9 @@ void blurImage(QImage &image, int radius)
             for (int i = 0; i < inner; ++i) {
                 const QRgb out = qRgba(int(sr / span), int(sg / span), int(sb / span), int(sa / span));
                 if (horizontal) {
-                    dst.setPixel(i, o, out);
+                    reinterpret_cast<QRgb *>(dst.scanLine(o))[i] = out;
                 } else {
-                    dst.setPixel(o, i, out);
+                    reinterpret_cast<QRgb *>(dst.scanLine(i))[o] = out;
                 }
                 const QRgb leave = at(i - radius);
                 const QRgb enter = at(i + radius + 1);
@@ -241,13 +244,16 @@ void adjustImageForGlass(QImage &image, double brightness, double contrast, doub
     if (image.isNull()) {
         return;
     }
-    image = image.convertToFormat(QImage::Format_ARGB32);
+    if (image.format() != QImage::Format_ARGB32) {
+        image = image.convertToFormat(QImage::Format_ARGB32);
+    }
     const int w = image.width();
     const int h = image.height();
     const double noiseAmount = std::max(0, noiseStrength) * 0.01;
     for (int y = 0; y < h; ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
         for (int x = 0; x < w; ++x) {
-            const QRgb c = image.pixel(x, y);
+            const QRgb c = line[x];
             double r = qRed(c) / 255.0;
             double g = qGreen(c) / 255.0;
             double b = qBlue(c) / 255.0;
@@ -268,8 +274,8 @@ void adjustImageForGlass(QImage &image, double brightness, double contrast, doub
                 g += n;
                 b += n;
             }
-            image.setPixel(x, y, qRgba(int(std::clamp(r, 0.0, 1.0) * 255.0), int(std::clamp(g, 0.0, 1.0) * 255.0),
-                                       int(std::clamp(b, 0.0, 1.0) * 255.0), qAlpha(c)));
+            line[x] = qRgba(int(std::clamp(r, 0.0, 1.0) * 255.0), int(std::clamp(g, 0.0, 1.0) * 255.0),
+                            int(std::clamp(b, 0.0, 1.0) * 255.0), qAlpha(c));
         }
     }
 }
@@ -417,6 +423,33 @@ QIcon darkenedIcon(const QIcon &icon)
     painter.end();
     return QIcon(QPixmap::fromImage(image));
 }
+
+bool samePreviewOptions(const ThemePreviewOptions &a, const ThemePreviewOptions &b)
+{
+    return a.blurStrength == b.blurStrength && a.noiseStrength == b.noiseStrength
+        && a.brightness == b.brightness && a.contrast == b.contrast && a.saturation == b.saturation
+        && a.cornerRadius == b.cornerRadius && a.outlineThickness == b.outlineThickness
+        && a.secondOutlineThickness == b.secondOutlineThickness
+        && a.outerOutlineThickness == b.outerOutlineThickness
+        && a.outlineColor == b.outlineColor && a.secondOutlineColor == b.secondOutlineColor
+        && a.outerOutlineColor == b.outerOutlineColor
+        && a.hasPanelOutlineColors == b.hasPanelOutlineColors;
+}
+
+bool samePreviewContext(const ThemePreviewContext &a, const ThemePreviewContext &b)
+{
+    return a.name == b.name && a.wallpaper == b.wallpaper && a.tint == b.tint
+        && a.opaqueWindow == b.opaqueWindow && a.outlineActive == b.outlineActive
+        && a.outlineInactive == b.outlineInactive && a.shadow == b.shadow
+        && a.glassOn == b.glassOn && a.outlineOn == b.outlineOn && a.shadowOn == b.shadowOn
+        && samePreviewOptions(a.options, b.options);
+}
+
+QString previewDoubleText(double value)
+{
+    return QString::number(value, 'g', 17);
+}
+
 } // namespace
 
 QString klassSettingsOpenMarkerPath()
@@ -481,6 +514,15 @@ WallpaperPreview::WallpaperPreview(QWidget *parent)
     setCursor(Qt::PointingHandCursor);
     setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; color: palette(mid); }"));
     setText(tr("No Wallpaper Selected"));
+    m_rescaleTimer = new QTimer(this);
+    m_rescaleTimer->setSingleShot(true);
+    m_rescaleTimer->setInterval(30);
+    connect(m_rescaleTimer, &QTimer::timeout, this, [this] {
+        if (!m_full.isNull()) {
+            rescale();
+            update();
+        }
+    });
 }
 
 void WallpaperPreview::setWallpaper(const QString &path)
@@ -489,9 +531,14 @@ void WallpaperPreview::setWallpaper(const QString &path)
         return;
     }
     m_path = path;
+    if (m_rescaleTimer) {
+        m_rescaleTimer->stop();
+    }
     if (path.isEmpty()) {
         m_full = QPixmap();
         m_rounded = QPixmap();
+        m_roundedSize = QSize();
+        m_roundedDpr = 0.0;
         setText(tr("No Wallpaper Selected"));
         update();
         return;
@@ -512,6 +559,8 @@ void WallpaperPreview::setWallpaper(const QString &path)
     }
     if (m_full.isNull()) {
         m_rounded = QPixmap();
+        m_roundedSize = QSize();
+        m_roundedDpr = 0.0;
         setText(tr("No Wallpaper Selected"));
         update();
         return;
@@ -526,26 +575,57 @@ void WallpaperPreview::rescale()
 {
     if (m_full.isNull()) {
         m_rounded = QPixmap();
+        m_roundedSize = QSize();
+        m_roundedDpr = 0.0;
         return;
     }
-    const QPixmap scaled = m_full.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-    QPixmap rounded(size());
+    const QSize target = size();
+    const qreal dpr = devicePixelRatioF();
+    if (target.isEmpty()) {
+        m_rounded = QPixmap();
+        m_roundedSize = QSize();
+        m_roundedDpr = 0.0;
+        return;
+    }
+    if (!m_rounded.isNull() && m_roundedSize == target && qAbs(m_roundedDpr - dpr) < 0.01) {
+        return;
+    }
+    const QPixmap scaled = m_full.scaled(target, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QPixmap rounded(target);
     rounded.fill(Qt::transparent);
     QPainterPath clip;
-    clip.addRoundedRect(QRectF(0, 0, width(), height()), 10, 10);
+    clip.addRoundedRect(QRectF(0, 0, target.width(), target.height()), 10, 10);
     QPainter p(&rounded);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.setClipPath(clip);
-    p.drawPixmap((width() - scaled.width()) / 2, (height() - scaled.height()) / 2, scaled);
+    p.drawPixmap((target.width() - scaled.width()) / 2, (target.height() - scaled.height()) / 2, scaled);
     p.end();
     m_rounded = rounded;
+    m_roundedSize = target;
+    m_roundedDpr = dpr;
 }
 
 void WallpaperPreview::paintEvent(QPaintEvent *e)
 {
     if (m_rounded.isNull()) {
+        if (!m_full.isNull() && m_rescaleTimer && !m_rescaleTimer->isActive()) {
+            m_rescaleTimer->start();
+        }
         QLabel::paintEvent(e);
+        return;
+    }
+    if (m_roundedSize != size() || qAbs(m_roundedDpr - devicePixelRatioF()) >= 0.01) {
+        // Show the previous rounded thumbnail stretched while a resize is in flight; the
+        // debounced rescale replaces it with a crisp rendering when sizing settles.
+        if (m_rescaleTimer && !m_rescaleTimer->isActive() && !m_full.isNull()) {
+            m_rescaleTimer->start();
+        }
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(rect(), m_rounded);
+        p.end();
         return;
     }
     QPainter p(this);
@@ -557,7 +637,16 @@ void WallpaperPreview::paintEvent(QPaintEvent *e)
 void WallpaperPreview::resizeEvent(QResizeEvent *e)
 {
     QLabel::resizeEvent(e);
-    if (!m_full.isNull()) {
+    if (m_full.isNull()) {
+        return;
+    }
+    if (m_roundedSize == size() && qAbs(m_roundedDpr - devicePixelRatioF()) < 0.01) {
+        return;
+    }
+    // Coalesce live resize events instead of running SmoothTransformation on every step.
+    if (m_rescaleTimer) {
+        m_rescaleTimer->start();
+    } else {
         rescale();
     }
 }
@@ -580,30 +669,37 @@ ThemeModePreview::ThemeModePreview(QWidget *parent)
     setToolTip(tr("Click to edit this mode"));
 }
 
+void ThemeModePreview::invalidateCache()
+{
+    m_cachePixmap = QPixmap();
+    m_cacheSize = QSize();
+    m_cacheDpr = 0.0;
+}
+
+void ThemeModePreview::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    invalidateCache();
+    if (!m_wallpaper.isNull()) {
+        m_scaled = QPixmap();
+    }
+}
+
 void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, const QColor &tint,
                                const QColor &opaqueWindow, bool glassOn,
                                const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
                                const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options)
 {
-    const auto sameOptions = [&options](const ThemePreviewOptions &o) {
-        return o.blurStrength == options.blurStrength && o.noiseStrength == options.noiseStrength
-            && o.brightness == options.brightness && o.contrast == options.contrast
-            && o.saturation == options.saturation && o.cornerRadius == options.cornerRadius
-            && o.outlineThickness == options.outlineThickness
-            && o.secondOutlineThickness == options.secondOutlineThickness
-            && o.outerOutlineThickness == options.outerOutlineThickness
-            && o.outlineColor == options.outlineColor && o.secondOutlineColor == options.secondOutlineColor
-            && o.outerOutlineColor == options.outerOutlineColor
-            && o.hasPanelOutlineColors == options.hasPanelOutlineColors;
-    };
     if (m_name == name && m_wallpaperPath == wallpaper && m_tint == tint && m_opaqueWindow == opaqueWindow
         && m_glassOn == glassOn && m_outlineActive == outlineActive && m_outlineInactive == outlineInactive
-        && m_outlineOn == outlineOn && m_shadow == shadow && m_shadowOn == shadowOn && sameOptions(m_options)) {
+        && m_outlineOn == outlineOn && m_shadow == shadow && m_shadowOn == shadowOn
+        && samePreviewOptions(m_options, options)) {
         return;
     }
     m_name = name;
     if (wallpaper != m_wallpaperPath) {
         m_wallpaperPath = wallpaper;
+        ++m_wallpaperRequest;
         m_wallpaper = QPixmap();
         m_scaled = QPixmap();
         m_wallpaperPending = false;
@@ -618,19 +714,31 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
             }
             if (m_wallpaper.isNull()) {
                 m_wallpaperPending = true;
-                QThreadPool::globalInstance()->start(QRunnable::create([this, wallpaper, previewSize] {
+                const quint64 request = m_wallpaperRequest;
+                const QPointer<ThemeModePreview> guard(this);
+                QThreadPool::globalInstance()->start(QRunnable::create([guard, wallpaper, previewSize, request] {
                     const QImage image = loadWallpaperImage(wallpaper, previewSize);
+                    QCoreApplication *app = QCoreApplication::instance();
+                    if (!app) {
+                        return;
+                    }
                     QMetaObject::invokeMethod(
-                        this,
-                        [this, wallpaper, image] {
-                            if (m_wallpaperPath != wallpaper) {
+                        app,
+                        [guard, wallpaper, image, request] {
+                            ThemeModePreview *preview = guard.data();
+                            if (!preview) {
                                 return;
                             }
-                            m_wallpaperPending = false;
-                            if (!image.isNull()) {
-                                m_wallpaper = QPixmap::fromImage(image);
+                            if (preview->m_wallpaperPath != wallpaper || preview->m_wallpaperRequest != request) {
+                                return;
                             }
-                            update();
+                            preview->m_wallpaperPending = false;
+                            if (!image.isNull()) {
+                                preview->m_wallpaper = QPixmap::fromImage(image);
+                                preview->m_scaled = QPixmap();
+                            }
+                            preview->invalidateCache();
+                            preview->update();
                         },
                         Qt::QueuedConnection);
                 }));
@@ -646,6 +754,7 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
     m_shadow = shadow;
     m_shadowOn = shadowOn;
     m_options = options;
+    invalidateCache();
     update();
 }
 
@@ -670,155 +779,203 @@ void ThemeModePreview::setEditMode(bool edit)
     update();
 }
 
-void ThemeModePreview::paintEvent(QPaintEvent *event)
+void ThemeModePreview::ensureCache()
 {
-    Q_UNUSED(event);
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    const qreal dpr = devicePixelRatioF();
+    const QFont currentFont = font();
+    if (!m_cachePixmap.isNull() && m_cacheSize == size() && qAbs(m_cacheDpr - dpr) < 0.001
+        && m_cacheFont == currentFont) {
+        return;
+    }
+    const int w = width();
+    const int h = height();
+    m_cacheSize = size();
+    m_cacheDpr = dpr;
+    m_cacheFont = currentFont;
+    m_cachePixmap = QPixmap();
+    if (w <= 0 || h <= 0 || dpr <= 0.0) {
+        return;
+    }
 
-    const QRectF card(0.5, 0.5, width() - 1.0, height() - 1.0);
-    QPainterPath clip;
-    clip.addRoundedRect(card, 9, 9);
-    p.setClipPath(clip);
-
-    QImage wallpaperLayer(width(), height(), QImage::Format_ARGB32_Premultiplied);
-    wallpaperLayer.fill(Qt::transparent);
+    // Render at physical resolution and paint in logical coordinates so cached cards stay
+    // crisp on HiDPI screens.
+    const int physicalWidth = std::max(1, int(std::ceil(w * dpr)));
+    const int physicalHeight = std::max(1, int(std::ceil(h * dpr)));
+    QImage canvas(physicalWidth, physicalHeight, QImage::Format_ARGB32_Premultiplied);
+    canvas.setDevicePixelRatio(dpr);
+    canvas.fill(Qt::transparent);
     {
-        QPainter wp(&wallpaperLayer);
-        wp.setRenderHint(QPainter::Antialiasing, true);
-        wp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        QPainter p(&canvas);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        const QRectF card(0.5, 0.5, w - 1.0, h - 1.0);
+        QPainterPath clip;
+        clip.addRoundedRect(card, 9, 9);
+        p.setClipPath(clip);
+
+        // Draw the wallpaper or fallback gradient straight onto the cached canvas; no separate
+        // full-card wallpaper layer is needed when Glass is off.
         if (!m_wallpaper.isNull()) {
             if (m_scaled.size() != size() || m_scaled.isNull()) {
                 m_scaled = m_wallpaper.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
             }
-            const QRect src((m_scaled.width() - width()) / 2, (m_scaled.height() - height()) / 2, width(), height());
-            wp.drawPixmap(QRect(0, 0, width(), height()), m_scaled, src);
+            const QRect src((m_scaled.width() - w) / 2, (m_scaled.height() - h) / 2, w, h);
+            p.drawPixmap(QRect(0, 0, w, h), m_scaled, src);
         } else {
             QLinearGradient grad(card.topLeft(), card.bottomRight());
             const QColor base = m_glassOn ? m_tint : m_opaqueWindow;
             grad.setColorAt(0, base.lighter(115));
             grad.setColorAt(1, base.darker(145));
-            wp.fillRect(QRectF(0, 0, width(), height()), grad);
+            p.fillRect(QRectF(0, 0, w, h), grad);
         }
-    }
-    p.drawImage(0, 0, wallpaperLayer);
 
-    // Keep the card readable while still showing the wallpaper.
-    p.fillRect(card, QColor(0, 0, 0, 28));
-
-    // Mode name in the top-left corner.
-    QFont f = font();
-    f.setBold(true);
-    p.setFont(f);
-    const QRectF nameBox(8, 7, std::min<double>(width() - 16, p.fontMetrics().horizontalAdvance(m_name) + 16), p.fontMetrics().height() + 5);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 0, 0, 110));
-    p.drawRoundedRect(nameBox, 5, 5);
-    p.setPen(Qt::white);
-    p.drawText(nameBox, Qt::AlignCenter, m_name);
-
-    // The sample window, painted over the wallpaper like a real theme mode.
-    const QRectF window(width() * 0.20, height() * 0.31, width() * 0.60, height() * 0.49);
-    const qreal radius = std::clamp(m_options.cornerRadius * 0.45, 0.0, std::min(window.width(), window.height()) / 2.0);
-
-    if (m_shadowOn) {
-        QColor shadow = m_shadow;
-        shadow.setAlpha(std::max(shadow.alpha(), 110));
-        for (int i = 5; i >= 1; --i) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(colorWithAlpha(shadow, std::max(8, 38 - i * 6)));
-            p.drawRoundedRect(window.translated(0, 2.0 + i * 0.8).adjusted(-i * 0.7, -i * 0.5, i * 0.7, i * 0.5), radius + i, radius + i);
+        const QRectF window(w * 0.20, h * 0.31, w * 0.60, h * 0.49);
+        QImage glassBackdrop;
+        QRect glassPixelRect;
+        if (m_glassOn) {
+            const QRect glassRect = window.toAlignedRect().intersected(rect());
+            if (!glassRect.isEmpty()) {
+                const int left = int(std::floor(glassRect.x() * dpr));
+                const int top = int(std::floor(glassRect.y() * dpr));
+                const int right = int(std::ceil((glassRect.x() + glassRect.width()) * dpr));
+                const int bottom = int(std::ceil((glassRect.y() + glassRect.height()) * dpr));
+                glassPixelRect = QRect(QPoint(left, top), QPoint(right - 1, bottom - 1))
+                                     .intersected(QRect(QPoint(0, 0), canvas.size()));
+            }
+            if (!glassPixelRect.isEmpty()) {
+                glassBackdrop = canvas.copy(glassPixelRect);
+                const double blurScale = std::clamp(m_options.blurStrength / 6.0, 0.15, 3.5);
+                const int blurRadius = std::max(1, int(std::lround((glassPixelRect.height() / 10.0) * blurScale)));
+                blurImage(glassBackdrop, blurRadius);
+                adjustImageForGlass(glassBackdrop, m_options.brightness, m_options.contrast, m_options.saturation,
+                                    m_options.noiseStrength);
+                glassBackdrop.setDevicePixelRatio(dpr);
+            }
         }
-    }
 
-    QPainterPath windowPath;
-    windowPath.addRoundedRect(window, radius, radius);
-    if (m_glassOn) {
-        // Blur the actual wallpaper behind the window, then tint it like Glass does.
-        const QRect winRect = window.toAlignedRect().intersected(rect());
-        if (!winRect.isEmpty()) {
-            QImage backdrop = wallpaperLayer.copy(winRect);
-            const double blurScale = std::clamp(m_options.blurStrength / 6.0, 0.15, 3.5);
-            const int blurRadius = std::max(1, int(std::lround((winRect.height() / 10.0) * blurScale)));
-            blurImage(backdrop, blurRadius);
-            adjustImageForGlass(backdrop, m_options.brightness, m_options.contrast, m_options.saturation,
-                                m_options.noiseStrength);
+        // Keep the card readable while still showing the wallpaper.
+        p.fillRect(card, QColor(0, 0, 0, 28));
+
+        // Mode name in the top-left corner.
+        QFont f = currentFont;
+        f.setBold(true);
+        p.setFont(f);
+        const QRectF nameBox(8, 7, std::min<double>(w - 16, p.fontMetrics().horizontalAdvance(m_name) + 16), p.fontMetrics().height() + 5);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 110));
+        p.drawRoundedRect(nameBox, 5, 5);
+        p.setPen(Qt::white);
+        p.drawText(nameBox, Qt::AlignCenter, m_name);
+
+        const qreal radius = std::clamp(m_options.cornerRadius * 0.45, 0.0, std::min(window.width(), window.height()) / 2.0);
+
+        if (m_shadowOn) {
+            QColor shadow = m_shadow;
+            shadow.setAlpha(std::max(shadow.alpha(), 110));
+            for (int i = 5; i >= 1; --i) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(colorWithAlpha(shadow, std::max(8, 38 - i * 6)));
+                p.drawRoundedRect(window.translated(0, 2.0 + i * 0.8).adjusted(-i * 0.7, -i * 0.5, i * 0.7, i * 0.5), radius + i, radius + i);
+            }
+        }
+
+        QPainterPath windowPath;
+        windowPath.addRoundedRect(window, radius, radius);
+        if (m_glassOn) {
+            // Blur the actual wallpaper behind the window, then tint it like Glass does.
+            if (!glassBackdrop.isNull()) {
+                p.save();
+                p.setClipPath(windowPath);
+                p.drawImage(QPointF(glassPixelRect.x() / dpr, glassPixelRect.y() / dpr), glassBackdrop);
+                QColor tint = m_tint;
+                if (tint.alpha() == 0) {
+                    tint.setAlpha(0x50);
+                }
+                p.fillPath(windowPath, tint);
+                p.restore();
+            } else {
+                p.fillPath(windowPath, m_tint);
+            }
+
+            // A soft highlight and rim keep it reading as translucent glass.
             p.save();
             p.setClipPath(windowPath);
-            p.drawImage(winRect.topLeft(), backdrop);
-            QColor tint = m_tint;
-            if (tint.alpha() == 0) {
-                tint.setAlpha(0x50);
-            }
-            p.fillPath(windowPath, tint);
+            QLinearGradient highlight(window.topLeft(), window.bottomRight());
+            highlight.setColorAt(0, QColor(255, 255, 255, 46));
+            highlight.setColorAt(0.45, QColor(255, 255, 255, 8));
+            highlight.setColorAt(1, QColor(0, 0, 0, 40));
+            p.fillRect(window.adjusted(1, 1, -1, -1), highlight);
             p.restore();
         } else {
-            p.fillPath(windowPath, m_tint);
+            // Opaque modes are solid and match the tinted glassd-opaque window colour, not a
+            // translucent grey placeholder (which also let the wallpaper bleed through).
+            p.fillPath(windowPath, m_opaqueWindow);
         }
 
-        // A soft highlight and rim keep it reading as translucent glass.
-        p.save();
-        p.setClipPath(windowPath);
-        QLinearGradient highlight(window.topLeft(), window.bottomRight());
-        highlight.setColorAt(0, QColor(255, 255, 255, 46));
-        highlight.setColorAt(0.45, QColor(255, 255, 255, 8));
-        highlight.setColorAt(1, QColor(0, 0, 0, 40));
-        p.fillRect(window.adjusted(1, 1, -1, -1), highlight);
-        p.restore();
-    } else {
-        // Opaque modes are solid and match the tinted glassd-opaque window colour, not a
-        // translucent grey placeholder (which also let the wallpaper bleed through).
-        p.fillPath(windowPath, m_opaqueWindow);
-    }
-
-    if (m_outlineOn) {
-        QColor primary = m_outlineActive;
-        QColor second = m_outlineInactive;
-        QColor outer = m_outlineActive;
-        if (m_options.hasPanelOutlineColors) {
-            primary = m_options.outlineColor;
-            second = m_options.secondOutlineColor;
-            outer = m_options.outerOutlineColor;
-        } else {
-            second.setAlpha(std::max(second.alpha(), 210));
+        if (m_outlineOn) {
+            QColor primary = m_outlineActive;
+            QColor second = m_outlineInactive;
+            QColor outer = m_outlineActive;
+            if (m_options.hasPanelOutlineColors) {
+                primary = m_options.outlineColor;
+                second = m_options.secondOutlineColor;
+                outer = m_options.outerOutlineColor;
+            } else {
+                second.setAlpha(std::max(second.alpha(), 210));
+            }
+            primary.setAlpha(std::min(255, m_options.hasPanelOutlineColors ? primary.alpha() : 255));
+            const double primaryT = std::clamp(m_options.outlineThickness, 0.0, 12.0);
+            const double secondT = std::clamp(m_options.secondOutlineThickness, 0.0, 12.0);
+            const double outerT = std::clamp(m_options.outerOutlineThickness, 0.0, 12.0);
+            double inset = 0.0;
+            auto drawOutline = [&](double thickness, const QColor &color) {
+                if (thickness <= 0.0 || color.alpha() == 0) {
+                    return;
+                }
+                const double t = std::min(thickness, std::min(window.width(), window.height()) / 3.0);
+                const double in = inset + t / 2.0;
+                if (in * 2.0 >= std::min(window.width(), window.height())) {
+                    return;
+                }
+                p.setBrush(Qt::NoBrush);
+                p.setPen(QPen(color, t));
+                p.drawRoundedRect(window.adjusted(in, in, -in, -in), std::max(0.0, radius - in), std::max(0.0, radius - in));
+                inset += t;
+            };
+            drawOutline(primaryT, primary);
+            drawOutline(secondT, second);
+            drawOutline(outerT, outer);
         }
-        primary.setAlpha(std::min(255, m_options.hasPanelOutlineColors ? primary.alpha() : 255));
-        const double primaryT = std::clamp(m_options.outlineThickness, 0.0, 12.0);
-        const double secondT = std::clamp(m_options.secondOutlineThickness, 0.0, 12.0);
-        const double outerT = std::clamp(m_options.outerOutlineThickness, 0.0, 12.0);
-        double inset = 0.0;
-        auto drawOutline = [&](double thickness, const QColor &color) {
-            if (thickness <= 0.0 || color.alpha() == 0) {
-                return;
-            }
-            const double t = std::min(thickness, std::min(window.width(), window.height()) / 3.0);
-            const double in = inset + t / 2.0;
-            if (in * 2.0 >= std::min(window.width(), window.height())) {
-                return;
-            }
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(color, t));
-            p.drawRoundedRect(window.adjusted(in, in, -in, -in), std::max(0.0, radius - in), std::max(0.0, radius - in));
-            inset += t;
-        };
-        drawOutline(primaryT, primary);
-        drawOutline(secondT, second);
-        drawOutline(outerT, outer);
+
+        // Small title bar lines inside the window, kept readable on both dark and light surfaces.
+        const bool darkSurface = m_glassOn || m_opaqueWindow.lightness() < 140;
+        const QColor strongLine = darkSurface ? QColor(255, 255, 255, m_glassOn ? 120 : 90) : QColor(28, 30, 34, 150);
+        const QColor softLine = darkSurface ? QColor(255, 255, 255, 55) : QColor(28, 30, 34, 95);
+        p.setPen(QPen(strongLine, 2.0, Qt::SolidLine, Qt::RoundCap));
+        const qreal x1 = window.left() + 12;
+        p.drawLine(QPointF(x1, window.top() + 13), QPointF(window.right() - 18, window.top() + 13));
+        p.setPen(QPen(softLine, 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(x1, window.top() + 26), QPointF(window.right() - 34, window.top() + 26));
+        p.drawLine(QPointF(x1, window.top() + 36), QPointF(window.right() - 46, window.top() + 36));
+        p.end();
+    }
+    m_cachePixmap = QPixmap::fromImage(canvas);
+    m_cachePixmap.setDevicePixelRatio(dpr);
+}
+
+void ThemeModePreview::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    ensureCache();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    if (!m_cachePixmap.isNull()) {
+        p.drawPixmap(0, 0, m_cachePixmap);
     }
 
-    // Small title bar lines inside the window, kept readable on both dark and light surfaces.
-    const bool darkSurface = m_glassOn || m_opaqueWindow.lightness() < 140;
-    const QColor strongLine = darkSurface ? QColor(255, 255, 255, m_glassOn ? 120 : 90) : QColor(28, 30, 34, 150);
-    const QColor softLine = darkSurface ? QColor(255, 255, 255, 55) : QColor(28, 30, 34, 95);
-    p.setPen(QPen(strongLine, 2.0, Qt::SolidLine, Qt::RoundCap));
-    const qreal x1 = window.left() + 12;
-    p.drawLine(QPointF(x1, window.top() + 13), QPointF(window.right() - 18, window.top() + 13));
-    p.setPen(QPen(softLine, 2.0, Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(QPointF(x1, window.top() + 26), QPointF(window.right() - 34, window.top() + 26));
-    p.drawLine(QPointF(x1, window.top() + 36), QPointF(window.right() - 46, window.top() + 36));
-
-    p.setClipping(false);
+    const QRectF card(0.5, 0.5, width() - 1.0, height() - 1.0);
     if (m_selected) {
         const QRectF selection = card.adjusted(2.0, 2.0, -2.0, -2.0);
         p.setBrush(Qt::NoBrush);
@@ -1509,7 +1666,6 @@ ThemePanel::ThemePanel(QObject *parent)
         storeCurrentFields();
         markDirty();
         updatePreview();
-        updateModePreviews();
         refreshShadowResetButtons();
     };
     for (QLineEdit *e : m_fields) {
@@ -1651,7 +1807,6 @@ ThemePanel::ThemePanel(QObject *parent)
             m_fields[Wallpaper]->setText(path);
             storeCurrentFields();
             markDirty();
-            updateModePreviews();
             updatePreview();
         }
     };
@@ -1946,7 +2101,6 @@ void ThemePanel::refreshFields()
     m_loadingFields = false;
     updateFieldEnabled();
     updatePreview();
-    updateModePreviews();
     refreshShadowResetButtons();
 }
 
@@ -2084,6 +2238,7 @@ void ThemePanel::rebuildAppearanceModeButtons()
     }
     m_modeButtonGroup = new QButtonGroup(this);
     m_modeButtonGroup->setExclusive(true);
+    m_lastAppearanceButtonStyleSignature.clear();
     for (const QString &mode : std::as_const(m_modes)) {
         auto *button = new QPushButton(modeLabel(mode), m_appearanceModeButtons);
         button->setCheckable(true);
@@ -2111,6 +2266,22 @@ void ThemePanel::rebuildAppearanceModeButtons()
 
 void ThemePanel::updateAppearanceModeButtonStyles()
 {
+    QString signature;
+    for (const QString &mode : std::as_const(m_modes)) {
+        if (!m_modeButtons.contains(mode)) {
+            continue;
+        }
+        signature += mode;
+        signature += QChar(0x1f);
+        signature += value(mode, Tint);
+        signature += QChar(0x1f);
+        signature += value(mode, OutlineActive);
+        signature += QChar(0x1e);
+    }
+    if (signature == m_lastAppearanceButtonStyleSignature && !m_modeButtons.isEmpty()) {
+        return;
+    }
+    m_lastAppearanceButtonStyleSignature = signature;
     for (auto it = m_modeButtons.constBegin(); it != m_modeButtons.constEnd(); ++it) {
         const QString &mode = it.key();
         QPushButton *button = it.value();
@@ -2188,14 +2359,96 @@ void ThemePanel::rebuildModePreviews()
             preview->setEditMode(m_editMode);
         }
     }
+    m_lastModePreviewSignature.clear();
     updateModePreviews();
 }
 
 void ThemePanel::updateModePreviews()
 {
     const QString currentMode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
-    const auto optionsForMode = [this, &currentMode](const QString &mode) {
-        const ThemeStorage::PreviewValues values = ThemeStorage::previewValues(mode);
+    QStringList previewModes = m_modePreviews.keys();
+    if (!currentMode.isEmpty() && !previewModes.contains(currentMode)) {
+        previewModes.append(currentMode);
+    }
+    previewModes.sort();
+    const QHash<QString, ThemeStorage::PreviewValues> storageValues = ThemeStorage::previewValuesForModes(previewModes);
+
+    const auto appendValue = [](QString &signature, const QString &value) {
+        signature += value;
+        signature += QChar(0x1f);
+    };
+    const auto appendColor = [&appendValue](QString &signature, const QColor &color) {
+        appendValue(signature, color.isValid() ? color.name(QColor::HexArgb) : QStringLiteral("invalid"));
+    };
+    QString signature;
+    appendValue(signature, currentMode);
+    appendValue(signature, m_widget ? QString::number(m_widget->palette().cacheKey()) : QString());
+    const bool glassDirty = m_advancedGlass && m_advancedGlass->isDirty();
+    const bool roundedDirty = m_advancedRounded && m_advancedRounded->isDirty();
+    appendValue(signature, glassDirty ? QStringLiteral("G1") : QStringLiteral("G0"));
+    if (glassDirty) {
+        appendValue(signature, QString::number(m_advancedGlass->previewBlurStrength()));
+        appendValue(signature, QString::number(m_advancedGlass->previewNoiseStrength()));
+        appendValue(signature, previewDoubleText(m_advancedGlass->previewBrightness()));
+        appendValue(signature, previewDoubleText(m_advancedGlass->previewContrast()));
+        appendValue(signature, previewDoubleText(m_advancedGlass->previewSaturation()));
+    }
+    appendValue(signature, roundedDirty ? QStringLiteral("R1") : QStringLiteral("R0"));
+    if (roundedDirty) {
+        appendValue(signature, previewDoubleText(m_advancedRounded->previewCornerRadius()));
+        appendValue(signature, previewDoubleText(m_advancedRounded->previewOutlineThickness()));
+        appendValue(signature, previewDoubleText(m_advancedRounded->previewSecondOutlineThickness()));
+        appendValue(signature, previewDoubleText(m_advancedRounded->previewOuterOutlineThickness()));
+        appendColor(signature, m_advancedRounded->previewOutlineColor());
+        appendColor(signature, m_advancedRounded->previewSecondOutlineColor());
+        appendColor(signature, m_advancedRounded->previewOuterOutlineColor());
+    }
+    for (const QString &mode : std::as_const(previewModes)) {
+        appendValue(signature, mode);
+        const auto vit = storageValues.constFind(mode);
+        if (vit != storageValues.constEnd()) {
+            const ThemeStorage::PreviewValues &v = vit.value();
+            appendValue(signature, QString::number(v.blurStrength));
+            appendValue(signature, QString::number(v.noiseStrength));
+            appendValue(signature, previewDoubleText(v.brightness));
+            appendValue(signature, previewDoubleText(v.contrast));
+            appendValue(signature, previewDoubleText(v.saturation));
+            appendValue(signature, previewDoubleText(v.cornerRadius));
+            appendValue(signature, previewDoubleText(v.outlineThickness));
+            appendValue(signature, previewDoubleText(v.secondOutlineThickness));
+            appendValue(signature, previewDoubleText(v.outerOutlineThickness));
+            appendColor(signature, v.outlineColor);
+            appendColor(signature, v.secondOutlineColor);
+            appendColor(signature, v.outerOutlineColor);
+            appendValue(signature, v.outlineUsePalette ? QStringLiteral("1") : QStringLiteral("0"));
+            appendValue(signature, v.secondUsePalette ? QStringLiteral("1") : QStringLiteral("0"));
+            appendValue(signature, v.outerUsePalette ? QStringLiteral("1") : QStringLiteral("0"));
+            appendValue(signature, QString::number(v.outlinePalette));
+            appendValue(signature, QString::number(v.secondPalette));
+            appendValue(signature, QString::number(v.outerPalette));
+            appendValue(signature, QString::number(v.outlineAlpha));
+            appendValue(signature, QString::number(v.secondAlpha));
+            appendValue(signature, QString::number(v.outerAlpha));
+        }
+        appendValue(signature, value(mode, Tint));
+        appendValue(signature, value(mode, OutlineActive));
+        appendValue(signature, value(mode, OutlineInactive));
+        appendValue(signature, value(mode, ShadowActive));
+        appendValue(signature, value(mode, Wallpaper));
+        appendValue(signature, extraValue(mode, QStringLiteral("GLASS_ENABLED")));
+        appendValue(signature, extraValue(mode, QStringLiteral("OUTLINE_ENABLED")));
+        appendValue(signature, extraValue(mode, QStringLiteral("SHADOW_ENABLED")));
+        appendValue(signature, extraValue(mode, QStringLiteral("LIGHT_THEME")));
+    }
+    if (signature == m_lastModePreviewSignature) {
+        return;
+    }
+
+    const auto optionsForMode = [this, &currentMode, &storageValues](const QString &mode) {
+        const auto vit = storageValues.constFind(mode);
+        const ThemeStorage::PreviewValues values = vit != storageValues.constEnd()
+            ? vit.value()
+            : ThemeStorage::previewValues(mode);
         ThemePreviewOptions options;
         options.blurStrength = values.blurStrength;
         options.noiseStrength = values.noiseStrength;
@@ -2263,6 +2516,8 @@ void ThemePanel::updateModePreviews()
         const bool lightTheme = parseBoolValue(extraValue(mode, QStringLiteral("LIGHT_THEME")), false);
         return opaqueWindowColor(activeTheme, lightTheme);
     };
+    ThemePreviewOptions currentOptions;
+    bool haveCurrentOptions = false;
     for (auto it = m_modePreviews.constBegin(); it != m_modePreviews.constEnd(); ++it) {
         const QString &mode = it.key();
         ThemeModePreview *preview = it.value();
@@ -2277,10 +2532,16 @@ void ThemePanel::updateModePreviews()
         const bool glassOn = parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true);
         const bool outlineOn = parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true);
+        ThemePreviewOptions options = optionsForMode(mode);
+        if (mode == currentMode) {
+            currentOptions = options;
+            haveCurrentOptions = true;
+        }
         preview->setMode(modeLabel(mode), value(mode, Wallpaper), tintCol, opaqueWindow, glassOn,
-                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, optionsForMode(mode));
+                         outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn, options);
         preview->setSelected(mode == currentMode);
     }
+    bool contextChanged = false;
     if (!currentMode.isEmpty()) {
         const QColor tintCol = parseTint(value(currentMode, Tint));
         const QColor opaqueWindow = opaqueWindowForMode(currentMode);
@@ -2290,26 +2551,37 @@ void ThemePanel::updateModePreviews()
         const bool glassOn = parseBoolValue(extraValue(currentMode, QStringLiteral("GLASS_ENABLED")), true);
         const bool outlineOn = parseBoolValue(extraValue(currentMode, QStringLiteral("OUTLINE_ENABLED")), true);
         const bool shadowOn = parseBoolValue(extraValue(currentMode, QStringLiteral("SHADOW_ENABLED")), true);
-        m_currentPreviewContext.name = modeLabel(currentMode);
-        m_currentPreviewContext.wallpaper = value(currentMode, Wallpaper);
-        m_currentPreviewContext.tint = tintCol;
-        m_currentPreviewContext.opaqueWindow = opaqueWindow;
-        m_currentPreviewContext.outlineActive = outlineActive;
-        m_currentPreviewContext.outlineInactive = outlineInactive;
-        m_currentPreviewContext.shadow = shadowCol;
-        m_currentPreviewContext.glassOn = glassOn;
-        m_currentPreviewContext.outlineOn = outlineOn;
-        m_currentPreviewContext.shadowOn = shadowOn;
-        m_currentPreviewContext.options = optionsForMode(currentMode);
+        ThemePreviewContext context;
+        context.name = modeLabel(currentMode);
+        context.wallpaper = value(currentMode, Wallpaper);
+        context.tint = tintCol;
+        context.opaqueWindow = opaqueWindow;
+        context.outlineActive = outlineActive;
+        context.outlineInactive = outlineInactive;
+        context.shadow = shadowCol;
+        context.glassOn = glassOn;
+        context.outlineOn = outlineOn;
+        context.shadowOn = shadowOn;
+        context.options = haveCurrentOptions ? currentOptions : optionsForMode(currentMode);
+        contextChanged = !m_previewContextValid || !samePreviewContext(m_currentPreviewContext, context);
+        if (contextChanged) {
+            m_currentPreviewContext = context;
+            m_previewContextValid = true;
+        }
         if (m_appearanceModePreview) {
-            m_appearanceModePreview->setMode(modeLabel(currentMode), value(currentMode, Wallpaper), tintCol, opaqueWindow, glassOn,
-                                             outlineActive, outlineInactive, outlineOn, shadowCol, shadowOn,
-                                             m_currentPreviewContext.options);
+            if (contextChanged) {
+                m_appearanceModePreview->setMode(context.name, context.wallpaper, context.tint, context.opaqueWindow,
+                                                 context.glassOn, context.outlineActive, context.outlineInactive,
+                                                 context.outlineOn, context.shadow, context.shadowOn, context.options);
+            }
             m_appearanceModePreview->setSelected(true);
         }
     }
     updateAppearanceModeButtonStyles();
-    Q_EMIT previewUpdated();
+    m_lastModePreviewSignature = signature;
+    if (contextChanged) {
+        Q_EMIT previewUpdated();
+    }
 }
 
 void ThemePanel::markDirty()
@@ -2334,7 +2606,6 @@ void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
     markDirty();
     updateFieldEnabled();
     updatePreview();
-    updateModePreviews();
 }
 
 void ThemePanel::load()
@@ -2431,8 +2702,6 @@ void ThemePanel::load()
     m_loadingFields = false;
 
     refreshFields();
-    updatePreview();
-    updateModePreviews();
     watchActiveModeFile();
 }
 
@@ -2666,7 +2935,6 @@ void ThemePanel::applyGeneratedColors(const QColor &accent)
     storeCurrentFields();
     markDirty();
     updatePreview();
-    updateModePreviews();
 }
 
 void ThemePanel::generateFromWallpaper()
@@ -2823,7 +3091,6 @@ void ThemePanel::pickColorFor(QLineEdit *target, bool tint)
     storeCurrentFields();
     markDirty();
     updatePreview();
-    updateModePreviews();
 }
 
 void ThemePanel::addCustomMode()

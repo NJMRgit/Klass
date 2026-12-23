@@ -92,25 +92,13 @@ void ensureGroupDefaults(const QString &group)
 }
 
 template<typename Config>
-void loadEffectiveSkeleton(Config &skeleton, const QString &group, const QString &mode, bool advanced)
+void loadEffectiveFromDefaults(Config &skeleton, const Config &defaultsSkeleton, const QJsonObject &overrides)
 {
-    auto defaultsCfg = defaultsConfig();
-    if (defaultsCfg) {
-        defaultsCfg->reparseConfiguration();
-    }
-    // The target skeleton is bound to a scratch config: assigning values must not touch
-    // klass-theme-defaults in memory.
-    Config defaultsSkeleton(defaultsCfg);
-    defaultsSkeleton.load();
     for (KConfigSkeletonItem *item : skeleton.items()) {
         if (KConfigSkeletonItem *def = defaultsSkeleton.findItem(item->name())) {
             item->setProperty(def->property());
         }
     }
-    if (!advanced || mode.isEmpty()) {
-        return;
-    }
-    const QJsonObject overrides = modeGroupOverrides(mode, group);
     for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
         KConfigSkeletonItem *item = skeleton.findItem(it.key());
         if (!item) {
@@ -203,6 +191,19 @@ QColor colorFromJson(const QJsonValue &value)
         }
     }
     return QColor(text);
+}
+
+QString previewFilesStamp()
+{
+    const QFileInfo defaultsInfo(configHome() + QStringLiteral("/klass-theme-defaults"));
+    const QFileInfo overridesInfo(overridesPath());
+    const bool defaultsExist = defaultsInfo.exists();
+    const bool overridesExist = overridesInfo.exists();
+    return QStringLiteral("%1:%2:%3:%4")
+        .arg(defaultsExist ? defaultsInfo.lastModified().toMSecsSinceEpoch() : 0)
+        .arg(defaultsExist ? defaultsInfo.size() : 0)
+        .arg(overridesExist ? overridesInfo.lastModified().toMSecsSinceEpoch() : 0)
+        .arg(overridesExist ? overridesInfo.size() : 0);
 }
 
 } // namespace
@@ -468,75 +469,114 @@ void applyEffectiveEffects(const QString &mode)
 
 PreviewValues previewValues(const QString &mode)
 {
-    const QString defaultsPath = configHome() + QStringLiteral("/klass-theme-defaults");
-    const QString overridesFilePath = overridesPath();
-    const auto stampNow = [&]() {
-        const QFileInfo defaultsInfo(defaultsPath);
-        const QFileInfo overridesInfo(overridesFilePath);
-        return QStringLiteral("%1:%2:%3:%4")
-            .arg(defaultsInfo.exists() ? defaultsInfo.lastModified().toMSecsSinceEpoch() : 0)
-            .arg(defaultsInfo.exists() ? defaultsInfo.size() : 0)
-            .arg(overridesInfo.exists() ? overridesInfo.lastModified().toMSecsSinceEpoch() : 0)
-            .arg(overridesInfo.exists() ? overridesInfo.size() : 0);
-    };
+    return previewValuesForModes(QStringList{mode}).value(mode);
+}
+
+QHash<QString, PreviewValues> previewValuesForModes(const QStringList &modes)
+{
+    QHash<QString, PreviewValues> result;
+    QStringList requested;
+    requested.reserve(modes.size());
+    for (const QString &mode : modes) {
+        if (!requested.contains(mode)) {
+            requested.append(mode);
+        }
+    }
+    if (requested.isEmpty()) {
+        return result;
+    }
+
     static QString cacheStamp;
     static QHash<QString, PreviewValues> cache;
-    QString stamp = stampNow();
+    QString stamp = previewFilesStamp();
     if (stamp != cacheStamp) {
         cacheStamp = stamp;
         cache.clear();
     }
-    auto cached = cache.constFind(mode);
-    if (cached != cache.constEnd()) {
-        return cached.value();
+
+    QStringList missing;
+    for (const QString &mode : requested) {
+        const auto cached = cache.constFind(mode);
+        if (cached != cache.constEnd()) {
+            result.insert(mode, cached.value());
+        } else {
+            missing.append(mode);
+        }
     }
+    if (missing.isEmpty()) {
+        return result;
+    }
+
     ensureDefaults();
-    const QString afterEnsure = stampNow();
+    const QString afterEnsure = previewFilesStamp();
     if (afterEnsure != cacheStamp) {
         cacheStamp = afterEnsure;
         cache.clear();
+        result.clear();
+        missing = requested;
     }
-    const bool advanced = modeAdvanced(mode);
-    PreviewValues values;
-    {
-        KlassSettings::GlassConfig glass(scratchConfig());
-        loadEffectiveSkeleton(glass, QLatin1String(kGlassGroup), mode, advanced);
-        const auto read = [&glass](const char *key) {
-            KConfigSkeletonItem *item = glass.findItem(QLatin1String(key));
-            return item ? item->property() : QVariant();
-        };
-        values.blurStrength = read("BlurStrength").toInt();
-        values.noiseStrength = read("NoiseStrength").toInt();
-        values.brightness = read("Brightness").toDouble();
-        values.contrast = read("Contrast").toDouble();
-        values.saturation = read("Saturation").toDouble();
+
+    const QJsonObject overridesRoot = loadOverrides();
+    auto defaultsCfg = defaultsConfig();
+    if (defaultsCfg) {
+        defaultsCfg->reparseConfiguration();
     }
-    {
-        KlassSettings::RoundedConfig rounded(scratchConfig());
-        loadEffectiveSkeleton(rounded, QLatin1String(kRoundedGroup), mode, advanced);
-        const auto read = [&rounded](const char *key) {
-            KConfigSkeletonItem *item = rounded.findItem(QLatin1String(key));
-            return item ? item->property() : QVariant();
-        };
-        values.cornerRadius = read("Size").toDouble();
-        values.outlineThickness = read("OutlineThickness").toDouble();
-        values.secondOutlineThickness = read("SecondOutlineThickness").toDouble();
-        values.outerOutlineThickness = read("OuterOutlineThickness").toDouble();
-        values.outlineColor = read("OutlineColor").value<QColor>();
-        values.secondOutlineColor = read("SecondOutlineColor").value<QColor>();
-        values.outerOutlineColor = read("OuterOutlineColor").value<QColor>();
-        values.outlineUsePalette = read("ActiveOutlineUsePalette").toBool();
-        values.secondUsePalette = read("ActiveSecondOutlineUsePalette").toBool();
-        values.outerUsePalette = read("ActiveOuterOutlineUsePalette").toBool();
-        values.outlinePalette = read("ActiveOutlinePalette").toInt();
-        values.secondPalette = read("ActiveSecondOutlinePalette").toInt();
-        values.outerPalette = read("ActiveOuterOutlinePalette").toInt();
-        values.outlineAlpha = read("ActiveOutlineAlpha").toInt();
-        values.secondAlpha = read("ActiveSecondOutlineAlpha").toInt();
-        values.outerAlpha = read("ActiveOuterOutlineAlpha").toInt();
+    KlassSettings::GlassConfig glassDefaults(defaultsCfg);
+    glassDefaults.load();
+    KlassSettings::RoundedConfig roundedDefaults(defaultsCfg);
+    roundedDefaults.load();
+    // Scratch configs keep the effective skeletons from touching klass-theme-defaults in memory.
+    auto glassConfig = scratchConfig();
+    auto roundedConfig = scratchConfig();
+
+    for (const QString &mode : missing) {
+        const QJsonObject entry = modeEntry(overridesRoot, mode);
+        const bool advanced = !mode.isEmpty() && entry.value(QStringLiteral("advanced")).toBool(false);
+        const QJsonObject glassOverrides = advanced ? entry.value(QLatin1String(kGlassGroup)).toObject() : QJsonObject();
+        const QJsonObject roundedOverrides = advanced ? entry.value(QLatin1String(kRoundedGroup)).toObject() : QJsonObject();
+
+        PreviewValues values;
+        {
+            KlassSettings::GlassConfig glass(glassConfig);
+            loadEffectiveFromDefaults(glass, glassDefaults, glassOverrides);
+            const auto read = [&glass](const char *key) {
+                KConfigSkeletonItem *item = glass.findItem(QLatin1String(key));
+                return item ? item->property() : QVariant();
+            };
+            values.blurStrength = read("BlurStrength").toInt();
+            values.noiseStrength = read("NoiseStrength").toInt();
+            values.brightness = read("Brightness").toDouble();
+            values.contrast = read("Contrast").toDouble();
+            values.saturation = read("Saturation").toDouble();
+        }
+        {
+            KlassSettings::RoundedConfig rounded(roundedConfig);
+            loadEffectiveFromDefaults(rounded, roundedDefaults, roundedOverrides);
+            const auto read = [&rounded](const char *key) {
+                KConfigSkeletonItem *item = rounded.findItem(QLatin1String(key));
+                return item ? item->property() : QVariant();
+            };
+            values.cornerRadius = read("Size").toDouble();
+            values.outlineThickness = read("OutlineThickness").toDouble();
+            values.secondOutlineThickness = read("SecondOutlineThickness").toDouble();
+            values.outerOutlineThickness = read("OuterOutlineThickness").toDouble();
+            values.outlineColor = read("OutlineColor").value<QColor>();
+            values.secondOutlineColor = read("SecondOutlineColor").value<QColor>();
+            values.outerOutlineColor = read("OuterOutlineColor").value<QColor>();
+            values.outlineUsePalette = read("ActiveOutlineUsePalette").toBool();
+            values.secondUsePalette = read("ActiveSecondOutlineUsePalette").toBool();
+            values.outerUsePalette = read("ActiveOuterOutlineUsePalette").toBool();
+            values.outlinePalette = read("ActiveOutlinePalette").toInt();
+            values.secondPalette = read("ActiveSecondOutlinePalette").toInt();
+            values.outerPalette = read("ActiveOuterOutlinePalette").toInt();
+            values.outlineAlpha = read("ActiveOutlineAlpha").toInt();
+            values.secondAlpha = read("ActiveSecondOutlineAlpha").toInt();
+            values.outerAlpha = read("ActiveOuterOutlineAlpha").toInt();
+        }
+        cache.insert(mode, values);
+        result.insert(mode, values);
     }
-    cache.insert(mode, values);
-    return values;
+    return result;
 }
 
 } // namespace ThemeStorage

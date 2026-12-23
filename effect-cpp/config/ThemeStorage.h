@@ -13,6 +13,7 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -70,5 +71,6 @@ bool variantsEqual(const QVariant &a, const QVariant &b);
 void applyEffectiveEffects(const QString &mode, bool advanced);
 void applyEffectiveEffects(const QString &mode);
 PreviewValues previewValues(const QString &mode);
+QHash<QString, PreviewValues> previewValuesForModes(const QStringList &modes);
 
 } // namespace ThemeStorage
