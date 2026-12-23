@@ -1800,49 +1800,73 @@ private:
     }
 
     // The list settings' text boxes get visual editors (the kcfg_ text box stays the setting; an editor only rewrites its
-    // text). Every text setting has one except the niri config paste.
-    void buildListEditors()
+    // text). Every text setting has one except the niri config paste. They sit on tabs that are not visible when the
+    // page opens, so build them a few at a time after the first frame instead of blocking the window or preview repaint.
+    void beginListEditors()
     {
-        if (m_listEditorsBuilt || !m_form) {
+        if (m_listEditorsBuilt || !m_form || !m_listEditorTasks.isEmpty()) {
+            return;
+        }
+        QWidget *form = m_form;
+        m_listEditorTasks = {
+            [this, form] { swapInEditor(form, "gestureBinds", [](QPlainTextEdit *text) { return new KlassGestureEditor::Editor(text); }); },
+            [this, form] { swapInEditor(form, "windowRules", [](QPlainTextEdit *text) { return KlassWindowRules::create(text); }); },
+            [this, form] { swapInEditor(form, "desktopLayouts", [](QPlainTextEdit *text) { return KlassOverrides::create(text, false); }); },
+            [this, form] { swapInEditor(form, "outputOverrides", [](QPlainTextEdit *text) { return KlassOverrides::create(text, true); }); },
+            [this, form] { swapInEditor(form, "pointerBinds", [](QPlainTextEdit *text) { return new KlassPointerEditor::Editor(text); }); },
+            [this, form] {
+                swapInEditor(form, "floatClasses", [](QPlainTextEdit *text) {
+                    return new KlassRuleEditors::ClassListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Windows of these classes are never tiled."));
+                });
+            },
+            [this, form] {
+                swapInEditor(form, "tileClasses", [](QPlainTextEdit *text) {
+                    return new KlassRuleEditors::ClassListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Windows of these classes are always tiled."));
+                });
+            },
+            [this, form] { swapInEditor(form, "columnWidthRules", [](QPlainTextEdit *text) { return new KlassRuleEditors::ColumnWidthEditor(text); }); },
+            [this, form] {
+                swapInLineEditor(form, "namedDesktops", [](QLineEdit *text) {
+                    return new KlassRuleEditors::NameListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Desktops that always exist, at the top, in this order."), true);
+                });
+            },
+            [this, form] {
+                swapInLineEditor(form, "desktopBindNames", [](QLineEdit *text) {
+                    return new KlassRuleEditors::NameListEditor(text, QCoreApplication::translate("KlassRuleEditors", "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."), true);
+                });
+            },
+            [this, form] { swapInLineEditor(form, "animWindowOpen", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-expo 150")); }); },
+            [this, form] { swapInLineEditor(form, "animWindowClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); }); },
+            [this, form] { swapInLineEditor(form, "animWindowMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animWindowResize", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animOverlayOpen", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-expo 150")); }); },
+            [this, form] { swapInLineEditor(form, "animOverlayClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); }); },
+            [this, form] { swapInLineEditor(form, "animOverlayMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animOverlayResize", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animHorizontalViewMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animWorkspaceSwitch", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 1000 0.0001")); }); },
+            [this, form] { swapInLineEditor(form, "animOverviewOpenClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); }); },
+        };
+        processListEditors();
+    }
+
+    void processListEditors()
+    {
+        if (m_listEditorsBuilt) {
+            return;
+        }
+        QElapsedTimer clock;
+        clock.start();
+        while (!m_listEditorTasks.isEmpty() && clock.elapsed() < 6) {
+            auto task = m_listEditorTasks.takeFirst();
+            task();
+        }
+        if (!m_listEditorTasks.isEmpty()) {
+            QTimer::singleShot(0, this, &KlassConfig::processListEditors);
             return;
         }
         m_listEditorsBuilt = true;
-        addListEditors(m_form);
         fitWindow();
-    }
-
-    void addListEditors(QWidget *form)
-    {
-        swapInEditor(form, "gestureBinds", [](QPlainTextEdit *text) { return new KlassGestureEditor::Editor(text); });
-        swapInEditor(form, "windowRules", [](QPlainTextEdit *text) { return KlassWindowRules::create(text); });
-        swapInEditor(form, "desktopLayouts", [](QPlainTextEdit *text) { return KlassOverrides::create(text, false); });
-        swapInEditor(form, "outputOverrides", [](QPlainTextEdit *text) { return KlassOverrides::create(text, true); });
-        swapInEditor(form, "pointerBinds", [](QPlainTextEdit *text) { return new KlassPointerEditor::Editor(text); });
-        swapInEditor(form, "floatClasses", [](QPlainTextEdit *text) {
-            return new KlassRuleEditors::ClassListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Windows of these classes are never tiled."));
-        });
-        swapInEditor(form, "tileClasses", [](QPlainTextEdit *text) {
-            return new KlassRuleEditors::ClassListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Windows of these classes are always tiled."));
-        });
-        swapInEditor(form, "columnWidthRules", [](QPlainTextEdit *text) { return new KlassRuleEditors::ColumnWidthEditor(text); });
-        swapInLineEditor(form, "namedDesktops", [](QLineEdit *text) {
-            return new KlassRuleEditors::NameListEditor(text, QCoreApplication::translate("KlassRuleEditors", "Desktops that always exist, at the top, in this order."), true);
-        });
-        swapInLineEditor(form, "desktopBindNames", [](QLineEdit *text) {
-            return new KlassRuleEditors::NameListEditor(text, QCoreApplication::translate("KlassRuleEditors", "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."), true);
-        });
-        swapInLineEditor(form, "animWindowOpen", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-expo 150")); });
-        swapInLineEditor(form, "animWindowClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); });
-        swapInLineEditor(form, "animWindowMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        swapInLineEditor(form, "animWindowResize", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        swapInLineEditor(form, "animOverlayOpen", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-expo 150")); });
-        swapInLineEditor(form, "animOverlayClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("ease-out-quad 150")); });
-        swapInLineEditor(form, "animOverlayMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        swapInLineEditor(form, "animOverlayResize", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        swapInLineEditor(form, "animHorizontalViewMovement", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        swapInLineEditor(form, "animWorkspaceSwitch", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 1000 0.0001")); });
-        swapInLineEditor(form, "animOverviewOpenClose", [](QLineEdit *text) { return new KlassAnimEditor::Editor(text, QStringLiteral("spring 1 800 0.0001")); });
-        // more editors: one swapInEditor line each
     }
 
     // puts `make(text)` where the text box of `name` was; the editor takes the text box in (hidden) and owns it
@@ -2512,10 +2536,10 @@ public:
             QTimer::singleShot(0, this, &KlassConfig::fitWindow);
         }
         if (e->type() == QEvent::Paint && o == widget() && !m_listEditorsBuilt && !m_listEditorsScheduled) {
-            // The text editors sit on the non-visible tabs; build them once the
-            // window has painted its first frame instead of delaying its opening.
+            // The text editors sit on the non-visible tabs; start building them
+            // once the first frame (and its preview images) has been painted.
             m_listEditorsScheduled = true;
-            QTimer::singleShot(0, this, &KlassConfig::buildListEditors);
+            QTimer::singleShot(60, this, &KlassConfig::beginListEditors);
         }
         // scrolling the page over a combo box or spin box that has no focus scrolls the page: the box gets the
         // focus by a click or Tab only (StrongFocus), and its wheel event goes to the parent
@@ -2728,6 +2752,7 @@ private:
     QUiLoader *m_uiLoader = nullptr;
     bool m_listEditorsBuilt = false;
     bool m_listEditorsScheduled = false;
+    QList<std::function<void()>> m_listEditorTasks;
     ThemePanel *m_themePanel = nullptr;
     QWidget *m_themeTab = nullptr;
     GlassSettingsPanel *m_glassPanel = nullptr;

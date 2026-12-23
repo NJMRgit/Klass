@@ -13,6 +13,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
+#include <QCryptographicHash>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -36,6 +37,7 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMutex>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -43,8 +45,10 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QRunnable>
 #include <QScrollArea>
 #include <QSet>
 #include <QSpinBox>
@@ -53,6 +57,7 @@
 #include <QStyle>
 #include <QTabWidget>
 #include <QTextStream>
+#include <QThreadPool>
 #include <QTimeEdit>
 #include <QTimer>
 #include <QToolButton>
@@ -319,20 +324,36 @@ QColor colorWithAlpha(const QColor &base, int alpha)
 constexpr int kModePreviewWidth = 280;
 constexpr int kModePreviewHeight = 145;
 
-// Decode a wallpaper once at the size a preview needs instead of loading the
-// full 4K image for every mode card. Keep a small cache so redraws and shared
-// wallpapers do not decode again.
-QPixmap scaledWallpaper(const QString &path, const QSize &target, bool cache = true)
+// Decode a wallpaper at the size a preview needs instead of loading the full 4K
+// image for every mode card. The decoded thumbnail is cached on disk so opening
+// the settings page again (or showing another preview of the same wallpaper)
+// does not decode it again.
+QString wallpaperCacheFile(const QString &path, const QSize &target)
+{
+    const QFileInfo info(path);
+    const QString key = QStringLiteral("%1|%2|%3|%4x%5")
+                            .arg(path)
+                            .arg(info.size())
+                            .arg(info.lastModified().toMSecsSinceEpoch())
+                            .arg(target.width())
+                            .arg(target.height());
+    const QString cacheRoot = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/klass/previews");
+    return cacheRoot + QLatin1Char('/')
+        + QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".png");
+}
+
+QImage loadWallpaperImage(const QString &path, const QSize &target)
 {
     if (path.isEmpty() || !QFile::exists(path)) {
-        return QPixmap();
+        return QImage();
     }
-    const QString key = path + QLatin1Char('@') + QString::number(target.width()) + QLatin1Char('x') + QString::number(target.height());
-    static QHash<QString, QPixmap> *cacheEntries = new QHash<QString, QPixmap>;
-    if (cache) {
-        const auto it = cacheEntries->constFind(key);
-        if (it != cacheEntries->constEnd()) {
-            return it.value();
+    const QString cacheFile = wallpaperCacheFile(path, target);
+    static QMutex cacheMutex;
+    {
+        QMutexLocker lock(&cacheMutex);
+        QImage cached(cacheFile);
+        if (!cached.isNull()) {
+            return cached;
         }
     }
     QImageReader reader(path);
@@ -341,15 +362,19 @@ QPixmap scaledWallpaper(const QString &path, const QSize &target, bool cache = t
     if (original.isValid() && target.isValid()) {
         reader.setScaledSize(original.scaled(target, Qt::KeepAspectRatioByExpanding));
     }
-    const QImage image = reader.read();
-    QPixmap pixmap = image.isNull() ? QPixmap() : QPixmap::fromImage(image);
-    if (cache) {
-        if (cacheEntries->size() >= 24) {
-            cacheEntries->clear();
-        }
-        cacheEntries->insert(key, pixmap);
+    QImage image = reader.read();
+    if (!image.isNull()) {
+        QMutexLocker lock(&cacheMutex);
+        QDir().mkpath(QFileInfo(cacheFile).absolutePath());
+        image.save(cacheFile, "PNG");
     }
-    return pixmap;
+    return image;
+}
+
+QPixmap scaledWallpaper(const QString &path, const QSize &target)
+{
+    const QImage image = loadWallpaperImage(path, target);
+    return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
 }
 
 QIcon makePencilIcon()
@@ -582,6 +607,35 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
         m_wallpaper = QPixmap();
         m_scaled = QPixmap();
         m_wallpaperPending = false;
+        const QSize previewSize(kModePreviewWidth, kModePreviewHeight);
+        if (!wallpaper.isEmpty() && QFile::exists(wallpaper)) {
+            const QString cacheFile = wallpaperCacheFile(wallpaper, previewSize);
+            if (QFileInfo::exists(cacheFile)) {
+                const QImage cached(cacheFile);
+                if (!cached.isNull()) {
+                    m_wallpaper = QPixmap::fromImage(cached);
+                }
+            }
+            if (m_wallpaper.isNull()) {
+                m_wallpaperPending = true;
+                QThreadPool::globalInstance()->start(QRunnable::create([this, wallpaper, previewSize] {
+                    const QImage image = loadWallpaperImage(wallpaper, previewSize);
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, wallpaper, image] {
+                            if (m_wallpaperPath != wallpaper) {
+                                return;
+                            }
+                            m_wallpaperPending = false;
+                            if (!image.isNull()) {
+                                m_wallpaper = QPixmap::fromImage(image);
+                            }
+                            update();
+                        },
+                        Qt::QueuedConnection);
+                }));
+            }
+        }
     }
     m_tint = tint;
     m_opaqueWindow = opaqueWindow;
@@ -627,21 +681,6 @@ void ThemeModePreview::paintEvent(QPaintEvent *event)
     QPainterPath clip;
     clip.addRoundedRect(card, 9, 9);
     p.setClipPath(clip);
-
-    if (m_wallpaper.isNull() && !m_wallpaperPending && !m_wallpaperPath.isEmpty() && QFile::exists(m_wallpaperPath)) {
-        m_wallpaperPending = true;
-        const QString path = m_wallpaperPath;
-        // Let the settings window paint and show first; fill in the card images
-        // right after, instead of delaying the whole window on wallpaper decoding.
-        QTimer::singleShot(25, this, [this, path] {
-            if (m_wallpaperPath != path) {
-                return;
-            }
-            m_wallpaperPending = false;
-            m_wallpaper = scaledWallpaper(path, QSize(kModePreviewWidth, kModePreviewHeight));
-            update();
-        });
-    }
 
     QImage wallpaperLayer(width(), height(), QImage::Format_ARGB32_Premultiplied);
     wallpaperLayer.fill(Qt::transparent);
