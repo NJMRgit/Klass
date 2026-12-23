@@ -303,3 +303,11 @@ html.friendsui-container .CKeTo7GUttw- {
 html.MillenniumWindow_FriendsList .inviteAnotherFriendButton {
     background-color: rgba(31, 33, 38, 0.2) !important;
 }
+
+
+/* Friends List column wrapper (current build) */
+html.MillenniumWindow_FriendsList body .BuOf-FVyBVY-,
+html.friendsui-container body .BuOf-FVyBVY- {
+    background: transparent !important;
+    background-color: transparent !important;
+}
