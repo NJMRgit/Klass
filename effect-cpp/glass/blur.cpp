@@ -294,6 +294,13 @@ BlurEffect::~BlurEffect()
 #ifdef GLASS_WIN_67
     waylandServer()->backgroundEffectManager()->removeBlurCapability();
 #endif
+
+    // Render targets and the noise texture must be destroyed while the compositor's
+    // GL context is current, including during effect unload or compositor stop.
+    if (effects && effects->makeOpenGLContextCurrent()) {
+        m_windows.clear();
+        m_noisePass.noiseTexture.reset();
+    }
 }
 
 void BlurEffect::initBlurStrengthValues()
@@ -387,6 +394,22 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
     m_upsampleOffset = m_settings.general.upsampleOffset;
     m_dockBlurRadius = m_settings.general.dockBlurRadius;
     m_dockUpsampleOffset = m_settings.general.dockUpsampleOffset;
+
+    // Parse configured colours once per reconfigure instead of once per window per frame.
+    const auto toVector = [](const QColor &color) {
+        return QVector3D(color.redF(), color.greenF(), color.blueF());
+    };
+    const QColor configuredTint(m_settings.general.tintColor);
+    m_tintColorVec = toVector(configuredTint);
+    m_tintGray = static_cast<float>(0.299 * configuredTint.redF() + 0.587 * configuredTint.greenF() + 0.114 * configuredTint.blueF());
+    m_tintAlpha = static_cast<float>(configuredTint.alphaF());
+    const QColor configuredGlow(m_settings.general.glowColor);
+    m_glowColorVec = toVector(configuredGlow);
+    m_glowStrength = static_cast<float>(configuredGlow.alphaF());
+    m_rimSpecularTopLeftColorVec = toVector(QColor(m_settings.general.rimSpecularTopLeftColor));
+    m_rimSpecularTopRightColorVec = toVector(QColor(m_settings.general.rimSpecularTopRightColor));
+    m_rimSpecularBottomLeftColorVec = toVector(QColor(m_settings.general.rimSpecularBottomLeftColor));
+    m_rimSpecularBottomRightColorVec = toVector(QColor(m_settings.general.rimSpecularBottomRightColor));
 
     m_dynamicCornerCache.clear();
     m_dynamicCornerCacheValid = false;
@@ -588,6 +611,7 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
         data.content = content;
         data.frame = frame;
         data.colorMatrix = colorTransformMatrix(saturation.value_or(1.0), contrast.value_or(1.0), 1.0);
+        const BlurRegion updatedRegion = blurRegion(w);
 #if PLASMA_VERSION < 0x060404 || defined(GLASS_X11)
         data.windowEffect = ItemEffect(w->windowItem());
 #else
@@ -595,20 +619,25 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         }
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
-        data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
+        data.blurItem->setEffectBoundingRect(updatedRegion.boundingRect());
 #endif
+        // Compose the new region before repainting so opaque-region or blur-request
+        // changes are reflected immediately instead of waiting for a resize or an
+        // effect reload to schedule a full repaint.
+        if (m_valid && updatedRegion != previousRegion) {
+            w->addRepaintFull();
+        }
     } else {
         if (auto it = m_windows.find(w); it != m_windows.end()) {
             effects->makeOpenGLContextCurrent();
             m_windows.erase(it);
         }
-    }
-
-    // Compose the new region before repainting so opaque-region or blur-request
-    // changes are reflected immediately instead of waiting for a resize or an
-    // effect reload to schedule a full repaint.
-    if (m_valid && blurRegion(w) != previousRegion) {
-        w->addRepaintFull();
+        // Compose the new region before repainting so opaque-region or blur-request
+        // changes are reflected immediately instead of waiting for a resize or an
+        // effect reload to schedule a full repaint.
+        if (m_valid && !previousRegion.isEmpty()) {
+            w->addRepaintFull();
+        }
     }
 }
 
@@ -1186,6 +1215,98 @@ DrawWindowResult BlurEffect::drawWindow(const RenderTarget &renderTarget, const 
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
+bool BlurEffect::ensureBlurRenderTargets(BlurRenderData &renderInfo, const QSize &backgroundSize, GLenum textureFormat)
+{
+    const size_t targetCount = m_maxIterationCount + 1;
+    if (renderInfo.framebuffers.size() == targetCount
+        && renderInfo.textures.size() == targetCount
+        && !renderInfo.textures.empty()
+        && renderInfo.textures[0]->size() == backgroundSize
+        && renderInfo.textures[0]->internalFormat() == textureFormat) {
+        return true;
+    }
+
+    // These shaders sample normalized texture coordinates with GL_CLAMP_TO_EDGE and derive
+    // their halfpixel offsets from the actual attachment dimensions. A target of a different
+    // size therefore cannot be substituted without changing sampling offsets and edge filtering.
+    // Keep targets whose exact size and format still match (including across mip slots), but
+    // always clear them when a rebuild is needed to preserve the original clear semantics.
+    std::vector<std::unique_ptr<GLTexture>> oldTextures = std::move(renderInfo.textures);
+    std::vector<std::unique_ptr<GLFramebuffer>> oldFramebuffers = std::move(renderInfo.framebuffers);
+    renderInfo.textures.clear();
+    renderInfo.framebuffers.clear();
+    if (oldTextures.size() != oldFramebuffers.size()) {
+        oldTextures.clear();
+        oldFramebuffers.clear();
+    }
+    std::vector<bool> reused(oldTextures.size(), false);
+    std::vector<std::unique_ptr<GLTexture>> newTextures;
+    std::vector<std::unique_ptr<GLFramebuffer>> newFramebuffers;
+    newTextures.reserve(targetCount);
+    newFramebuffers.reserve(targetCount);
+
+    for (size_t i = 0; i < targetCount; ++i) {
+        const QSize targetSize = (backgroundSize / (1 << i)).expandedTo(QSize(1, 1));
+        std::unique_ptr<GLTexture> texture;
+        std::unique_ptr<GLFramebuffer> framebuffer;
+
+        for (size_t j = 0; j < oldTextures.size(); ++j) {
+            if (reused[j] || !oldTextures[j] || !oldFramebuffers[j]) {
+                continue;
+            }
+            if (!oldFramebuffers[j]->valid()
+                || oldFramebuffers[j]->colorAttachment() != oldTextures[j].get()
+                || oldTextures[j]->size() != targetSize
+                || oldTextures[j]->internalFormat() != textureFormat) {
+                continue;
+            }
+            reused[j] = true;
+            texture = std::move(oldTextures[j]);
+            framebuffer = std::move(oldFramebuffers[j]);
+            break;
+        }
+
+        if (!texture) {
+            texture = GLTexture::allocate(textureFormat, targetSize);
+            if (!texture) {
+                qCWarning(KWIN_BLUR) << "Failed to allocate an offscreen texture";
+                return false;
+            }
+            texture->setFilter(GL_LINEAR);
+            texture->setWrapMode(GL_CLAMP_TO_EDGE);
+
+            framebuffer = std::make_unique<GLFramebuffer>(texture.get());
+            if (!framebuffer->valid()) {
+                qCWarning(KWIN_BLUR) << "Failed to create an offscreen framebuffer";
+                return false;
+            }
+        } else {
+            texture->setFilter(GL_LINEAR);
+            texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        }
+
+        newTextures.push_back(std::move(texture));
+        newFramebuffers.push_back(std::move(framebuffer));
+    }
+
+    glClearColor(0, 0, 0, 0);
+    for (const auto &framebuffer : newFramebuffers) {
+#ifdef GLASS_X11
+        GLFramebuffer::pushFramebuffer(framebuffer.get());
+        glClear(GL_COLOR_BUFFER_BIT);
+        GLFramebuffer::popFramebuffer();
+#else
+        EglContext::currentContext()->pushFramebuffer(framebuffer.get());
+        glClear(GL_COLOR_BUFFER_BIT);
+        EglContext::currentContext()->popFramebuffer();
+#endif
+    }
+
+    renderInfo.textures = std::move(newTextures);
+    renderInfo.framebuffers = std::move(newFramebuffers);
+    return true;
+}
+
 GLTexture *BlurEffect::ensureNoiseTexture(int noiseStrength)
 {
     if (noiseStrength == 0) {
@@ -1235,6 +1356,17 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
         return;
     }
 
+    Window *window = w->window();
+    if (!window) {
+        return;
+    }
+    const QString windowClass = window->resourceClass();
+    const bool isDock = w->isDock();
+    const bool isTooltip = w->isTooltip();
+    const bool isOsd = w->isNotification() || w->isOnScreenDisplay();
+    const bool isMenuWindow = w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow();
+    const bool isPlasmaShellWindow = windowClass.compare(QStringLiteral("org.kde.plasmashell"), Qt::CaseInsensitive) == 0;
+
     auto transformShape = [&](BlurRegion shape) {
         shape.translate(w->pos().toPoint());
         if (data.xScale() != 1 || data.yScale() != 1) {
@@ -1259,7 +1391,7 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
         return shape;
     };
 
-    BorderRadius cornerRadius = w->window()->borderRadius();
+    BorderRadius cornerRadius = window->borderRadius();
     if (!blurInfo.originalCornerRadius.has_value()) {
         blurInfo.originalCornerRadius = cornerRadius;
     }
@@ -1270,9 +1402,9 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     const BlurRegion effectShape = transformShape(blurRegion(w, &cornerRadius));
     const BlurRegion contentShape = transformShape(contentRegion(w, &cornerRadius));
     const BlurRegion frameShape = effectShape - contentShape;
-    const BlurPipelineSettings &contentBlurSettings = w->isDock() ? m_dockBlurSettings : m_contentBlurSettings;
-    const float blurRadius = w->isDock() ? m_dockBlurRadius : m_blurRadius;
-    const float upsampleOffset = w->isDock() ? m_dockUpsampleOffset : m_upsampleOffset;
+    const BlurPipelineSettings &contentBlurSettings = isDock ? m_dockBlurSettings : m_contentBlurSettings;
+    const float blurRadius = isDock ? m_dockBlurRadius : m_blurRadius;
+    const float upsampleOffset = isDock ? m_dockUpsampleOffset : m_upsampleOffset;
     const BlurPipelineSettings &combinedBlurSettings =
         (contentShape.isEmpty() && !frameShape.isEmpty()) ? m_decorationBlurSettings : contentBlurSettings;
     const bool splitBlurSettings = !frameShape.isEmpty() &&
@@ -1336,8 +1468,9 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     };
 
     const auto effectiveEffectShape = buildEffectiveShape(effectShape);
-    const auto effectiveContentShape = splitRenderRegions ? buildEffectiveShape(contentShape) : effectiveEffectShape;
+    const auto effectiveSplitContentShape = splitRenderRegions ? buildEffectiveShape(contentShape) : decltype(effectiveEffectShape){};
     const auto effectiveFrameShape = splitRenderRegions ? buildEffectiveShape(frameShape) : decltype(effectiveEffectShape){};
+    const auto &effectiveContentShape = splitRenderRegions ? effectiveSplitContentShape : effectiveEffectShape;
 
     if (effectiveEffectShape.isEmpty()) {
         return;
@@ -1350,37 +1483,8 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
         textureFormat = renderTarget.texture()->internalFormat();
     }
 
-    if (renderInfo.framebuffers.size() != (m_maxIterationCount + 1) || renderInfo.textures[0]->size() != backgroundRect.size() || renderInfo.textures[0]->internalFormat() != textureFormat) {
-        renderInfo.framebuffers.clear();
-        renderInfo.textures.clear();
-
-        glClearColor(0, 0, 0, 0);
-        for (size_t i = 0; i <= m_maxIterationCount; ++i) {
-            auto texture = GLTexture::allocate(textureFormat, (backgroundRect.size() / (1 << i)).expandedTo(QSize(1, 1)));
-            if (!texture) {
-                qCWarning(KWIN_BLUR) << "Failed to allocate an offscreen texture";
-                return;
-            }
-            texture->setFilter(GL_LINEAR);
-            texture->setWrapMode(GL_CLAMP_TO_EDGE);
-
-            auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
-            if (!framebuffer->valid()) {
-                qCWarning(KWIN_BLUR) << "Failed to create an offscreen framebuffer";
-                return;
-            }
-#ifdef GLASS_X11
-            GLFramebuffer::pushFramebuffer(framebuffer.get());
-            glClear(GL_COLOR_BUFFER_BIT);
-            GLFramebuffer::popFramebuffer();
-#else
-            EglContext::currentContext()->pushFramebuffer(framebuffer.get());
-            glClear(GL_COLOR_BUFFER_BIT);
-            EglContext::currentContext()->popFramebuffer();
-#endif
-            renderInfo.textures.push_back(std::move(texture));
-            renderInfo.framebuffers.push_back(std::move(framebuffer));
-        }
+    if (!ensureBlurRenderTargets(renderInfo, backgroundRect.size(), textureFormat)) {
+        return;
     }
 
     // Fetch the pixels behind the shape that is going to be blurred.
@@ -1566,7 +1670,7 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     const QMatrix4x4 &colorMatrix = m_colorMatrix;
     const float modulation = opacity * opacity;
 
-    if (Window *window = w->window(); window && window->borderRadius() != cornerRadius) {
+    if (window->borderRadius() != cornerRadius) {
         window->setBorderRadius(cornerRadius);
     }
 
@@ -1595,14 +1699,12 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
                                 .translated(-scaledBackgroundRect.topLeft());
 #endif
     const BorderRadius nativeCornerRadius = cornerRadius.scaled(viewport.scale()).rounded();
-    const bool isPlasmaShellWindow = w->window()->resourceClass().compare(QStringLiteral("org.kde.plasmashell"), Qt::CaseInsensitive) == 0;
     const bool isRefractionExcluded =
-        (m_settings.refraction.excludeDocks && w->isDock()) ||
-        (m_settings.refraction.excludeTooltips && w->isTooltip()) ||
-        (m_settings.refraction.excludeOSD && (w->isNotification() || w->isOnScreenDisplay())) ||
+        (m_settings.refraction.excludeDocks && isDock) ||
+        (m_settings.refraction.excludeTooltips && isTooltip) ||
+        (m_settings.refraction.excludeOSD && isOsd) ||
         (m_settings.refraction.excludeWidgets && isPlasmaShellWindow) ||
-        (m_settings.refraction.excludeMenus && !w->isTooltip() &&
-            (w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow())) ||
+        (m_settings.refraction.excludeMenus && !isTooltip && isMenuWindow) ||
         (m_settings.refraction.excludeWindows && w->isNormalWindow() && !isPlasmaShellWindow);
 
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.mvpMatrixLocation, projectionMatrix);
@@ -1636,43 +1738,40 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularTopRightLocation, m_settings.general.rimSpecularTopRight ? 1 : 0);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomLeftLocation, m_settings.general.rimSpecularBottomLeft ? 1 : 0);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomRightLocation, m_settings.general.rimSpecularBottomRight ? 1 : 0);
-    const QColor specTL(m_settings.general.rimSpecularTopLeftColor);
-    const QColor specTR(m_settings.general.rimSpecularTopRightColor);
-    const QColor specBL(m_settings.general.rimSpecularBottomLeftColor);
-    const QColor specBR(m_settings.general.rimSpecularBottomRightColor);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularTopLeftColorLocation, QVector3D(specTL.redF(), specTL.greenF(), specTL.blueF()));
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularTopRightColorLocation, QVector3D(specTR.redF(), specTR.greenF(), specTR.blueF()));
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomLeftColorLocation, QVector3D(specBL.redF(), specBL.greenF(), specBL.blueF()));
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomRightColorLocation, QVector3D(specBR.redF(), specBR.greenF(), specBR.blueF()));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularTopLeftColorLocation, m_rimSpecularTopLeftColorVec);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularTopRightColorLocation, m_rimSpecularTopRightColorVec);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomLeftColorLocation, m_rimSpecularBottomLeftColorVec);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimSpecularBottomRightColorLocation, m_rimSpecularBottomRightColorVec);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimAdaptToRefractionLocation, m_settings.general.rimAdaptToRefraction ? 1 : 0);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rimAdaptMultiplierLocation, m_settings.general.rimAdaptMultiplier);
 
-    QColor tint = m_settings.general.useWindowPaletteTint
-        ? w->window()->palette().color(QPalette::Window)
-        : QColor(m_settings.general.tintColor);
-    QVector3D tintVec(tint.redF(), tint.greenF(), tint.blueF());
+    QVector3D tintVec = m_tintColorVec;
+    float tintGray = m_tintGray;
+    float tintAlpha = m_tintAlpha;
+    if (m_settings.general.useWindowPaletteTint) {
+        const QColor tint = window->palette().color(QPalette::Window);
+        tintVec = QVector3D(tint.redF(), tint.greenF(), tint.blueF());
+        tintGray = static_cast<float>(0.299 * tint.redF() + 0.587 * tint.greenF() + 0.114 * tint.blueF());
+        tintAlpha = static_cast<float>(tint.alphaF());
+    }
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.tintColorLocation, tintVec);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.tintGrayLocation, static_cast<float>(0.299 * tint.redF() + 0.587 * tint.greenF() + 0.114 * tint.blueF()));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.tintGrayLocation, tintGray);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.autoTintAlphaRangeLocation, QVector2D(m_settings.general.autoTintAlphaMin, m_settings.general.autoTintAlphaMax));
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.autoTintAlphaLocation, m_settings.general.autoTintAlpha ? 1 : 0);
     auto tintStrengthForRegion = [&](bool decorationRegion) {
-        const auto resourceClass = w->window()->resourceClass();
-        const bool plasmaPopup = resourceClass.compare(QStringLiteral("org.kde.plasmashell"), Qt::CaseInsensitive) == 0;
-        if (m_settings.general.excludeWidgets && plasmaPopup) {
+        if (m_settings.general.excludeWidgets && isPlasmaShellWindow) {
             return 0.0f;
         }
-        if (w->isDock() && m_settings.general.excludeDocks) {
+        if (isDock && m_settings.general.excludeDocks) {
             return 0.0f;
         }
-        if (w->isTooltip() && m_settings.general.excludeTooltips) {
+        if (isTooltip && m_settings.general.excludeTooltips) {
             return 0.0f;
         }
-        if ((w->isNotification() || w->isOnScreenDisplay()) && m_settings.general.excludeOSD) {
+        if (isOsd && m_settings.general.excludeOSD) {
             return 0.0f;
         }
-        if (m_settings.general.excludeMenus && !w->isTooltip() &&
-                (w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow())
-           ) {
+        if (m_settings.general.excludeMenus && !isTooltip && isMenuWindow) {
             return 0.0f;
         }
         if (decorationRegion && m_settings.general.excludeDecorations) {
@@ -1681,16 +1780,14 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
         if (m_settings.general.useWindowPaletteTint && m_settings.general.autoTintAlpha) {
             return 1.0f;
         }
-        return static_cast<float>(tint.alphaF());
+        return tintAlpha;
     };
 
-    QColor glow(m_settings.general.glowColor);
-    QVector3D glowVec(glow.redF(), glow.greenF(), glow.blueF());
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.glowColorLocation, glowVec);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.glowStrengthLocation, static_cast<float>(glow.alphaF()));
-    const bool edgeLightingExcluded = (isOverRounded && w->isDock()) ||
-        (m_settings.general.edgeLightingDock && w->isDock()) ||
-        (m_settings.general.edgeLightingTooltip && w->isTooltip());
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.glowColorLocation, m_glowColorVec);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.glowStrengthLocation, m_glowStrength);
+    const bool edgeLightingExcluded = (isOverRounded && isDock) ||
+        (m_settings.general.edgeLightingDock && isDock) ||
+        (m_settings.general.edgeLightingTooltip && isTooltip);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.edgeLightingLocation, edgeLightingExcluded ? false : m_settings.general.edgeLighting);
 
 

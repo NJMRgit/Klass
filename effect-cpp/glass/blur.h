@@ -17,6 +17,7 @@
 
 #include <QList>
 #include <QStringList>
+#include <QVector3D>
 
 #include <unordered_map>
 #include <Plasma/plasma_version.h>
@@ -178,6 +179,7 @@ private:
     void updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode = BlurRegionUpdateMode::Unconditional);
     void repaintDynamicCorners();
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const BlurRegion &deviceRegion, WindowPaintData &data);
+    bool ensureBlurRenderTargets(BlurRenderData &renderInfo, const QSize &backgroundSize, GLenum textureFormat);
     GLTexture *ensureNoiseTexture(int noiseStrength);
     QMatrix4x4 colorMatrix(const float &brightness, const float &saturation, const float &contrast) const;
     BlurPipelineSettings pipelineSettingsForStrength(int blurStrength, int noiseStrength) const;
@@ -283,6 +285,15 @@ private:
     BlurPipelineSettings m_contentBlurSettings{};
     BlurPipelineSettings m_decorationBlurSettings{};
     BlurPipelineSettings m_dockBlurSettings{};
+    QVector3D m_tintColorVec;
+    float m_tintGray = 0.0f;
+    float m_tintAlpha = 0.0f;
+    QVector3D m_glowColorVec;
+    float m_glowStrength = 0.0f;
+    QVector3D m_rimSpecularTopLeftColorVec;
+    QVector3D m_rimSpecularTopRightColorVec;
+    QVector3D m_rimSpecularBottomLeftColorVec;
+    QVector3D m_rimSpecularBottomRightColorVec;
     QStringList m_windowClasses;
     bool m_whitelist;
     QStringList m_decorWindowClasses;
