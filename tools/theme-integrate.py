@@ -2035,49 +2035,147 @@ def allocate_custom_id(customs):
 
 
 YAPFAST_FOREGROUND_KEYS = {
-    "accent", "accent-hover", "accent-text", "on-accent", "text", "secondary", "muted", "faint",
-    "link", "live", "loud", "danger", "danger-hover", "on-danger",
+    "accent-text", "on-accent", "text", "secondary", "muted", "faint", "link", "live", "loud",
+    "danger", "danger-hover", "on-danger",
 }
+
+
+def enforce_contrast(colour, grounds, target=4.55):
+    """Move a foreground towards black or white until it meets target contrast."""
+    def worst(value):
+        return min(contrast_ratio(value, ground) for ground in grounds)
+
+    colour = clamp_rgb(colour)
+    if worst(colour) >= target:
+        return colour
+
+    def towards(extreme):
+        if worst(extreme) < target:
+            return extreme
+        lo, hi = 0.0, 1.0
+        for _ in range(20):
+            mid = (lo + hi) / 2.0
+            if worst(mix(colour, extreme, mid)) >= target:
+                hi = mid
+            else:
+                lo = mid
+        return mix(colour, extreme, hi)
+
+    dark = towards((0, 0, 0))
+    light = towards((255, 255, 255))
+    return dark if worst(dark) >= worst(light) else light
+
+
+YAPFAST_TEXT_SURFACES = (
+    "sidebar", "panel", "chat", "field", "raised", "menu", "composer", "code",
+    "embed", "members", "account", "actions", "tooltip", "row-selected",
+)
+
+
+def push_luminance(colour, target, upward):
+    extreme = (255, 255, 255) if upward else (0, 0, 0)
+    lo, hi = 0.0, 1.0
+    for _ in range(24):
+        mid = (lo + hi) / 2.0
+        rel = relative_luminance(mix(colour, extreme, mid))
+        needs_more = rel < target if upward else rel > target
+        if needs_more:
+            lo = mid
+        else:
+            hi = mid
+    return mix(colour, extreme, hi)
 
 
 def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
     out = copy.deepcopy(dark_theme)
     dark_colours = dark_theme.get("colours") or {}
     light_colours = light_theme.get("colours") or {}
-    grounds = []
-    for key in ("panel", "sidebar", "chat", "stage"):
-        dark_value = parse_hex(dark_colours.get(key))
-        light_value = parse_hex(light_colours.get(key))
-        if dark_value is not None and light_value is not None:
-            grounds.append(mix(dark_value, light_value, amount))
-    if not grounds:
-        grounds = [LIGHT_BASE_SURFACE]
-    colours = {}
+    backgrounds = {}
+    pending = {}
     for key in list(dict.fromkeys(list(dark_colours) + list(light_colours))):
         dark_value = parse_hex(dark_colours.get(key))
         light_value = parse_hex(light_colours.get(key))
         if dark_value is None and light_value is None:
             value = light_colours.get(key, dark_colours.get(key)) if amount >= 0.5 else dark_colours.get(key, light_colours.get(key))
             if value is not None:
-                colours[key] = value
+                backgrounds[key] = value
             continue
         if dark_value is None:
             dark_value = light_value
         if light_value is None:
             light_value = dark_value
         if key in YAPFAST_FOREGROUND_KEYS:
-            def worst_contrast(colour):
-                return min(contrast_ratio(colour, ground) for ground in grounds)
-            chosen = light_value if worst_contrast(light_value) >= worst_contrast(dark_value) else dark_value
-            colours[key] = rgb_hex(chosen)
+            pending[key] = (dark_value, light_value)
         else:
-            colours[key] = rgb_hex(mix(dark_value, light_value, amount))
+            # Accents and surfaces blend continuously between the two themes.
+            backgrounds[key] = rgb_hex(mix(dark_value, light_value, amount))
+    # Surfaces the template leaves to its base theme would otherwise stay at that
+    # base's unblended colours while the text and the other panels interpolate.
+    derived_surfaces = {
+        "menu": "raised",
+        "composer": "field",
+        "code": "sunken",
+        "embed": "raised",
+        "members": "sidebar",
+        "account": "raised",
+        "actions": "raised",
+    }
+    for key, source_key in derived_surfaces.items():
+        if parse_hex(backgrounds.get(key)) is None:
+            value = parse_hex(backgrounds.get(source_key)) or parse_hex(backgrounds.get("panel"))
+            if value is not None:
+                backgrounds[key] = rgb_hex(value)
+    if parse_hex(backgrounds.get("row-selected")) is None:
+        panel_value = parse_hex(backgrounds.get("panel")) or (35, 35, 35)
+        accent_value = parse_hex(backgrounds.get("accent")) or panel_value
+        backgrounds["row-selected"] = rgb_hex(mix(panel_value, accent_value, 0.18))
+    light_side = amount >= 0.5
+    # A single foreground colour has to be readable on every surface. Keep the
+    # blended surfaces on one side of the mid-grey contrast dip (lighter for dark
+    # text, darker for light text) so every check in Yapfast passes at each step.
+    for key in YAPFAST_TEXT_SURFACES:
+        value = parse_hex(backgrounds.get(key))
+        if value is None:
+            continue
+        if light_side and relative_luminance(value) < 0.19:
+            value = push_luminance(value, 0.19, True)
+        elif not light_side and relative_luminance(value) > 0.17:
+            value = push_luminance(value, 0.17, False)
+        backgrounds[key] = rgb_hex(value)
+    grounds = []
+    for key in YAPFAST_TEXT_SURFACES:
+        value = parse_hex(backgrounds.get(key))
+        if value is not None and value not in grounds:
+            grounds.append(value)
+    if not grounds:
+        grounds = [LIGHT_BASE_SURFACE]
+    colours = dict(backgrounds)
+
+    def readable(ground):
+        white = (255, 255, 255)
+        dark_ink = (16, 18, 22)
+        chosen = white if contrast_ratio(white, ground) >= contrast_ratio(dark_ink, ground) else dark_ink
+        return rgb_hex(enforce_contrast(chosen, [ground]))
+
+    for key, (dark_value, light_value) in pending.items():
+        if key == "on-accent":
+            accent = parse_hex(colours.get("accent")) or grounds[0]
+            colours[key] = readable(accent)
+            continue
+        def worst(value):
+            return min(contrast_ratio(value, ground) for ground in grounds)
+        chosen = light_value if worst(light_value) >= worst(dark_value) else dark_value
+        colours[key] = rgb_hex(enforce_contrast(chosen, grounds))
+    # These tokens are not always spelled out in the template; give them explicit
+    # readable values for the blended surfaces instead of leaving the base's.
+    tooltip_ground = parse_hex(colours.get("tooltip")) or grounds[0]
+    row_ground = parse_hex(colours.get("row-selected")) or parse_hex(colours.get("panel")) or grounds[0]
+    chat_ground = parse_hex(colours.get("chat")) or grounds[0]
+    colours["on-tooltip"] = readable(tooltip_ground)
+    colours["row-selected-text"] = readable(row_ground)
+    colours["mention-chip"] = readable(chat_ground)
     out["colours"] = colours
-    dark_text = parse_hex(dark_colours.get("text")) or (255, 255, 255)
-    light_text = parse_hex(light_colours.get("text")) or (26, 35, 41)
-    dark_score = min(contrast_ratio(dark_text, ground) for ground in grounds)
-    light_score = min(contrast_ratio(light_text, ground) for ground in grounds)
-    if light_score >= dark_score:
+    if light_side:
         out["base"] = light_theme.get("base") or "catppuccin-latte"
         out["dark"] = False
         out["name"] = "Glass'd Opaque Light"

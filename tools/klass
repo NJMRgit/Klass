@@ -462,9 +462,19 @@ done
 if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
     # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
-    python3 "$integrate_helper" --glass "$glass_state" \
-        --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
-        --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null &
+    # Under a systemd oneshot scheduler (blurswitch-auto.service) the unit's cgroup is
+    # torn down as soon as the script returns, which killed a backgrounded helper before
+    # it updated Plasma style/kitty/Yapfast (leaving apps stale after scheduled switches).
+    # Wait for it there; interactive runs still integrate in the background.
+    if [ -n "${INVOCATION_ID:-}" ]; then
+        python3 "$integrate_helper" --glass "$glass_state" \
+            --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
+            --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null || true
+    else
+        python3 "$integrate_helper" --glass "$glass_state" \
+            --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
+            --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null &
+    fi
 fi
 
 # Save current mode
