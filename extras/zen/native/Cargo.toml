@@ -1,0 +1,18 @@
+[package]
+name = "zen-klass-host"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Native messaging bridge between the Klass Zen extension and Klass"
+publish = false
+
+[[bin]]
+name = "zen_klass_host"
+path = "zen_klass_host.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

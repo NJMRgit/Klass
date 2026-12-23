@@ -9,3 +9,4 @@ run-ts-tmp.js
 __pycache__/
 /locale
 /extras/zen/dist
+/extras/zen/native/target

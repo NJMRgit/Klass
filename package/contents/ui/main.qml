@@ -4,7 +4,6 @@ import org.kde.kwin 3.0
 import org.kde.notification 1.0
 import QtCore as QC
 import org.kde.plasma.workspace.dbus as DBus
-import org.kde.kirigami as Kirigami
 import "../code/main.js" as Karousel
 import "Panels.js" as Panels
 
@@ -14,26 +13,49 @@ Item {
     // the Plasma accent colour, for the rings when the decorations effect is not there
     SystemPalette { id: accentPalette }
 
-    // the colour scheme roles a colour setting can name ("accent", "text 20%"), for the plain rings; the effects read
-    // them from the colour scheme itself (effect-cpp/common/KlassColor.h)
-    readonly property var schemeRoles: ({
+    // The colour scheme roles a colour setting can name ("accent", "text 20%"), for
+    // the plain rings; the effects read them from the colour scheme itself
+    // (effect-cpp/common/KlassColor.h). Base roles come from SystemPalette; the
+    // Kirigami-only roles load SchemeColors.qml on first use so Kirigami is not
+    // pulled in at every KWin start when those names are not used.
+    readonly property var baseSchemeRoles: ({
         "accent": accentPalette.highlight, "highlight": accentPalette.highlight, "highlighted-text": accentPalette.highlightedText,
         "window": accentPalette.window, "header": accentPalette.window, "titlebar": accentPalette.window, "inactive-titlebar": accentPalette.window,
         "window-text": accentPalette.windowText, "header-text": accentPalette.windowText, "titlebar-text": accentPalette.windowText,
-        "view": accentPalette.base, "text": accentPalette.text, "inactive-text": Kirigami.Theme.disabledTextColor,
-        "inactive-titlebar-text": Kirigami.Theme.disabledTextColor,
+        "view": accentPalette.base, "text": accentPalette.text,
         "button": accentPalette.button, "button-text": accentPalette.buttonText,
-        "link": Kirigami.Theme.linkColor, "visited-link": Kirigami.Theme.visitedLinkColor,
-        "focus": Kirigami.Theme.focusColor, "hover": Kirigami.Theme.hoverColor,
-        "negative": Kirigami.Theme.negativeTextColor, "neutral": Kirigami.Theme.neutralTextColor, "positive": Kirigami.Theme.positiveTextColor,
     })
-
+    readonly property var extraSchemeRoles: ({
+        "inactive-text": "disabledText", "inactive-titlebar-text": "disabledText",
+        "link": "link", "visited-link": "visitedLink",
+        "focus": "focus", "hover": "hover",
+        "negative": "negative", "neutral": "neutral", "positive": "positive",
+    })
+    Loader {
+        id: schemeColors
+        source: ""
+    }
+    function schemeRole(name) {
+        if (name in baseSchemeRoles) {
+            return baseSchemeRoles[name];
+        }
+        if (!(name in extraSchemeRoles)) {
+            return undefined;
+        }
+        if (schemeColors.item === null) {
+            schemeColors.source = "SchemeColors.qml";
+        }
+        return schemeColors.item === null ? undefined : schemeColors.item[extraSchemeRoles[name]];
+    }
     function schemeColor(value) {
         const m = /^\s*([a-z][a-z-]*)(?:\s+(\d*\.?\d+)(%?))?\s*$/.exec(String(value ?? "").toLowerCase());
-        if (m === null || !(m[1] in schemeRoles)) {
+        if (m === null || (!(m[1] in baseSchemeRoles) && !(m[1] in extraSchemeRoles))) {
             return value;
         }
-        const c = schemeRoles[m[1]];
+        const c = schemeRole(m[1]);
+        if (c === undefined) {
+            return value;
+        }
         return m[2] === undefined ? c : Qt.alpha(c, Math.min(1, Number(m[2]) / (m[3] === "%" ? 100 : 1)));
     }
 
@@ -1357,26 +1379,70 @@ Item {
         id: kglobalaccel
     }
 
-    // a Loader: a Plasma without the Plasma QML modules still runs Klass, only without the overlay
+    // The hotkey overlay is a Plasma popup and pulling in Plasma/Kirigami costs tens
+    // of MB, so it is loaded only when it is actually shown (at the first start or
+    // by its shortcut) and unloaded again a little after it closes. A Plasma without
+    // the Plasma QML modules still runs Klass, only without the overlay.
+    QC.Settings {
+        id: hotkeyOverlayStore
+        category: "HotkeyOverlay"
+        location: QC.StandardPaths.writableLocation(QC.StandardPaths.GenericConfigLocation) + "/klassrc"
+        property bool shown: false
+    }
     Loader {
         id: hotkeyOverlay
-        source: "HotkeyOverlay.qml"
+        source: ""
+        property bool toggleAfterLoad: false
+        property bool startupAfterLoad: false
+        property bool startupSkip: true
         onLoaded: {
             item.hotkeys = Karousel.HotkeyOverlay;
             item.loadModel = (done) => qmlBase.karouselInstance.hotkeyOverlayModel(done);
             item.openAction.connect((name) => qmlBase.openSettings(name));
             item.openShortcuts.connect((component) => qmlBase.openShortcutSettings(component));
+            item.openedChanged.connect(() => {
+                if (item.opened) {
+                    hotkeyOverlayUnloadTimer.stop();
+                } else {
+                    hotkeyOverlayUnloadTimer.restart();
+                }
+            });
+            if (startupAfterLoad) {
+                startupAfterLoad = false;
+                item.showAtStartupIfWanted(startupSkip);
+            }
+            if (toggleAfterLoad) {
+                toggleAfterLoad = false;
+                item.toggle();
+            }
         }
         onStatusChanged: {
             if (status === Loader.Error) {
                 console.log("Klass: the hotkey overlay could not be loaded");
+                toggleAfterLoad = false;
+                startupAfterLoad = false;
+            }
+        }
+    }
+    Timer {
+        id: hotkeyOverlayUnloadTimer
+        interval: 2500
+        onTriggered: {
+            if (hotkeyOverlay.item !== null && !hotkeyOverlay.item.opened) {
+                hotkeyOverlay.startupAfterLoad = false;
+                hotkeyOverlay.toggleAfterLoad = false;
+                hotkeyOverlay.source = "";
             }
         }
     }
 
     function toggleHotkeyOverlay() {
+        hotkeyOverlayUnloadTimer.stop();
         if (hotkeyOverlay.item !== null) {
             hotkeyOverlay.item.toggle();
+        } else {
+            hotkeyOverlay.toggleAfterLoad = true;
+            hotkeyOverlay.source = "HotkeyOverlay.qml";
         }
     }
 
@@ -1385,9 +1451,18 @@ Item {
         interval: 1500
         running: true
         onTriggered: {
+            const skip = qmlBase.karouselInstance.hotkeyOverlaySkipAtStartup();
             if (hotkeyOverlay.item !== null) {
-                hotkeyOverlay.item.showAtStartupIfWanted(qmlBase.karouselInstance.hotkeyOverlaySkipAtStartup());
+                hotkeyOverlay.item.showAtStartupIfWanted(skip);
+                return;
             }
+            hotkeyOverlayStore.sync();
+            if (!Karousel.HotkeyOverlay.showNow(skip, hotkeyOverlayStore.shown)) {
+                return;
+            }
+            hotkeyOverlay.startupSkip = skip;
+            hotkeyOverlay.startupAfterLoad = true;
+            hotkeyOverlay.source = "HotkeyOverlay.qml";
         }
     }
 

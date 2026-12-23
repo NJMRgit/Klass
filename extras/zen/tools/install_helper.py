@@ -211,12 +211,37 @@ def undo_profile(profile):
     remove_block(profile / "user.js", BEGIN_UJS, END_UJS)
 
 
+def find_built_host():
+    """Return the compiled Rust host (if built) so it can replace the Python bridge."""
+    candidates = []
+    override = os.environ.get("KLASS_ZEN_HOST", "")
+    if override:
+        candidates.append(Path(override))
+    candidates.extend((
+        ROOT / "native" / "target" / "release" / "zen_klass_host",
+        ROOT / "native" / "zen_klass_host",
+    ))
+    return next((path for path in candidates if path.is_file()), None)
+
+
 def register_host():
     host_dir = Path.home() / ".local" / "lib" / "zen-klass"
     host_dir.mkdir(parents=True, exist_ok=True)
-    host_path = host_dir / "zen_klass_host.py"
-    shutil.copy2(ROOT / "native" / "zen_klass_host.py", host_path)
-    host_path.chmod(0o755)
+    built = find_built_host()
+    if built is not None:
+        host_path = host_dir / "zen_klass_host"
+        shutil.copy2(built, host_path)
+        host_path.chmod(0o755)
+        old = host_dir / "zen_klass_host.py"
+    else:
+        host_path = host_dir / "zen_klass_host.py"
+        shutil.copy2(ROOT / "native" / "zen_klass_host.py", host_path)
+        host_path.chmod(0o755)
+        old = host_dir / "zen_klass_host"
+    try:
+        old.unlink()
+    except OSError:
+        pass
 
     manifest_dir = Path.home() / ".mozilla" / "native-messaging-hosts"
     manifest_dir.mkdir(parents=True, exist_ok=True)
@@ -230,6 +255,7 @@ def register_host():
     (manifest_dir / (HOST_NAME + ".json")).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
+    return host_path
 
 
 def unregister_host():
@@ -239,6 +265,7 @@ def unregister_host():
     except OSError:
         pass
     for candidate in (
+        Path.home() / ".local" / "lib" / "zen-klass" / "zen_klass_host",
         Path.home() / ".local" / "lib" / "zen-klass" / "zen_klass_host.py",
     ):
         try:
@@ -271,7 +298,7 @@ def main():
     elif args.command == "undo-profile":
         undo_profile(args.profile)
     elif args.command == "register-host":
-        register_host()
+        print(register_host())
     elif args.command == "unregister-host":
         unregister_host()
 

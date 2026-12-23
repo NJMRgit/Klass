@@ -61,8 +61,10 @@ The installer:
 2. adds the extension's managed block to `chrome/userChrome.css`;
 3. adds required prefs to `user.js` (including side-loading prefs for the
    unsigned extension);
-4. installs `zen_klass_host.py` to `~/.local/lib/zen-klass/` and registers the
-   `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
+4. builds the small Rust native-messaging host (`native/zen_klass_host.rs`, no crate
+   dependencies, works offline) and installs it as `~/.local/lib/zen-klass/zen_klass_host`;
+   if no Rust toolchain is available it falls back to the Python bridge `zen_klass_host.py`;
+5. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
 
 Restart Zen after installation. On a profile that was running while the XPI was
 copied, Firefox may register the side-loaded extension on the first restart and

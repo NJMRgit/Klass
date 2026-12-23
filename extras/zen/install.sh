@@ -25,8 +25,26 @@ echo "Installed extension -> $PROFILE/extensions/klass-zen@local.xpi"
 python3 "$HELPER" apply-profile "$PROFILE"
 echo "Updated userChrome.css and user.js in profile"
 
-python3 "$HELPER" register-host
-echo "Registered native host zen_klass -> $HOME/.local/lib/zen-klass/zen_klass_host.py"
+# The Rust native-messaging host is tiny and stays at a couple of MB RSS while Zen is running.
+# There are no crate dependencies, so building works offline; without a Rust toolchain the Python
+# bridge is installed as a fallback.
+zen_build="${XDG_CACHE_HOME:-$HOME/.cache}/klass-zen-build"
+host_bin=""
+if command -v cargo >/dev/null 2>&1 && cargo build --release --offline --quiet \
+        --manifest-path "$ROOT/native/Cargo.toml" --target-dir "$zen_build"; then
+    host_bin="$zen_build/release/zen_klass_host"
+elif command -v rustc >/dev/null 2>&1; then
+    mkdir -p "$zen_build"
+    if rustc --edition 2021 -O "$ROOT/native/zen_klass_host.rs" -o "$zen_build/zen_klass_host"; then
+        host_bin="$zen_build/zen_klass_host"
+    fi
+fi
+if [ -n "$host_bin" ] && [ -x "$host_bin" ]; then
+    host="$(KLASS_ZEN_HOST="$host_bin" python3 "$HELPER" register-host)"
+else
+    host="$(python3 "$HELPER" register-host)"
+fi
+echo "Registered native host zen_klass -> $host"
 
 if pgrep -x zen-bin >/dev/null 2>&1 || pgrep -x zen >/dev/null 2>&1; then
   echo
