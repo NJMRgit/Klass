@@ -7077,31 +7077,11 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
     else
         color = normal;
 
-    // make the top left corner of the first header rounded so that it doest poke out of the view
-    if (isFirst && horizontal) {
-        // Fill the rounded shape in one pass: overlapping a rounded rectangle with
-        // rectangles painted the translucent header color multiple times in the
-        // overlap, producing uneven bands. A single path keeps the alpha uniform.
-        const int radius = StyleConfigData::cornerRadius();
-        const QRectF r(rect);
-        QPainterPath path;
-        path.moveTo(r.left(), r.top() + radius);
-        path.arcTo(QRectF(r.left(), r.top(), radius * 2, radius * 2), 180, -90);
-        path.lineTo(r.right(), r.top());
-        path.lineTo(r.right(), r.bottom());
-        path.lineTo(r.left(), r.bottom());
-        path.closeSubpath();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->setBrush(color);
-        painter->setPen(Qt::NoPen);
-        painter->drawPath(path);
-        painter->setRenderHint(QPainter::Antialiasing, false);
-    } else {
-        painter->setRenderHint(QPainter::Antialiasing, false);
-        painter->setBrush(color);
-        painter->setPen(Qt::NoPen);
-        painter->drawRect(rect);
-    }
+    // Fill the header in one pass so the translucent colour is applied evenly.
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setBrush(color);
+    painter->setPen(Qt::NoPen);
+    painter->drawRect(rect);
 
     // outline and separators
     const QRectF bottomLine(rect.left(), rect.bottom(), rect.width(), 1);
