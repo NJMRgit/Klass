@@ -177,10 +177,16 @@ QLayout *layoutContaining(QLayout *root, QWidget *widget)
     return nullptr;
 }
 
+const QIcon &resetIcon()
+{
+    static const QIcon icon = QIcon::fromTheme(QStringLiteral("edit-undo"));
+    return icon;
+}
+
 QToolButton *makeResetButton(QWidget *parent)
 {
     auto *button = new QToolButton(parent);
-    button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+    button->setIcon(resetIcon());
     button->setToolTip(QObject::tr("Reset to the Appearance default"));
     button->setAccessibleName(QObject::tr("Reset to the Appearance default"));
     button->setAutoRaise(true);

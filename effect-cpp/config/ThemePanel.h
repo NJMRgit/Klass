@@ -14,10 +14,12 @@
 #include <QFont>
 #include <QHash>
 #include <QIcon>
+#include <QImage>
 #include <QLabel>
 #include <QPixmap>
 #include <QProcess>
 #include <QPushButton>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTime>
@@ -74,14 +76,19 @@ protected:
     void mouseReleaseEvent(QMouseEvent *e) override;
 
 private:
-    void rescale();
+    void requestRescale();
 
     QString m_path;
-    QPixmap m_full;
+    QImage m_full;
     QPixmap m_rounded;
-    QHash<QString, QPixmap> m_cache;
+    QHash<QString, QImage> m_cache;
     QSize m_roundedSize;
     qreal m_roundedDpr = 0.0;
+    QSize m_rescalePendingTarget;
+    qreal m_rescalePendingDpr = 0.0;
+    bool m_rescalePending = false;
+    quint64 m_request = 0;
+    quint64 m_rescaleRequest = 0;
     QTimer *m_rescaleTimer = nullptr;
     std::function<void()> m_clicked;
 };
@@ -186,8 +193,10 @@ class ThemePanel : public QObject
 
 public:
     explicit ThemePanel(QObject *parent = nullptr);
+    ~ThemePanel() override;
 
     QWidget *widget() const { return m_widget; }
+    bool isLoaded() const { return m_loaded; }
     bool isDirty() const { return m_dirty; }
     void load();
     void save();
@@ -250,7 +259,6 @@ private:
     void watchActiveModeFile();
     void syncSelectionToActiveMode();
     QString activeModePath() const;
-    bool scheduleInstalled() const;
     bool autoActive() const;
     bool setAutoActive(bool on);
     void migrateScheduleService();
@@ -267,6 +275,16 @@ private:
     void applyKlassShadowForMode(const QString &mode);
     void applyModeCoreColorsToKwin(const QString &mode);
     void syncAdvancedPanelsForMode(const QString &mode);
+    void ensureAdvancedGlassForMode(const QString &mode);
+    void ensureAdvancedRoundedForMode(const QString &mode);
+    void ensureAdvancedPanelForTab(int index);
+    void queryScheduleInstalled(std::function<void(bool)> callback);
+    void startBackgroundProcess(const QString &program, const QStringList &args, int timeoutMs);
+    void runCommandAsync(const QString &program, const QStringList &args, int timeoutMs,
+                         std::function<void(bool ok, const QByteArray &output)> callback);
+    void runGenerationProcess(const QString &program, const QStringList &args, int timeoutMs,
+                              std::function<void(bool completed, int exitCode, QProcess::ExitStatus status, const QByteArray &output)> callback);
+    void setGenerateBusy(bool busy);
     bool manualThemeWarningDisabled() const;
     void refreshShadowResetButtons();
     void onApplyFinished(int exitCode, QProcess::ExitStatus status);
@@ -302,7 +320,11 @@ private:
     QCheckBox *m_shadowToggle = nullptr;
     QCheckBox *m_advanced = nullptr;
     QTabWidget *m_advancedTabs = nullptr;
+    QVBoxLayout *m_advancedGlassLayout = nullptr;
+    QVBoxLayout *m_advancedRoundedLayout = nullptr;
     QComboBox *m_generateMethod = nullptr;
+    QPushButton *m_generateButton = nullptr;
+    QPushButton *m_accentButton = nullptr;
     QWidget *m_matugenOptions = nullptr;
     QComboBox *m_matugenMode = nullptr;
     QComboBox *m_matugenScheme = nullptr;
@@ -344,9 +366,18 @@ private:
     QPushButton *m_autoButton = nullptr;
     QPushButton *m_setupAuto = nullptr;
     QProcess *m_process = nullptr;
+    QProcess *m_scheduleCheckProcess = nullptr;
+    QProcess *m_generateProcess = nullptr;
+    QSet<QProcess *> m_asyncProcesses;
+    quint64 m_scheduleCheckSerial = 0;
+    quint64 m_autoActionSerial = 0;
+    quint64 m_generateRequest = 0;
+    int m_scheduleInstalledKnown = -1;
+    bool m_autoExplicit = false;
     bool m_applyQueued = false;
     QFileSystemWatcher *m_activeModeWatcher = nullptr;
     QString m_appliedMode;
+    bool m_loaded = false;
     bool m_dirty = false;
     bool m_loadingFields = false;
     bool m_autoOn = false;

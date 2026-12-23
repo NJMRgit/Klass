@@ -162,6 +162,12 @@ QLayout *layoutOf(QLayout *root, QWidget *w)
     return nullptr;
 }
 
+const QIcon &undoIcon()
+{
+    static const QIcon icon = QIcon::fromTheme(QStringLiteral("edit-undo"));
+    return icon;
+}
+
 // is the widget's value the default? Types differ (colour or key sequence widget, text in the file)
 bool sameValue(QVariant value, QVariant def)
 {
@@ -391,36 +397,31 @@ public:
     void load() override
     {
         KCModule::load();
+        // Reload already-built lazy pages when the host reloads the module, but do not build
+        // hidden pages just because load() was called.
+        if (m_themeLoaded) {
+            m_themePendingReload = true;
+        }
+        if (m_glassPanel) {
+            m_appearancePendingReload = true;
+        }
         if (m_themeTab) {
             const KConfigGroup scriptGroup(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Script-") + m_id);
             applyThemeTabPlacement(scriptGroup.readEntry(QStringLiteral("themeTabEnabled"), true),
                                    scriptGroup.readEntry(QStringLiteral("themeTabFirst"), false));
         }
         selectFirstVisibleTab();
-        if (m_themePanel) {
-            m_themePanel->load();
-        }
-        if (m_glassPanel) {
-            m_glassPanel->load();
-        }
-        if (m_roundedPanel) {
-            m_roundedPanel->load();
-        }
-        if (m_themePanel) {
-            const ThemePreviewContext previewContext = m_themePanel->currentPreviewContext();
-            if (m_glassPanel) {
-                m_glassPanel->setPreviewContext(previewContext);
-            }
-            if (m_roundedPanel) {
-                m_roundedPanel->setPreviewContext(previewContext);
-            }
-        }
+        activateCurrentTab();
         refreshAll();
         refreshKeyHints();
     }
 
     void save() override
     {
+        // The Theme tab owns the theme script and the effective-effect merge. Make sure its
+        // state is loaded even if the user never opened that tab, so Apply keeps writing the
+        // same files it did when the tab was loaded eagerly.
+        ensureThemeLoaded();
         const bool themeDirty = m_themePanel && m_themePanel->isDirty();
         const bool glassDirty = m_glassPanel && m_glassPanel->isDirty();
         const bool roundedDirty = m_roundedPanel && m_roundedPanel->isDirty();
@@ -463,13 +464,9 @@ public:
         // Shared theme colours (Glass tint, Round-Corners outline/shadow) live in other kwinrc
         // groups. Refresh those effects now that the file has been reparsed, so their colours
         // change in the same Apply as Klass's own effects; the switches above load or unload them too.
-        if (m_glassPanel || m_roundedPanel) {
-            const KConfigGroup plugins = rc->group(QStringLiteral("Plugins"));
-            ReconfigureEffects::syncExternal(plugins.readEntry(QStringLiteral("glassfixEnabled"), false),
-                                             plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true));
-        } else {
-            ReconfigureEffects::sendExternal();
-        }
+        const KConfigGroup plugins = rc->group(QStringLiteral("Plugins"));
+        ReconfigureEffects::syncExternal(plugins.readEntry(QStringLiteral("glassfixEnabled"), false),
+                                         plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true));
         // The Theme tab's edits are applied with its script just like its mode previews: on a
         // normal Apply this runs the current mode after everything has been saved.
         if (themeDirty && m_themePanel) {
@@ -491,6 +488,8 @@ public:
                 item->setProperty(item->getDefault()); // "none" does not survive a reset
             }
         }
+        ensureThemeLoaded();
+        ensureAppearancePanels();
         if (m_themePanel) {
             m_themePanel->defaults();
         }
@@ -755,7 +754,7 @@ private:
         const QSize currentMin = m_form->minimumSize();
         if (currentMin.width() < neededWidth) {
             m_form->setMinimumSize(neededWidth, currentMin.height());
-            QTimer::singleShot(0, this, &KlassConfig::fitWindow);
+            scheduleFitWindow();
         }
     }
 
@@ -804,6 +803,9 @@ private:
         }
         const QString query = m_appearanceSearch->text();
         const bool filtering = !query.trimmed().isEmpty();
+        if (filtering) {
+            ensureAppearancePanels();
+        }
         if (m_appearanceKlassFilter) {
             m_appearanceKlassFilter->setQuery(query);
         }
@@ -837,6 +839,134 @@ private:
                     appearanceTabs->setCurrentIndex(i);
                     m_appearanceSearchUpdating = false;
                     break;
+                }
+            }
+        }
+    }
+
+    void syncThemePreviewToAppearance()
+    {
+        const ThemePreviewContext previewContext = m_themePanel ? m_themePanel->currentPreviewContext() : ThemePreviewContext();
+        if (m_glassPanel) {
+            m_glassPanel->setPreviewContext(previewContext);
+        }
+        if (m_roundedPanel) {
+            m_roundedPanel->setPreviewContext(previewContext);
+        }
+    }
+
+    // The Theme tab is built with the page, but its data, previews and process checks are only
+    // loaded the first time the tab (or something that syncs with it) is actually used.
+    void ensureThemeLoaded()
+    {
+        if (!m_themePanel) {
+            return;
+        }
+        if (m_themeLoaded && !m_themePendingReload) {
+            return;
+        }
+        m_themeLoaded = true;
+        m_themePendingReload = false;
+        m_themePanel->load();
+        syncThemePreviewToAppearance();
+    }
+
+    // Appearance's Glass/Outlines panels are expensive to construct and load, so they are
+    // created in placeholder tabs the first time Appearance is opened (or searched).
+    void ensureAppearancePanels()
+    {
+        if (!m_appearanceTabs) {
+            return;
+        }
+        ensureThemeLoaded();
+        if (!m_glassPanel && m_glassPlaceholder && m_roundedPlaceholder) {
+            m_glassPanel = new GlassSettingsPanel(this);
+            m_roundedPanel = new RoundedCornersSettingsPanel(this);
+            if (auto *layout = qobject_cast<QVBoxLayout *>(m_glassPlaceholder->layout())) {
+                layout->addWidget(m_glassPanel->widget());
+            }
+            if (auto *layout = qobject_cast<QVBoxLayout *>(m_roundedPlaceholder->layout())) {
+                layout->addWidget(m_roundedPanel->widget());
+            }
+            connect(m_glassPanel, &GlassSettingsPanel::modified, this, [this] { markAsChanged(); });
+            connect(m_glassPanel, &GlassSettingsPanel::enabledChanged, this, [this](bool enabled) {
+                if (m_themePanel) {
+                    m_themePanel->setGlassEnabledFromAppearance(enabled);
+                }
+            });
+            if (m_themePanel) {
+                connect(m_themePanel, &ThemePanel::glassStateChanged, m_glassPanel, &GlassSettingsPanel::setEnabledState);
+                connect(m_themePanel, &ThemePanel::previewUpdated, this, [this] { syncThemePreviewToAppearance(); });
+            }
+            connect(m_roundedPanel, &RoundedCornersSettingsPanel::modified, this, [this] { markAsChanged(); });
+            if (m_glassPanel->filter()) {
+                connect(m_glassPanel->filter(), &SettingsSearch::sectionPicked, this, [this] {
+                    if (m_appearanceSearch && !m_appearanceSearch->text().isEmpty()) {
+                        m_appearanceSearch->clear();
+                    }
+                });
+            }
+            if (m_roundedPanel->filter()) {
+                connect(m_roundedPanel->filter(), &SettingsSearch::sectionPicked, this, [this] {
+                    if (m_appearanceSearch && !m_appearanceSearch->text().isEmpty()) {
+                        m_appearanceSearch->clear();
+                    }
+                });
+            }
+            m_appearancePendingReload = true;
+        }
+        if (m_appearancePendingReload && m_glassPanel && m_roundedPanel) {
+            m_appearancePendingReload = false;
+            m_glassPanel->load();
+            m_roundedPanel->load();
+            syncThemePreviewToAppearance();
+        }
+    }
+
+    void activateCurrentTab()
+    {
+        if (!m_form) {
+            return;
+        }
+        auto *tabs = m_form->findChild<QTabWidget *>(QStringLiteral("tabContainer"));
+        QWidget *current = tabs ? tabs->currentWidget() : nullptr;
+        if (!current) {
+            return;
+        }
+        buildPageResetControls(current);
+        if (current == m_themeTab) {
+            ensureThemeLoaded();
+        } else if (current == m_appearanceTab) {
+            ensureAppearancePanels();
+        } else if (m_shortcutsHolder && current == m_shortcutsHolder) {
+            buildShortcuts();
+        }
+    }
+
+    void scheduleFitWindow()
+    {
+        if (m_fitScheduled) {
+            return;
+        }
+        m_fitScheduled = true;
+        QTimer::singleShot(0, this, [this] {
+            m_fitScheduled = false;
+            fitWindow();
+        });
+    }
+
+    void markFitAreaDirty(QWidget *widget)
+    {
+        if (!m_form || !widget) {
+            return;
+        }
+        for (QWidget *p = widget; p && p != m_form; p = p->parentWidget()) {
+            if (auto *area = qobject_cast<QScrollArea *>(p)) {
+                const QString name = area->objectName();
+                if (name.startsWith(QLatin1String("scroll_")) && !name.startsWith(QLatin1String("scroll_shortcuts_"))
+                    && !name.startsWith(QLatin1String("scroll_Theme_"))) {
+                    m_dirtyFitAreas.insert(area);
+                    return;
                 }
             }
         }
@@ -938,29 +1068,18 @@ private:
                         pageLayout->insertLayout(at, searchRow);
                         pageLayout->insertWidget(at + 1, subTabs);
                         delete oldItem;
-                        m_glassPanel = new GlassSettingsPanel(this);
-                        m_roundedPanel = new RoundedCornersSettingsPanel(this);
-                        subTabs->addTab(m_glassPanel->widget(), tr("Glass"));
-                        subTabs->addTab(m_roundedPanel->widget(), tr("Outlines"));
-                        connect(m_glassPanel, &GlassSettingsPanel::modified, this, [this] { markAsChanged(); });
-                        connect(m_glassPanel, &GlassSettingsPanel::enabledChanged, this, [this](bool enabled) {
-                            if (m_themePanel) {
-                                m_themePanel->setGlassEnabledFromAppearance(enabled);
-                            }
-                        });
-                        if (m_themePanel) {
-                            connect(m_themePanel, &ThemePanel::glassStateChanged, m_glassPanel, &GlassSettingsPanel::setEnabledState);
-                            connect(m_themePanel, &ThemePanel::previewUpdated, this, [this] {
-                                const ThemePreviewContext previewContext = m_themePanel->currentPreviewContext();
-                                if (m_glassPanel) {
-                                    m_glassPanel->setPreviewContext(previewContext);
-                                }
-                                if (m_roundedPanel) {
-                                    m_roundedPanel->setPreviewContext(previewContext);
-                                }
-                            });
-                        }
-                        connect(m_roundedPanel, &RoundedCornersSettingsPanel::modified, this, [this] { markAsChanged(); });
+                        m_appearanceTab = appearance;
+                        m_appearanceTabs = subTabs;
+                        // Placeholders: the real panels are constructed/loaded on first view of
+                        // Appearance (see ensureAppearancePanels).
+                        m_glassPlaceholder = new QWidget(subTabs);
+                        m_roundedPlaceholder = new QWidget(subTabs);
+                        auto *glassPlaceholderLayout = new QVBoxLayout(m_glassPlaceholder);
+                        glassPlaceholderLayout->setContentsMargins(0, 0, 0, 0);
+                        auto *roundedPlaceholderLayout = new QVBoxLayout(m_roundedPlaceholder);
+                        roundedPlaceholderLayout->setContentsMargins(0, 0, 0, 0);
+                        subTabs->addTab(m_glassPlaceholder, tr("Glass"));
+                        subTabs->addTab(m_roundedPlaceholder, tr("Outlines"));
                         m_appearanceSearchTimer = new QTimer(this);
                         m_appearanceSearchTimer->setSingleShot(true);
                         m_appearanceSearchTimer->setInterval(130);
@@ -981,20 +1100,6 @@ private:
                             m_appearanceSearch->clear();
                             m_appearanceSearchUpdating = false;
                         });
-                        if (m_glassPanel->filter()) {
-                            connect(m_glassPanel->filter(), &SettingsSearch::sectionPicked, this, [this] {
-                                if (m_appearanceSearch && !m_appearanceSearch->text().isEmpty()) {
-                                    m_appearanceSearch->clear();
-                                }
-                            });
-                        }
-                        if (m_roundedPanel->filter()) {
-                            connect(m_roundedPanel->filter(), &SettingsSearch::sectionPicked, this, [this] {
-                                if (m_appearanceSearch && !m_appearanceSearch->text().isEmpty()) {
-                                    m_appearanceSearch->clear();
-                                }
-                            });
-                        }
                         auto *find = new QShortcut(QKeySequence::Find, appearance);
                         find->setContext(Qt::WidgetWithChildrenShortcut);
                         connect(find, &QShortcut::activated, this, [this] {
@@ -1031,11 +1136,6 @@ private:
             m_shortcutsUi = shortcuts;
             m_shortcutsHolder = holder;
             m_shortcutsTab = tabs->indexOf(holder);
-            connect(tabs, &QTabWidget::currentChanged, this, [this](int index) {
-                if (index == m_shortcutsTab) {
-                    buildShortcuts();
-                }
-            });
         } else if (!shortcuts.isEmpty()) {
             return fail(tr("Error loading the settings page: %1").arg(QStringLiteral("tab_Shortcuts")));
         } else {
@@ -1047,6 +1147,13 @@ private:
             setupShortcuts(form);
         }
         selectFirstVisibleTab();
+        if (tabs) {
+            connect(tabs, &QTabWidget::currentChanged, this, [this](int) { activateCurrentTab(); });
+            if (QWidget *current = tabs->currentWidget()) {
+                buildPageResetControls(current);
+            }
+            refreshAll();
+        }
     }
 
     // Cuts the Shortcuts tab out of the page's XML and returns a file with only that tab (renamed, so the empty tab
@@ -1162,17 +1269,41 @@ private:
         if (!outer || win == w || !m_form) {
             return;
         }
+        // Only re-show/re-polish pages when something actually changed them (first fit, list editors
+        // swapped in, reset controls built). A duplicate fit request just updates the minimum sizes.
+        const bool measurePages = m_fitAllAreasDirty || !m_dirtyFitAreas.isEmpty();
         // a page that was never shown has all its widgets "hidden" as far as the layouts can tell and reports a tiny
         // minimum size: show every page once (no repaint happens in between), then measure
-        if (auto *tabs = m_form->findChild<QTabWidget *>()) {
-            const QSignalBlocker block(tabs); // the Shortcuts tab builds itself when it is really opened
-            const int current = tabs->currentIndex();
-            for (int i = 0; i < tabs->count(); ++i) {
-                if (i != current && i != m_shortcutsTab) {
-                    tabs->setCurrentIndex(i);
+        if (measurePages) {
+            if (auto *tabs = m_form->findChild<QTabWidget *>()) {
+                const QSignalBlocker block(tabs); // the Shortcuts tab builds itself when it is really opened
+                const int current = tabs->currentIndex();
+                QSet<int> showPages;
+                showPages.insert(current);
+                if (m_fitAllAreasDirty) {
+                    for (int i = 0; i < tabs->count(); ++i) {
+                        if (i != m_shortcutsTab) {
+                            showPages.insert(i);
+                        }
+                    }
+                } else {
+                    for (QScrollArea *area : std::as_const(m_dirtyFitAreas)) {
+                        for (QWidget *p = area; p && p != m_form; p = p->parentWidget()) {
+                            const int index = tabs->indexOf(p);
+                            if (index >= 0) {
+                                showPages.insert(index);
+                                break;
+                            }
+                        }
+                    }
                 }
+                for (int i : std::as_const(showPages)) {
+                    if (i != current && i != m_shortcutsTab) {
+                        tabs->setCurrentIndex(i);
+                    }
+                }
+                tabs->setCurrentIndex(current);
             }
-            tabs->setCurrentIndex(current);
         }
         // every page is at least as wide as its widest row (the list editors' rows), so no page scrolls sideways: the
         // window's minimum width grows to that instead
@@ -1186,11 +1317,14 @@ private:
             }
             // the pages that were never shown are not polished yet, and their widgets report smaller hints (combo boxes
             // above all), and a hidden page keeps stale layout sizes: polish and invalidate them, then ask
-            const auto inside = area->widget()->findChildren<QWidget *>();
-            for (QWidget *child : inside) {
-                child->ensurePolished();
-                if (child->layout()) {
-                    child->layout()->invalidate(); // a hidden page ignores the layout requests: its cached sizes are stale
+            const bool deep = measurePages && (m_fitAllAreasDirty || m_dirtyFitAreas.contains(area));
+            if (deep) {
+                const auto inside = area->widget()->findChildren<QWidget *>();
+                for (QWidget *child : inside) {
+                    child->ensurePolished();
+                    if (child->layout()) {
+                        child->layout()->invalidate(); // a hidden page ignores the layout requests: its cached sizes are stale
+                    }
                 }
             }
             area->widget()->ensurePolished();
@@ -1202,6 +1336,8 @@ private:
             area->setMinimumWidth(area->widget()->minimumSizeHint().width() + bar + 2 * area->frameWidth());
             area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         }
+        m_fitAllAreasDirty = false;
+        m_dirtyFitAreas.clear();
         for (QWidget *above = m_form; above && above != win; above = above->parentWidget()) {
             if (above->layout()) {
                 above->layout()->invalidate(); // the minimum widths of the pages count from here up
@@ -1877,7 +2013,7 @@ private:
             return;
         }
         m_listEditorsBuilt = true;
-        fitWindow();
+        scheduleFitWindow();
     }
 
     // puts `make(text)` where the text box of `name` was; the editor takes the text box in (hidden) and owns it
@@ -1926,13 +2062,15 @@ private:
         if (!editor) {
             return;
         }
+        markFitAreaDirty(editor);
         // take the button out first: inserting into the hash can move its nodes, so an iterator into it would dangle
         if (QToolButton *button = m_anchors.take(text)) {
             m_anchors.insert(editor, button);
             editor->installEventFilter(this);
-            text->setProperty("klassAnchor", QVariant::fromValue<QWidget *>(editor));
             place(editor, button);
         }
+        // Kept even when the page's reset controls are still built lazily later.
+        text->setProperty("klassAnchor", QVariant::fromValue<QWidget *>(editor));
     }
 
     // "Import niri config..." under the paste box: converts a niri config.kdl with niri2klass --json and puts the
@@ -2282,13 +2420,14 @@ private:
         }
     }
 
-    // the window is shown: the Shortcuts tab follows a moment later (the window gets painted first), then the hints
+    // The Shortcuts tab (hundreds of key fields, hint checks and program scans) is only built when
+    // the tab is actually shown/selected (see activateCurrentTab), or when an action asks for it.
     void afterShow()
     {
         if (m_shortcutsBuilt) {
             startWork();
-        } else {
-            QTimer::singleShot(100, this, [this] { buildShortcuts(); });
+        } else if (m_shortcutsHolder && m_shortcutsHolder->isVisible()) {
+            buildShortcuts();
         }
     }
 
@@ -2390,21 +2529,21 @@ private:
         row.name->setToolTip(tip);
     }
 
-    // the widgets under `root` (the whole page, or the Shortcuts tab when that is built later)
+    // Scan the settings widgets once (needed by save/import/key handling), but only record them
+    // per tab. Buttons/wrappers/icons are created lazily when a page is first shown.
     void addResetButtons(QWidget *root)
     {
         auto *tabs = m_form->findChild<QTabWidget *>();
         if (!tabs) {
             return;
         }
-        const int firstUnit = m_units.size();
-        QHash<QWidget *, int> radioUnits; // radio buttons of one group box are one setting
         const auto widgets = root->findChildren<QWidget *>();
         for (QWidget *w : widgets) {
-            if (!w->objectName().startsWith(QLatin1String("kcfg_"))) {
+            const QString objectName = w->objectName();
+            if (!objectName.startsWith(QLatin1String("kcfg_")) || m_settings.contains(w)) {
                 continue;
             }
-            KConfigSkeletonItem *item = m_loader->findItemByName(w->objectName().mid(5));
+            KConfigSkeletonItem *item = m_loader->findItemByName(objectName.mid(5));
             if (!item) {
                 continue;
             }
@@ -2414,24 +2553,63 @@ private:
             }
             m_settings.insert(w, s);
 
-            int page = -1;
-            for (int i = 0; i < tabs->count() && page < 0; ++i) {
+            QWidget *pageWidget = nullptr;
+            for (int i = 0; i < tabs->count() && !pageWidget; ++i) {
                 if (tabs->widget(i)->isAncestorOf(w)) {
-                    page = i;
+                    pageWidget = tabs->widget(i);
                 }
             }
-            if (page < 0) {
+            if (pageWidget) {
+                m_pendingResetWidgets[pageWidget].append(w);
+            }
+        }
+        if (root != m_form) {
+            // The Shortcuts tab is built later and immediately needs its reset controls.
+            for (int i = 0; i < tabs->count(); ++i) {
+                if (tabs->widget(i)->isAncestorOf(root)) {
+                    buildPageResetControls(tabs->widget(i));
+                    break;
+                }
+            }
+        }
+    }
+
+    void buildPageResetControls(QWidget *pageWidget)
+    {
+        if (!pageWidget || !m_form || pageWidget == m_themeTab || m_resetPagesBuilt.contains(pageWidget)) {
+            return;
+        }
+        auto *tabs = m_form->findChild<QTabWidget *>();
+        if (!tabs) {
+            return;
+        }
+        const int page = tabs->indexOf(pageWidget);
+        if (page < 0) {
+            return;
+        }
+        m_resetPagesBuilt.insert(pageWidget);
+        const QList<QWidget *> widgets = m_pendingResetWidgets.take(pageWidget);
+        const int firstUnit = m_units.size();
+        QHash<QWidget *, int> radioUnits; // radio buttons of one group box are one setting
+        for (QWidget *w : widgets) {
+            const auto sit = m_settings.constFind(w);
+            if (sit == m_settings.constEnd()) {
                 continue;
             }
+            // A visual editor swapped in around the hidden source widget owns the visible row now.
+            QWidget *placed = w->property("klassAnchor").value<QWidget *>();
+            if (!placed) {
+                placed = w;
+            }
             // shortcut fields sit two to a row of a grid, one button serves both
-            QLayout *where = layoutOf(w->parentWidget()->layout(), w);
+            QLayout *where = placed->parentWidget() ? layoutOf(placed->parentWidget()->layout(), placed) : nullptr;
             auto *grid = qobject_cast<QGridLayout *>(where);
             auto *form = qobject_cast<QFormLayout *>(where);
             const bool radio = qobject_cast<QRadioButton *>(w);
             int unit = -1;
             if (grid) {
                 int row, col, rs, cs;
-                grid->getItemPosition(grid->indexOf(w), &row, &col, &rs, &cs);
+                grid->getItemPosition(grid->indexOf(placed), &row, &col, &rs, &cs);
                 const QPair<QLayout *, int> key(grid, row);
                 if (!m_rowUnits.contains(key)) {
                     m_rowUnits[key] = newUnit(page);
@@ -2443,7 +2621,7 @@ private:
                 }
                 unit = m_rowUnits[key];
             } else if (form) {
-                QWidget *group = w->parentWidget();
+                QWidget *group = placed->parentWidget();
                 if (radio && radioUnits.contains(group)) {
                     unit = radioUnits[group];
                 } else {
@@ -2451,7 +2629,7 @@ private:
                     if (radio) {
                         radioUnits[group] = unit;
                     }
-                    placeBeside(form, w, m_units[unit].button);
+                    placeBeside(form, placed, m_units[unit].button);
                 }
             }
             if (unit < 0) {
@@ -2459,9 +2637,9 @@ private:
             }
             m_units[unit].widgets << w;
             m_unitOf.insert(w, unit);
-            if (s.prop.notify.isValid()) {
+            if (sit->prop.notify.isValid()) {
                 const QMetaMethod slot = metaObject()->method(metaObject()->indexOfSlot("refresh()"));
-                connect(w, s.prop.notify, this, slot);
+                connect(w, sit->prop.notify, this, slot);
             }
         }
         for (int u = firstUnit; u < m_units.size(); ++u) {
@@ -2470,33 +2648,53 @@ private:
             });
         }
 
-        // "Reset page" at the bottom right of every tab
-        for (int i = 0; i < tabs->count(); ++i) {
-            if ((m_themeTab && tabs->widget(i) == m_themeTab) || m_pageButtons[i] || (i == m_shortcutsTab && !m_shortcutsBuilt)) {
-                continue;
-            }
-            auto *button = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-undo")), tr("Reset page"));
+        // "Reset page" at the bottom right of the tab
+        if (!m_pageButtons[page] && !(page == m_shortcutsTab && !m_shortcutsBuilt)) {
+            auto *button = new QPushButton(undoIcon(), tr("Reset page"));
             button->setToolTip(tr("Reset every setting on this page to its default"));
             auto *row = new QHBoxLayout;
             const QMargins m = pageMargins();
-            const bool inPage = i == m_shortcutsTab && m_shortcutsPageLayout;
+            const bool inPage = page == m_shortcutsTab && m_shortcutsPageLayout;
             row->setContentsMargins(inPage ? 0 : m.left(), 0, inPage ? 0 : m.right(), inPage ? 0 : m.bottom());
             row->addStretch();
             row->addWidget(button);
-            static_cast<QBoxLayout *>(i == m_shortcutsTab && m_shortcutsPageLayout ? m_shortcutsPageLayout : tabs->widget(i)->layout())->addLayout(row);
-            m_pageButtons[i] = button;
-            connect(button, &QPushButton::clicked, this, [this, button] {
-                const int page = m_pageButtons.indexOf(button);
-                if (page < 0) {
-                    return;
-                }
-                for (int u : std::as_const(m_pageUnits[page])) {
-                    resetUnit(u);
-                }
-            });
+            QBoxLayout *target = inPage ? qobject_cast<QBoxLayout *>(m_shortcutsPageLayout) : qobject_cast<QBoxLayout *>(pageWidget->layout());
+            if (target) {
+                target->addLayout(row);
+                m_pageButtons[page] = button;
+                connect(button, &QPushButton::clicked, this, [this, button] {
+                    const int index = m_pageButtons.indexOf(button);
+                    if (index < 0) {
+                        return;
+                    }
+                    for (int u : std::as_const(m_pageUnits[index])) {
+                        resetUnit(u);
+                    }
+                });
+            } else {
+                delete row;
+                delete button;
+            }
         }
-        if (root == m_form) {
-            refreshAll();
+        for (int u = firstUnit; u < m_units.size(); ++u) {
+            refreshUnit(u);
+        }
+        refreshPage(page);
+        if (!widgets.isEmpty()) {
+            const auto areas = pageWidget->findChildren<QScrollArea *>();
+            bool dirty = false;
+            for (QScrollArea *area : areas) {
+                markFitAreaDirty(area);
+            }
+            for (QScrollArea *area : areas) {
+                if (m_dirtyFitAreas.contains(area)) {
+                    dirty = true;
+                    break;
+                }
+            }
+            if (dirty) {
+                scheduleFitWindow();
+            }
         }
     }
 
@@ -2505,7 +2703,7 @@ private:
         Unit unit;
         unit.page = page;
         unit.button = new QToolButton;
-        unit.button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        unit.button->setIcon(undoIcon());
         unit.button->setToolTip(tr("Reset to default"));
         unit.button->setAutoRaise(true);
         unit.button->setFocusPolicy(Qt::TabFocus);
@@ -2544,7 +2742,7 @@ public:
     {
         if (e->type() == QEvent::Show && o == widget()) {
             QTimer::singleShot(0, this, &KlassConfig::afterShow);
-            QTimer::singleShot(0, this, &KlassConfig::fitWindow);
+            scheduleFitWindow();
         }
         if (e->type() == QEvent::Paint && o == widget() && !m_listEditorsBuilt && !m_listEditorsScheduled) {
             // The text editors sit on the non-visible tabs; start building them
@@ -2766,12 +2964,24 @@ private:
     QList<std::function<void()>> m_listEditorTasks;
     ThemePanel *m_themePanel = nullptr;
     QWidget *m_themeTab = nullptr;
+    bool m_themeLoaded = false;
+    bool m_themePendingReload = false;
+    QWidget *m_appearanceTab = nullptr;
+    StruckTabWidget *m_appearanceTabs = nullptr;
+    QWidget *m_glassPlaceholder = nullptr;
+    QWidget *m_roundedPlaceholder = nullptr;
     GlassSettingsPanel *m_glassPanel = nullptr;
     RoundedCornersSettingsPanel *m_roundedPanel = nullptr;
+    bool m_appearancePendingReload = false;
     QLineEdit *m_appearanceSearch = nullptr;
     QTimer *m_appearanceSearchTimer = nullptr;
     SettingsSearch *m_appearanceKlassFilter = nullptr;
     bool m_appearanceSearchUpdating = false;
+    QHash<QWidget *, QList<QWidget *>> m_pendingResetWidgets;
+    QSet<QWidget *> m_resetPagesBuilt;
+    bool m_fitScheduled = false;
+    bool m_fitAllAreasDirty = true;
+    QSet<QScrollArea *> m_dirtyFitAreas;
     // the Shortcuts tab is loaded after the others (see createUi); this is its file until then
     QByteArray m_shortcutsUi;
     QWidget *m_shortcutsHolder = nullptr;

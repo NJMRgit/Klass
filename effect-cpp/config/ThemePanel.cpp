@@ -68,6 +68,7 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 
+#include <memory>
 #include <tuple>
 #include <utility>
 
@@ -377,10 +378,33 @@ QImage loadWallpaperImage(const QString &path, const QSize &target)
     return image;
 }
 
-QPixmap scaledWallpaper(const QString &path, const QSize &target)
+// Scale and mask a wallpaper off the GUI thread; QPixmap conversion happens back on the GUI thread.
+QImage renderRoundedWallpaper(const QImage &source, const QSize &logicalTarget, qreal dpr)
 {
-    const QImage image = loadWallpaperImage(path, target);
-    return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
+    if (source.isNull() || logicalTarget.isEmpty() || dpr <= 0.0) {
+        return QImage();
+    }
+    const int physicalWidth = std::max(1, int(std::ceil(logicalTarget.width() * dpr)));
+    const int physicalHeight = std::max(1, int(std::ceil(logicalTarget.height() * dpr)));
+    const QImage scaled = source.scaled(QSize(physicalWidth, physicalHeight), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage rounded(physicalWidth, physicalHeight, QImage::Format_ARGB32_Premultiplied);
+    rounded.fill(Qt::transparent);
+    QPainterPath clip;
+    const qreal radius = 10.0 * dpr;
+    clip.addRoundedRect(QRectF(0, 0, physicalWidth, physicalHeight), radius, radius);
+    QPainter painter(&rounded);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.setClipPath(clip);
+    painter.drawImage((physicalWidth - scaled.width()) / 2, (physicalHeight - scaled.height()) / 2, scaled);
+    painter.end();
+    return rounded;
+}
+
+const QIcon &undoIcon()
+{
+    static const QIcon icon = QIcon::fromTheme(QStringLiteral("edit-undo"));
+    return icon;
 }
 
 QIcon makePencilIcon()
@@ -519,8 +543,7 @@ WallpaperPreview::WallpaperPreview(QWidget *parent)
     m_rescaleTimer->setInterval(30);
     connect(m_rescaleTimer, &QTimer::timeout, this, [this] {
         if (!m_full.isNull()) {
-            rescale();
-            update();
+            requestRescale();
         }
     });
 }
@@ -531,47 +554,77 @@ void WallpaperPreview::setWallpaper(const QString &path)
         return;
     }
     m_path = path;
+    ++m_request;
+    ++m_rescaleRequest;
+    m_rescalePending = false;
     if (m_rescaleTimer) {
         m_rescaleTimer->stop();
     }
+    m_rounded = QPixmap();
+    m_roundedSize = QSize();
+    m_roundedDpr = 0.0;
     if (path.isEmpty()) {
-        m_full = QPixmap();
-        m_rounded = QPixmap();
-        m_roundedSize = QSize();
-        m_roundedDpr = 0.0;
+        m_full = QImage();
+        m_cache.clear();
         setText(tr("No Wallpaper Selected"));
         update();
         return;
     }
     auto it = m_cache.constFind(path);
-    if (it != m_cache.constEnd()) {
+    if (it != m_cache.constEnd() && !it.value().isNull()) {
         m_full = it.value();
-    } else if (QFile::exists(path)) {
-        const QPixmap p = scaledWallpaper(path, QSize(900, 520));
-        if (!p.isNull()) {
-            m_cache.insert(path, p);
-            m_full = p;
-        } else {
-            m_full = QPixmap();
-        }
-    } else {
-        m_full = QPixmap();
+        requestRescale();
+        update();
+        return;
     }
-    if (m_full.isNull()) {
-        m_rounded = QPixmap();
-        m_roundedSize = QSize();
-        m_roundedDpr = 0.0;
+    if (!QFile::exists(path)) {
+        m_full = QImage();
+        m_cache.clear();
         setText(tr("No Wallpaper Selected"));
         update();
         return;
     }
+    // Decode and cache-write the wallpaper off the GUI thread. The worker holds its own copy
+    // of the path/request id; a newer selection or destruction drops its result on the floor.
+    m_full = QImage();
     m_cache.clear(); // one decoded wallpaper is enough to keep in memory
-    m_cache.insert(path, m_full);
-    rescale();
+    setText(QString());
     update();
+    const quint64 request = m_request;
+    const QPointer<WallpaperPreview> guard(this);
+    QThreadPool::globalInstance()->start(QRunnable::create([guard, path, request] {
+        const QImage image = loadWallpaperImage(path, QSize(900, 520));
+        QCoreApplication *app = QCoreApplication::instance();
+        if (!app) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            app,
+            [guard, path, image, request] {
+                WallpaperPreview *preview = guard.data();
+                if (!preview || preview->m_path != path || preview->m_request != request) {
+                    return;
+                }
+                if (image.isNull()) {
+                    preview->m_full = QImage();
+                    preview->m_rounded = QPixmap();
+                    preview->m_roundedSize = QSize();
+                    preview->m_roundedDpr = 0.0;
+                    preview->setText(tr("No Wallpaper Selected"));
+                    preview->update();
+                    return;
+                }
+                preview->m_full = image;
+                preview->m_cache.clear();
+                preview->m_cache.insert(path, image);
+                preview->requestRescale();
+                preview->update();
+            },
+            Qt::QueuedConnection);
+    }));
 }
 
-void WallpaperPreview::rescale()
+void WallpaperPreview::requestRescale()
 {
     if (m_full.isNull()) {
         m_rounded = QPixmap();
@@ -581,7 +634,7 @@ void WallpaperPreview::rescale()
     }
     const QSize target = size();
     const qreal dpr = devicePixelRatioF();
-    if (target.isEmpty()) {
+    if (target.isEmpty() || dpr <= 0.0) {
         m_rounded = QPixmap();
         m_roundedSize = QSize();
         m_roundedDpr = 0.0;
@@ -590,20 +643,52 @@ void WallpaperPreview::rescale()
     if (!m_rounded.isNull() && m_roundedSize == target && qAbs(m_roundedDpr - dpr) < 0.01) {
         return;
     }
-    const QPixmap scaled = m_full.scaled(target, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-    QPixmap rounded(target);
-    rounded.fill(Qt::transparent);
-    QPainterPath clip;
-    clip.addRoundedRect(QRectF(0, 0, target.width(), target.height()), 10, 10);
-    QPainter p(&rounded);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
-    p.setClipPath(clip);
-    p.drawPixmap((target.width() - scaled.width()) / 2, (target.height() - scaled.height()) / 2, scaled);
-    p.end();
-    m_rounded = rounded;
-    m_roundedSize = target;
-    m_roundedDpr = dpr;
+    if (m_rescalePending && m_rescalePendingTarget == target && qAbs(m_rescalePendingDpr - dpr) < 0.01) {
+        return;
+    }
+    m_rescalePending = true;
+    m_rescalePendingTarget = target;
+    m_rescalePendingDpr = dpr;
+    const quint64 request = ++m_rescaleRequest;
+    const QImage source = m_full;
+    const QPointer<WallpaperPreview> guard(this);
+    QThreadPool::globalInstance()->start(QRunnable::create([guard, source, target, dpr, request] {
+        const QImage image = renderRoundedWallpaper(source, target, dpr);
+        QCoreApplication *app = QCoreApplication::instance();
+        if (!app) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            app,
+            [guard, image, target, dpr, request] {
+                WallpaperPreview *preview = guard.data();
+                if (!preview || preview->m_rescaleRequest != request) {
+                    return;
+                }
+                preview->m_rescalePending = false;
+                if (preview->size() != target || qAbs(preview->devicePixelRatioF() - dpr) >= 0.01) {
+                    // The widget resized while this render was in flight; let the debounce timer start another.
+                    if (preview->m_rescaleTimer && !preview->m_rescaleTimer->isActive() && !preview->m_full.isNull()) {
+                        preview->m_rescaleTimer->start();
+                    }
+                    return;
+                }
+                if (image.isNull()) {
+                    preview->m_rounded = QPixmap();
+                    preview->m_roundedSize = QSize();
+                    preview->m_roundedDpr = 0.0;
+                    preview->update();
+                    return;
+                }
+                QPixmap pixmap = QPixmap::fromImage(image);
+                pixmap.setDevicePixelRatio(dpr);
+                preview->m_rounded = pixmap;
+                preview->m_roundedSize = target;
+                preview->m_roundedDpr = dpr;
+                preview->update();
+            },
+            Qt::QueuedConnection);
+    }));
 }
 
 void WallpaperPreview::paintEvent(QPaintEvent *e)
@@ -647,7 +732,7 @@ void WallpaperPreview::resizeEvent(QResizeEvent *e)
     if (m_rescaleTimer) {
         m_rescaleTimer->start();
     } else {
-        rescale();
+        requestRescale();
     }
 }
 
@@ -1191,8 +1276,10 @@ ThemePanel::ThemePanel(QObject *parent)
     auto *generateRow = new QHBoxLayout;
     auto *generate = new QPushButton(tr("Generate"), generalLeft);
     generate->setObjectName(QStringLiteral("button_ThemeGenerate"));
+    m_generateButton = generate;
     auto *accent = new QPushButton(generalLeft);
     accent->setObjectName(QStringLiteral("button_ThemeAccent"));
+    m_accentButton = accent;
     QIcon pickerIcon = QIcon::fromTheme(QStringLiteral("color-picker"));
     if (pickerIcon.isNull()) {
         pickerIcon = QIcon::fromTheme(QStringLiteral("preferences-desktop-color"));
@@ -1377,8 +1464,9 @@ ThemePanel::ThemePanel(QObject *parent)
     auto *glassLeft = new QWidget(glassTab);
     auto *glassLayout = new QVBoxLayout(glassLeft);
     glassLayout->setContentsMargins(0, 0, 0, 0);
-    m_advancedGlass = new GlassSettingsPanel(this, QStringLiteral("themeGlassSidebar"), true);
-    glassLayout->addWidget(m_advancedGlass->widget());
+    // The mode-override panels and their reset controls are only built when their Advanced
+    // subtab is actually opened (see ensureAdvancedPanelForTab).
+    m_advancedGlassLayout = glassLayout;
     auto *glassScroll = new QScrollArea(glassTab);
     glassScroll->setObjectName(QStringLiteral("themeGlassScroll"));
     glassScroll->setFrameShape(QFrame::NoFrame);
@@ -1389,12 +1477,6 @@ ThemePanel::ThemePanel(QObject *parent)
     glassColumn->addWidget(glassScroll, 1);
     m_previewSlots.append(glassPreviewSlot);
     m_advancedTabs->addTab(glassTab, tr("Glass"));
-    connect(m_advancedGlass, &GlassSettingsPanel::modified, this, [this] {
-        if (!m_loadingFields) {
-            markDirty();
-            updateModePreviews();
-        }
-    });
 
     // Outlines tab: every Outlines / Rounded Corners effect option, with a compact effect preview above it.
     auto *outlineTab = new QWidget(m_advancedTabs);
@@ -1413,8 +1495,7 @@ ThemePanel::ThemePanel(QObject *parent)
     auto *outlineLeft = new QWidget(outlineTab);
     auto *outlineLayout = new QVBoxLayout(outlineLeft);
     outlineLayout->setContentsMargins(0, 0, 0, 0);
-    m_advancedRounded = new RoundedCornersSettingsPanel(this, QStringLiteral("themeRoundedSidebar"), true);
-    outlineLayout->addWidget(m_advancedRounded->widget());
+    m_advancedRoundedLayout = outlineLayout;
     auto *outlineScroll = new QScrollArea(outlineTab);
     outlineScroll->setObjectName(QStringLiteral("themeOutlineScroll"));
     outlineScroll->setFrameShape(QFrame::NoFrame);
@@ -1425,12 +1506,6 @@ ThemePanel::ThemePanel(QObject *parent)
     outlineColumn->addWidget(outlineScroll, 1);
     m_previewSlots.append(outlinePreviewSlot);
     m_advancedTabs->addTab(outlineTab, tr("Outlines"));
-    connect(m_advancedRounded, &RoundedCornersSettingsPanel::modified, this, [this] {
-        if (!m_loadingFields) {
-            markDirty();
-            updateModePreviews();
-        }
-    });
 
     // Shadows tab: global Klass shadow options (per-mode values live in General).
     auto *shadowTab = new QWidget(m_advancedTabs);
@@ -1472,7 +1547,7 @@ ThemePanel::ThemePanel(QObject *parent)
         row->setSpacing(4);
         row->addWidget(spin, 1);
         auto *button = new QToolButton(container);
-        button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        button->setIcon(undoIcon());
         button->setToolTip(tr("Reset to the default"));
         button->setAccessibleName(tr("Reset to the default"));
         button->setAutoRaise(true);
@@ -1501,7 +1576,7 @@ ThemePanel::ThemePanel(QObject *parent)
         row->setSpacing(4);
         row->addWidget(check);
         auto *button = new QToolButton(container);
-        button->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        button->setIcon(undoIcon());
         button->setToolTip(tr("Reset to the default"));
         button->setAccessibleName(tr("Reset to the default"));
         button->setAutoRaise(true);
@@ -1748,7 +1823,10 @@ ThemePanel::ThemePanel(QObject *parent)
             m_appearanceModePreview->show();
         }
     };
-    connect(m_advancedTabs, &QTabWidget::currentChanged, this, [placePreview](int index) { placePreview(index); });
+    connect(m_advancedTabs, &QTabWidget::currentChanged, this, [this, placePreview](int index) {
+        ensureAdvancedPanelForTab(index);
+        placePreview(index);
+    });
     placePreview(0);
     connect(m_advanced, &QCheckBox::toggled, this, [this, placePreview](bool checked) {
         for (int i = 2; i < m_advancedTabs->count(); ++i) {
@@ -1763,6 +1841,7 @@ ThemePanel::ThemePanel(QObject *parent)
             if (!mode.isEmpty()) {
                 ThemeStorage::setModeAdvanced(mode, checked);
                 if (checked) {
+                    const bool previousLoading = m_loadingFields;
                     m_loadingFields = true;
                     if (m_advancedGlass) {
                         m_advancedGlass->loadForMode(mode);
@@ -1774,7 +1853,7 @@ ThemePanel::ThemePanel(QObject *parent)
                         m_advancedRounded->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
                         m_advancedRounded->clearDirty();
                     }
-                    m_loadingFields = false;
+                    m_loadingFields = previousLoading;
                 }
                 markDirty();
                 updateModePreviews();
@@ -1892,6 +1971,31 @@ ThemePanel::ThemePanel(QObject *parent)
     });
     watchActiveModeFile();
     updateAutoButton();
+}
+
+ThemePanel::~ThemePanel()
+{
+    // Do not let worker processes keep running after the page/process goes away.
+    for (QProcess *process : {m_generateProcess, m_scheduleCheckProcess}) {
+        if (process) {
+            process->disconnect();
+            if (process->state() != QProcess::NotRunning) {
+                process->kill();
+            }
+        }
+    }
+    for (QProcess *process : std::as_const(m_asyncProcesses)) {
+        if (process) {
+            process->disconnect();
+            if (process->state() != QProcess::NotRunning) {
+                process->kill();
+            }
+        }
+    }
+    m_asyncProcesses.clear();
+    if (m_process) {
+        m_process->disconnect();
+    }
 }
 
 QString ThemePanel::scriptPath() const
@@ -2154,6 +2258,66 @@ void ThemePanel::syncAdvancedPanelsForMode(const QString &mode)
         m_advancedRounded->setEnabledState(outlineEnabled);
         m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
         m_advancedRounded->clearDirty();
+    }
+}
+
+void ThemePanel::ensureAdvancedGlassForMode(const QString &mode)
+{
+    if (m_advancedGlass || !m_advancedGlassLayout) {
+        return;
+    }
+    const bool previousLoading = m_loadingFields;
+    m_loadingFields = true;
+    m_advancedGlass = new GlassSettingsPanel(this, QStringLiteral("themeGlassSidebar"), true);
+    m_advancedGlassLayout->addWidget(m_advancedGlass->widget());
+    connect(m_advancedGlass, &GlassSettingsPanel::modified, this, [this] {
+        if (!m_loadingFields) {
+            markDirty();
+            updateModePreviews();
+        }
+    });
+    m_advancedGlass->loadForMode(mode);
+    m_advancedGlass->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("GLASS_ENABLED")), true));
+    m_lastAdvancedGlassEnabled = m_advancedGlass->isEnabled();
+    m_advancedGlass->clearDirty();
+    m_loadingFields = previousLoading;
+}
+
+void ThemePanel::ensureAdvancedRoundedForMode(const QString &mode)
+{
+    if (m_advancedRounded || !m_advancedRoundedLayout) {
+        return;
+    }
+    const bool previousLoading = m_loadingFields;
+    m_loadingFields = true;
+    m_advancedRounded = new RoundedCornersSettingsPanel(this, QStringLiteral("themeRoundedSidebar"), true);
+    m_advancedRoundedLayout->addWidget(m_advancedRounded->widget());
+    connect(m_advancedRounded, &RoundedCornersSettingsPanel::modified, this, [this] {
+        if (!m_loadingFields) {
+            markDirty();
+            updateModePreviews();
+        }
+    });
+    m_advancedRounded->loadForMode(mode);
+    m_advancedRounded->setEnabledState(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
+    m_lastAdvancedRoundedEnabled = m_advancedRounded->isEnabled();
+    m_advancedRounded->clearDirty();
+    m_loadingFields = previousLoading;
+}
+
+void ThemePanel::ensureAdvancedPanelForTab(int index)
+{
+    if (!m_modeCombo || !m_advancedTabs || index < 2 || !m_advancedTabs->isTabVisible(index)) {
+        return;
+    }
+    const QString mode = m_modeCombo->currentData().toString();
+    if (mode.isEmpty() || !ThemeStorage::modeAdvanced(mode)) {
+        return;
+    }
+    if (index == 2) {
+        ensureAdvancedGlassForMode(mode);
+    } else if (index == 3) {
+        ensureAdvancedRoundedForMode(mode);
     }
 }
 
@@ -2595,6 +2759,9 @@ void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
     if (m_loadingFields) {
         return;
     }
+    if (!m_loaded) {
+        load();
+    }
     if (m_glassToggle) {
         const QSignalBlocker block(m_glassToggle);
         m_glassToggle->setChecked(enabled);
@@ -2703,6 +2870,7 @@ void ThemePanel::load()
 
     refreshFields();
     watchActiveModeFile();
+    m_loaded = true;
 }
 
 void ThemePanel::writeScript()
@@ -2768,6 +2936,9 @@ void ThemePanel::writeScript()
 
 void ThemePanel::save()
 {
+    if (!m_loaded) {
+        load();
+    }
     if (m_script.isEmpty()) {
         readScript();
     }
@@ -2830,6 +3001,16 @@ void ThemePanel::save()
 
 void ThemePanel::defaults()
 {
+    if (!m_loaded) {
+        load();
+    }
+    if ((!m_advancedGlass || !m_advancedRounded) && m_modeCombo) {
+        const QString mode = m_modeCombo->currentData().toString();
+        if (!mode.isEmpty()) {
+            ensureAdvancedGlassForMode(mode);
+            ensureAdvancedRoundedForMode(mode);
+        }
+    }
     if (m_advancedGlass) {
         m_advancedGlass->defaults();
     }
@@ -2937,15 +3118,103 @@ void ThemePanel::applyGeneratedColors(const QColor &accent)
     updatePreview();
 }
 
+void ThemePanel::setGenerateBusy(bool busy)
+{
+    if (m_accentButton) {
+        m_accentButton->setEnabled(!busy);
+    }
+    if (!m_generateButton) {
+        return;
+    }
+    m_generateButton->setEnabled(!busy);
+    if (busy) {
+        if (!m_generateButton->property("klassIdleText").isValid()) {
+            m_generateButton->setProperty("klassIdleText", m_generateButton->text());
+        }
+        m_generateButton->setText(QStringLiteral("…"));
+    } else {
+        const QVariant idle = m_generateButton->property("klassIdleText");
+        m_generateButton->setText(idle.isValid() ? idle.toString() : tr("Generate"));
+        m_generateButton->setProperty("klassIdleText", QVariant());
+    }
+}
+
+void ThemePanel::runGenerationProcess(const QString &program, const QStringList &args, int timeoutMs,
+                                      std::function<void(bool completed, int exitCode, QProcess::ExitStatus status, const QByteArray &output)> callback)
+{
+    if (m_generateProcess) {
+        m_generateProcess->disconnect(this);
+        if (m_generateProcess->state() != QProcess::NotRunning) {
+            m_generateProcess->kill();
+        }
+        m_generateProcess->deleteLater();
+        m_generateProcess = nullptr;
+    }
+    auto *process = new QProcess(this);
+    m_generateProcess = process;
+    process->setProperty("klassHandled", false);
+    process->setProperty("klassTimedOut", false);
+    QTimer::singleShot(timeoutMs, process, [process] {
+        if (process->state() != QProcess::NotRunning) {
+            process->setProperty("klassTimedOut", true);
+            process->kill();
+        }
+    });
+    const auto finish = [this, process, callback](bool completed) {
+        if (process->property("klassHandled").toBool()) {
+            return;
+        }
+        process->setProperty("klassHandled", true);
+        if (m_generateProcess == process) {
+            m_generateProcess = nullptr;
+        }
+        const bool timedOut = process->property("klassTimedOut").toBool();
+        const int exitCode = process->exitCode();
+        const QProcess::ExitStatus status = process->exitStatus();
+        const QByteArray output = process->readAllStandardOutput();
+        process->deleteLater();
+        callback(completed && !timedOut, exitCode, status, output);
+    };
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [finish](int, QProcess::ExitStatus) { finish(true); });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            finish(false);
+        }
+    });
+    process->start(program, args);
+}
+
 void ThemePanel::generateFromWallpaper()
 {
+    if (m_generateProcess && m_generateProcess->state() != QProcess::NotRunning) {
+        return;
+    }
     const QString path = m_fields[Wallpaper]->text();
     if (path.isEmpty()) {
         QMessageBox::information(m_widget, tr("Theme"), tr("Choose a wallpaper first."));
         return;
     }
     const QString method = m_generateMethod ? m_generateMethod->currentData().toString() : QStringLiteral("dominant");
-    QColor accent;
+    const QString selectedMode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+    const QPointer<ThemePanel> guard(this);
+    const auto finishWithAccent = [guard, selectedMode, path](const QColor &accent) {
+        ThemePanel *self = guard.data();
+        if (!self) {
+            return;
+        }
+        const bool staleMode = self->m_modeCombo && self->m_modeCombo->currentData().toString() != selectedMode;
+        const bool staleWallpaper = !self->m_fields[Wallpaper] || self->m_fields[Wallpaper]->text() != path;
+        self->setGenerateBusy(false);
+        if (staleMode || staleWallpaper) {
+            return;
+        }
+        if (!accent.isValid()) {
+            QMessageBox::warning(self->m_widget, ThemePanel::tr("Theme"), ThemePanel::tr("Could not read colours from the wallpaper."));
+            return;
+        }
+        self->applyGeneratedColors(accent);
+    };
     if (method == QLatin1String("matugen")) {
         const QString matugen = QStandardPaths::findExecutable(QStringLiteral("matugen"));
         if (matugen.isEmpty()) {
@@ -2956,7 +3225,7 @@ void ThemePanel::generateFromWallpaper()
         const QString matugenScheme = m_matugenScheme ? m_matugenScheme->currentData().toString() : QStringLiteral("scheme-tonal-spot");
         const QString matugenSource = m_matugenSource ? m_matugenSource->currentData().toString() : QStringLiteral("index:0");
         const double matugenContrast = m_matugenContrast ? m_matugenContrast->value() : 0.0;
-        const auto buildMatugenArgs = [&](const QString &source) {
+        const auto buildMatugenArgs = [path, matugenMode, matugenScheme, matugenContrast](const QString &source) {
             QStringList args = {QStringLiteral("image"), path, QStringLiteral("--json"), QStringLiteral("hex"),
                                 QStringLiteral("--dry-run"), QStringLiteral("--mode"), matugenMode,
                                 QStringLiteral("--type"), matugenScheme};
@@ -2971,96 +3240,122 @@ void ThemePanel::generateFromWallpaper()
             }
             return args;
         };
-        const auto runMatugen = [&](const QStringList &args, QString &output) {
-            QProcess p;
-            p.start(matugen, args);
-            if (!p.waitForFinished(10000)) {
-                p.kill();
-                return false;
-            }
-            if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
-                return false;
-            }
-            output = QString::fromUtf8(p.readAllStandardOutput());
-            return !output.isEmpty();
-        };
-        QString output;
-        if (!runMatugen(buildMatugenArgs(matugenSource), output)) {
-            runMatugen(buildMatugenArgs(QStringLiteral("index:0")), output);
-        }
-        const int jsonStart = output.indexOf(QLatin1Char('{'));
-        const int jsonEnd = output.lastIndexOf(QLatin1Char('}'));
-        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-            const QJsonDocument doc = QJsonDocument::fromJson(output.mid(jsonStart, jsonEnd - jsonStart + 1).toUtf8());
-            const QJsonObject root = doc.object();
-            const QJsonObject colors = root.value(QStringLiteral("colors")).toObject();
-            const auto colourValue = [](const QJsonValue &value) {
-                if (value.isString()) {
-                    return QColor(value.toString());
-                }
-                if (value.isObject()) {
-                    return QColor(value.toObject().value(QStringLiteral("color")).toString());
-                }
-                return QColor();
-            };
-            const auto readMatugenColour = [&](const QJsonObject &object) {
-                QStringList variants;
-                if (matugenMode == QLatin1String("light")) {
-                    variants << QStringLiteral("light");
-                } else if (matugenMode == QLatin1String("dark")) {
-                    variants << QStringLiteral("dark");
-                } else {
-                    variants << QStringLiteral("default");
-                }
-                variants << QStringLiteral("default") << QStringLiteral("dark") << QStringLiteral("light");
-                // matugen 4.x: colors.<name>.<variant>.color
-                for (const char *key : {"source_color", "primary", "tertiary"}) {
-                    const QJsonValue entryValue = object.value(QLatin1String(key));
-                    if (!entryValue.isObject()) {
-                        continue;
+        const auto parseMatugenOutput = [matugenMode](const QString &output) {
+            QColor accent;
+            const int jsonStart = output.indexOf(QLatin1Char('{'));
+            const int jsonEnd = output.lastIndexOf(QLatin1Char('}'));
+            if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                const QJsonDocument doc = QJsonDocument::fromJson(output.mid(jsonStart, jsonEnd - jsonStart + 1).toUtf8());
+                const QJsonObject root = doc.object();
+                const QJsonObject colors = root.value(QStringLiteral("colors")).toObject();
+                const auto colourValue = [](const QJsonValue &value) {
+                    if (value.isString()) {
+                        return QColor(value.toString());
                     }
-                    const QJsonObject entry = entryValue.toObject();
-                    for (const QString &variant : std::as_const(variants)) {
-                        const QColor candidate = colourValue(entry.value(variant));
-                        if (candidate.isValid()) {
-                            return candidate;
-                        }
+                    if (value.isObject()) {
+                        return QColor(value.toObject().value(QStringLiteral("color")).toString());
                     }
-                }
-                // older matugen: colors.<variant>.<name>
-                for (const QString &variant : std::as_const(variants)) {
-                    const QJsonObject scheme = object.value(variant).toObject();
+                    return QColor();
+                };
+                const auto readMatugenColour = [&](const QJsonObject &object) {
+                    QStringList variants;
+                    if (matugenMode == QLatin1String("light")) {
+                        variants << QStringLiteral("light");
+                    } else if (matugenMode == QLatin1String("dark")) {
+                        variants << QStringLiteral("dark");
+                    } else {
+                        variants << QStringLiteral("default");
+                    }
+                    variants << QStringLiteral("default") << QStringLiteral("dark") << QStringLiteral("light");
+                    // matugen 4.x: colors.<name>.<variant>.color
                     for (const char *key : {"source_color", "primary", "tertiary"}) {
-                        const QColor candidate = colourValue(scheme.value(QLatin1String(key)));
-                        if (candidate.isValid()) {
-                            return candidate;
+                        const QJsonValue entryValue = object.value(QLatin1String(key));
+                        if (!entryValue.isObject()) {
+                            continue;
+                        }
+                        const QJsonObject entry = entryValue.toObject();
+                        for (const QString &variant : std::as_const(variants)) {
+                            const QColor candidate = colourValue(entry.value(variant));
+                            if (candidate.isValid()) {
+                                return candidate;
+                            }
                         }
                     }
-                }
-                return QColor();
-            };
-            accent = readMatugenColour(colors);
-        }
-    } else {
-        const QString script = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("klass/theme-palette.py"));
-        if (script.isEmpty()) {
-            QMessageBox::warning(m_widget, tr("Theme"), tr("Klass's wallpaper colour helper is missing (klass/theme-palette.py)."));
-            return;
-        }
-        QProcess process;
-        process.start(QStringLiteral("python3"), {script, path, method});
-        if (!process.waitForFinished(5000)) {
-            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read colours from the wallpaper."));
-            return;
-        }
-        const QString hex = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-        accent = QColor(hex);
-    }
-    if (!accent.isValid()) {
-        QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read colours from the wallpaper."));
+                    // older matugen: colors.<variant>.<name>
+                    for (const QString &variant : std::as_const(variants)) {
+                        const QJsonObject scheme = object.value(variant).toObject();
+                        for (const char *key : {"source_color", "primary", "tertiary"}) {
+                            const QColor candidate = colourValue(scheme.value(QLatin1String(key)));
+                            if (candidate.isValid()) {
+                                return candidate;
+                            }
+                        }
+                    }
+                    return QColor();
+                };
+                accent = readMatugenColour(colors);
+            }
+            return accent;
+        };
+        const quint64 request = ++m_generateRequest;
+        setGenerateBusy(true);
+        auto attempt = std::make_shared<std::function<void(const QString &, bool)>>();
+        const auto releaseAttempt = [attempt] {
+            // Break the outer-lambda/process-callback shared_ptr cycle once nothing else needs it.
+            QTimer::singleShot(0, [attempt]() mutable { *attempt = nullptr; });
+        };
+        *attempt = [guard, request, matugen, buildMatugenArgs, attempt, finishWithAccent, parseMatugenOutput, releaseAttempt](const QString &source, bool retry) {
+            ThemePanel *self = guard.data();
+            if (!self || self->m_generateRequest != request) {
+                return;
+            }
+            self->runGenerationProcess(
+                matugen, buildMatugenArgs(source), 10000,
+                [guard, request, retry, attempt, finishWithAccent, parseMatugenOutput, releaseAttempt](bool completed, int exitCode, QProcess::ExitStatus status, const QByteArray &output) {
+                    ThemePanel *self = guard.data();
+                    if (!self || self->m_generateRequest != request) {
+                        return;
+                    }
+                    const QString text = QString::fromUtf8(output);
+                    const bool ok = completed && status == QProcess::NormalExit && exitCode == 0;
+                    if (ok && !text.isEmpty()) {
+                        releaseAttempt();
+                        finishWithAccent(parseMatugenOutput(text));
+                        return;
+                    }
+                    if (retry) {
+                        (*attempt)(QStringLiteral("index:0"), false);
+                        return;
+                    }
+                    releaseAttempt();
+                    finishWithAccent(QColor());
+                });
+        };
+        (*attempt)(matugenSource, true);
         return;
     }
-    applyGeneratedColors(accent);
+    const QString script = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("klass/theme-palette.py"));
+    if (script.isEmpty()) {
+        QMessageBox::warning(m_widget, tr("Theme"), tr("Klass's wallpaper colour helper is missing (klass/theme-palette.py)."));
+        return;
+    }
+    const quint64 request = ++m_generateRequest;
+    setGenerateBusy(true);
+    runGenerationProcess(QStringLiteral("python3"), {script, path, method}, 5000,
+                         [guard, request, finishWithAccent](bool completed, int exitCode, QProcess::ExitStatus status, const QByteArray &output) {
+                             Q_UNUSED(exitCode)
+                             Q_UNUSED(status)
+                             ThemePanel *self = guard.data();
+                             if (!self || self->m_generateRequest != request) {
+                                 return;
+                             }
+                             if (!completed) {
+                                 finishWithAccent(QColor());
+                                 return;
+                             }
+                             const QString hex = QString::fromUtf8(output).trimmed();
+                             finishWithAccent(QColor(hex));
+                         });
 }
 
 void ThemePanel::pickAccent()
@@ -3264,23 +3559,84 @@ void ThemePanel::apply()
     m_process->start(script, {m_appliedMode.toLower()});
 }
 
-bool ThemePanel::scheduleInstalled() const
+void ThemePanel::queryScheduleInstalled(std::function<void(bool)> callback)
 {
+    if (m_scheduleCheckProcess) {
+        m_scheduleCheckProcess->disconnect(this);
+        if (m_scheduleCheckProcess->state() != QProcess::NotRunning) {
+            m_scheduleCheckProcess->kill();
+        }
+        m_scheduleCheckProcess->deleteLater();
+        m_scheduleCheckProcess = nullptr;
+    }
     const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
     if (QFile::exists(dir + QStringLiteral("/blurswitch-auto.timer")) || QFile::exists(dir + QStringLiteral("/blurswitch-auto.service"))) {
-        return true;
+        callback(true);
+        return;
     }
     if (QStandardPaths::findExecutable(QStringLiteral("crontab")).isEmpty()) {
-        return false;
+        callback(false);
+        return;
     }
-    QProcess list;
-    list.start(QStringLiteral("crontab"), {QStringLiteral("-l")});
-    if (!list.waitForFinished(1500)) {
-        list.kill();
-        return false;
-    }
-    const QString cron = QString::fromUtf8(list.readAllStandardOutput());
-    return cron.contains(QStringLiteral("klass")) || cron.contains(QStringLiteral("klass-theme-auto"));
+    auto *process = new QProcess(this);
+    m_scheduleCheckProcess = process;
+    process->setProperty("klassHandled", false);
+    process->setProperty("klassTimedOut", false);
+    QTimer::singleShot(1500, process, [process] {
+        if (process->state() != QProcess::NotRunning) {
+            process->setProperty("klassTimedOut", true);
+            process->kill();
+        }
+    });
+    const auto finish = [this, process, callback](bool completed) {
+        if (process->property("klassHandled").toBool()) {
+            return;
+        }
+        process->setProperty("klassHandled", true);
+        if (m_scheduleCheckProcess == process) {
+            m_scheduleCheckProcess = nullptr;
+        }
+        const bool timedOut = process->property("klassTimedOut").toBool();
+        const QString cron = QString::fromUtf8(process->readAllStandardOutput());
+        process->deleteLater();
+        const bool installed = completed && !timedOut
+            && (cron.contains(QStringLiteral("klass")) || cron.contains(QStringLiteral("klass-theme-auto")));
+        callback(installed);
+    };
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [finish](int, QProcess::ExitStatus) { finish(true); });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            finish(false);
+        }
+    });
+    process->start(QStringLiteral("crontab"), {QStringLiteral("-l")});
+}
+
+void ThemePanel::startBackgroundProcess(const QString &program, const QStringList &args, int timeoutMs)
+{
+    auto *process = new QProcess(this);
+    process->setProperty("klassCleanup", false);
+    QTimer::singleShot(timeoutMs, process, [process] {
+        if (process->state() != QProcess::NotRunning) {
+            process->kill();
+        }
+    });
+    const auto cleanup = [process] {
+        if (process->property("klassCleanup").toBool()) {
+            return;
+        }
+        process->setProperty("klassCleanup", true);
+        process->deleteLater();
+    };
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), process,
+            [cleanup](int, QProcess::ExitStatus) { cleanup(); });
+    connect(process, &QProcess::errorOccurred, process, [cleanup](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            cleanup();
+        }
+    });
+    process->start(program, args);
 }
 
 bool ThemePanel::autoActive() const
@@ -3288,36 +3644,110 @@ bool ThemePanel::autoActive() const
     return m_autoOn;
 }
 
+void ThemePanel::runCommandAsync(const QString &program, const QStringList &args, int timeoutMs,
+                                 std::function<void(bool ok, const QByteArray &output)> callback)
+{
+    auto *process = new QProcess(this);
+    m_asyncProcesses.insert(process);
+    process->setProperty("klassHandled", false);
+    process->setProperty("klassTimedOut", false);
+    QTimer::singleShot(timeoutMs, process, [process] {
+        if (process->state() != QProcess::NotRunning) {
+            process->setProperty("klassTimedOut", true);
+            process->kill();
+        }
+    });
+    const auto finish = [this, process, callback](bool completed) {
+        if (process->property("klassHandled").toBool()) {
+            return;
+        }
+        process->setProperty("klassHandled", true);
+        const bool timedOut = process->property("klassTimedOut").toBool();
+        const int exitCode = process->exitCode();
+        const QByteArray output = process->readAllStandardOutput();
+        m_asyncProcesses.remove(process);
+        process->deleteLater();
+        callback(completed && !timedOut && exitCode == 0, output);
+    };
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [finish](int, QProcess::ExitStatus) { finish(true); });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            finish(false);
+        }
+    });
+    process->start(program, args);
+}
+
 bool ThemePanel::setAutoActive(bool on)
 {
+    m_autoExplicit = true;
     m_autoOn = on;
     saveSchedule(false);
-    auto runSystemctl = [](const QStringList &args) {
-        QProcess p;
-        p.start(QStringLiteral("systemctl"), QStringList{QStringLiteral("--user")} + args);
-        p.waitForFinished(3000);
-        return p.exitCode() == 0;
-    };
-    const bool hasSystemdUser = !qgetenv("XDG_RUNTIME_DIR").isEmpty()
-        && runSystemctl({QStringLiteral("status"), QStringLiteral("--quiet")});
-    const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
-    if (hasSystemdUser && QFile::exists(dir + QStringLiteral("/blurswitch-auto.timer"))) {
-        if (on) {
-            runSystemctl({QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")});
-        } else {
-            runSystemctl({QStringLiteral("stop"), QStringLiteral("blurswitch-auto.timer")});
-        }
+    const quint64 request = ++m_autoActionSerial;
+    const QPointer<ThemePanel> guard(this);
+    if (m_autoButton) {
+        m_autoButton->setEnabled(false);
     }
-    if (on) {
-        const QString helper = helperPath();
+    const auto restoreButton = [guard, request] {
+        ThemePanel *self = guard.data();
+        if (!self || self->m_autoActionSerial != request) {
+            return;
+        }
+        if (self->m_autoButton) {
+            self->m_autoButton->setEnabled(true);
+        }
+        self->updateAutoButton();
+    };
+    const auto startHelper = [guard, request, restoreButton] {
+        ThemePanel *self = guard.data();
+        if (!self || self->m_autoActionSerial != request) {
+            return;
+        }
+        restoreButton();
+        const QString helper = self->helperPath();
         if (!helper.isEmpty()) {
             QProcess::startDetached(helper, {QStringLiteral("--force")});
         } else {
-            const QString script = scriptPath();
+            const QString script = self->scriptPath();
             if (QFile::exists(script)) {
                 QProcess::startDetached(script, {QStringLiteral("auto")});
             }
         }
+    };
+    const auto afterStatus = [this, guard, request, on, restoreButton, startHelper](bool hasSystemdUser) {
+        ThemePanel *self = guard.data();
+        if (!self || self->m_autoActionSerial != request) {
+            return;
+        }
+        const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
+        if (hasSystemdUser && QFile::exists(dir + QStringLiteral("/blurswitch-auto.timer"))) {
+            const QStringList args = on
+                ? QStringList{QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")}
+                : QStringList{QStringLiteral("--user"), QStringLiteral("stop"), QStringLiteral("blurswitch-auto.timer")};
+            self->runCommandAsync(QStringLiteral("systemctl"), args, 3000,
+                                  [guard, request, on, restoreButton, startHelper](bool, const QByteArray &) {
+                                      ThemePanel *s = guard.data();
+                                      if (!s || s->m_autoActionSerial != request) {
+                                          return;
+                                      }
+                                      if (on) {
+                                          startHelper();
+                                      } else {
+                                          restoreButton();
+                                      }
+                                  });
+        } else if (on) {
+            startHelper();
+        } else {
+            restoreButton();
+        }
+    };
+    if (qgetenv("XDG_RUNTIME_DIR").isEmpty()) {
+        afterStatus(false);
+    } else {
+        runCommandAsync(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("status"), QStringLiteral("--quiet")}, 3000,
+                        [afterStatus](bool ok, const QByteArray &) { afterStatus(ok); });
     }
     return true;
 }
@@ -3389,10 +3819,24 @@ void ThemePanel::syncSelectionToActiveMode()
 
 void ThemePanel::updateScheduleControls()
 {
-    if (m_setupAuto) {
-        m_setupAuto->setVisible(!scheduleInstalled());
+    if (m_setupAuto && m_scheduleInstalledKnown >= 0) {
+        m_setupAuto->setVisible(m_scheduleInstalledKnown == 0);
     }
     updateAutoButton();
+    const quint64 request = ++m_scheduleCheckSerial;
+    queryScheduleInstalled([this, request](bool installed) {
+        if (request != m_scheduleCheckSerial) {
+            return;
+        }
+        m_scheduleInstalledKnown = installed ? 1 : 0;
+        if (m_setupAuto) {
+            m_setupAuto->setVisible(!installed);
+        }
+        if (!m_autoExplicit) {
+            m_autoOn = installed;
+            updateAutoButton();
+        }
+    });
 }
 
 void ThemePanel::migrateScheduleService()
@@ -3431,9 +3875,7 @@ void ThemePanel::migrateScheduleService()
     rewrite(QStringLiteral("blurswitch-auto-login.service"), changed);
     rewrite(QStringLiteral("blurswitch-auto.timer"), changed);
     if (changed && !qgetenv("XDG_RUNTIME_DIR").isEmpty()) {
-        QProcess p;
-        p.start(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")});
-        p.waitForFinished(3000);
+        startBackgroundProcess(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")}, 3000);
     }
 }
 
@@ -3506,6 +3948,8 @@ void ThemePanel::setupAuto()
                 run(QStringLiteral("loginctl"), {QStringLiteral("enable-linger")});
             }
         }
+        m_autoExplicit = true;
+        m_scheduleInstalledKnown = 1;
         m_autoOn = true;
         saveSchedule();
         updateScheduleControls();
@@ -3528,6 +3972,8 @@ void ThemePanel::setupAuto()
                 set.waitForFinished(3000);
             }
         }
+        m_autoExplicit = true;
+        m_scheduleInstalledKnown = 1;
         m_autoOn = true;
         saveSchedule();
         updateScheduleControls();
@@ -3767,10 +4213,13 @@ void ThemePanel::loadSchedule()
             m_schedule.append(entry);
         }
     }
-    if (root.contains(QStringLiteral("auto"))) {
+    m_autoExplicit = root.contains(QStringLiteral("auto"));
+    if (m_autoExplicit) {
         m_autoOn = root.value(QStringLiteral("auto")).toBool(false);
     } else {
-        m_autoOn = scheduleInstalled();
+        // The real schedule check (crontab) runs asynchronously in updateScheduleControls();
+        // reuse what we already know until it answers.
+        m_autoOn = m_scheduleInstalledKnown == 1;
     }
     m_loadingFields = false;
     rebuildScheduleRows();
@@ -3784,7 +4233,20 @@ void ThemePanel::saveSchedule(bool rewrite)
     root.insert(QStringLiteral("script"), scriptPath());
     root.insert(QStringLiteral("latitude"), m_latitude ? m_latitude->value() : 0.0);
     root.insert(QStringLiteral("longitude"), m_longitude ? m_longitude->value() : 0.0);
-    root.insert(QStringLiteral("auto"), m_autoOn);
+    const QString path = scheduleConfigPath();
+    if (m_autoExplicit || m_scheduleInstalledKnown >= 0) {
+        root.insert(QStringLiteral("auto"), m_autoOn);
+    } else {
+        // The async schedule check has not answered yet: preserve what the file said instead
+        // of writing a guessed value.
+        QFile existing(path);
+        if (existing.open(QIODevice::ReadOnly)) {
+            const QJsonObject old = QJsonDocument::fromJson(existing.readAll()).object();
+            if (old.contains(QStringLiteral("auto"))) {
+                root.insert(QStringLiteral("auto"), old.value(QStringLiteral("auto")));
+            }
+        }
+    }
     QJsonArray entries;
     for (const ScheduleEntry &entry : m_schedule) {
         QJsonObject obj;
@@ -3794,7 +4256,6 @@ void ThemePanel::saveSchedule(bool rewrite)
         entries.append(obj);
     }
     root.insert(QStringLiteral("entries"), entries);
-    const QString path = scheduleConfigPath();
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
