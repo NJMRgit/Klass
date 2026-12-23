@@ -27,6 +27,10 @@ parts the KDE colour scheme does not cover:
     next start. --lightness runs from 0 (dark opaque theme) to 100 (light opaque theme);
     values between blend the surfaces and choose readable foregrounds. --mode dark|light
     is still accepted for older callers.
+  * Steam / Millennium: writes the live Klass Steam theme state and CSS for the
+    Steam Linux Transparency plugin. Glass mode uses the transparent theme; opaque
+    mode uses an opaque Klass-palette theme that follows --lightness from 0 (dark)
+    to 100 (light).
 
 The original values are kept in $XDG_STATE_HOME/klass/integrations.json and restored by
 --glass on or --restore-all.
@@ -2754,6 +2758,209 @@ def apply_yapfast(glass, active, state, restart=True, inactive=None, light=False
         yapfast_save_layout(after)
 
 
+# ---- Steam / Millennium --------------------------------------------------------------------------
+
+
+STEAM_THEME_STATE = "steam-theme.json"
+STEAM_THEME_CSS = "steam-theme.css"
+
+
+def steam_theme_template():
+    candidates = [
+        xdg_data() / "klass" / STEAM_THEME_CSS,
+        Path(__file__).resolve().with_name(STEAM_THEME_CSS),
+        Path("/usr/share/klass") / STEAM_THEME_CSS,
+    ]
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    return None
+
+
+def steam_readable_on_light(colour, target_luminance):
+    current = luminance(colour)
+    if current <= target_luminance or current <= 0.0:
+        return clamp_rgb(colour)
+    factor = target_luminance / current
+    return clamp_rgb(x * factor for x in colour)
+
+
+def steam_palette_colors(active, inactive, level):
+    """The opaque Steam/Zen palette at a 0..100 lightness slider value."""
+
+    def endpoint(light):
+        if light:
+            bg = mix((255, 255, 255), active, 0.47)
+            surface = mix((255, 255, 255), active, 0.42)
+            raised = mix((255, 255, 255), active, 0.31)
+            border = mix((255, 255, 255), active, 0.70)
+            text = mix((24, 26, 30), active, 0.04)
+            text_dim = mix((72, 78, 88), active, 0.05)
+            accent = mix(active, (16, 18, 22), 0.18)
+            accent_hover = mix(accent, (255, 255, 255), 0.10)
+            link = steam_readable_on_light(mix(active, (0, 0, 0), 0.30), 0.30)
+            link_hover = steam_readable_on_light(mix(link, (0, 0, 0), 0.15), 0.26)
+            link_visited = mix(link, (126, 90, 180), 0.30)
+            selection_bg = active
+            control_bg = mix((255, 255, 255), active, 0.55)
+        else:
+            bg = mix((35, 35, 35), active, 0.18)
+            surface = mix((35, 35, 35), active, 0.26)
+            raised = mix((35, 35, 35), active, 0.34)
+            border = mix((35, 35, 35), active, 0.46)
+            text = mix((242, 242, 238), active, 0.05)
+            text_dim = mix((170, 178, 188), active, 0.16)
+            accent = active
+            accent_hover = mix(active, (255, 255, 255), 0.25)
+            link = mix(active, (255, 255, 255), 0.48)
+            link_hover = mix(active, (255, 255, 255), 0.72)
+            link_visited = mix(link, (196, 170, 232), 0.35)
+            selection_bg = mix((35, 35, 35), active, 0.68)
+            control_bg = mix((35, 35, 35), active, 0.30)
+        selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
+        return {
+            "accent": accent, "accentHover": accent_hover, "inactive": inactive,
+            "bg": bg, "surface": surface, "raised": raised, "border": border,
+            "text": text, "textDim": text_dim, "link": link, "linkHover": link_hover,
+            "linkVisited": link_visited, "selectionBg": selection_bg,
+            "selectionFg": selection_fg, "controlBg": control_bg,
+        }
+
+    dark = endpoint(False)
+    light = endpoint(True)
+    if level <= 0:
+        return dark
+    if level >= 100:
+        return light
+    amount = level / 100.0
+    out = {key: mix(dark[key], light[key], amount) for key in (
+        "accent", "accentHover", "bg", "surface", "raised", "border", "controlBg")}
+    grounds = [out[key] for key in ("bg", "surface", "raised", "controlBg")]
+    for key in ("text", "textDim", "link", "linkHover", "linkVisited"):
+        def worst(value):
+            return min(contrast_ratio(value, ground) for ground in grounds)
+        out[key] = dark[key] if worst(dark[key]) >= worst(light[key]) else light[key]
+    out["selectionBg"] = mix(dark["selectionBg"], light["selectionBg"], amount)
+    out["selectionFg"] = (dark["selectionFg"]
+                          if contrast_ratio(dark["selectionFg"], out["selectionBg"])
+                          >= contrast_ratio(light["selectionFg"], out["selectionBg"])
+                          else light["selectionFg"])
+    out["inactive"] = dark["inactive"]
+    return out
+
+
+def steam_opaque_css(template, palette):
+    """Turn the glass QuickCSS theme into an opaque theme using the Klass palette."""
+
+    def role_for_rgb(r, g, b):
+        if (r, g, b) == (0, 0, 0):
+            return palette["bg"]
+        if b > r + 40 and b > g + 40:
+            return palette["accent"]
+        value = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        if value <= 31:
+            name = "bg"
+        elif value <= 46:
+            name = "surface"
+        elif value <= 62:
+            name = "raised"
+        elif value <= 78:
+            name = "controlBg"
+        else:
+            name = "border"
+        return palette[name]
+
+    def replace_rgba(match):
+        r, g, b = (int(match.group(i)) for i in (1, 2, 3))
+        alpha = float(match.group(4))
+        role = role_for_rgb(r, g, b)
+        if alpha <= 0:
+            return "rgba(%d, %d, %d, 0)" % tuple(role)
+        return rgb_hex(role)
+
+    css = re.sub(r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", replace_rgba, template)
+    css = re.sub(r"(?<![-\w])transparent(?![-\w])", rgb_hex(palette["bg"]), css)
+    css = css.replace("#dfe3e6", rgb_hex(palette["text"]))
+    text = rgb_hex(palette["text"])
+    link = rgb_hex(palette["link"])
+    link_hover = rgb_hex(palette["linkHover"])
+    border = rgb_hex(palette["border"])
+    control_bg = rgb_hex(palette["controlBg"])
+    scheme = "light" if relative_luminance(palette["bg"]) >= 0.18 else "dark"
+    selectors = [
+        "html.MillenniumWindow_MainSteamWindow",
+        "html.MillenniumWindow_Settings",
+        "html.MillenniumWindow_FriendsList",
+        "html.MillenniumWindow_ContextMenu",
+        "html.friendsui-container",
+    ]
+    roots = ",\n".join(s + " body" for s in selectors)
+    everything = ",\n".join(s + " body *" for s in selectors)
+    links = ",\n".join(s + " body a" for s in selectors)
+    inputs = ",\n".join(s + " body :where(input, textarea, select)" for s in selectors)
+    extra = f"""
+
+/* ===== Klass opaque theme (Steam/Millennium) ===== */
+{",\n".join(selectors)} {{
+    background-color: {rgb_hex(palette["bg"])} !important;
+    color: {text} !important;
+    color-scheme: {scheme} !important;
+}}
+{roots} {{
+    background-color: {rgb_hex(palette["bg"])} !important;
+    color: {text} !important;
+    scrollbar-color: {border} transparent !important;
+}}
+{everything} {{
+    color: {text} !important;
+}}
+{links} {{
+    color: {link} !important;
+}}
+{links.replace(" body a", " body a:hover")} {{
+    color: {link_hover} !important;
+}}
+{inputs} {{
+    background-color: {control_bg} !important;
+    color: {text} !important;
+    border-color: {border} !important;
+}}
+"""
+    return css.rstrip("\n") + extra
+
+
+def apply_steam(glass, active, inactive, state, light=False, lightness=None):
+    level = resolve_lightness(light, lightness)
+    template = steam_theme_template()
+    if template is None:
+        return
+    palette = steam_palette_colors(active, inactive, level)
+    css = template if glass == "on" else steam_opaque_css(template, palette)
+    state_dir = xdg_state() / "klass"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "glass": glass == "on",
+        "lightness": level,
+        "light": relative_luminance(palette["bg"]) >= 0.18,
+        "palette": {key: rgb_hex(value) for key, value in palette.items()},
+    }
+    write_text_if_changed(state_dir / STEAM_THEME_STATE,
+                          json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n")
+    write_text_if_changed(state_dir / STEAM_THEME_CSS, css)
+
+
+def remove_steam():
+    state_dir = xdg_state() / "klass"
+    for name in (STEAM_THEME_STATE, STEAM_THEME_CSS):
+        try:
+            (state_dir / name).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 # ---- Plasma style --------------------------------------------------------------------------------
 
 
@@ -2848,6 +3055,7 @@ def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast, light=F
     apply_kitty(glass, active, state, lightness=level)
     apply_zen(glass, state)
     apply_yapfast(glass, active, state, restart=restart_yapfast, inactive=inactive, lightness=level)
+    apply_steam(glass, active, inactive, state, lightness=level)
     apply_plasma_style(glass, desktop_theme, state)
     save_state(state)
 
@@ -2858,6 +3066,7 @@ def restore_all():
     apply_kitty("on", (0, 0, 0), state)
     apply_zen("on", state)
     apply_yapfast("on", (0, 0, 0), state, restart=False)
+    remove_steam()
     apply_plasma_style("on", "klass-opaque", state)
     save_state(state)
     try:

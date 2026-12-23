@@ -27,13 +27,14 @@ manually or on a schedule.
   (`glassd.colors`) colour scheme, which provide the translucent window surfaces needed for transparency to work
   correctly. Each theme has its own Glass toggle: disabling Glass for a mode switches to a generated opaque,
   theme-tinted `glassd-opaque` colour scheme, an opaque `Klass Opaque` Plasma style that follows the colour scheme,
-  and opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes) and Yapfast
-  (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings), restored when Glass is enabled
-  again. Small QtQuick style overrides are installed alongside them so QML menus and dropdowns get an opaque
-  theme surface in Glass mode instead of showing the window content through them, while ordinary QML windows
-  and other popups stay translucent. A mode can also enable Light theme to generate its opaque
-  colour scheme, Yapfast theme, kitty background and Zen palette with light surfaces and dark text instead of
-  the default dark palette.
+  and opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes), Yapfast
+  (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings) and Steam/Millennium (when the
+  Steam Linux Transparency plugin is installed), restored when Glass is enabled again. Small QtQuick style
+  overrides are installed alongside them so QML menus and dropdowns get an opaque theme surface in Glass mode
+  instead of showing the window content through them, while ordinary QML windows and other popups stay
+  translucent. A mode can also enable Light theme to generate its opaque colour scheme, Yapfast theme, kitty
+  background, Steam/Millennium theme and Zen palette with light surfaces and dark text instead of the default
+  dark palette.
 - Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
 
 ## Install
@@ -58,6 +59,16 @@ again.
 `tools/klass` is installed to `~/.local/bin/klass`. It stores mode values as variables in the script itself and
 applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles), fastfetch and the
 Glass/opaque application integration. Run `klass` for the available modes or `klass <mode>` to apply one.
+
+### Steam / Millennium integration
+
+When the Steam Linux Transparency (STLT) plugin is installed, `theme-integrate.py` writes the live Steam theme
+state and CSS to `~/.local/state/klass/steam-theme.json` and `steam-theme.css`. Glass mode keeps STLT's
+transparent theme, while opaque mode supplies an opaque Klass-palette Steam theme that follows the mode's
+0–100 lightness slider (dark to light). The STLT plugin backend/frontend picks the files up live, so switching
+Glass or changing the slider updates Steam windows without restarting Steam or editing Quick CSS. See
+[`tools/steam-theme.css`](tools/steam-theme.css) for the base theme and the
+[STLT repository](https://github.com/NJMRgit/STLT) for the plugin.
 
 ## Extras
 
