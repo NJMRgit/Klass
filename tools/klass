@@ -230,10 +230,19 @@ glass_on=true
 case "$GLASS_ENABLED" in
     [Ff][Aa][Ll][Ss][Ee]|0|[Oo][Ff][Ff]|[Nn][Oo]) glass_on=false ;;
 esac
-theme_mode="dark"
+# Opaque theme lightness: 0 = dark, 100 = light; older scripts stored true/false.
+theme_lightness=0
 case "$LIGHT_THEME" in
-    [Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss]|[Oo][Nn]) theme_mode="light" ;;
+    [Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) theme_lightness=100 ;;
+    [Ff][Aa][Ll][Ss][Ee]|[Oo][Ff][Ff]|[Nn][Oo]|'') theme_lightness=0 ;;
+    *)
+        case "$LIGHT_THEME" in
+            *[!0-9]*) theme_lightness=0 ;;
+            *) theme_lightness="$LIGHT_THEME" ;;
+        esac
+        ;;
 esac
+[ "$theme_lightness" -gt 100 ] 2>/dev/null && theme_lightness=100 || true
 
 # Merge the Appearance defaults with this mode's Advanced overrides into kwinrc before the
 # mode's own tint/outline/shadow colours below overwrite the colour keys they own. A single
@@ -432,7 +441,7 @@ if ! $glass_on; then
     mkdir -p "$scheme_dir"
     if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then
         python3 "$scheme_helper" opaque --base "$scheme_glassd" --output "$scheme_opaque" \
-            --active "$theme_active" --inactive "$theme_inactive" --mode "$theme_mode" >/dev/null 2>&1 || true
+            --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" >/dev/null 2>&1 || true
     fi
     if [ -f "$scheme_opaque" ]; then
         apply_klass_colorscheme glassd-opaque "$current_scheme"
@@ -454,7 +463,7 @@ if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
     # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
     python3 "$integrate_helper" --glass "$glass_state" \
-        --active "$theme_active" --inactive "$theme_inactive" --mode "$theme_mode" \
+        --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
         --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null &
 fi
 

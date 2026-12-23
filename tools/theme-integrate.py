@@ -3,7 +3,7 @@
 
 Usage:
     theme-integrate.py --glass on|off [--active R,G,B] [--inactive R,G,B]
-                       [--mode dark|light]
+                       [--lightness 0..100] [--mode dark|light]
                        [--desktop-theme klass-opaque] [--no-restart-yapfast]
     theme-integrate.py --restore-all
 
@@ -24,8 +24,9 @@ parts the KDE colour scheme does not cover:
   * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
     "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
     is enabled. Yapfast is not restarted automatically; its layout is updated for its
-    next start. --mode light generates the opaque theme (and kitty's opaque background)
-    with light surfaces and dark text instead of the default dark palette.
+    next start. --lightness runs from 0 (dark opaque theme) to 100 (light opaque theme);
+    values between blend the surfaces and choose readable foregrounds. --mode dark|light
+    is still accepted for older callers.
 
 The original values are kept in $XDG_STATE_HOME/klass/integrations.json and restored by
 --glass on or --restore-all.
@@ -302,6 +303,15 @@ LIGHT_BASE_SURFACE = (242, 242, 242)
 def tint_light(colour, amount):
     """Mix a mode colour into white for a light, coloured surface."""
     return mix((255, 255, 255), colour, amount)
+
+
+def resolve_lightness(light=False, lightness=None):
+    if lightness is None:
+        return 100 if light else 0
+    try:
+        return max(0, min(100, int(round(float(lightness)))))
+    except (TypeError, ValueError):
+        return 100 if light else 0
 
 
 # Fraction of the mode colour mixed into white for each Yapfast surface. The panel
@@ -631,14 +641,14 @@ def set_managed_block(path, body_lines, begin, end):
     return True
 
 
-def kitty_background(active, light=False):
-    if light:
-        return rgb_hex(tint_light(active, 0.47))
-    base = (10, 11, 12)
-    return rgb_hex(mix(base, active, 0.18))
+def kitty_background(active, light=False, lightness=None):
+    amount = resolve_lightness(light, lightness) / 100.0
+    dark_bg = mix((10, 11, 12), active, 0.18)
+    light_bg = tint_light(active, 0.47)
+    return rgb_hex(mix(dark_bg, light_bg, amount))
 
 
-def apply_kitty(glass, active, state, light=False):
+def apply_kitty(glass, active, state, light=False, lightness=None):
     cfgdir = xdg_config() / "kitty"
     main_conf = cfgdir / "kitty.conf"
     quick_conf = cfgdir / "quick-access-terminal.conf"
@@ -646,10 +656,14 @@ def apply_kitty(glass, active, state, light=False):
     quick_exists = quick_conf.exists()
     if not main_exists and not quick_exists:
         return
-    bg = kitty_background(active, light)
+    level = resolve_lightness(light, lightness)
+    bg = kitty_background(active, lightness=level)
     block = ["background_opacity 1.0", "background %s" % bg]
-    if light:
-        bg_rgb = parse_hex(bg) or LIGHT_BASE_SURFACE
+    bg_rgb = parse_hex(bg) or LIGHT_BASE_SURFACE
+    # As the opaque theme crosses into light surfaces, switch to the readable dark
+    # foreground/ANSI palette; the endpoint (100) is the original light theme.
+    use_light_palette = relative_luminance(bg_rgb) >= 0.18 and level > 0
+    if use_light_palette:
         foreground = rgb_hex(darken_for_light(mix((24, 26, 30), active, 0.04), [bg_rgb], 7.0))
         selection_bg = rgb_hex(tint_light(active, 0.74))
         block.extend([
@@ -2020,12 +2034,117 @@ def allocate_custom_id(customs):
     return "custom:%d" % n
 
 
-def make_opaque_yapfast_theme(glass_theme, active, theme_id, light=False):
+YAPFAST_FOREGROUND_KEYS = {
+    "accent", "accent-hover", "accent-text", "on-accent", "text", "secondary", "muted", "faint",
+    "link", "live", "loud", "danger", "danger-hover", "on-danger",
+}
+
+
+def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
+    out = copy.deepcopy(dark_theme)
+    dark_colours = dark_theme.get("colours") or {}
+    light_colours = light_theme.get("colours") or {}
+    grounds = []
+    for key in ("panel", "sidebar", "chat", "stage"):
+        dark_value = parse_hex(dark_colours.get(key))
+        light_value = parse_hex(light_colours.get(key))
+        if dark_value is not None and light_value is not None:
+            grounds.append(mix(dark_value, light_value, amount))
+    if not grounds:
+        grounds = [LIGHT_BASE_SURFACE]
+    colours = {}
+    for key in list(dict.fromkeys(list(dark_colours) + list(light_colours))):
+        dark_value = parse_hex(dark_colours.get(key))
+        light_value = parse_hex(light_colours.get(key))
+        if dark_value is None and light_value is None:
+            value = light_colours.get(key, dark_colours.get(key)) if amount >= 0.5 else dark_colours.get(key, light_colours.get(key))
+            if value is not None:
+                colours[key] = value
+            continue
+        if dark_value is None:
+            dark_value = light_value
+        if light_value is None:
+            light_value = dark_value
+        if key in YAPFAST_FOREGROUND_KEYS:
+            def worst_contrast(colour):
+                return min(contrast_ratio(colour, ground) for ground in grounds)
+            chosen = light_value if worst_contrast(light_value) >= worst_contrast(dark_value) else dark_value
+            colours[key] = rgb_hex(chosen)
+        else:
+            colours[key] = rgb_hex(mix(dark_value, light_value, amount))
+    out["colours"] = colours
+    dark_text = parse_hex(dark_colours.get("text")) or (255, 255, 255)
+    light_text = parse_hex(light_colours.get("text")) or (26, 35, 41)
+    dark_score = min(contrast_ratio(dark_text, ground) for ground in grounds)
+    light_score = min(contrast_ratio(light_text, ground) for ground in grounds)
+    if light_score >= dark_score:
+        out["base"] = light_theme.get("base") or "catppuccin-latte"
+        out["dark"] = False
+        out["name"] = "Glass'd Opaque Light"
+    else:
+        out["base"] = dark_theme.get("base") or "yap"
+        out["dark"] = True
+        out["name"] = "Glass'd Opaque"
+    return out
+
+
+def yapfast_live_theme_path():
+    return xdg_data() / "yapfast" / "themes" / "klass" / "live"
+
+
+def yapfast_desktop_exec_with_theme_dev(exec_value, theme_dev_quoted):
+    pattern = re.compile(r"--theme-dev(?:\s+|=)(?:\"[^\"]*\"|'[^']*'|[^\s]+)")
+    if pattern.search(exec_value):
+        return pattern.sub(lambda _m: "--theme-dev " + theme_dev_quoted, exec_value, count=1)
+    insert = None
+    for pat in (r"\s+--open-link(?=\s|$)", r"\s+%[uU](?=\s|$)"):
+        match = re.search(pat, exec_value)
+        if match:
+            insert = match.start()
+            break
+    if insert is None:
+        return exec_value.rstrip() + " --theme-dev " + theme_dev_quoted
+    return exec_value[:insert] + " --theme-dev " + theme_dev_quoted + exec_value[insert:]
+
+
+def ensure_yapfast_theme_dev():
+    """Keep launch and autostart entries pointing Yapfast at the live theme package.
+
+    Yapfast may write its own autostart entry without the flag, and its installer writes a
+    launcher without it; patching both here keeps live theme updates working after either
+    happens. Paths are absolute because Desktop Entry Exec does not expand shell variables.
+    """
+    target = str(yapfast_live_theme_path().resolve())
+    quoted = '"%s"' % target.replace("\\", "\\\\").replace('"', '\\"')
+    changed = False
+    for path in (xdg_data() / "applications" / "io.github.yapfast.Yapfast.desktop",
+                 xdg_config() / "autostart" / "io.github.yapfast.Yapfast.desktop"):
+        lines = read_lines(path)
+        if not lines:
+            continue
+        exec_value = ini_get_lines(lines, "Desktop Entry", "Exec")
+        if not exec_value:
+            continue
+        updated = yapfast_desktop_exec_with_theme_dev(exec_value, quoted)
+        if updated == exec_value:
+            continue
+        ini_set_lines(lines, "Desktop Entry", "Exec", updated)
+        if write_if_changed(path, lines):
+            changed = True
+    return changed
+
+
+def make_opaque_yapfast_theme(glass_theme, active, theme_id, light=False, lightness=None):
+    level = resolve_lightness(light, lightness)
+    if 0 < level < 100:
+        dark_theme = make_opaque_yapfast_theme(glass_theme, active, theme_id, lightness=0)
+        light_theme = make_opaque_yapfast_theme(glass_theme, active, theme_id, lightness=100)
+        return blend_opaque_yapfast_theme(dark_theme, light_theme, level / 100.0)
     theme = copy.deepcopy(glass_theme)
     theme["id"] = theme_id
     theme["name"] = "Glass'd Opaque"
     colours = dict(theme.get("colours") or {})
-    if light:
+    if level >= 100:
         for key, amount in LIGHT_YAPFAST_SURFACES.items():
             colours[key] = rgb_hex(tint_light(active, amount))
         ground_keys = ("sidebar", "panel", "chat", "field", "raised", "tooltip", "active", "menu")
@@ -2162,12 +2281,12 @@ def make_glass_yapfast_theme(glass_theme, active, inactive, theme_id):
     return theme
 
 
-def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=False):
+def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=False, lightness=None):
     """Write the --theme-dev package Yapfast polls (palette + window layer)."""
     template = load_glass_template()
     base = copy.deepcopy(template["custom_themes"][0])
     if glass == "off":
-        theme = make_opaque_yapfast_theme(base, active, "live", light=light)
+        theme = make_opaque_yapfast_theme(base, active, "live", lightness=resolve_lightness(light, lightness))
         amount = 0
     else:
         theme = make_glass_yapfast_theme(base, active, inactive, "live")
@@ -2392,7 +2511,7 @@ def read_yapfast_layout():
         return None
 
 
-def yapfast_transform(layout, glass, active, state, light=False):
+def yapfast_transform(layout, glass, active, state, light=False, lightness=None):
     layout = copy.deepcopy(layout)
     customs = layout.setdefault("custom_themes", [])
     if not isinstance(customs, list):
@@ -2429,7 +2548,7 @@ def yapfast_transform(layout, glass, active, state, light=False):
     opaque_changed = False
     if opaque is None:
         opaque_id = allocate_custom_id(customs)
-        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id, light=light)
+        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id, lightness=resolve_lightness(light, lightness))
         customs.append(opaque)
         opaque_added = True
     else:
@@ -2438,7 +2557,7 @@ def yapfast_transform(layout, glass, active, state, light=False):
     opaque["folder"] = "themes/klass/klass"
     if glass == "off" or opaque_added:
         index = customs.index(opaque)
-        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id, light=light)
+        opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id, lightness=resolve_lightness(light, lightness))
         opaque["name"] = "Klass"
         opaque["folder"] = "themes/klass/klass"
         customs[index] = opaque
@@ -2515,17 +2634,22 @@ def yapfast_save_layout(layout):
     os.replace(tmp, path)
 
 
-def apply_yapfast(glass, active, state, restart=True, inactive=None, light=False):
+def apply_yapfast(glass, active, state, restart=True, inactive=None, light=False, lightness=None):
     _ = restart
     data_root = xdg_data() / "yapfast"
+    level = resolve_lightness(light, lightness)
     try:
-        write_yapfast_live_theme(data_root, glass, active, inactive, light=light)
+        write_yapfast_live_theme(data_root, glass, active, inactive, lightness=level)
     except Exception as exc:
         print("yapfast live theme: %s" % exc, file=sys.stderr)
+    try:
+        ensure_yapfast_theme_dev()
+    except Exception as exc:
+        print("yapfast --theme-dev launcher: %s" % exc, file=sys.stderr)
     layout = read_yapfast_layout()
     if layout is None:
         return
-    after, _changes = yapfast_transform(layout, glass, active, state, light=light)
+    after, _changes = yapfast_transform(layout, glass, active, state, lightness=level)
     # Never force Yapfast to restart: update its layout so the next start shows
     # the new theme, and let the settings page remind the user if a restart helps.
     if after != layout:
@@ -2619,12 +2743,13 @@ def apply_plasma_style(glass, desired, state):
 # ---- entry point ---------------------------------------------------------------------------------
 
 
-def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast, light=False):
+def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast, light=False, lightness=None):
     state = load_state()
+    level = resolve_lightness(light, lightness)
     apply_darkly(glass, state)
-    apply_kitty(glass, active, state, light=light)
+    apply_kitty(glass, active, state, lightness=level)
     apply_zen(glass, state)
-    apply_yapfast(glass, active, state, restart=restart_yapfast, inactive=inactive, light=light)
+    apply_yapfast(glass, active, state, restart=restart_yapfast, inactive=inactive, lightness=level)
     apply_plasma_style(glass, desktop_theme, state)
     save_state(state)
 
@@ -2662,6 +2787,7 @@ def main():
     parser.add_argument("--active", default="")
     parser.add_argument("--inactive", default="")
     parser.add_argument("--desktop-theme", default="klass-opaque")
+    parser.add_argument("--lightness", type=float, default=None)
     parser.add_argument("--mode", choices=("dark", "light"), default="dark")
     parser.add_argument("--no-restart-yapfast", action="store_true")
     parser.add_argument("--restore-all", action="store_true")
@@ -2674,7 +2800,7 @@ def main():
     active = parse_rgb(args.active)
     inactive = parse_rgb(args.inactive, active)
     apply_glass(args.glass, active, inactive, args.desktop_theme, not args.no_restart_yapfast,
-                light=(args.mode == "light"))
+                light=(args.mode == "light"), lightness=args.lightness)
     _ = lock_handle
     return 0
 

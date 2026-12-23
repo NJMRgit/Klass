@@ -51,6 +51,7 @@
 #include <QRunnable>
 #include <QScrollArea>
 #include <QSet>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
@@ -163,15 +164,20 @@ QColor mixRgb(const QColor &from, const QColor &to, double amount)
     return QColor(channel(from.red(), to.red()), channel(from.green(), to.green()), channel(from.blue(), to.blue()));
 }
 
-// Keep the opaque mode preview in step with tools/theme-colorscheme.py: dark modes blend the
-// Window background 18% from the Glass'd base (35,35,35), while light modes mix 47% of the
-// active theme colour into white for a tinted pastel Window background.
-QColor opaqueWindowColor(const QColor &activeTheme, bool lightTheme)
+// Keep the opaque mode preview in step with tools/theme-colorscheme.py: 0 is the dark
+// Window background (18% theme over the Glass'd base), 100 the light pastel (47% theme
+// into white), and the slider interpolates between them.
+QColor opaqueWindowColor(const QColor &activeTheme, int lightness)
 {
-    if (lightTheme) {
+    const double t = std::clamp(lightness, 0, 100) / 100.0;
+    if (t <= 0.0) {
+        return mixRgb(QColor(35, 35, 35), activeTheme, 0.18);
+    }
+    if (t >= 1.0) {
         return mixRgb(QColor(255, 255, 255), activeTheme, 0.47);
     }
-    return mixRgb(QColor(35, 35, 35), activeTheme, 0.18);
+    return mixRgb(mixRgb(QColor(35, 35, 35), activeTheme, 0.18),
+                  mixRgb(QColor(255, 255, 255), activeTheme, 0.47), t);
 }
 
 QPixmap colorSwatch(const QColor &color)
@@ -305,6 +311,28 @@ int parseIntValue(const QString &text, int fallback)
         return v;
     }
     return int(std::lround(parseDoubleValue(text, fallback)));
+}
+
+// LIGHT_THEME is a 0..100 dark-to-light amount. Older scripts stored a boolean;
+// keep reading those (false/off -> 0, true/on -> 100) when a mode is first loaded.
+int parseLightThemeValue(const QString &text, int fallback = 0)
+{
+    const QString s = text.trimmed().toLower();
+    if (s.isEmpty()) {
+        return fallback;
+    }
+    if (s == QLatin1String("true") || s == QLatin1String("yes") || s == QLatin1String("on")) {
+        return 100;
+    }
+    if (s == QLatin1String("false") || s == QLatin1String("no") || s == QLatin1String("off")) {
+        return 0;
+    }
+    bool ok = false;
+    const double v = s.toDouble(&ok);
+    if (!ok) {
+        return fallback;
+    }
+    return std::clamp(int(std::lround(v)), 0, 100);
 }
 
 double mapTime(double t, double r1, double r2, double a1, double a2)
@@ -1361,9 +1389,14 @@ ThemePanel::ThemePanel(QObject *parent)
     });
 
     m_glassToggle = new QCheckBox(tr("Glass"), generalLeft);
-    m_lightTheme = new QCheckBox(tr("Light theme"), generalLeft);
-    m_lightTheme->setObjectName(QStringLiteral("check_ThemeLight"));
+    m_lightTheme = new QSlider(Qt::Horizontal, generalLeft);
+    m_lightTheme->setObjectName(QStringLiteral("slider_ThemeLight"));
+    m_lightTheme->setRange(0, 100);
+    m_lightTheme->setSingleStep(5);
+    m_lightTheme->setPageStep(10);
+    m_lightTheme->setValue(0);
     m_lightTheme->setToolTip(tr("Generate a light opaque colour scheme and app theme when Glass is off"));
+    m_lightTheme->setAccessibleName(tr("Light theme"));
     m_outlineToggle = new QCheckBox(tr("Outlines"), generalLeft);
     m_shadowToggle = new QCheckBox(tr("Shadows"), generalLeft);
     m_advanced = new QCheckBox(tr("Advanced"), generalLeft);
@@ -1401,9 +1434,16 @@ ThemePanel::ThemePanel(QObject *parent)
     glassRowLayout->setContentsMargins(0, 0, 0, 0);
     glassRowLayout->setSpacing(8);
     glassRowLayout->addWidget(m_glassToggle);
-    glassRowLayout->addWidget(m_lightTheme);
     glassRowLayout->addStretch(1);
     colourForm->addRow(glassRow);
+    auto *lightRow = new QWidget(generalLeft);
+    auto *lightRowLayout = new QHBoxLayout(lightRow);
+    lightRowLayout->setContentsMargins(0, 0, 0, 0);
+    lightRowLayout->setSpacing(6);
+    lightRowLayout->addWidget(new QLabel(tr("Dark"), lightRow));
+    lightRowLayout->addWidget(m_lightTheme, 1);
+    lightRowLayout->addWidget(new QLabel(tr("Light"), lightRow));
+    colourForm->addRow(tr("Light theme"), lightRow);
     addColourRow(Tint, labels[Tint]);
     colourForm->addRow(m_outlineToggle);
     addColourRow(OutlineActive, labels[OutlineActive]);
@@ -1759,7 +1799,7 @@ ThemePanel::ThemePanel(QObject *parent)
         connect(button, &QPushButton::clicked, this, [this, edit, tint] { pickColorFor(edit, tint); });
         refreshIcon();
     }
-    connect(m_lightTheme, &QCheckBox::toggled, this, [this, edited](bool) {
+    connect(m_lightTheme, &QSlider::valueChanged, this, [this, edited](int) {
         if (!m_loadingFields) {
             edited();
         }
@@ -2158,7 +2198,7 @@ void ThemePanel::storeCurrentFields()
         setExtraValue(mode, QStringLiteral("SHADOW_ENABLED"), m_shadowToggle->isChecked() ? QStringLiteral("true") : QStringLiteral("false"));
     }
     if (m_lightTheme) {
-        setExtraValue(mode, QStringLiteral("LIGHT_THEME"), m_lightTheme->isChecked() ? QStringLiteral("true") : QStringLiteral("false"));
+        setExtraValue(mode, QStringLiteral("LIGHT_THEME"), QString::number(m_lightTheme->value()));
     }
     if (m_shadowSoftness) {
         setExtraValue(mode, QStringLiteral("SHADOW_SOFTNESS"), QString::number(m_shadowSoftness->value()));
@@ -2191,7 +2231,7 @@ void ThemePanel::refreshFields()
     m_outlineToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("OUTLINE_ENABLED")), true));
     m_shadowToggle->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("SHADOW_ENABLED")), true));
     if (m_lightTheme) {
-        m_lightTheme->setChecked(parseBoolValue(extraValue(mode, QStringLiteral("LIGHT_THEME")), false));
+        m_lightTheme->setValue(parseLightThemeValue(extraValue(mode, QStringLiteral("LIGHT_THEME")), 0));
     }
     m_shadowSoftness->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_SOFTNESS")), 30));
     m_shadowSpread->setValue(parseIntValue(extraValue(mode, QStringLiteral("SHADOW_SPREAD")), 5));
@@ -2683,8 +2723,8 @@ void ThemePanel::updateModePreviews()
             activeText = value(mode, Tint).trimmed();
         }
         const QColor activeTheme = activeText.isEmpty() ? QColor(76, 91, 91) : parseRgbText(activeText);
-        const bool lightTheme = parseBoolValue(extraValue(mode, QStringLiteral("LIGHT_THEME")), false);
-        return opaqueWindowColor(activeTheme, lightTheme);
+        const int themeLightness = parseLightThemeValue(extraValue(mode, QStringLiteral("LIGHT_THEME")), 0);
+        return opaqueWindowColor(activeTheme, themeLightness);
     };
     ThemePreviewOptions currentOptions;
     bool haveCurrentOptions = false;
@@ -3441,7 +3481,7 @@ void ThemePanel::addCustomMode()
         block += QStringLiteral("%1_%2=\"\"\n").arg(name, QLatin1String(keys[i]));
     }
     block += QStringLiteral("%1_GLASS_ENABLED=\"true\"\n%1_OUTLINE_ENABLED=\"true\"\n%1_SHADOW_ENABLED=\"true\"\n"
-                            "%1_LIGHT_THEME=\"false\"\n"
+                            "%1_LIGHT_THEME=\"0\"\n"
                             "%1_SHADOW_SOFTNESS=\"30\"\n%1_SHADOW_SPREAD=\"5\"\n%1_SHADOW_OFFSET_X=\"0\"\n%1_SHADOW_OFFSET_Y=\"5\"\n")
                  .arg(name);
     const QString marker = QStringLiteral("#get time");

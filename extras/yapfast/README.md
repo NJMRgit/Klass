@@ -56,16 +56,12 @@ Klass's `tools/theme-integrate.py` writes live Yapfast theme packages to:
 ~/.local/share/yapfast/themes/klass/live
 ```
 
-so launch Yapfast with `--theme-dev` pointing at that folder for live mode/tint updates. For
-example, edit `~/.local/share/applications/io.github.yapfast.Yapfast.desktop` (and an autostart
-entry if you use one) so its `Exec=` line includes:
-
-```
---theme-dev "$HOME/.local/share/yapfast/themes/klass/live"
-```
-
-before `--open-link %u`. The template Klass starts from is `tools/glass-yapfast-theme.json` in the
-Klass repository.
+so launch Yapfast with `--theme-dev` pointing at that folder for live mode/tint updates.
+`tools/theme-integrate.py` keeps the `--theme-dev` flag in both
+`~/.local/share/applications/io.github.yapfast.Yapfast.desktop` and
+`~/.config/autostart/io.github.yapfast.Yapfast.desktop` (using the absolute path
+`~/.local/share/yapfast/themes/klass/live`), and `install.sh` writes it into its launcher too.
+The template Klass starts from is `tools/glass-yapfast-theme.json` in the Klass repository.
 
 ## Patches
 

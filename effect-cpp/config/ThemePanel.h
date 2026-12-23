@@ -43,6 +43,7 @@ class QHBoxLayout;
 class QLineEdit;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QSlider;
 class QSpinBox;
 class QStackedWidget;
 class QTabWidget;
@@ -315,7 +316,7 @@ private:
     QIcon m_editIcon;
     QIcon m_editIconDark;
     bool m_editMode = false;
-    QCheckBox *m_lightTheme = nullptr;
+    QSlider *m_lightTheme = nullptr;
     QCheckBox *m_glassToggle = nullptr;
     QCheckBox *m_outlineToggle = nullptr;
     QCheckBox *m_shadowToggle = nullptr;

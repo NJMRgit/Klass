@@ -3,14 +3,15 @@
 
 Usage: theme-colorscheme.py opaque --base glassd.colors --output glassd-opaque.colors
                                    [--active r,g,b or #AARRGGBB] [--inactive r,g,b]
-                                   [--mode dark|light]
+                                   [--lightness 0..100] [--mode dark|light]
 
 Glass'd uses translucent window colours so the Glass effect can blur behind them. When Glass
 is disabled those surfaces must be opaque, but they should still follow the active Klass
 theme's colour. This takes the Glass'd palette, composites its translucent backgrounds onto
 an opaque base, tints them with the active/inactive theme colours, and writes a new KDE
-colour scheme (glassd-opaque.colors). The dark base preserves the original look; light mode
-builds a light base and dark foregrounds so a mode can switch to a light opaque theme.
+colour scheme (glassd-opaque.colors). --lightness runs from 0 (the dark base) to 100 (a
+light base with dark foregrounds); values between blend the surface palette continuously.
+--mode dark|light is still accepted for older callers.
 """
 import argparse
 import configparser
@@ -124,6 +125,95 @@ def blend_theme(base, theme, amount):
     return mix(base, theme, amount)
 
 
+def relative_luminance(c):
+    def channel(value):
+        value = max(0.0, min(1.0, value / 255.0))
+        if value <= 0.03928:
+            return value / 12.92
+        return ((value + 0.055) / 1.055) ** 2.4
+
+    r, g, b = clamp_rgb(c)
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def contrast_ratio(a, b):
+    la, lb = relative_luminance(a), relative_luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def resolve_lightness(light=False, lightness=None):
+    if lightness is None:
+        return 100 if light else 0
+    try:
+        return max(0, min(100, int(round(float(lightness)))))
+    except (TypeError, ValueError):
+        return 100 if light else 0
+
+
+def pick_foreground(dark_value, light_value, background):
+    """Use the dark/light variant's foreground that has more contrast on this surface."""
+    if dark_value is None:
+        return light_value
+    if light_value is None:
+        return dark_value
+    if contrast_ratio(dark_value, background) >= contrast_ratio(light_value, background):
+        return dark_value
+    return light_value
+
+
+def blend_variants(dark, light, amount):
+    """Blend the dark and light opaque schemes, choosing readable foregrounds."""
+    amount = max(0.0, min(1.0, amount))
+    out = configparser.ConfigParser(interpolation=None)
+    out.optionxform = str
+    for section in dark.sections():
+        out.add_section(section)
+        section_background = None
+        if section.startswith("Colors:"):
+            dark_bg = parse_color(dark.get(section, "BackgroundNormal", fallback=""))
+            light_bg = parse_color(light.get(section, "BackgroundNormal", fallback=""))
+            if dark_bg and light_bg:
+                section_background = mix(dark_bg[:3], light_bg[:3], amount)
+        wm_backgrounds = {}
+        if section == "WM":
+            for key in ("activeBackground", "inactiveBackground"):
+                dark_bg = parse_color(dark.get(section, key, fallback=""))
+                light_bg = parse_color(light.get(section, key, fallback=""))
+                if dark_bg and light_bg:
+                    wm_backgrounds[key] = mix(dark_bg[:3], light_bg[:3], amount)
+        for key, dark_text in dark.items(section):
+            dark_color = parse_color(dark_text)
+            light_text = light.get(section, key, fallback=None)
+            light_color = parse_color(light_text) if light_text is not None else None
+            if dark_color is None or light_color is None:
+                if dark_color is not None and light_color is None:
+                    out.set(section, key, fmt(dark_color))
+                elif light_color is not None and dark_color is None:
+                    out.set(section, key, fmt(light_color))
+                else:
+                    out.set(section, key, light_text if (light_text is not None and amount >= 0.5) else dark_text)
+                continue
+            if section.startswith("Colors:"):
+                if key.startswith("Foreground"):
+                    if section_background is None:
+                        section_background = (35, 35, 35)
+                    out.set(section, key, fmt(pick_foreground(dark_color, light_color, section_background)))
+                else:
+                    out.set(section, key, fmt(mix(dark_color[:3], light_color[:3], amount)))
+            elif section == "WM":
+                if key in ("activeBackground", "inactiveBackground"):
+                    out.set(section, key, fmt(mix(dark_color[:3], light_color[:3], amount)))
+                elif key == "activeForeground" and "activeBackground" in wm_backgrounds:
+                    out.set(section, key, fmt(pick_foreground(dark_color, light_color, wm_backgrounds["activeBackground"])))
+                elif key == "inactiveForeground" and "inactiveBackground" in wm_backgrounds:
+                    out.set(section, key, fmt(pick_foreground(dark_color, light_color, wm_backgrounds["inactiveBackground"])))
+                else:
+                    out.set(section, key, fmt(mix(dark_color[:3], light_color[:3], amount)))
+            else:
+                out.set(section, key, fmt(mix(dark_color[:3], light_color[:3], amount)))
+    return out
+
+
 def generate_light(parser, out, active, inactive):
     for section in parser.sections():
         if not section.startswith("Colors:"):
@@ -193,35 +283,44 @@ def generate_light(parser, out, active, inactive):
         out.set("ColorEffects:Inactive", "Color", fmt(mix(tint_light(active, 0.70), (90, 94, 100), 0.25)))
 
 
-def generate(base_path, output_path, active, inactive, light=False):
+def generate(base_path, output_path, active, inactive, light=False, lightness=None):
     parser = configparser.ConfigParser(interpolation=None)
     parser.optionxform = str
     with open(base_path, encoding="utf-8") as f:
         parser.read_file(f)
 
-    # Keep the source's case and order; headerless [ColorEffects:...] sections stay untouched.
-    out = configparser.ConfigParser(interpolation=None)
-    out.optionxform = str
-    for section in parser.sections():
-        out.add_section(section)
-        for key, value in parser.items(section):
-            out.set(section, key, value)
+    level = resolve_lightness(light, lightness)
 
-    if light:
-        generate_light(parser, out, active, inactive)
+    def build(use_light):
+        # Keep the source's case and order; headerless [ColorEffects:...] sections stay untouched.
+        scheme = configparser.ConfigParser(interpolation=None)
+        scheme.optionxform = str
+        for section in parser.sections():
+            scheme.add_section(section)
+            for key, value in parser.items(section):
+                scheme.set(section, key, value)
+        if use_light:
+            generate_light(parser, scheme, active, inactive)
+        else:
+            generate_dark(parser, scheme, active, inactive)
+        return scheme
+
+    if level <= 0:
+        out = build(False)
+    elif level >= 100:
+        out = build(True)
     else:
-        generate_dark(parser, out, active, inactive)
+        out = blend_variants(build(False), build(True), level / 100.0)
 
     if out.has_section("General"):
         out.set("General", "ColorScheme", "glassd-opaque")
-        out.set("General", "Name", "Glass'd Opaque Light" if light else "Glass'd Opaque")
+        out.set("General", "Name", "Glass'd Opaque Light" if level >= 50 else "Glass'd Opaque")
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     tmp = output_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         out.write(f, space_around_delimiters=False)
     os.replace(tmp, output_path)
-
 
 def generate_dark(parser, out, active, inactive):
     background_amounts = {
@@ -298,6 +397,7 @@ def main():
     opaque_parser.add_argument("--output", required=True)
     opaque_parser.add_argument("--active", default="")
     opaque_parser.add_argument("--inactive", default="")
+    opaque_parser.add_argument("--lightness", type=float, default=None)
     opaque_parser.add_argument("--mode", choices=("dark", "light"), default="dark")
     args = parser.parse_args()
 
@@ -309,7 +409,8 @@ def main():
         # A neutral fallback based on Glass'd's own window accent.
         active = active or (76, 91, 91, 255)
         inactive = inactive or (67, 74, 74, 255)
-    generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive), light=(args.mode == "light"))
+    generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive),
+             light=(args.mode == "light"), lightness=args.lightness)
     return 0
 
 
