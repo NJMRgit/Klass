@@ -8,3 +8,4 @@ run-ts-tmp.js
 *.kwinscript
 __pycache__/
 /locale
+/extras/zen/dist

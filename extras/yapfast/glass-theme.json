@@ -1,0 +1,61 @@
+{
+  "gpu_rendering": true,
+  "theme": "custom:1",
+  "see_through": {
+    "follow_theme": true,
+    "amount": 88,
+    "look": "frosted",
+    "tint": 40,
+    "edges": true,
+    "grain": true,
+    "each_pane": true,
+    "backdrop": "acrylic"
+  },
+  "custom_themes": [
+    {
+      "id": "custom:1",
+      "name": "Glass'd",
+      "base": "yap",
+      "dark": true,
+      "colours": {
+        "accent": "#c0c0c0",
+        "accent-hover": "#d6d6d6",
+        "accent-soft": "#3a3b40",
+        "active": "#2f3037",
+        "avatar": "#6b7280",
+        "button-default": "#101114",
+        "button-default-hover": "#1a1b20",
+        "chat": "#1e1f24",
+        "danger": "#f0545e",
+        "danger-hover": "#f46f77",
+        "edge": "#000000",
+        "faint": "#6b6b6b",
+        "field": "#2a2b32",
+        "hover": "#2a2b31",
+        "line": "#3a3b42",
+        "link": "#64adf6",
+        "live": "#3ecf7e",
+        "loud": "#ff8c42",
+        "muted": "#9a9a9a",
+        "on-accent": "#4d4d4d",
+        "on-danger": "#ffffff",
+        "outline": "#2c2d34",
+        "outline-chat": "#2c2d34",
+        "outline-field": "#2c2d34",
+        "overlay": "#ffffff",
+        "panel": "#121316",
+        "rail": "#111215",
+        "raised": "#26272e",
+        "reply-spine": "#8a8a8a",
+        "row-hover": "#25262c",
+        "secondary": "#c6c6c6",
+        "shimmer": "#2e2f36",
+        "sidebar": "#17181c",
+        "stage": "#1e1f24",
+        "sunken": "#0e0f12",
+        "text": "#ffffff",
+        "tooltip": "#101010"
+      }
+    }
+  ]
+}

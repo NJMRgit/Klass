@@ -1,0 +1,1319 @@
+diff --git a/.gitignore b/.gitignore
+index 39b60ba0..39b570de 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -21,3 +21,5 @@ target/
+ /experiments/
+ /inspirations/
+ /result
++/.build
++/local-patches.patch
+diff --git a/BUILD.md b/BUILD.md
+new file mode 100644
+index 00000000..ab212483
+--- /dev/null
++++ b/BUILD.md
+@@ -0,0 +1,207 @@
++# Patched Yapfast — build notes
++
++This tree is upstream `yapfast/yapfast` at commit
++`c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0) with the
++local patch set applied. That upstream is the **iced** window
++(`crates/yapfast-iced`), the one that replaced Slint at `57d199ce` (2026-11-17);
++there is no Slint tree after `0694104`. It builds the Discord desktop app
++(`desktop,discord` features).
++
++The last Slint-era sync is the `sync-slint` branch (tag `patched-0694104`); this
++branch, `sync-iced`, is its successor.
++
++## Quick start
++
++```bash
++./build.sh      # downloads the pinned native deps into .build/, then builds
++./install.sh    # installs to ~/.local (or PREFIX=/somewhere)
++~/.local/bin/yapfast
++```
++
++`build.sh` needs internet for the pinned native archive and Cargo crates. The
++first build takes roughly 20–45 minutes and 5–8 GiB of disk. Later builds are
++incremental. The output binary is `.build/target/release/yapfast`.
++
++`install.sh --no-mime` installs without changing your default `discord://`
++handler. The installer leaves `~/.local/share/yapfast/layout.json` untouched, so
++a fresh Yapfast starts on its default **Yap** theme. The **Glass'd** theme is an
++optional extra; see below.
++
++## Build dependencies (Arch names)
++
++From Yapfast's Arch package and the iced window:
++
++- Rust 1.100.1 (the repo's `rust-toolchain.toml` pins it; use rustup)
++- `clang`, `cmake`, `nasm`, `pkgconf`, `protobuf` (`protoc`), `python`
++- Runtime/link libraries: `fontconfig glib2 glibc libgcc libpulse libstdc++
++  wayland libxkbcommon libx11 libxcb libxcursor libxi libxkbcommon-x11
++  libglvnd alsa-lib vulkan-icd-loader`
++- Optional for voice/screenshare: `pipewire`, `libdrm`, `mesa`, `libva`,
++  `libxcomposite`, `libxdamage`, `libxext`, `libxfixes`, `libxrandr`
++
++The iced window draws on the CPU with tiny-skia by default and with wgpu (Vulkan)
++when GPU rendering is on; a GPU that can't start falls back to the CPU.
++
++## Pinned native dependency
++
++`build.sh` downloads and verifies the libwebrtc archive, unchanged from 0.4.x
++and still matching 0.5.0's `nix/native.nix`:
++
++- WebRTC: `webrtc-linux-x64-release.zip` from
++  `https://github.com/livekit/rust-sdks/releases/download/webrtc-51ef663/`
++  SHA-256 `dce9d9414cd8e2cc9a471c054481851b257ad2a879112ce5be56369b4fefdaed`
++
++The iced window has no Skia, so the Skia download and
++`nix/prepare-skia-native.py` step the Slint build needed are gone. The
++environment is:
++
++```bash
++CC=clang CXX=clang++ PROTOC=protoc
++LK_CUSTOM_WEBRTC=$PWD/.build/native/linux-x64-release
++cargo build --locked --release --no-default-features --features desktop,discord
++```
++
++`vendor/ffmpeg-src` builds only the GPU encoders and the HEVC decoders; it is a
++workspace member and builds itself, as upstream's `build.rs` expects. On a
++machine with less than 8 GB of memory set `CARGO_BUILD_JOBS=2`, as upstream's
++`docs/building.md` says.
++
++## What the patches change
++
++Four patches remain local, plus the Glass'd theme. Everything else the local
++Slint patch set used to change is now upstream's own code in the iced window; see
++the next section.
++
++1. **Monochrome tray icon** (`src/icon.rs`): the default tray logo is white
++   instead of marigold, and unread messages are shown as a cut-out bite in its
++   corner instead of a red dot, so the icon shows the panel's own colour there.
++   Upstream moved the tray logo into `Artwork::tray`, which the tray, the theme
++   icons and `--set-icon` all share; a theme's icon keeps its accent and a
++   custom picture its own badge.
++2. **Tray click toggles the window** (`src/tray.rs`, `src/desktop.rs`,
++   `crates/yapfast-iced/src/desktop.rs`, `crates/yapfast-iced/src/shell.rs`):
++   left-clicking the tray icon shows the window if it is hidden and closes it to
++   the tray if it already shows; a minimized window is brought back rather than
++   closed. The tray menu's "Open Yapfast" still always opens, with its Wayland
++   activation token.
++3. **Server rail top inset** (`crates/yapfast-iced/src/rail.rs`): 12 px above the
++   DM home and its divider, so the first tile has a clear gap and is not clipped
++   by the window's rounded top edge or its outline. A theme's own inset only adds
++   to it.
++4. **Touchpad scroll momentum** (`crates/yapfast-iced-kit/src/widgets/smooth.rs`,
++   `.../smooth/flick.rs`, `crates/yapfast-iced/src/app/view.rs`): a touchpad
++   gesture's deltas still move the list as the fingers do, and when the axis
++   stops (winit's `TouchPhase::Ended`, which iced drops and a zero-delta wheel
++   event is) the list carries on, as Slint's release simulation did: the speed
++   is Flutter's iOS tracker on the gesture's last four deltas (Slint's tracker
++   on Linux), and the coast is Android's `OverScroller` spline with its 0.015
++   friction (500 px/s coasts about 58 px over a third of a second, 2,000 px/s
++   about 650 px over one). A release more than 40 ms after the last delta, or
++   slower than 50 px/s, doesn't coast; a new delta takes the list back at once,
++   a press, the wheel or a jump stops it, and Reduce motion turns it off.
++5. **Glass'd theme through See-through** (`glass-theme.json`,
++   `apply-glass-theme.sh`): the local dark theme now keeps solid colours, and
++   the window gets its transparency from Appearance's **See-through window**
++   (`see_through` in `layout.json`), the iced window's own way of letting the
++   desktop through. The helper writes both, keeping window sizes, accounts and
++   other preferences.
++
++### What upstream now does itself
++
++The sync dropped five patches because the iced window already does what they
++did:
++
++- **Typing indicator background**: the iced typing strip is a row over the
++  conversation and paints no ground of its own, so an alpha theme can't
++  double-darken it.
++- **Opaque floating surfaces**: upstream's `See-through window` fades only the
++  window's grounds and keeps what rises over it (menus, popouts, cards,
++  tooltips, dialogs) solid. The Glass'd theme is now solid colours, so nothing
++  shows through floating UI.
++- **Enhanced Role Styles**: upstream parses a role's `colors.primary_color`,
++  `secondary_color` and `tertiary_color` and draws a member's gradient or
++  holographic role colour across message authors, member lists and profile
++  cards, combined with the person's name style, with its own Appearance switch
++  (`name_colours`).
++- **Auto-scroll follow**: the iced timeline anchors its scrollable to the end
++  and tracks `from_end`/`at_end`, so a row growing (a preview or a reaction
++  arriving) keeps the follow and only a real scroll stops it.
++- **H265 video attachments**: upstream's `native/video_hevc.c` decodes a file's
++  HEVC pictures with the `vendor/ffmpeg-src` decoder, and `video.c` uses it in
++  place of libwebrtc's FFmpeg (which has no HEVC decoder). Its own tests cover
++  `gif-hevc-10bit.mp4` and `video-hevc-opus.mp4`.
++
++## Verified
++
++- `cargo fmt --check` is clean, and
++  `cargo clippy --release --no-default-features --features desktop,discord
++  --all-targets -- -D warnings` has no warning.
++- `cargo test --release -p yapfast-iced`: 772 passed, 1 failed. The failure is
++  upstream's `tests::calls::stream_audio_can_change_while_sharing_without_
++  picking_a_new_source`, which fails the same way on a clean checkout of
++  `c02ce74c` (checked in a worktree), so it is not the patches.
++- `cargo test --release -p yapfast-iced-kit`: 97 passed, the touchpad fling's
++  speed, distance, late release and reduced-motion off among them.
++- `cargo test --release -p yapfast-core video`: 24 passed, 1 ignored, H265 file
++  fixtures included. `cargo test --release -p yapfast tray`: 3 passed, the
++  white logo with its bite among them.
++- `--smoke-test` passes, and `--version` names `c02ce74c` (2026-12-10).
++
++## Re-syncing
++
++The repository keeps upstream `main` as a normal remote:
++
++```bash
++cd ~/Projects/yapfast-sync
++git fetch origin
++git checkout sync-iced
++git merge origin/main          # or a chosen upstream commit
++```
++
++`local-patches.patch` is regenerated with
++`git diff <upstream-commit> HEAD > local-patches.patch`.
++
++## Optional Glass'd theme
++
++`glass-theme.json` is a minimal Yapfast layout that selects the Glass'd custom
++theme and its see-through window. `install.sh` does not use it, so a fresh
++install starts on the default Yap theme. To opt in:
++
++```bash
++# close Yapfast first; it writes layout.json when it exits
++./apply-glass-theme.sh
++```
++
++The helper adds the theme to an existing `layout.json` (keeping window sizes,
++accounts and other preferences), selects it, enables GPU rendering and sets
++Appearance's See-through window. Running it again updates the Glass'd entry in
++place. On a fresh profile it copies `glass-theme.json` directly. Glass'd is also
++listed in Settings -> Appearance and can be switched off there.
++
++## Transparency / glass theme
++
++Real desktop transparency requires:
++
++- Yapfast's **GPU renderer**: `gpu_rendering: true` in `layout.json` (the helper
++  sets it; `glass-theme.json` also carries it). The CPU renderer's buffer has no
++  alpha, so See-through is off without a GPU.
++- **See-through window** above 0: `see_through.amount` in `layout.json`, or
++  Settings -> Appearance -> See-through window (the helper sets 88%).
++- A compositor blur effect. On KDE Plasma the tested setup is
++  `kwin-effects-glass` (force blur), enabled in Desktop Effects. Yapfast asks
++  the desktop to blur behind the window through KWin's blur protocol; keep the
++  effect enabled for the frosted look.
++
++The theme colours are colours only; Yapfast has no CSS theming.
++
++## Base and licence
++
++- Upstream base: `yapfast/yapfast` commit
++  `c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0).
++- The local changes are the four patches and the Glass'd theme above; see
++  `local-patches.patch`.
++- Yapfast is GPL-3.0-or-later; the bundled `LICENSE` applies. Third-party
++  components and fonts keep their own licences in `vendor/` and
++  `assets/licenses/`.
++- Third-party Discord clients are against Discord's Terms of Service. The same
++  warning as upstream applies.
+diff --git a/apply-glass-theme.sh b/apply-glass-theme.sh
+new file mode 100755
+index 00000000..d23bcac0
+--- /dev/null
++++ b/apply-glass-theme.sh
+@@ -0,0 +1,62 @@
++#!/usr/bin/env bash
++# Enable the optional Glass'd theme in an existing Yapfast profile.
++# Close Yapfast first: it writes layout.json when it exits, which would undo this.
++set -euo pipefail
++cd "$(dirname "$0")"
++
++DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
++LAYOUT="$DATA/yapfast/layout.json"
++THEME="$PWD/glass-theme.json"
++
++if [ ! -f "$THEME" ]; then
++    echo "apply-glass-theme.sh: glass-theme.json not found beside this script." >&2
++    exit 1
++fi
++if pgrep -x yapfast >/dev/null 2>&1; then
++    echo "apply-glass-theme.sh: close Yapfast first; it writes layout.json when it exits." >&2
++    exit 1
++fi
++
++mkdir -p "$DATA/yapfast"
++if [ ! -f "$LAYOUT" ]; then
++    cp "$THEME" "$LAYOUT"
++    echo "Glass'd theme and its see-through window set in $LAYOUT (new profile)."
++    exit 0
++fi
++
++python3 - "$LAYOUT" "$THEME" <<'PY'
++import json
++import sys
++
++layout_path, theme_path = sys.argv[1], sys.argv[2]
++with open(layout_path) as f:
++    layout = json.load(f)
++with open(theme_path) as f:
++    wanted = json.load(f)
++    glass = wanted["custom_themes"][0]
++
++customs = layout.setdefault("custom_themes", [])
++existing = next((t for t in customs if t.get("name") == "Glass'd"), None)
++if existing is not None:
++    glass["id"] = existing["id"]
++    customs[customs.index(existing)] = glass
++else:
++    ids = {t.get("id") for t in customs}
++    if glass["id"] in ids:
++        n = 1
++        while f"custom:{n}" in ids:
++            n += 1
++        glass["id"] = f"custom:{n}"
++    customs.append(glass)
++
++layout["theme"] = glass["id"]
++layout["gpu_rendering"] = True
++# The window's see-through settings: the grounds' alpha comes from the app now,
++# so the theme's own colours stay solid and menus, cards and tooltips do too.
++layout["see_through"] = wanted["see_through"]
++with open(layout_path, "w") as f:
++    json.dump(layout, f, separators=(",", ":"))
++print(f"Glass'd theme and its see-through window set in {layout_path}.")
++PY
++
++echo "Restart Yapfast; Settings -> Appearance should show Glass'd selected and See-through on."
+diff --git a/build.sh b/build.sh
+new file mode 100755
+index 00000000..b7b55ff0
+--- /dev/null
++++ b/build.sh
+@@ -0,0 +1,63 @@
++#!/usr/bin/env bash
++# Build this patched Yapfast from source. Everything it downloads stays in
++# .build/, and the binary lands in .build/target/release/yapfast.
++set -euo pipefail
++cd "$(dirname "$0")"
++
++WORK="${YAPFAST_BUILD_DIR:-$PWD/.build}"
++NATIVE="$WORK/native"
++CARGO_TARGET_DIR="$WORK/target"
++export CARGO_TARGET_DIR
++export CARGO_HOME="$WORK/cargo"
++# The toolchain the repository pins (rust-toolchain.toml).
++export RUSTUP_TOOLCHAIN=1.100.1
++# The window's C++ media stack takes a few GiB to compile; on a smaller
++# machine set CARGO_BUILD_JOBS=2, as docs/building.md says.
++export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(nproc)}"
++
++WEBRTC_URL="https://github.com/livekit/rust-sdks/releases/download/webrtc-51ef663/webrtc-linux-x64-release.zip"
++WEBRTC_SHA="dce9d9414cd8e2cc9a471c054481851b257ad2a879112ce5be56369b4fefdaed"
++
++need() {
++    command -v "$1" >/dev/null 2>&1 || {
++        echo "build.sh: missing '$1'. Install the build dependencies listed in BUILD.md." >&2
++        exit 1
++    }
++}
++for tool in cargo rustc clang clang++ cmake nasm pkgconf protoc python3 curl sha256sum; do
++    need "$tool"
++done
++
++mkdir -p "$NATIVE"
++
++fetch() {
++    local url=$1 sha=$2 out=$3
++    if [ ! -f "$out" ]; then
++        echo "fetching $(basename "$out")"
++        curl -fL --retry 3 --retry-delay 2 -o "$out.part" "$url"
++        mv "$out.part" "$out"
++    fi
++    echo "$sha  $out" | sha256sum -c -
++}
++
++fetch "$WEBRTC_URL" "$WEBRTC_SHA" "$NATIVE/webrtc.zip"
++
++if [ ! -d "$NATIVE/linux-x64-release" ]; then
++    python3 - "$NATIVE/webrtc.zip" "$NATIVE" <<'PY'
++import sys, zipfile
++with zipfile.ZipFile(sys.argv[1]) as archive:
++    archive.extractall(sys.argv[2])
++PY
++fi
++
++export CC=clang CXX=clang++
++export PROTOC="${PROTOC:-$(command -v protoc)}"
++export LK_CUSTOM_WEBRTC="$NATIVE/linux-x64-release"
++
++echo "building (this takes a while on a first build)"
++cargo build --locked --release --no-default-features --features desktop,discord
++
++BIN="$CARGO_TARGET_DIR/release/yapfast"
++echo
++echo "built: $BIN"
++echo "install for this user with: ./install.sh"
+diff --git a/crates/yapfast-iced-kit/src/widgets/smooth.rs b/crates/yapfast-iced-kit/src/widgets/smooth.rs
+index 7684003c..5bb9aaab 100644
+--- a/crates/yapfast-iced-kit/src/widgets/smooth.rs
++++ b/crates/yapfast-iced-kit/src/widgets/smooth.rs
+@@ -230,7 +230,9 @@ impl<M> Smooth<M> {
+     ) {
+         let kind = match delta {
+             mouse::ScrollDelta::Pixels { x: 0.0, y: 0.0 } => {
+-                state.flick.end_touchpad();
++                // The axis stopped: the gesture ended, and a flick may
++                // follow from the speed its deltas were going.
++                state.flick.end_touchpad(Instant::now());
+                 child.update(shell);
+                 return;
+             }
+@@ -817,25 +819,54 @@ mod tests {
+     fn a_touchpad_follows_small_moves_from_the_first_event() {
+         let mut ui = Simulator::with_size(Settings::default(), Size::new(300.0, 400.0), list());
+         ui.point_at(Point::new(150.0, 200.0));
++        let wheel = |pixels: f32| {
++            Event::Mouse(mouse::Event::WheelScrolled {
++                delta: mouse::ScrollDelta::Pixels { x: 0.0, y: pixels },
++            })
++        };
+         ui.simulate(swipe(-1.5));
+         ui.simulate(swipe(-2.0));
+-        ui.simulate(swipe(0.0));
+-        ui.simulate(swipe(-1.0));
+-        assert_eq!(offsets(ui), [1.5, 3.5, 4.5]);
++        // The axis stops, and the next gesture's first small delta follows
++        // at once, as the ones before it did.
++        ui.simulate([wheel(0.0)]);
++        ui.simulate([wheel(-1.0)]);
++        ui.simulate([frame(Instant::now())]);
++        let seen = offsets(ui);
++        assert_eq!(seen[..2], [1.5, 3.5], "each small move follows");
++        assert!(
++            seen.last().is_some_and(|last| (*last - 4.5).abs() < 0.5),
++            "and the next gesture's: {seen:?}"
++        );
+     }
+ 
+     #[test]
+-    fn a_touchpad_flick_stops_on_the_last_pixel_delta() {
++    fn a_touchpad_flick_carries_the_list_on_after_the_axis_stops() {
+         let mut ui = Simulator::with_size(Settings::default(), Size::new(300.0, 400.0), list());
+         ui.point_at(Point::new(150.0, 200.0));
+-        ui.simulate(swipe(-20.0));
+-        ui.simulate(swipe(-40.0));
++        // Deltas 16 ms apart, as a finger's are: 20 px an event is 1250 px a
++        // second, which the axis stop carries on.
++        let wheel = |pixels: f32| {
++            Event::Mouse(mouse::Event::WheelScrolled {
++                delta: mouse::ScrollDelta::Pixels { x: 0.0, y: pixels },
++            })
++        };
++        for _ in 0..6 {
++            ui.simulate([wheel(-20.0)]);
++            std::thread::sleep(Duration::from_millis(16));
++        }
+         let lifted = Instant::now();
+-        ui.simulate(swipe(0.0));
+-        for millis in [16, 32, 100, 300] {
++        // The axis stop, as winit gives it: a wheel event with no delta.
++        ui.simulate([wheel(0.0)]);
++        for millis in [16, 100, 300, 600, 1000] {
+             ui.simulate([frame(lifted + Duration::from_millis(millis))]);
+         }
+-        assert_eq!(offsets(ui), [20.0, 60.0]);
++        let seen = offsets(ui);
++        // The finger's own 120 px, and then the flick's.
++        assert_eq!(seen.first(), Some(&120.0), "the finger's moves");
++        assert!(
++            seen.last().is_some_and(|last| *last > 250.0),
++            "it coasts: {seen:?}"
++        );
+     }
+ 
+     #[test]
+diff --git a/crates/yapfast-iced-kit/src/widgets/smooth/flick.rs b/crates/yapfast-iced-kit/src/widgets/smooth/flick.rs
+index e8ac07d7..510a5f6d 100644
+--- a/crates/yapfast-iced-kit/src/widgets/smooth/flick.rs
++++ b/crates/yapfast-iced-kit/src/widgets/smooth/flick.rs
+@@ -1,13 +1,19 @@
+-//! Mouse wheel motion based on Slint's `Flickable` and direct touchpad scrolling.
++//! Mouse wheel motion based on Slint's `Flickable` and touchpad scrolling.
+ //!
+ //! A wheel notch moves the list on Flutter's power curve. A notch while
+ //! one moves adds what was left of it. A wheel spun fast moves farther
+-//! for each notch. A touchpad event applies its pixel delta immediately.
++//! for each notch. A touchpad event applies its pixel delta immediately,
++//! and when the axis stops (`TouchPhase::Ended`, which iced drops, the
++//! gesture is over) the list carries on at the speed its last deltas were
++//! going, on Android's fling spline, as Slint's release simulation did.
+ //!
+ //! Distances here are how far the list moves its view, down or right
+ //! positive, from where it starts.
+ 
+-use std::time::{Duration, Instant};
++use std::{
++    collections::VecDeque,
++    time::{Duration, Instant},
++};
+ 
+ use iced::{Point, Vector};
+ 
+@@ -27,11 +33,29 @@ const SPEED_MEMORY: Duration = Duration::from_millis(200);
+ const SCROLL_FILTER: Duration = Duration::from_millis(800);
+ /// How far, squared, the pointer may move and still count as put.
+ const FILTER_DISTANCE_SQUARED: f32 = 4.0;
++/// How many of a gesture's last deltas the release's speed is blended from,
++/// and the weights of the three segments between them (Flutter's iOS
++/// tracker, which Slint used on Linux): oldest, middle, newest.
++const TOUCH_SAMPLES: usize = 4;
++const SEGMENT_WEIGHTS: [f32; 3] = [0.6, 0.35, 0.05];
++/// A release this long after the gesture's last delta is a pointer that
++/// stopped, not a flick (Flutter's `ASSUME_POINTER_MOVE_STOPPED`).
++const RELEASE_PAUSE: Duration = Duration::from_millis(40);
++/// The slowest flick that carries the list on, in pixels a second.
++const FLING_MIN: f32 = 50.0;
++/// Android's OverScroller fling: its friction, the physical constant its
++/// spline is in, and the rate its deceleration table turns by.
++const FRICTION: f32 = 0.015;
++const PHYSICAL: f32 = 9.80665 * 39.37 * 160.0 * 0.84;
++const RATE: f32 = 2.358_201_7;
+ 
+ thread_local! {
+     /// How far the wheel and the touchpad scroll, as a multiple of their
+     /// own distance: Settings → Accessibility's Scroll Speed.
+     static SCROLL_SPEED: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
++    /// Whether a touchpad flick carries the list on: off while reduced
++    /// motion is on.
++    static MOMENTUM: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+ }
+ 
+ /// The window's scroll distance multiplier, set on its UI thread.
+@@ -39,6 +63,58 @@ pub fn set_scroll_speed(multiplier: f32) {
+     SCROLL_SPEED.set(multiplier);
+ }
+ 
++/// Whether a touchpad flick coasts, set on the window's UI thread from
++/// Settings → Accessibility's Reduce motion.
++pub fn set_momentum(on: bool) {
++    MOMENTUM.set(on);
++}
++
++fn momentum() -> bool {
++    MOMENTUM.get()
++}
++
++/// Android's `OverScroller` spline, from AOSP (`android-15.0.0_r1`,
++/// `core/java/android/widget/OverScroller.java`), through Slint's port of it:
++/// the share of a fling's distance covered at `t` of its time, interpolated
++/// in the table of its hundred samples.
++fn spline(t: f32) -> f32 {
++    const TABLE: [f32; 101] = {
++        let mut table = [0.0; 101];
++        let mut i = 0;
++        let mut low = 0.0;
++        while i < 100 {
++            let alpha = i as f32 / 100.0;
++            let mut high = 1.0;
++            loop {
++                let x = (low + high) / 2.0;
++                let coefficient = 3.0 * x * (1.0 - x);
++                let tx = coefficient * ((1.0 - x) * 0.175 + x * 0.35) + x * x * x;
++                let error = tx - alpha;
++                if error > -0.000_01 && error < 0.000_01 {
++                    table[i] = coefficient * ((1.0 - x) * 0.5 + x) + x * x * x;
++                    break;
++                }
++                if tx > alpha {
++                    high = x;
++                } else {
++                    low = x;
++                }
++            }
++            i += 1;
++        }
++        table[100] = 1.0;
++        table
++    };
++    let index = (100.0 * t) as usize;
++    if index >= 100 {
++        return 1.0;
++    }
++    let lower = index as f32 / 100.0;
++    let upper = (index + 1) as f32 / 100.0;
++    let slope = (TABLE[index + 1] - TABLE[index]) / (upper - lower);
++    TABLE[index] + (t - lower) * slope
++}
++
+ /// How far a list is scrolled on one axis, and the farthest it goes
+ /// (none, or less, when what it holds fits).
+ #[derive(Clone, Copy, Debug, Default, PartialEq)]
+@@ -65,13 +141,24 @@ pub struct Rooms {
+     pub y: Room,
+ }
+ 
+-/// One axis's wheel motion on Flutter's power curve.
++/// One axis's motion on the wheel's power curve or a flick's Android
++/// spline.
+ #[derive(Clone, Copy, Debug)]
+ struct Glide {
+     start: Instant,
+     distance: f32,
++    duration: Duration,
+     traveled: f32,
+     done: bool,
++    curve: Curve,
++}
++
++#[derive(Clone, Copy, Debug)]
++enum Curve {
++    /// Flutter's power curve over [`WHEEL_DURATION`].
++    Wheel,
++    /// AOSP's fling spline over the flick's own duration.
++    Fling,
+ }
+ 
+ impl Glide {
+@@ -80,19 +167,53 @@ impl Glide {
+         Self {
+             start,
+             distance,
++            duration: WHEEL_DURATION,
+             traveled: 0.0,
+             done: false,
++            curve: Curve::Wheel,
+         }
+     }
+ 
++    /// Carries the axis on at `velocity`, in pixels a second, on Android's
++    /// `OverScroller` spline, as Slint's release simulation did; none for a
++    /// flick slower than [`FLING_MIN`].
++    fn fling(start: Instant, velocity: f32) -> Option<Self> {
++        let speed = velocity.abs();
++        if speed < FLING_MIN || !speed.is_finite() {
++            return None;
++        }
++        // AOSP's fling speed, distance and time: the deceleration the
++        // velocity's logarithm gives, and the distance the spline covers
++        // before it stops.
++        let deceleration = (0.35 * speed / (FRICTION * PHYSICAL)).ln();
++        let milliseconds = 1000.0 * (deceleration / (RATE - 1.0)).exp();
++        let distance = FRICTION * PHYSICAL * (RATE / (RATE - 1.0) * deceleration).exp();
++        Some(Self {
++            start,
++            distance: distance.copysign(velocity),
++            duration: Duration::from_secs_f32((milliseconds / 1000.0).max(0.001)),
++            traveled: 0.0,
++            done: false,
++            curve: Curve::Fling,
++        })
++    }
++
+     fn sample(&self, elapsed: Duration) -> f32 {
+-        if elapsed >= WHEEL_DURATION {
++        if elapsed >= self.duration {
+             return self.distance;
+         }
+-        let t = elapsed.as_secs_f32() / WHEEL_DURATION.as_secs_f32();
+-        // Android's deceleration rate, ln(0.78) / ln(0.9).
+-        let rate = 0.78f32.log10() / 0.9f32.log10();
+-        self.distance * (1.0 - (1.0 - t).powf(rate))
++        match self.curve {
++            Curve::Wheel => {
++                let t = elapsed.as_secs_f32() / WHEEL_DURATION.as_secs_f32();
++                // Android's deceleration rate, ln(0.78) / ln(0.9).
++                let rate = 0.78f32.log10() / 0.9f32.log10();
++                self.distance * (1.0 - (1.0 - t).powf(rate))
++            }
++            Curve::Fling => {
++                let t = elapsed.as_secs_f32() / self.duration.as_secs_f32();
++                self.distance * spline(t)
++            }
++        }
+     }
+ 
+     /// What's left of it at `now`.
+@@ -120,7 +241,7 @@ impl Glide {
+         if past {
+             by = limit - room.offset;
+         }
+-        self.done = past || elapsed >= WHEEL_DURATION;
++        self.done = past || elapsed >= self.duration;
+         by
+     }
+ }
+@@ -157,6 +278,10 @@ pub struct Flick {
+     /// When the wheel's last notch came, the recent notches, each weighing
+     /// less with time, and the way they turned.
+     notches: Option<(Instant, f32, Vector)>,
++    /// The touchpad gesture's last deltas, each with its time, oldest
++    /// first, and whether it is still moving.
++    touch_samples: VecDeque<(Instant, Vector)>,
++    touch_moving: bool,
+ }
+ 
+ /// Whether `delta` goes along an axis the list can scroll.
+@@ -172,9 +297,51 @@ impl Flick {
+ 
+     /// Stops where it is: a press on it, or the list put somewhere.
+     pub fn stop(&mut self) {
++        self.stop_moving();
++        self.touch_samples.clear();
++        self.touch_moving = false;
++    }
++
++    /// Stops the moves running, keeping the touchpad gesture's deltas.
++    fn stop_moving(&mut self) {
+         self.glides = [None, None];
+     }
+ 
++    /// The gesture's speed, in pixels a second: its last few deltas blended
++    /// as Flutter's iOS tracker blends them (Slint's tracker on Linux),
++    /// unless its last delta is older than [`RELEASE_PAUSE`].
++    fn touch_velocity(&self, now: Instant) -> Vector {
++        let Some((last_at, _)) = self.touch_samples.back() else {
++            return Vector::ZERO;
++        };
++        if now.saturating_duration_since(*last_at) > RELEASE_PAUSE {
++            return Vector::ZERO;
++        }
++        // Each segment's speed, oldest first, between consecutive samples.
++        let samples: Vec<&(Instant, Vector)> = self.touch_samples.iter().collect();
++        let mut segments = Vec::new();
++        for pair in samples.windows(2) {
++            let ((before, _), (after, delta)) = (pair[0], pair[1]);
++            // No two real axis events come closer than this; a burst that
++            // does would give a speed nothing could fling at.
++            let time = after
++                .saturating_duration_since(*before)
++                .as_secs_f32()
++                .max(0.001);
++            segments.push(*delta / time);
++        }
++        // The three newest segments, the oldest of them weighing most.
++        let mut velocity = Vector::ZERO;
++        for (index, weight) in SEGMENT_WEIGHTS.iter().enumerate() {
++            // 0 is the oldest of the three, the last weight the newest.
++            let from_end = SEGMENT_WEIGHTS.len() - index;
++            if segments.len() >= from_end {
++                velocity += segments[segments.len() - from_end] * *weight;
++            }
++        }
++        velocity
++    }
++
+     /// Keeps scrolling this list while the pointer stays where it scrolled
+     /// recently, even if a smaller scrollable moves under the pointer.
+     pub fn intercepts(
+@@ -202,6 +369,9 @@ impl Flick {
+         if !allowed(delta, rooms) {
+             return Outcome::IGNORED;
+         }
++        // A notch is the mouse's, not the touchpad's: no flick follows it.
++        self.touch_samples.clear();
++        self.touch_moving = false;
+         let mut delta = self.accelerate(now, delta) * SCROLL_SPEED.get();
+         let moved = self.frame(now, rooms);
+         if let Some(glide) = &self.glides[0] {
+@@ -216,24 +386,49 @@ impl Flick {
+         Outcome { taken: true, moved }
+     }
+ 
+-    /// Applies this pixel delta and cancels any queued wheel motion.
++    /// Applies this pixel delta and cancels any queued wheel motion; the
++    /// gesture's deltas are kept for the flick its end starts.
+     pub fn touchpad(&mut self, now: Instant, delta: Vector, at: Point, rooms: Rooms) -> Outcome {
+         if !allowed(delta, rooms) {
+             return Outcome::IGNORED;
+         }
+-        self.stop();
++        self.stop_moving();
+         self.notches = None;
+         self.last_scroll = Some((now, at, ScrollKind::Touchpad));
+         let delta = delta * SCROLL_SPEED.get();
++        if !self.touch_moving {
++            // A new gesture: what came before isn't its speed.
++            self.touch_samples.clear();
++            self.touch_moving = true;
++        }
++        self.touch_samples.push_back((now, delta));
++        while self.touch_samples.len() > TOUCH_SAMPLES {
++            self.touch_samples.pop_front();
++        }
+         let moved = Vector::new(rooms.x.moved(delta.x), rooms.y.moved(delta.y));
+         Outcome { taken: true, moved }
+     }
+ 
+-    /// Lets the next touchpad gesture go to the list's contents first.
+-    pub fn end_touchpad(&mut self) {
++    /// The gesture ended: lets the next touchpad gesture go to the list's
++    /// contents first, and carries this one on at the speed it was going.
++    pub fn end_touchpad(&mut self, now: Instant) {
+         if let Some((_, _, ScrollKind::Touchpad)) = self.last_scroll {
+             self.last_scroll = None;
+         }
++        if !self.touch_moving {
++            return;
++        }
++        self.touch_moving = false;
++        let velocity = self.touch_velocity(now);
++        self.touch_samples.clear();
++        if velocity == Vector::ZERO || !momentum() {
++            return;
++        }
++        let fling = |speed: f32| Glide::fling(now, speed);
++        let glides = [fling(velocity.x), fling(velocity.y)];
++        if glides.iter().any(Option::is_some) {
++            self.glides = glides;
++        }
+     }
+ 
+     /// The move from the last frame to `now`'s; the moves that reach their
+@@ -449,7 +644,102 @@ mod tests {
+ 
+         flick.touchpad(now, delta, AT, rooms(0.0));
+         assert!(flick.intercepts(now, delta, AT, rooms(2.0), kind));
+-        flick.end_touchpad();
++        flick.end_touchpad(now + ms(8));
+         assert!(!flick.intercepts(now, delta, AT, rooms(2.0), kind));
+     }
++
++    /// Deltas 16 ms apart, `step` pixels each, from `start`: a gesture's own
++    /// moves, and where the list is after them.
++    fn gesture(flick: &mut Flick, start: Instant, step: f32, count: u64) -> f32 {
++        let mut offset = 0.0;
++        for index in 0..count {
++            let now = start + ms(index * 16);
++            let delta = Vector::new(0.0, step);
++            offset += flick.touchpad(now, delta, AT, rooms(offset)).moved.y;
++        }
++        offset
++    }
++
++    #[test]
++    fn a_touchpad_flick_carries_the_list_on_when_the_axis_stops() {
++        let start = Instant::now();
++        let mut flick = Flick::default();
++        // 8 px an event at 16 ms: 500 px a second, the finger's own moves.
++        let offset = gesture(&mut flick, start, 8.0, 6);
++        let lifted = start + ms(5 * 16);
++        assert!(!flick.moving(), "nothing moves on its own yet");
++        flick.end_touchpad(lifted);
++        assert!(flick.moving(), "the flick starts at once");
++        let end = run(&mut flick, start, 6 * 16, 1400, offset);
++        // AOSP's spline takes 500 px a second about 58 px over a third of a
++        // second, not a long slide.
++        let coasted = end - offset;
++        assert!((40.0..80.0).contains(&coasted), "coasted {coasted} px");
++        assert!(!flick.moving());
++    }
++
++    #[test]
++    fn a_faster_flick_goes_farther_and_lasts_longer() {
++        let flick_of = |step: f32| {
++            let start = Instant::now();
++            let mut flick = Flick::default();
++            let offset = gesture(&mut flick, start, step, 6);
++            flick.end_touchpad(start + ms(5 * 16));
++            let end = run(&mut flick, start, 6 * 16, 4000, offset);
++            end - offset
++        };
++        let slow = flick_of(8.0);
++        let fast = flick_of(32.0);
++        assert!(fast > 3.0 * slow, "fast {fast} against slow {slow}");
++    }
++
++    #[test]
++    fn a_release_after_the_gesture_stopped_does_not_fling() {
++        let start = Instant::now();
++        let mut flick = Flick::default();
++        let offset = gesture(&mut flick, start, 8.0, 6);
++        // The axis stopped a fifth of a second after the last delta: the
++        // finger had already stopped.
++        flick.end_touchpad(start + ms(5 * 16 + 200));
++        assert!(!flick.moving());
++        assert_eq!(run(&mut flick, start, 6 * 16, 1400, offset), offset);
++    }
++
++    #[test]
++    fn a_slow_touchpad_gesture_does_not_flick() {
++        let start = Instant::now();
++        let mut flick = Flick::default();
++        // Half a pixel an event at 16 ms: 31 px a second, under the least.
++        let offset = gesture(&mut flick, start, 0.5, 6);
++        flick.end_touchpad(start + ms(5 * 16));
++        assert!(!flick.moving(), "no flick from a slow gesture");
++        assert_eq!(offset, 3.0);
++    }
++
++    #[test]
++    fn reduced_motion_does_not_flick() {
++        set_momentum(false);
++        let start = Instant::now();
++        let mut flick = Flick::default();
++        let offset = gesture(&mut flick, start, 8.0, 6);
++        flick.end_touchpad(start + ms(5 * 16));
++        set_momentum(true);
++        assert!(!flick.moving(), "a still list with reduced motion");
++        assert_eq!(offset, 48.0);
++    }
++
++    #[test]
++    fn a_new_delta_takes_the_list_back_from_the_flick() {
++        let start = Instant::now();
++        let mut flick = Flick::default();
++        let offset = gesture(&mut flick, start, 8.0, 6);
++        flick.end_touchpad(start + ms(5 * 16));
++        let moving = offset + flick.frame(start + ms(6 * 16 + 32), rooms(offset)).y;
++        assert!(moving > offset);
++        // The finger again: the flick ends where the delta starts.
++        let now = start + ms(6 * 16 + 48);
++        let outcome = flick.touchpad(now, Vector::new(0.0, 5.0), AT, rooms(moving));
++        assert_eq!(outcome.moved.y, 5.0);
++        assert!(!flick.moving());
++    }
+ }
+diff --git a/crates/yapfast-iced/src/app/view.rs b/crates/yapfast-iced/src/app/view.rs
+index 0017d2fd..4b14c261 100644
+--- a/crates/yapfast-iced/src/app/view.rs
++++ b/crates/yapfast-iced/src/app/view.rs
+@@ -29,6 +29,8 @@ impl App {
+         crate::widgets::flick::set_scroll_speed(
+             f32::from(self.layout.prefs.scroll_speed()) / 100.0,
+         );
++        // A touchpad flick coasts, unless reduced motion is on.
++        crate::widgets::flick::set_momentum(!self.layout.reduced_motion());
+         // Whatever this returns, what it no longer shows goes at its end.
+         let _viewing = self.win.pictures.view();
+         if !crate::signin::workspace(self) {
+diff --git a/crates/yapfast-iced/src/desktop.rs b/crates/yapfast-iced/src/desktop.rs
+index 7bb55dd0..21036290 100644
+--- a/crates/yapfast-iced/src/desktop.rs
++++ b/crates/yapfast-iced/src/desktop.rs
+@@ -21,6 +21,9 @@ use yapfast_core::{
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum TrayChoice {
+     Open,
++    /// The icon was clicked: show the window, or close it to the tray if it
++    /// already shows.
++    Toggle,
+     Disconnect,
+     CheckForUpdates,
+     Restart,
+diff --git a/crates/yapfast-iced/src/rail.rs b/crates/yapfast-iced/src/rail.rs
+index 1dbe5ef4..1739e569 100644
+--- a/crates/yapfast-iced/src/rail.rs
++++ b/crates/yapfast-iced/src/rail.rs
+@@ -139,8 +139,9 @@ const ABOVE: f32 = (GAP + INSERTION_LINE) / 2.0;
+ /// Room below the tile for its badge.
+ const BELOW: f32 = 4.0;
+ /// The room over the home tile, so it starts a tile's gap under the
+-/// window's top or the title bar, as the gaps between the tiles.
+-const TOP: f32 = GAP;
++/// window's top or the title bar, as the gaps between the tiles; a theme's
++/// own inset only adds to it.
++const TOP: f32 = GAP + 4.0;
+ /// Where the servers' list starts: under the home tile and its line.
+ const LIST_TOP: f32 = TOP + TILE + 2.0 * GAP + 1.0;
+ const DROP_EDGE: f32 = 6.0;
+@@ -1235,7 +1236,7 @@ impl<'a> View<'a> {
+             }
+         });
+         let content: Element<'a, Message> = container(items.padding(Padding {
+-            top: if tiles.is_some() { inset } else { TOP },
++            top: if tiles.is_some() { inset.max(TOP) } else { TOP },
+             bottom: 12.0_f32.max(inset),
+             ..Padding::ZERO
+         }))
+diff --git a/crates/yapfast-iced/src/shell.rs b/crates/yapfast-iced/src/shell.rs
+index dc06b02e..234f921b 100644
+--- a/crates/yapfast-iced/src/shell.rs
++++ b/crates/yapfast-iced/src/shell.rs
+@@ -478,6 +478,16 @@ impl App {
+                 self.shell.token = desktop::desktop().tray_token();
+                 self.open_window()
+             }
++            // A click shows the window, or puts it back in the tray when it
++            // already shows: a minimized window is brought back rather than
++            // closed.
++            Heard::Tray(TrayChoice::Toggle) => {
++                if self.shell.window.is_some() && !self.shell.minimized {
++                    return self.close_window();
++                }
++                self.shell.token = desktop::desktop().tray_token();
++                self.open_window()
++            }
+             Heard::Tray(TrayChoice::Disconnect) => {
+                 self.client.dispatch(Action::Voice(voice::Command::Leave));
+                 self.sync()
+diff --git a/crates/yapfast-iced/src/tests/shell.rs b/crates/yapfast-iced/src/tests/shell.rs
+index 1d3bc028..8608b0aa 100644
+--- a/crates/yapfast-iced/src/tests/shell.rs
++++ b/crates/yapfast-iced/src/tests/shell.rs
+@@ -87,6 +87,29 @@ fn closing_with_a_tray_drops_the_window_and_the_tray_brings_it_back() {
+     );
+ }
+ 
++#[test]
++fn the_trays_click_puts_the_window_away_and_brings_it_back() {
++    let (mut app, _folder) = preview();
++    with_tray(&mut app, true);
++    let first = app.shell.window.expect("the window");
++    heard(&mut app, Heard::Tray(TrayChoice::Toggle));
++    assert!(
++        app.shell.window.is_none(),
++        "a click closed the window to the tray"
++    );
++    heard(&mut app, Heard::Tray(TrayChoice::Toggle));
++    assert!(
++        app.shell.window.is_some_and(|id| id != first),
++        "the next click made the window again"
++    );
++    // Minimized, it comes back rather than going away: the restore is asked
++    // of the window, which reports the flag back when it has happened.
++    let restored = app.shell.window.expect("the new window");
++    app.shell.minimized = true;
++    heard(&mut app, Heard::Tray(TrayChoice::Toggle));
++    assert_eq!(app.shell.window, Some(restored), "the same window restored");
++}
++
+ #[test]
+ fn checking_for_updates_from_the_tray_keeps_the_window_closed() {
+     let (mut app, _folder) = preview();
+diff --git a/glass-theme.json b/glass-theme.json
+new file mode 100644
+index 00000000..771dfbc0
+--- /dev/null
++++ b/glass-theme.json
+@@ -0,0 +1,61 @@
++{
++  "gpu_rendering": true,
++  "theme": "custom:1",
++  "see_through": {
++    "follow_theme": true,
++    "amount": 88,
++    "look": "frosted",
++    "tint": 40,
++    "edges": true,
++    "grain": true,
++    "each_pane": true,
++    "backdrop": "acrylic"
++  },
++  "custom_themes": [
++    {
++      "id": "custom:1",
++      "name": "Glass'd",
++      "base": "yap",
++      "dark": true,
++      "colours": {
++        "accent": "#c0c0c0",
++        "accent-hover": "#d6d6d6",
++        "accent-soft": "#3a3b40",
++        "active": "#2f3037",
++        "avatar": "#6b7280",
++        "button-default": "#101114",
++        "button-default-hover": "#1a1b20",
++        "chat": "#1e1f24",
++        "danger": "#f0545e",
++        "danger-hover": "#f46f77",
++        "edge": "#000000",
++        "faint": "#6b6b6b",
++        "field": "#2a2b32",
++        "hover": "#2a2b31",
++        "line": "#3a3b42",
++        "link": "#64adf6",
++        "live": "#3ecf7e",
++        "loud": "#ff8c42",
++        "muted": "#9a9a9a",
++        "on-accent": "#4d4d4d",
++        "on-danger": "#ffffff",
++        "outline": "#2c2d34",
++        "outline-chat": "#2c2d34",
++        "outline-field": "#2c2d34",
++        "overlay": "#ffffff",
++        "panel": "#121316",
++        "rail": "#111215",
++        "raised": "#26272e",
++        "reply-spine": "#8a8a8a",
++        "row-hover": "#25262c",
++        "secondary": "#c6c6c6",
++        "shimmer": "#2e2f36",
++        "sidebar": "#17181c",
++        "stage": "#1e1f24",
++        "sunken": "#0e0f12",
++        "text": "#ffffff",
++        "tooltip": "#101010"
++      }
++    }
++  ]
++}
+diff --git a/install.sh b/install.sh
+new file mode 100755
+index 00000000..45210448
+--- /dev/null
++++ b/install.sh
+@@ -0,0 +1,71 @@
++#!/usr/bin/env bash
++# Install the patched Yapfast for this user under $PREFIX (default ~/.local).
++# Usage: ./install.sh [--no-mime]
++set -euo pipefail
++cd "$(dirname "$0")"
++
++PREFIX="${PREFIX:-$HOME/.local}"
++DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
++NO_MIME=0
++for arg in "$@"; do
++    case "$arg" in
++        --no-mime) NO_MIME=1 ;;
++        *) echo "usage: $0 [--no-mime]" >&2; exit 2 ;;
++    esac
++done
++
++BIN="${YAPFAST_BIN:-}"
++if [ -z "$BIN" ]; then
++    for candidate in "$PWD/.build/target/release/yapfast" "$PWD/target/release/yapfast"; do
++        if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
++    done
++fi
++if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
++    echo "install.sh: no built binary found; run ./build.sh first or set YAPFAST_BIN." >&2
++    exit 1
++fi
++
++mkdir -p "$PREFIX/opt/yapfast" "$PREFIX/bin" "$PREFIX/share/applications" \
++         "$PREFIX/share/icons/hicolor/scalable/apps" "$DATA/yapfast"
++install -m755 "$BIN" "$PREFIX/opt/yapfast/yapfast"
++ln -sfn "$PREFIX/opt/yapfast/yapfast" "$PREFIX/bin/yapfast"
++install -m644 assets/icons/app/icon.svg "$PREFIX/share/icons/hicolor/scalable/apps/io.github.yapfast.Yapfast.svg"
++
++cat > "$PREFIX/share/applications/io.github.yapfast.Yapfast.desktop" <<EOF
++[Desktop Entry]
++Type=Application
++Name=Yapfast
++GenericName=Chat
++Comment=Chat and voice for Matrix and Discord
++Exec="$PREFIX/bin/yapfast" --open-link %u
++TryExec=$PREFIX/bin/yapfast
++Icon=io.github.yapfast.Yapfast
++Terminal=false
++Categories=Network;InstantMessaging;Chat;
++MimeType=x-scheme-handler/yapfast;x-scheme-handler/discord;
++Keywords=Matrix;Discord;Voice;
++StartupWMClass=io.github.yapfast.Yapfast
++EOF
++
++# Leave layout.json to Yapfast: a fresh profile starts on the default Yap
++# theme. The Glass'd theme is an optional extra; see apply-glass-theme.sh.
++
++if command -v update-desktop-database >/dev/null 2>&1; then
++    update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
++fi
++
++if [ "$NO_MIME" -eq 0 ] && command -v xdg-mime >/dev/null 2>&1; then
++    previous=$(xdg-mime query default x-scheme-handler/discord 2>/dev/null || true)
++    if [ -n "$previous" ] && [ ! -f "$DATA/yapfast/discord-protocol-previous" ]; then
++        printf 'x-scheme-handler/discord=%s\n' "$previous" > "$DATA/yapfast/discord-protocol-previous"
++    fi
++    xdg-mime default io.github.yapfast.Yapfast.desktop x-scheme-handler/discord || true
++    xdg-mime default io.github.yapfast.Yapfast.desktop x-scheme-handler/yapfast || true
++fi
++
++echo
++echo "installed: $PREFIX/bin/yapfast"
++echo "run:       $PREFIX/bin/yapfast"
++echo "Sign in by scanning Discord's QR code. Yapfast starts with its default Yap theme."
++echo "For the optional Glass'd glass theme, close Yapfast and run: $PWD/apply-glass-theme.sh"
++echo "Glass'd is the theme and Appearance's See-through window (apply-glass-theme.sh sets both); it needs GPU rendering, which that enables, and a compositor blur effect such as KWin's Glass."
+diff --git a/src/desktop.rs b/src/desktop.rs
+index da22c0d1..e3755d0e 100644
+--- a/src/desktop.rs
++++ b/src/desktop.rs
+@@ -190,6 +190,7 @@ impl yapfast_iced::Desktop for Shell {
+         let chosen = Arc::new(move |choice| {
+             tell(Heard::Tray(match choice {
+                 crate::tray::Choice::Open => TrayChoice::Open,
++                crate::tray::Choice::Toggle => TrayChoice::Toggle,
+                 crate::tray::Choice::Disconnect => TrayChoice::Disconnect,
+                 crate::tray::Choice::CheckForUpdates => TrayChoice::CheckForUpdates,
+                 crate::tray::Choice::Restart => TrayChoice::Restart,
+diff --git a/src/icon.rs b/src/icon.rs
+index a5271913..0c809472 100644
+--- a/src/icon.rs
++++ b/src/icon.rs
+@@ -136,8 +136,11 @@ impl Artwork {
+ 
+     pub fn tray(&self, size: u32, unread: bool) -> Option<Rgba> {
+         let accent = match self {
+-            Self::Default => 0xffbf47,
+-            Self::Theme(theme) => theme.accent.rgb_part(),
++            // The tray's icon is the panel's monochrome white, so it reads on
++            // a dark or light panel alike, with a bite out of its corner while
++            // messages wait.
++            Self::Default => None,
++            Self::Theme(theme) => Some(theme.accent.rgb_part()),
+             Self::Custom(image) => {
+                 let mut pixels = scale(image, size);
+                 if unread {
+@@ -154,19 +157,28 @@ impl Artwork {
+                 return Some(rgba(pixels));
+             }
+         };
+-        let mut svg = include_str!("../assets/icons/ui/logo.svg").replacen(
+-            r##"fill="#fff" mask"##,
+-            &format!("fill=\"#{accent:06x}\" mask"),
+-            1,
+-        );
++        let logo = include_str!("../assets/icons/ui/logo.svg");
++        let mut svg = match accent {
++            Some(accent) => logo.replacen(
++                r##"fill="#fff" mask"##,
++                &format!("fill=\"#{accent:06x}\" mask"),
++                1,
++            ),
++            None => logo.to_owned(),
++        };
+         if unread {
+-            svg = svg
+-                .replacen("</mask>", r#"<circle cx="74" cy="74" r="21" /></mask>"#, 1)
+-                .replacen(
+-                    "</svg>",
+-                    r##"<circle cx="74" cy="74" r="15" fill="#f0545e" /></svg>"##,
+-                    1,
+-                );
++            svg = if accent.is_some() {
++                svg.replacen("</mask>", r#"<circle cx="74" cy="74" r="21" /></mask>"#, 1)
++                    .replacen(
++                        "</svg>",
++                        r##"<circle cx="74" cy="74" r="15" fill="#f0545e" /></svg>"##,
++                        1,
++                    )
++            } else {
++                // A bite: where Discord's dot would sit, the icon shows what
++                // is behind it.
++                svg.replacen("</mask>", r#"<circle cx="74" cy="74" r="18" /></mask>"#, 1)
++            };
+         }
+         rasterize(svg.as_bytes(), size)
+     }
+diff --git a/src/tray.rs b/src/tray.rs
+index dc89c08e..2de77588 100644
+--- a/src/tray.rs
++++ b/src/tray.rs
+@@ -1,6 +1,6 @@
+ //! Yapfast's icon in the system tray, which keeps Yapfast running with its window
+ //! closed: a StatusNotifierItem on Linux, on the session bus Yapfast is given,
+-//! and a notification-area icon on Windows. Clicking it opens the window; its
++//! and a notification-area icon on Windows. Clicking it toggles the window; its
+ //! menu opens Yapfast, leaves a call, checks for updates, restarts and quits.
+ 
+ use std::cell::Cell;
+@@ -33,6 +33,9 @@ pub fn take_activation_token() -> Option<String> {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum Choice {
+     Open,
++    /// The icon was clicked: show the window, or close it to the tray if it
++    /// already shows.
++    Toggle,
+     Disconnect,
+     CheckForUpdates,
+     Restart,
+@@ -290,7 +293,7 @@ mod linux {
+         }
+ 
+         fn activate(&mut self, _x: i32, _y: i32) {
+-            choose(&self.chosen, Choice::Open);
++            choose(&self.chosen, Choice::Toggle);
+         }
+ 
+         fn menu(&self) -> Vec<MenuItem<Self>> {
+@@ -522,7 +525,7 @@ mod windows {
+     ) -> LRESULT {
+         if message == ICON_MESSAGE {
+             match lparam as u32 {
+-                WM_LBUTTONUP | NIN_SELECT | NIN_KEYSELECT => choose(Choice::Open),
++                WM_LBUTTONUP | NIN_SELECT | NIN_KEYSELECT => choose(Choice::Toggle),
+                 WM_RBUTTONUP | WM_CONTEXTMENU => menu(window),
+                 _ => {}
+             }
+@@ -634,10 +637,11 @@ mod none {
+ #[cfg(test)]
+ mod tests {
+     #[test]
+-    fn the_logo_is_marigold_and_unread_adds_a_red_dot() {
++    fn the_logo_is_white_and_unread_bites_its_corner() {
+         let plain = super::Artwork::Default.tray(32, false).unwrap();
+         let unread = super::Artwork::Default.tray(32, true).unwrap();
+         assert_eq!((plain.width, plain.height), (32, 32));
++        let white = |pixel: &[u8]| pixel == [0xff, 0xff, 0xff, 255];
+         let marigold = |pixel: &[u8]| pixel == [0xff, 0xbf, 0x47, 255];
+         let red = |pixel: &[u8]| pixel == [0xf0, 0x54, 0x5e, 255];
+         assert!(
+@@ -646,26 +650,45 @@ mod tests {
+                 .as_chunks::<4>()
+                 .0
+                 .iter()
+-                .any(|pixel| marigold(pixel))
+-        );
+-        assert!(
+-            !plain
+-                .pixels
+-                .as_chunks::<4>()
+-                .0
+-                .iter()
+-                .any(|pixel| red(pixel))
++                .any(|pixel| white(pixel))
+         );
++        for icon in [&plain, &unread] {
++            assert!(
++                !icon
++                    .pixels
++                    .as_chunks::<4>()
++                    .0
++                    .iter()
++                    .any(|pixel| marigold(pixel))
++            );
++            assert!(
++                !icon
++                    .pixels
++                    .as_chunks::<4>()
++                    .0
++                    .iter()
++                    .any(|pixel| red(pixel))
++            );
++        }
++        // The bite is cut out of the bottom-right corner, where Discord's dot
++        // would sit, so the icon shows the panel's own colour there.
++        let opaque_in_corner = |icon: &crate::icon::Rgba| {
++            (18..32)
++                .flat_map(|y| (18..32).map(move |x| (y * 32 + x) * 4))
++                .filter(|offset| icon.pixels[offset + 3] == 255)
++                .count()
++        };
++        let at =
++            |icon: &crate::icon::Rgba, x: i32, y: i32| icon.pixels[((y * 32 + x) * 4) as usize + 3];
++        assert!(opaque_in_corner(&plain) > 0, "the logo covers its corner");
+         assert!(
+-            unread
+-                .pixels
+-                .as_chunks::<4>()
+-                .0
+-                .iter()
+-                .any(|pixel| marigold(pixel))
++            opaque_in_corner(&unread) * 2 < opaque_in_corner(&plain),
++            "the bite empties most of it: {} then {} pixels",
++            opaque_in_corner(&plain),
++            opaque_in_corner(&unread)
+         );
+-        // The dot is in the bottom-right corner.
+-        let corner = (24 * 32 + 24) * 4;
+-        assert!(red(&unread.pixels[corner..corner + 4]));
++        // Where Discord's dot sat, the corner shows what is behind it.
++        assert!(at(&plain, 24, 24) > 0);
++        assert_eq!(at(&unread, 24, 24), 0);
+     }
+ }

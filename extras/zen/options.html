@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Klass Zen</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Klass Zen</h1>
+      <p class="subtitle">Quick transparency toggle and Klass palette for web pages.</p>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <h2>Zen transparency</h2>
+          <p class="hint">Click the toolbar icon or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> to toggle.</p>
+        </div>
+        <button id="transparency-toggle" class="switch" type="button" aria-pressed="true">
+          <span class="knob"></span>
+        </button>
+      </div>
+      <p id="transparency-status" class="status">Transparency is on</p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <h2>Web page palette</h2>
+          <p class="hint">Apply the active Klass colours and glass to pages you visit.</p>
+        </div>
+        <label class="check">
+          <input id="theme-pages" type="checkbox" checked>
+          <span>Enabled</span>
+        </label>
+      </div>
+
+      <div class="slider-row">
+        <label for="page-opacity">Glass page opacity</label>
+        <input id="page-opacity" type="range" min="0.30" max="0.95" step="0.01" value="0.58">
+        <output id="page-opacity-value">58%</output>
+      </div>
+
+      <label class="check">
+        <input id="theme-when-transparent" type="checkbox">
+        <span>Also theme pages while transparent</span>
+      </label>
+
+      <div class="swatches" id="swatches"></div>
+      <p class="hint">Mode: <strong id="klass-mode">—</strong></p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <h2>Klass bridge</h2>
+          <p class="hint" id="bridge-status">Connecting…</p>
+        </div>
+        <button id="refresh" class="secondary" type="button">Refresh</button>
+      </div>
+      <p class="hint">The bridge reads the live palette and follows the active Klass theme's Glass switch.</p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

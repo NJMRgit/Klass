@@ -56,6 +56,15 @@ again.
 applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles), fastfetch and the
 Glass/opaque application integration. Run `klass` for the available modes or `klass <mode>` to apply one.
 
+## Extras
+
+Optional pieces used with Klass live under [`extras/`](extras/README.md), each with its own README:
+
+- [`extras/zen/`](extras/zen/README.md) — the Klass Zen Browser extension and native messaging bridge
+  for live transparency toggling and Klass-tinted web pages.
+- [`extras/yapfast/`](extras/yapfast/README.md) — the patched Yapfast build helpers, local patch and
+  Glass'd theme helper used by Klass's Yapfast integration.
+
 ## Credits
 
 Klass is forked from the original [Kiri](https://github.com/SeniorMatt/kiri) project by Senior Matthew, which in
