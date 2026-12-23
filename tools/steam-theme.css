@@ -773,3 +773,49 @@ html.MillenniumWindow_MainSteamWindow button.dRzpcGhHR1M-:hover {
     box-shadow: none !important;
     outline: none !important;
 }
+
+/* Hide the blurred image backdrop that tints Steam news cards dark */
+html.MillenniumWindow_MainSteamWindow .quhC2WbXdcw- ._2IK79p-rrQ8-.sHuJmoG9cKY-,
+html.MillenniumWindow_MainSteamWindow ._2IK79p-rrQ8-.sHuJmoG9cKY- {
+    display: none !important;
+}
+html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk- {
+    background: rgba(35, 38, 46, 0.2) !important;
+    border-color: rgba(61, 68, 80, 0.2) !important;
+    border-image: none !important;
+    box-shadow: none !important;
+}
+/* Chat entry form shadow/border cleanup */
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .pvP8JT4e7EA-,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .chatEntry form {
+    background-color: rgba(35, 38, 46, 0.2) !important;
+    border-color: rgba(61, 68, 80, 0.2) !important;
+    box-shadow: none !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle,
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .CVH0kQ-5qJ4- {
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4- {
+    border: 1px solid rgba(61, 68, 80, 0.2) !important;
+}
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4- .SVGIcon_Submit path {
+    fill: currentColor !important;
+}
+
+/* Major update news cards keep a palette-colored glow */
+html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk- {
+    background: rgba(35, 38, 46, 0.2) !important;
+    border: 1px solid rgba(102, 108, 255, 0.2) !important;
+    border-image: none !important;
+    box-shadow: 0 0 14px rgba(102, 108, 255, 0.2), 0 0 28px rgba(0, 200, 240, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk- .mfVnvBmTnpI- {
+    border-color: rgba(0, 200, 240, 0.2) !important;
+}
+html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk-:hover {
+    box-shadow: 0 0 16px rgba(102, 108, 255, 0.2), 0 0 32px rgba(0, 200, 240, 0.2) !important;
+}
