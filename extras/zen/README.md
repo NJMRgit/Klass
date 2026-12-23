@@ -41,14 +41,17 @@ Transparent Zen, or the site's own styling keep working). An option
 as well.
 
 The opaque theme uses the current Klass palette for backgrounds, text, links,
-controls, selection, scrollbars, code blocks, etc. YouTube gets a dedicated
-theme (it overrides its design tokens and shell surfaces while leaving the
-video player and thumbnails untouched) so its late-applied dark-mode rules do
-not override the Klass background, and YouTube's ambient "cinematics" backdrop
-canvas is hidden so it cannot darken the page once playback starts. The palette is derived from the active Klass
-theme colours in `~/.config/kwinrc` (`OutlineColor` / `TintColor`) and refreshed
-whenever Klass switches modes. If the native bridge is not available, the
-extension still works with a built-in fallback palette.
+controls, selection, scrollbars, code blocks, etc. It follows the mode's 0–100
+opaque lightness slider: 0 is the dark palette, 100 the light palette and values
+between blend the surfaces continuously (foregrounds stay readable on the
+blended surfaces). YouTube gets a dedicated theme (it overrides its design
+tokens and shell surfaces while leaving the video player and thumbnails
+untouched) so its late-applied dark-mode rules do not override the Klass
+background, and YouTube's ambient "cinematics" backdrop canvas is hidden so it
+cannot darken the page once playback starts. The palette is derived from the
+active Klass theme colours in `~/.config/kwinrc` (`OutlineColor` / `TintColor`)
+and refreshed whenever Klass switches modes. If the native bridge is not
+available, the extension still works with a built-in fallback palette.
 
 ## Install
 

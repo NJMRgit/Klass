@@ -103,6 +103,26 @@ fn readable_on_light(c: Rgb, target_luminance: f64) -> Rgb {
     ])
 }
 
+fn relative_luminance(rgb: Rgb) -> f64 {
+    fn channel(value: f64) -> f64 {
+        let value = (value / 255.0).clamp(0.0, 1.0);
+        if value <= 0.03928 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * channel(rgb[0] as f64)
+        + 0.7152 * channel(rgb[1] as f64)
+        + 0.0722 * channel(rgb[2] as f64)
+}
+
+fn contrast_ratio(a: Rgb, b: Rgb) -> f64 {
+    let la = relative_luminance(a);
+    let lb = relative_luminance(b);
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 // ---- KConfig and colour parsing ------------------------------------------------------------------
 
 fn decode_kconfig(value: &str) -> String {
@@ -273,11 +293,22 @@ fn disabled_value(value: &str) -> bool {
     matches!(value, "false" | "0" | "off" | "no" | "disabled")
 }
 
-fn read_light_theme(paths: &Paths) -> bool {
-    match read_script_value(paths, "LIGHT_THEME") {
-        Some(value) => !disabled_value(&value),
-        None => false,
+fn read_lightness(paths: &Paths) -> i32 {
+    let Some(value) = read_script_value(paths, "LIGHT_THEME") else {
+        return 0;
+    };
+    if matches!(value.as_str(), "true" | "yes" | "on" | "enabled") {
+        return 100;
     }
+    if matches!(value.as_str(), "false" | "0" | "off" | "no" | "disabled" | "") {
+        return 0;
+    }
+    value
+        .parse::<f64>()
+        .ok()
+        .map(|number| number.round_ties_even() as i32)
+        .unwrap_or(0)
+        .clamp(0, 100)
 }
 
 fn read_glass_enabled(paths: &Paths) -> bool {
@@ -346,28 +377,28 @@ struct Palette {
     control_bg: String,
 }
 
-fn build_palette(paths: &Paths) -> Palette {
-    let (active, inactive) = read_theme_colors(paths);
-    let mode = current_mode(paths);
-    let light = read_light_theme(paths);
+#[derive(Clone, Copy)]
+struct PaletteColors {
+    accent: Rgb,
+    accent_hover: Rgb,
+    inactive: Rgb,
+    bg: Rgb,
+    surface: Rgb,
+    raised: Rgb,
+    border: Rgb,
+    text: Rgb,
+    text_dim: Rgb,
+    link: Rgb,
+    link_hover: Rgb,
+    link_visited: Rgb,
+    selection_bg: Rgb,
+    selection_fg: Rgb,
+    control_bg: Rgb,
+}
+
+fn base_palette_colors(active: Rgb, inactive: Rgb, light: bool) -> PaletteColors {
     let white = [255, 255, 255];
-    let dark_text = [20, 22, 24];
-    let light_text = [245, 245, 245];
-    let (
-        bg,
-        surface,
-        raised,
-        border,
-        text,
-        text_dim,
-        accent,
-        accent_hover,
-        link,
-        link_hover,
-        link_visited,
-        selection_bg,
-        control_bg,
-    ) = if light {
+    let (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg) = if light {
         let bg = mix(white, active, 0.47);
         let surface = mix(white, active, 0.42);
         let raised = mix(white, active, 0.31);
@@ -381,21 +412,7 @@ fn build_palette(paths: &Paths) -> Palette {
         let link_visited = mix(link, [126, 90, 180], 0.30);
         let selection_bg = active;
         let control_bg = mix(white, active, 0.55);
-        (
-            bg,
-            surface,
-            raised,
-            border,
-            text,
-            text_dim,
-            accent,
-            accent_hover,
-            link,
-            link_hover,
-            link_visited,
-            selection_bg,
-            control_bg,
-        )
+        (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg)
     } else {
         let bg = mix(BASE_SURFACE, active, 0.18);
         let surface = mix(BASE_SURFACE, active, 0.26);
@@ -410,45 +427,106 @@ fn build_palette(paths: &Paths) -> Palette {
         let link_visited = mix(link, [196, 170, 232], 0.35);
         let selection_bg = mix(BASE_SURFACE, active, 0.68);
         let control_bg = mix(BASE_SURFACE, active, 0.30);
-        (
-            bg,
-            surface,
-            raised,
-            border,
-            text,
-            text_dim,
-            accent,
-            accent_hover,
-            link,
-            link_hover,
-            link_visited,
-            selection_bg,
-            control_bg,
-        )
+        (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg)
     };
     let selection_fg = if luminance(selection_bg) > 0.55 {
-        dark_text
+        [20, 22, 24]
     } else {
-        light_text
+        [245, 245, 245]
+    };
+    PaletteColors {
+        accent,
+        accent_hover,
+        inactive,
+        bg,
+        surface,
+        raised,
+        border,
+        text,
+        text_dim,
+        link,
+        link_hover,
+        link_visited,
+        selection_bg,
+        selection_fg,
+        control_bg,
+    }
+}
+
+fn pick_foreground(dark: Rgb, light: Rgb, grounds: &[Rgb]) -> Rgb {
+    let worst = |value: Rgb| {
+        grounds
+            .iter()
+            .map(|ground| contrast_ratio(value, *ground))
+            .fold(f64::INFINITY, f64::min)
+    };
+    if worst(dark) >= worst(light) {
+        dark
+    } else {
+        light
+    }
+}
+
+fn blend_palette(dark: &PaletteColors, light: &PaletteColors, amount: f64) -> PaletteColors {
+    let bg = mix(dark.bg, light.bg, amount);
+    let surface = mix(dark.surface, light.surface, amount);
+    let raised = mix(dark.raised, light.raised, amount);
+    let border = mix(dark.border, light.border, amount);
+    let accent = mix(dark.accent, light.accent, amount);
+    let accent_hover = mix(dark.accent_hover, light.accent_hover, amount);
+    let selection_bg = mix(dark.selection_bg, light.selection_bg, amount);
+    let control_bg = mix(dark.control_bg, light.control_bg, amount);
+    let grounds = [bg, surface, raised, control_bg];
+    PaletteColors {
+        accent,
+        accent_hover,
+        inactive: dark.inactive,
+        bg,
+        surface,
+        raised,
+        border,
+        text: pick_foreground(dark.text, light.text, &grounds),
+        text_dim: pick_foreground(dark.text_dim, light.text_dim, &grounds),
+        link: pick_foreground(dark.link, light.link, &grounds),
+        link_hover: pick_foreground(dark.link_hover, light.link_hover, &grounds),
+        link_visited: pick_foreground(dark.link_visited, light.link_visited, &grounds),
+        selection_bg,
+        selection_fg: pick_foreground(dark.selection_fg, light.selection_fg, &[selection_bg]),
+        control_bg,
+    }
+}
+
+fn build_palette(paths: &Paths) -> Palette {
+    let (active, inactive) = read_theme_colors(paths);
+    let mode = current_mode(paths);
+    let level = read_lightness(paths);
+    let dark = base_palette_colors(active, inactive, false);
+    let light = base_palette_colors(active, inactive, true);
+    let colours = if level <= 0 {
+        dark
+    } else if level >= 100 {
+        light
+    } else {
+        blend_palette(&dark, &light, level as f64 / 100.0)
     };
     Palette {
         mode: if mode.is_empty() { "klass".to_string() } else { mode },
-        light,
-        accent: rgb_hex(accent),
-        accent_hover: rgb_hex(accent_hover),
-        inactive: rgb_hex(inactive),
-        bg: rgb_hex(bg),
-        surface: rgb_hex(surface),
-        raised: rgb_hex(raised),
-        border: rgb_hex(border),
-        text: rgb_hex(text),
-        text_dim: rgb_hex(text_dim),
-        link: rgb_hex(link),
-        link_hover: rgb_hex(link_hover),
-        link_visited: rgb_hex(link_visited),
-        selection_bg: rgb_hex(selection_bg),
-        selection_fg: rgb_hex(selection_fg),
-        control_bg: rgb_hex(control_bg),
+        light: relative_luminance(colours.bg) >= 0.18,
+        accent: rgb_hex(colours.accent),
+        accent_hover: rgb_hex(colours.accent_hover),
+        inactive: rgb_hex(colours.inactive),
+        bg: rgb_hex(colours.bg),
+        surface: rgb_hex(colours.surface),
+        raised: rgb_hex(colours.raised),
+        border: rgb_hex(colours.border),
+        text: rgb_hex(colours.text),
+        text_dim: rgb_hex(colours.text_dim),
+        link: rgb_hex(colours.link),
+        link_hover: rgb_hex(colours.link_hover),
+        link_visited: rgb_hex(colours.link_visited),
+        selection_bg: rgb_hex(colours.selection_bg),
+        selection_fg: rgb_hex(colours.selection_fg),
+        control_bg: rgb_hex(colours.control_bg),
     }
 }
 

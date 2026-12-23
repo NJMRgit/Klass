@@ -167,9 +167,21 @@ def readable_on_light(c, target_luminance=0.36):
     return clamp_rgb(x * factor for x in c)
 
 
-def build_palette():
-    active, inactive = read_theme_colors()
-    light = read_light_theme()
+def relative_luminance(c):
+    def channel(value):
+        value = max(0.0, min(1.0, value / 255.0))
+        if value <= 0.03928:
+            return value / 12.92
+        return ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2])
+
+
+def contrast_ratio(a, b):
+    la, lb = relative_luminance(a), relative_luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def base_palette_colors(active, inactive, light):
     if light:
         bg = mix((255, 255, 255), active, 0.47)
         surface = mix((255, 255, 255), active, 0.42)
@@ -201,23 +213,70 @@ def build_palette():
         selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
         control_bg = mix(BASE_SURFACE, active, 0.30)
     return {
+        "accent": accent,
+        "accentHover": accent_hover,
+        "inactive": inactive,
+        "bg": bg,
+        "surface": surface,
+        "raised": raised,
+        "border": border,
+        "text": text,
+        "textDim": text_dim,
+        "link": link,
+        "linkHover": link_hover,
+        "linkVisited": link_visited,
+        "selectionBg": selection_bg,
+        "selectionFg": selection_fg,
+        "controlBg": control_bg,
+    }
+
+
+def pick_foreground(dark_value, light_value, grounds):
+    def worst(value):
+        return min(contrast_ratio(value, ground) for ground in grounds)
+    return dark_value if worst(dark_value) >= worst(light_value) else light_value
+
+
+def blend_palette(dark, light, amount):
+    blur_surfaces = ("bg", "surface", "raised", "border", "accent", "accentHover", "selectionBg", "controlBg")
+    out = {key: mix(dark[key], light[key], amount) for key in blur_surfaces}
+    grounds = [out[key] for key in ("bg", "surface", "raised", "controlBg")]
+    for key in ("text", "textDim", "link", "linkHover", "linkVisited"):
+        out[key] = pick_foreground(dark[key], light[key], grounds)
+    out["selectionFg"] = pick_foreground(dark["selectionFg"], light["selectionFg"], [out["selectionBg"]])
+    out["inactive"] = dark["inactive"]
+    return out
+
+
+def build_palette():
+    active, inactive = read_theme_colors()
+    level = read_lightness()
+    dark = base_palette_colors(active, inactive, False)
+    light = base_palette_colors(active, inactive, True)
+    if level <= 0:
+        colours = dark
+    elif level >= 100:
+        colours = light
+    else:
+        colours = blend_palette(dark, light, level / 100.0)
+    return {
         "mode": current_mode() or "klass",
-        "light": light,
-        "accent": rgb_hex(accent),
-        "accentHover": rgb_hex(accent_hover),
-        "inactive": rgb_hex(inactive),
-        "bg": rgb_hex(bg),
-        "surface": rgb_hex(surface),
-        "raised": rgb_hex(raised),
-        "border": rgb_hex(border),
-        "text": rgb_hex(text),
-        "textDim": rgb_hex(text_dim),
-        "link": rgb_hex(link),
-        "linkHover": rgb_hex(link_hover),
-        "linkVisited": rgb_hex(link_visited),
-        "selectionBg": rgb_hex(selection_bg),
-        "selectionFg": rgb_hex(selection_fg),
-        "controlBg": rgb_hex(control_bg),
+        "light": relative_luminance(colours["bg"]) >= 0.18,
+        "accent": rgb_hex(colours["accent"]),
+        "accentHover": rgb_hex(colours["accentHover"]),
+        "inactive": rgb_hex(colours["inactive"]),
+        "bg": rgb_hex(colours["bg"]),
+        "surface": rgb_hex(colours["surface"]),
+        "raised": rgb_hex(colours["raised"]),
+        "border": rgb_hex(colours["border"]),
+        "text": rgb_hex(colours["text"]),
+        "textDim": rgb_hex(colours["textDim"]),
+        "link": rgb_hex(colours["link"]),
+        "linkHover": rgb_hex(colours["linkHover"]),
+        "linkVisited": rgb_hex(colours["linkVisited"]),
+        "selectionBg": rgb_hex(colours["selectionBg"]),
+        "selectionFg": rgb_hex(colours["selectionFg"]),
+        "controlBg": rgb_hex(colours["controlBg"]),
     }
 
 
@@ -247,11 +306,19 @@ def read_script_value(name):
     return None
 
 
-def read_light_theme():
+def read_lightness():
+    """Read the Klass 0..100 opaque-theme lightness slider (legacy true/false too)."""
     value = read_script_value("LIGHT_THEME")
     if value is None:
-        return False
-    return value not in ("false", "0", "off", "no", "disabled")
+        return 0
+    if value in ("true", "yes", "on", "enabled"):
+        return 100
+    if value in ("false", "0", "off", "no", "disabled", ""):
+        return 0
+    try:
+        return max(0, min(100, int(round(float(value)))))
+    except (TypeError, ValueError):
+        return 0
 
 
 def read_glass_enabled():

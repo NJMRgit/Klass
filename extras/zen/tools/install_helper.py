@@ -230,13 +230,17 @@ def register_host():
     built = find_built_host()
     if built is not None:
         host_path = host_dir / "zen_klass_host"
-        shutil.copy2(built, host_path)
-        host_path.chmod(0o755)
+        staged = host_dir / ".zen_klass_host.tmp"
+        shutil.copy2(built, staged)
+        staged.chmod(0o755)
+        os.replace(staged, host_path)
         old = host_dir / "zen_klass_host.py"
     else:
         host_path = host_dir / "zen_klass_host.py"
-        shutil.copy2(ROOT / "native" / "zen_klass_host.py", host_path)
-        host_path.chmod(0o755)
+        staged = host_dir / ".zen_klass_host.py.tmp"
+        shutil.copy2(ROOT / "native" / "zen_klass_host.py", staged)
+        staged.chmod(0o755)
+        os.replace(staged, host_path)
         old = host_dir / "zen_klass_host"
     try:
         old.unlink()
