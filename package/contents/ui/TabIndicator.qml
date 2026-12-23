@@ -25,15 +25,26 @@ QtWin.Window {
         return Workspace.clientArea(Workspace.MaximizeArea, panel);
     }
 
-    // counts the windows added, removed and activated (KWin sends no signal when Workspace.stackingOrder changes), see Ring
+    // bumped by main.qml when the stacking order changes (KWin sends no signal when Workspace.stackingOrder changes), see Ring
     property int windowsTick: 0
 
     // what is left of the window after the panels (and notifications, popups) above the windows are taken off;
     // updated by hand, not a binding, see Ring
     property var parts: []
     function updateParts() {
-        watchCovering(Panels.coveringWindows(Workspace.stackingOrder, null));
-        parts = Panels.visibleParts(info.x, info.y, width, height, Panels.panelsAbove(Workspace.stackingOrder, null, panelArea));
+        if (!wanted) {
+            watchCovering([]);
+            return;
+        }
+        if (!Panels.hasStacking()) {
+            return;
+        }
+        const above = Panels.above(null, panelArea);
+        watchCovering(above.windows);
+        const next = Panels.visibleParts(info.x, info.y, width, height, above.covers);
+        if (!Panels.sameRects(parts, next)) {
+            parts = next;
+        }
     }
     // panels slide in and out and float or defloat on their own: the windows that cover the ring are watched, and
     // `parts` is worked out again when one of them moves, resizes, hides or shows
@@ -100,7 +111,15 @@ QtWin.Window {
         }
     }
 
-    onWantedChanged: wanted ? show() : hide()
+    onWantedChanged: {
+        if (wanted) {
+            updateParts();
+            show();
+        } else {
+            hide();
+            updateParts();
+        }
+    }
     Component.onCompleted: if (wanted) show()
 
     function attach(w) {
@@ -119,13 +138,8 @@ QtWin.Window {
             if (indicator.kw === null && w.caption === indicator.title) {
                 indicator.attach(w);
             }
-            indicator.windowsTick++;
-        }
-        function onWindowRemoved(w) {
-            indicator.windowsTick++;
         }
         function onWindowActivated(w) {
-            indicator.windowsTick++;
             if (w === null || w !== indicator.kw) {
                 indicator.lastActive = w;
             } else if (indicator.lastActive !== null) {

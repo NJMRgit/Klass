@@ -4,6 +4,115 @@
 // The overlays use these helpers to leave out the parts that a panel (or a notification, a popup) above the window
 // would cover.
 
+// The stack snapshot is shared by every ring and tab indicator in the QML engine. main.qml refreshes it when
+// Workspace events happen, so the stacking order is read and indexed once instead of once per overlay.
+var stackSnapshot = null;
+
+function sameOrder(a, b) {
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Replaces the snapshot when the order changed; returns true when it did. The overlays' own windows are left out:
+// every helper ignores them anyway, and adding or removing one must not recompute all the overlays.
+function updateStacking(order) {
+    const windows = [];
+    for (let i = 0; i < order.length; i++) {
+        if (!order[i].caption.startsWith("klass-ring-")) {
+            windows.push(order[i]);
+        }
+    }
+    if (stackSnapshot !== null && sameOrder(stackSnapshot.order, windows)) {
+        return false;
+    }
+    const index = new Map();
+    let fromAll = 0;
+    for (let i = 0; i < windows.length; i++) {
+        const w = windows[i];
+        index.set(w, i);
+        if (w.normalWindow || w.dialog) {
+            fromAll = i + 1;
+        }
+    }
+    stackSnapshot = { order: windows, index, fromAll };
+    return true;
+}
+
+function hasStacking() {
+    return stackSnapshot !== null;
+}
+
+function firstAboveInStack(stack, target) {
+    if (!target) {
+        return stack.fromAll;
+    }
+    const i = stack.index.get(target);
+    return i === undefined ? -1 : i + 1;
+}
+
+// coveringWindows and panelsAbove in one pass over the cached stacking order, for the overlays.
+// Returns { windows, covers }: the windows to watch and the rectangles above `target` (or above every normal window
+// when `target` is null), in screen coordinates.
+function above(target, areaOf) {
+    const stack = stackSnapshot;
+    if (stack === null) {
+        return { windows: [], covers: [] };
+    }
+    const from = firstAboveInStack(stack, target);
+    const windows = [];
+    const covers = [];
+    if (from < 0) {
+        return { windows, covers };
+    }
+    for (let i = from; i < stack.order.length; i++) {
+        const w = stack.order[i];
+        if (!(w.dock || coversRings(w) || coversTarget(w, target))) {
+            continue;
+        }
+        windows.push(w);
+        if (w.hidden || w.minimized || w.deleted) {
+            continue;
+        }
+        const g = w.frameGeometry;
+        const frame = { x: g.x, y: g.y, width: g.width, height: g.height };
+        if (w.dock) {
+            const shown = areaOf ? subtract(frame, areaOf(w)) : [];
+            // a panel that reserves no space (it floats over the windows) is not inside the work area's edge: all of it shows
+            if (shown.length > 0) {
+                for (let j = 0; j < shown.length; j++) {
+                    covers.push(shown[j]);
+                }
+            } else {
+                covers.push(frame);
+            }
+        } else {
+            covers.push(frame);
+        }
+    }
+    return { windows, covers };
+}
+
+// True when two visibleParts lists are the same rectangles, so unchanged overlays do not replace their model.
+function sameRects(a, b) {
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+        const p = a[i], q = b[i];
+        if (p.x !== q.x || p.y !== q.y || p.width !== q.width || p.height !== q.height) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Index in the stacking order of the first window above `target` (see panelsAbove); -1 when the target is gone.
 function firstAbove(order, target) {
     let from = 0;

@@ -56,8 +56,8 @@ QtWin.Window {
         return Workspace.clientArea(Workspace.MaximizeArea, panel);
     }
 
-    // KWin sends no signal when Workspace.stackingOrder changes: this counts the windows added, removed and
-    // activated, so that `parts` is worked out again when a notification or a popup comes or goes
+    // KWin sends no signal when Workspace.stackingOrder changes: main.qml bumps this when the stacking order changes,
+    // so that `parts` is worked out again when a notification or a popup comes or goes
     property int windowsTick: 0
 
     // what is left of the window after the panels (and notifications, popups) above the target are taken off.
@@ -69,8 +69,15 @@ QtWin.Window {
             watchCovering([]); // a ring that is not drawn follows nothing
             return;
         }
-        watchCovering(Panels.coveringWindows(Workspace.stackingOrder, target));
-        parts = Panels.visibleParts(ringRect.x, ringRect.y, width, height, Panels.panelsAbove(Workspace.stackingOrder, target, panelArea));
+        if (!Panels.hasStacking()) {
+            return;
+        }
+        const above = Panels.above(target, panelArea);
+        watchCovering(above.windows);
+        const next = Panels.visibleParts(ringRect.x, ringRect.y, width, height, above.covers);
+        if (!Panels.sameRects(parts, next)) {
+            parts = next;
+        }
     }
     // panels slide in and out and float or defloat on their own: the windows that cover the ring are watched, and
     // `parts` is worked out again when one of them moves, resizes, hides or shows
@@ -166,16 +173,13 @@ QtWin.Window {
             if (w.caption === ring.title || w.caption.indexOf(ring.title + " <") === 0) {
                 ring.attach(w);
             }
-            ring.windowsTick++;
         }
         function onWindowRemoved(w) {
             if (w === ring.kw) {
                 ring.kw = null;
             }
-            ring.windowsTick++;
         }
         function onWindowActivated(w) {
-            ring.windowsTick++;
             if (w === null || w !== ring.kw) {
                 ring.lastActive = w;
             } else if (ring.lastActive !== null) {

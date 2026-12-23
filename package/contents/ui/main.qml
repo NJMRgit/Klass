@@ -6,6 +6,7 @@ import QtCore as QC
 import org.kde.plasma.workspace.dbus as DBus
 import org.kde.kirigami as Kirigami
 import "../code/main.js" as Karousel
+import "Panels.js" as Panels
 
 Item {
     id: qmlBase
@@ -65,6 +66,8 @@ Item {
     property var gestureConfig: ({})
     property var borderRings: ({})
     property int ringCounter: 0
+    // bumped when the windows above the other windows change, so the rings and tab indicators recompute their cut-outs
+    property int windowsTick: 0
     property var tabIndicators: []
     // JSON of every desktop's tabbed columns, for the compiled effect that paints their indicators
     property string tabGroups: "[]"
@@ -88,6 +91,7 @@ Item {
         model: qmlBase.ringConfig.tabIndicatorEnabled === true && !qmlBase.decorationsEffect ? qmlBase.tabIndicators.length : 0
         delegate: TabIndicator {
             tag: String(index)
+            windowsTick: qmlBase.windowsTick
             info: qmlBase.tabIndicators[index] ?? ({ x: 0, y: 0, width: 1, height: 1, vertical: true, count: 0, active: 0 })
             wanted: info.count >= 1 && (info.count >= 2 || qmlBase.ringConfig.tabIndicatorHideWhenSingleTab !== true)
             activeColor: qmlBase.schemeColor(qmlBase.ringConfig.tabIndicatorActiveColor)
@@ -99,6 +103,7 @@ Item {
     Ring {
         id: focusRing
         tag: "focus"
+        windowsTick: qmlBase.windowsTick
         wanted: qmlBase.ringConfig.focusRingEnabled === true && !qmlBase.decorationsEffect
         target: Workspace.activeWindow
         ringWidth: qmlBase.ringConfig.focusRingWidth ?? 0
@@ -109,6 +114,7 @@ Item {
     Component {
         id: borderRingComponent
         Ring {
+            windowsTick: qmlBase.windowsTick
             property bool isActive: target === Workspace.activeWindow
             // a hidden tab sits right under the active one, its border would cover the active border
             readonly property bool coveredByActive: {
@@ -822,6 +828,7 @@ Item {
     }
     onDecorationsEffectChanged: {
         if (decorationsEffect) sendDecorationsState();
+        qmlBase.refreshStacking();
         // the window opacities move between the effect and KWin
         if (qmlBase.karouselInstance) qmlBase.karouselInstance.decorationsEffectChanged();
     }
@@ -866,6 +873,7 @@ Item {
             }
             borderRings = {};
         }
+        qmlBase.refreshStacking();
     }
 
     function addBorderRing(w) {
@@ -884,15 +892,43 @@ Item {
         }
     }
 
+    function fallbackOverlaysActive() {
+        const c = qmlBase.ringConfig;
+        return !qmlBase.decorationsEffect &&
+            (c.focusRingEnabled === true || c.borderEnabled === true || c.tabIndicatorEnabled === true);
+    }
+
+    // shared by Ring.qml and TabIndicator.qml: the stacking order is read and indexed once for all overlays, and they
+    // only recompute when the relevant order actually changed (activation that does not restack is ignored)
+    function refreshStacking() {
+        if (!qmlBase.fallbackOverlaysActive()) {
+            return;
+        }
+        if (Panels.updateStacking(Workspace.stackingOrder)) {
+            qmlBase.windowsTick++;
+        }
+    }
+
     Connections {
         target: Workspace
         function onWindowAdded(w) {
             if (qmlBase.ringConfig.borderEnabled === true) {
                 qmlBase.addBorderRing(w);
             }
+            if (!w.caption.startsWith("klass-ring-")) {
+                qmlBase.refreshStacking();
+            }
         }
         function onWindowRemoved(w) {
             qmlBase.removeBorderRing(w);
+            if (!w.caption.startsWith("klass-ring-")) {
+                qmlBase.refreshStacking();
+            }
+        }
+        function onWindowActivated(w) {
+            if (w === null || !w.caption.startsWith("klass-ring-")) {
+                qmlBase.refreshStacking();
+            }
         }
     }
 
@@ -1188,6 +1224,7 @@ Item {
     }
 
     Component.onCompleted: {
+        qmlBase.refreshStacking();
         Karousel.setTranslator(qmlBase.translate);
         if (qmlBase.klassModeWanted()) {
             qmlBase.applyWindowSettings(false);
