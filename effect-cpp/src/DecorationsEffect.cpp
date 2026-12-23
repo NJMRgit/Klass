@@ -2799,9 +2799,9 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         KLASS_RET(true);
     }
     const double radius = radiusFor(w);
-    // with Klass's own shadow the one in the window's texture would be a second one under it: the decoration's, and a
-    // client's (GTK's client-side shadow, KWindowShadow) around a window without a decoration
-    const bool hideShadow = decorated(w) && lookOf(w).shadow.on;
+    // Klass owns the window's shadow (or the user turned it off): the one in the window's texture would either be
+    // a second shadow under Klass's own, or expose a different shadow briefly while ShapeCorners reloads.
+    const bool hideShadow = decorated(w);
     const auto *mix = static_cast<const KlassMix::Info *>(w->data(KlassMix::Role).value<void *>());
     if (radius > 0 || hideShadow || mix) {
         const double scale = w->screen() ? w->screen()->scale() : 1.0;

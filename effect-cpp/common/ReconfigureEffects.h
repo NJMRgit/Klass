@@ -135,4 +135,33 @@ inline void syncExternal(bool glassEnabled, bool roundedEnabled)
     }
 }
 
+// During a theme switch the theme script writes the new colours and reloads the active external
+// effects itself. Only unload effects that the new mode turns off now, so they stop running
+// before the script finishes; reloading an active effect here would flash the previous mode's
+// colours and temporarily take ShapeCorners' mask off the native window shadow.
+inline void syncExternalDisableOnly(bool glassEnabled, bool roundedEnabled)
+{
+    if (glassEnabled && roundedEnabled) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    const QStringList active = activeEffects();
+    auto call = [&bus](const QString &method, const QString &effect) {
+        QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"), QStringLiteral("org.kde.kwin.Effects"),
+                                                              method);
+        message << effect;
+        bus.call(message, QDBus::Block);
+    };
+    if (!glassEnabled && active.contains(QStringLiteral("glassfix"))) {
+        call(QStringLiteral("unloadEffect"), QStringLiteral("glassfix"));
+    }
+    const QString shapeCorners = QStringLiteral("kwin4_effect_shapecorners");
+    if (!roundedEnabled && active.contains(shapeCorners)) {
+        call(QStringLiteral("unloadEffect"), shapeCorners);
+    }
+}
+
 } // namespace ReconfigureEffects

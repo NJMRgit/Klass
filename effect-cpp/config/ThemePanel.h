@@ -202,6 +202,7 @@ public:
     void save();
     void apply();
     void setGlassEnabledFromAppearance(bool enabled);
+    void setShadowEnabledFromAppearance(bool enabled);
     void defaults();
     void writeGlobalShadowOptions();
     void writeEffectiveEffects(bool selectedMode);
@@ -342,6 +343,7 @@ private:
     bool m_lastAdvancedGlassEnabled = false;
     bool m_lastAdvancedRoundedEnabled = true;
     bool m_shadowGlobalsDirty = false;
+    QString m_explicitShadowEnabledMode;
     QHash<QWidget *, QToolButton *> m_shadowResetButtons;
 
     QDoubleSpinBox *m_latitude = nullptr;

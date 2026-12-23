@@ -515,6 +515,7 @@ public:
         activateCurrentTab();
         refreshAll();
         refreshKeyHints();
+        m_uiReady = true;
     }
 
     void save() override
@@ -1138,6 +1139,16 @@ private:
             }
         }
         addConfig(m_loader, form);
+        // Keep the global Appearance shadow switch and every theme mode's Shadows toggle in
+        // step. Otherwise switching to another mode re-enables shadows from that mode's
+        // default, even though they were turned off globally.
+        if (auto *shadowBox = form->findChild<QCheckBox *>(QStringLiteral("kcfg_shadowEnabled"))) {
+            connect(shadowBox, &QCheckBox::toggled, this, [this](bool checked) {
+                if (m_uiReady && m_themePanel) {
+                    m_themePanel->setShadowEnabledFromAppearance(checked);
+                }
+            });
+        }
         if (auto *enabledBox = form->findChild<QCheckBox *>(QStringLiteral("kcfg_themeTabEnabled"))) {
             if (auto *firstBox = form->findChild<QCheckBox *>(QStringLiteral("kcfg_themeTabFirst"))) {
                 connect(enabledBox, &QCheckBox::toggled, this, [this, enabledBox, firstBox](bool) {
@@ -3072,6 +3083,7 @@ private:
     QString m_id;
     // this page holds org.kde.klass.Settings (another one open at the same time may not)
     bool m_ownsService = false;
+    bool m_uiReady = false;
     QList<KeyRow> m_keyRows;
     QLineEdit *m_search = nullptr;
     QTimer *m_searchTimer = nullptr;

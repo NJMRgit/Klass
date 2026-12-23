@@ -331,7 +331,7 @@ def script_capabilities(text):
     return handles_effective, handles_glass_toggle, handles_outline_reload
 
 
-def apply_klass_shadow(values):
+def apply_klass_shadow(values, previous_values=None, previous_mode="", mode=""):
     if not values:
         return
     enabled_text = values.get("SHADOW_ENABLED", "").strip().lower()
@@ -349,6 +349,17 @@ def apply_klass_shadow(values):
             existing = None
     if existing is None:
         existing = {"shadowColor": kread("shadowColor", ""), "shadowInactiveColor": kread("shadowInactiveColor", "")}
+    existing_shadow = str(existing.get("shadowEnabled", "")).strip().lower()
+    if enabled and existing_shadow in ("false", "0", "off", "no"):
+        # Shadows are off globally (or in the mode being left). A mode's default "true"
+        # must not turn them back on during a theme switch; only leaving a mode that
+        # explicitly had shadows off may enable them again.
+        previous_disabled = False
+        if previous_values is not None and previous_mode and previous_mode.upper() != mode.upper():
+            previous_text = previous_values.get("SHADOW_ENABLED", "").strip().lower()
+            previous_disabled = previous_text in ("false", "0", "off", "no")
+        if not previous_disabled:
+            enabled = False
     ops = [("Script-klass", "shadowEnabled", "true" if enabled else "false")]
     if not enabled:
         write_kwinrc_ops(ops, module)
@@ -480,13 +491,14 @@ def main():
     except Exception as e:
         print("klass-theme-auto: could not run %s: %s" % (script, e), file=sys.stderr)
         return 1
+    previous_values = parse_klass_vars(script_text, previous) if script_text and previous else {}
     try:
         with open(script, encoding="utf-8", errors="replace") as f:
             post_text = f.read()
     except Exception:
         post_text = script_text
     values = parse_klass_vars(post_text, mode) if post_text else {}
-    apply_klass_shadow(values)
+    apply_klass_shadow(values, previous_values, previous, mode)
     apply_effect_toggles(values, handles_glass_toggle, handles_outline_reload)
     return 0
 

@@ -1780,8 +1780,14 @@ ThemePanel::ThemePanel(QObject *parent)
         }
         updateFieldEnabled();
     });
-    connect(m_shadowToggle, &QCheckBox::toggled, this, [this, edited](bool) {
+    connect(m_shadowToggle, &QCheckBox::toggled, this, [this, edited](bool checked) {
         if (!m_loadingFields) {
+            const QString mode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+            if (checked) {
+                m_explicitShadowEnabledMode = mode;
+            } else if (m_explicitShadowEnabledMode == mode) {
+                m_explicitShadowEnabledMode.clear();
+            }
             edited();
         }
         updateFieldEnabled();
@@ -2775,9 +2781,38 @@ void ThemePanel::setGlassEnabledFromAppearance(bool enabled)
     updatePreview();
 }
 
+// Appearance's "Draw window shadows" is the global switch; keep every mode in step so a
+// later theme switch cannot turn shadows back on against the user's choice.
+void ThemePanel::setShadowEnabledFromAppearance(bool enabled)
+{
+    if (m_loadingFields) {
+        return;
+    }
+    if (!m_loaded) {
+        load();
+    }
+    for (const QString &mode : std::as_const(m_modes)) {
+        setExtraValue(mode, QStringLiteral("SHADOW_ENABLED"), enabled ? QStringLiteral("true") : QStringLiteral("false"));
+    }
+    if (m_shadowToggle) {
+        const QSignalBlocker block(m_shadowToggle);
+        m_shadowToggle->setChecked(enabled);
+    }
+    const QString mode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
+    if (enabled) {
+        m_explicitShadowEnabledMode = mode;
+    } else if (m_explicitShadowEnabledMode == mode) {
+        m_explicitShadowEnabledMode.clear();
+    }
+    markDirty();
+    updateFieldEnabled();
+    updatePreview();
+}
+
 void ThemePanel::load()
 {
     m_dirty = false;
+    m_explicitShadowEnabledMode.clear();
     m_loadingFields = true;
     readScript();
     const QString previous = m_modeCombo->currentData().toString();
@@ -4002,6 +4037,9 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
             }
         }
     }
+    if (m_explicitShadowEnabledMode == m_appliedMode) {
+        m_explicitShadowEnabledMode.clear();
+    }
     m_appliedMode.clear();
     // klass has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
     // tell Klass's own effects to pick up the same palette now rather than at next login.
@@ -4027,7 +4065,31 @@ void ThemePanel::applyKlassShadowForMode(const QString &mode)
     if (hasShadow) {
         const bool enabled = parseBoolValue(enabledText, true);
         if (!enabledText.isEmpty() || !m_vars.value(extraKey(mode, QStringLiteral("SHADOW_SOFTNESS"))).isEmpty()) {
-            script.writeEntry(QStringLiteral("shadowEnabled"), enabled, KConfigBase::Notify);
+            bool enabledToWrite = enabled;
+            if (enabled && script.hasKey(QStringLiteral("shadowEnabled"))
+                && !script.readEntry(QStringLiteral("shadowEnabled"), true)) {
+                // The global Appearance switch (or the mode we are leaving) has shadows
+                // off. A mode's default "true" must not briefly turn them back on during
+                // a theme switch; only an explicit enable or leaving a shadow-off mode
+                // may re-enable them.
+                QString previousMode;
+                QFile schedule(activeModePath());
+                if (schedule.open(QIODevice::ReadOnly)) {
+                    static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
+                    const QRegularExpressionMatch m = modeRe.match(QString::fromUtf8(schedule.readAll()));
+                    if (m.hasMatch()) {
+                        previousMode = m.captured(1).trimmed().toUpper();
+                    }
+                }
+                const bool previousModeDisabled = !previousMode.isEmpty() && previousMode != mode.toUpper()
+                    && !parseBoolValue(m_vars.value(extraKey(previousMode, QStringLiteral("SHADOW_ENABLED"))), true);
+                const bool explicitlyEnabled = !m_explicitShadowEnabledMode.isEmpty()
+                    && m_explicitShadowEnabledMode.compare(mode, Qt::CaseInsensitive) == 0;
+                if (!previousModeDisabled && !explicitlyEnabled) {
+                    enabledToWrite = false;
+                }
+            }
+            script.writeEntry(QStringLiteral("shadowEnabled"), enabledToWrite, KConfigBase::Notify);
         }
         if (enabled) {
             auto writeColor = [&](const QString &key, const QColor &base, int fallbackAlpha) {
@@ -4080,7 +4142,10 @@ void ThemePanel::applyKlassShadowForMode(const QString &mode)
     const bool glassEnabled = plugins.readEntry(QStringLiteral("glassfixEnabled"), false);
     const bool roundedEnabled = plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true);
     emit glassStateChanged(glassEnabled);
-    ReconfigureEffects::syncExternal(glassEnabled, roundedEnabled);
+    // The theme script reloads active effects itself after writing the mode's colours.
+    // Only unload effects that are now off; reloading them here as well would flash the
+    // previous colours and momentarily expose the native window shadows.
+    ReconfigureEffects::syncExternalDisableOnly(glassEnabled, roundedEnabled);
 }
 
 void ThemePanel::searchLocation()
