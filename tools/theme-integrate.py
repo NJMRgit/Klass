@@ -2858,6 +2858,9 @@ def steam_opaque_css(template, palette):
     def role_for_rgb(r, g, b):
         if (r, g, b) == (0, 0, 0):
             return palette["bg"]
+        # Marker used by the template for selected rows/items.
+        if (r, g, b) == (0, 200, 240):
+            return palette["selectionBg"]
         if b > r + 40 and b > g + 40:
             return palette["accent"]
         value = 0.2126 * r + 0.7152 * g + 0.0722 * b
