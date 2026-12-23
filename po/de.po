@@ -796,6 +796,10 @@ msgstr "Klasse hinzufügen"
 msgid "This class is listed above already."
 msgstr "Diese Klasse steht oben bereits in der Liste."
 
+#: effect-cpp/config/SimpleRuleEditors.h:117
+msgid "Pick a window to fill in its class"
+msgstr "Ein Fenster auswählen, um seine Klasse einzutragen"
+
 #: effect-cpp/config/SimpleRuleEditors.h:102
 msgid "Remove this class"
 msgstr "Diese Klasse entfernen"

@@ -8,9 +8,14 @@
 */
 #pragma once
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDoubleSpinBox>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 
 #include "ListEditorCommon.h"
 
@@ -23,6 +28,9 @@ inline QString tr(const char *s)
 {
     return QCoreApplication::translate("KlassRuleEditors", s);
 }
+
+// One KWin window picker at a time (KWin keeps a single interactive selection).
+inline QPointer<QDBusPendingCallWatcher> activeWindowPick;
 
 class ClassRow : public RowFrame
 {
@@ -96,13 +104,63 @@ private:
         auto *layout = new QHBoxLayout(row);
         layout->setContentsMargins(4, 2, 4, 2);
         row->edit = new QLineEdit(line);
-        row->edit->setMinimumWidth(120);
+        row->edit->setMinimumWidth(90);
         row->edit->setPlaceholderText(tr("Window class or regular expression"));
         row->edit->setClearButtonEnabled(false);
+        auto *pick = new QToolButton(row);
+        QIcon pickIcon = QIcon::fromTheme(QStringLiteral("window"));
+        if (pickIcon.isNull()) {
+            pickIcon = QIcon::fromTheme(QStringLiteral("pointer"));
+        }
+        pick->setIcon(pickIcon);
+        pick->setAutoRaise(true);
+        const QString pickTip = tr("Pick a window to fill in its class");
+        pick->setToolTip(pickTip);
+        pick->setAccessibleName(pickTip);
         row->removeButton = makeRemoveButton(row, tr("Remove this class"));
         layout->addWidget(row->edit, 1);
+        layout->addWidget(pick);
         layout->addWidget(row->removeButton);
         connect(row->edit, &QLineEdit::textEdited, row, [this] { write(); });
+        connect(pick, &QToolButton::clicked, this, [this, row, pick] {
+            if (activeWindowPick) {
+                return;
+            }
+            pick->setEnabled(false);
+            const QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                                                                     QStringLiteral("org.kde.KWin"), QStringLiteral("queryWindowInfo"));
+            auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+            activeWindowPick = watcher;
+            QPointer<QToolButton> button(pick);
+            QPointer<ClassRow> target(row);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, target, button](QDBusPendingCallWatcher *w) {
+                w->deleteLater();
+                if (activeWindowPick == w) {
+                    activeWindowPick.clear();
+                }
+                if (button) {
+                    button->setEnabled(true);
+                }
+                if (!target) {
+                    return;
+                }
+                const QDBusPendingReply<QVariantMap> reply = *w;
+                if (!reply.isValid()) {
+                    return;
+                }
+                const QVariantMap info = reply.value();
+                QString cls = info.value(QStringLiteral("resourceClass")).toString().trimmed();
+                if (cls.isEmpty()) {
+                    cls = info.value(QStringLiteral("resourceName")).toString().trimmed();
+                }
+                if (cls.isEmpty()) {
+                    return;
+                }
+                target->edit->setText(cls);
+                write();
+                target->edit->setFocus(Qt::OtherFocusReason);
+            });
+        });
         return row;
     }
 };

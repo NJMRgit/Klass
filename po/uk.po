@@ -796,6 +796,10 @@ msgstr "Додати клас"
 msgid "This class is listed above already."
 msgstr "Цей клас уже є у списку вище."
 
+#: effect-cpp/config/SimpleRuleEditors.h:117
+msgid "Pick a window to fill in its class"
+msgstr "Виберіть вікно, щоб заповнити його клас"
+
 #: effect-cpp/config/SimpleRuleEditors.h:102
 msgid "Remove this class"
 msgstr "Вилучити цей клас"

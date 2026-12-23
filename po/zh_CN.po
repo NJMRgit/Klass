@@ -793,6 +793,10 @@ msgstr "添加类"
 msgid "This class is listed above already."
 msgstr "此类已在上方列出。"
 
+#: effect-cpp/config/SimpleRuleEditors.h:117
+msgid "Pick a window to fill in its class"
+msgstr "选择一个窗口以填入其类"
+
 #: effect-cpp/config/SimpleRuleEditors.h:102
 msgid "Remove this class"
 msgstr "移除此类"

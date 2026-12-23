@@ -781,6 +781,10 @@ msgstr ""
 msgid "This class is listed above already."
 msgstr ""
 
+#: effect-cpp/config/SimpleRuleEditors.h:117
+msgid "Pick a window to fill in its class"
+msgstr ""
+
 #: effect-cpp/config/SimpleRuleEditors.h:102
 msgid "Remove this class"
 msgstr ""
