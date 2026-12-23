@@ -10,6 +10,9 @@ class Overview {
 
     private open = false;
     private lastLayout = "";
+    // the layout only changes through World changes (and drag/drop events); rebuilding and stringifying it on every
+    // poll/update when nothing moved was the hottest part of an open overview
+    private layoutDirty = true;
     private gesture: { id: number | undefined, start: number, pos: number, history: { delta: number, time: number }[] } | null = null;
     // a shortcut toggled the overview during this swipe: like niri, the rest of it does nothing (by id, so a swipe whose
     // end got lost never blocks the next one)
@@ -40,11 +43,16 @@ class Overview {
             this.gesture = null;
         }
         this.lastLayout = this.buildLayout();
+        this.layoutDirty = false;
         overviewCall("toggle", this.lastLayout);
         this.open = !this.open;
         this.openedAt = Date.now();
         setOverviewPolling(true);
         return true;
+    }
+
+    public markLayoutDirty() {
+        this.layoutDirty = true;
     }
 
     public warm() {
@@ -188,6 +196,10 @@ class Overview {
             this.open = answer.open;
         }
         if (this.open || changed || answer.run === true) {
+            if (changed) {
+                // an event can change the layout after its world.do (the dragged window is set after it)
+                this.layoutDirty = true;
+            }
             this.sendLayout();
         }
         if (!answer.open && answer.run !== true && answer.p < 0.005 && this.gesture === null && Date.now() - this.openedAt > 400) {
@@ -197,10 +209,15 @@ class Overview {
         if (wasOpen && !this.open) {
             this.endDrag();
             this.lastLayout = "";
+            this.layoutDirty = true;
         }
     }
 
     public sendLayout() {
+        if (!this.layoutDirty) {
+            return;
+        }
+        this.layoutDirty = false;
         const layout = this.buildLayout();
         if (layout !== this.lastLayout) {
             this.lastLayout = layout;
@@ -326,6 +343,7 @@ class Overview {
             this.endDrag();
             // the effect holds the dropped window until a layout arrives: send one even when nothing moved
             this.lastLayout = "";
+            this.layoutDirty = true;
             this.world.do(clientManager => clientManager.overviewDrop(kwinClient, kwinDesktop, event.c, event.i, output.name));
             return true;
         }
@@ -336,6 +354,7 @@ class Overview {
                 return false;
             }
             this.lastLayout = "";
+            this.layoutDirty = true;
             this.world.do(clientManager => clientManager.overviewDropFloating(kwinClient, kwinDesktop, event.x, event.y, output));
             return true;
         }
@@ -349,6 +368,7 @@ class Overview {
                 return false;
             }
             this.lastLayout = "";
+            this.layoutDirty = true;
             this.world.do(clientManager => {
                 const kwinDesktop = this.world.dynamicDesktops.createDesktopAtEdge(event.e < 0);
                 if (kwinDesktop === null) {
@@ -368,6 +388,7 @@ class Overview {
                 return false;
             }
             this.lastLayout = "";
+            this.layoutDirty = true;
             this.world.do(clientManager => {
                 const kwinDesktop = this.world.dynamicDesktops.createDesktopAtEdge(event.e < 0);
                 if (kwinDesktop === null) {
@@ -399,7 +420,8 @@ class Overview {
             this.gesture = { id: id, start: start, pos: 0, history: [] };
             this.lastGestureValue = -1;
             this.lastLayout = this.buildLayout();
-            overviewCall("gesture", JSON.stringify({ layout: JSON.parse(this.lastLayout) }));
+            this.layoutDirty = false;
+            overviewCall("gesture", `{"layout":${this.lastLayout}}`);
             this.openedAt = Date.now();
             setOverviewPolling(true);
         }

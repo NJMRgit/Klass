@@ -81,7 +81,11 @@ class ClientWrapper {
 
     // niri's min-width, min-height, max-width and max-height window rules; a rule can only tighten the limits
     public ruleLimits = { minWidth: 0, minHeight: 0, maxWidth: 0, maxHeight: 0 };
-    public rulesKey = "";
+    // what applyContinuousRules last sent for this window (compared structurally, without JSON.stringify on every update)
+    public ruleKeySet = false;
+    public ruleKeyLimits = { minWidth: 0, minHeight: 0, maxWidth: 0, maxHeight: 0 };
+    public ruleKeyOpacity: number | null = null;
+    public ruleKeyStyle: unknown = null;
 
     public getMinWidth() {
         return Math.max(this.kwinClient.minSize.width.ceil(), this.ruleLimits.minWidth);

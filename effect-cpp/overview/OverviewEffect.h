@@ -50,6 +50,8 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(qreal wsIndex READ wsIndex NOTIFY wsIndexChanged)
     // "output name/desktop id" -> horizontal view offset being shown (springs to the layout's scroll)
     Q_PROPERTY(QVariantMap viewOffsets READ viewOffsets NOTIFY viewOffsetsChanged)
+    // "output name/desktop id" -> the script's layout scroll (updated without layoutChanged for scroll-only layouts)
+    Q_PROPERTY(QVariantMap layoutScrolls READ layoutScrolls NOTIFY layoutScrollsChanged)
     // niri's overview { zoom; backdrop-color; workspace-shadow } from the Klass settings
     Q_PROPERTY(qreal zoom READ zoom NOTIFY optionsChanged)
     // niri gestures { dnd-edge-view-scroll; dnd-edge-workspace-switch }: viewWidth/viewDelay/viewSpeed,
@@ -125,6 +127,7 @@ public:
     // the (fractional) index of the desktop in the middle of one output
     Q_INVOKABLE qreal wsIndexOf(const QString &outputName) const;
     QVariantMap viewOffsets() const { return m_viewOffsets; }
+    QVariantMap layoutScrolls() const { return m_layoutScrolls; }
     qreal zoom() const { return m_zoom; }
     QVariantMap dnd() const { return m_dnd; }
     QColor backdropColor() const { return m_backdrop; }
@@ -329,6 +332,7 @@ Q_SIGNALS:
     void seatDragChanged();
     void dragChanged();
     void layoutChanged();
+    void layoutScrollsChanged();
     void progressChanged();
     void wsIndexChanged();
     void viewOffsetsChanged();
@@ -533,6 +537,9 @@ private:
     void logFrames();
 
     QString m_layout;
+    QJsonObject m_lastLayoutObject;
+    QVariantMap m_layoutScrolls;
+    bool m_hasLayoutObject = false;
     QString m_searchText;
     QStringList m_events;
 

@@ -81,6 +81,69 @@ QString jsonString(const QJsonObject &object)
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
+// Layouts are sent again whenever a window moves or a desktop scrolls. They are structurally identical when only the
+// desktop "scroll" values differ: those updates must not rebuild the desktop id sets or reload the QML model.
+bool sameLayoutObjectExcept(const QJsonObject &a, const QJsonObject &b, const char *skip)
+{
+    for (auto it = a.begin(); it != a.end(); ++it) {
+        if (it.key() == QLatin1String(skip)) {
+            continue;
+        }
+        const auto jt = b.constFind(it.key());
+        if (jt == b.constEnd() || *jt != it.value()) {
+            return false;
+        }
+    }
+    for (auto it = b.begin(); it != b.end(); ++it) {
+        if (it.key() == QLatin1String(skip)) {
+            continue;
+        }
+        if (!a.contains(it.key())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool sameLayoutScreen(const QJsonObject &a, const QJsonObject &b)
+{
+    if (!sameLayoutObjectExcept(a, b, "desktops")) {
+        return false;
+    }
+    const QJsonArray da = a.value(QStringLiteral("desktops")).toArray();
+    const QJsonArray db = b.value(QStringLiteral("desktops")).toArray();
+    if (da.size() != db.size()) {
+        return false;
+    }
+    for (qsizetype i = 0; i < da.size(); ++i) {
+        if (!sameLayoutObjectExcept(da.at(i).toObject(), db.at(i).toObject(), "scroll")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool sameLayoutStructure(const QJsonObject &a, const QJsonObject &b)
+{
+    const QJsonArray sa = a.value(QStringLiteral("screens")).toArray();
+    const QJsonArray sb = b.value(QStringLiteral("screens")).toArray();
+    if (sa.isEmpty() || sb.isEmpty()) {
+        if (!sa.isEmpty() || !sb.isEmpty()) {
+            return false;
+        }
+        return sameLayoutScreen(a, b);
+    }
+    if (!sameLayoutObjectExcept(a, b, "screens") || sa.size() != sb.size()) {
+        return false;
+    }
+    for (qsizetype i = 0; i < sa.size(); ++i) {
+        if (!sameLayoutScreen(sa.at(i).toObject(), sb.at(i).toObject())) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // klass_motion still has a window animation (move, resize, open or close) running: the scene must stay up until the real
 // windows are at rest too, so the hand-over from the tiles cannot pop if a layout change happened during the close.
 bool motionBusy()
@@ -1847,9 +1910,16 @@ void OverviewEffect::applyLayout(const QString &layout)
         screens.append(obj);
     }
 
+    const bool structureSame = m_hasLayoutObject && sameLayoutStructure(m_lastLayoutObject, obj);
+    const bool layoutSame = structureSame && layout == m_layout;
     const bool idle = !isRunning();
-    QStringList seen;
-    m_deskIds.clear();
+    QSet<QString> seen;
+    bool offsetsChanged = false;
+    bool scrollChanged = false;
+    QVariantMap scrolls;
+    if (!structureSame) {
+        m_deskIds.clear();
+    }
     for (const QJsonValue &sv : std::as_const(screens)) {
         const QJsonObject lay = sv.toObject();
         const QJsonObject rect = lay.value(QStringLiteral("screen")).toObject();
@@ -1863,8 +1933,9 @@ void OverviewEffect::applyLayout(const QString &layout)
             const QJsonObject d = v.toObject();
             const QString id = output + QLatin1Char('/') + d.value(QStringLiteral("id")).toString();
             const double scroll = d.value(QStringLiteral("scroll")).toDouble();
-            seen << id;
-            {
+            scrolls.insert(id, scroll);
+            if (!structureSame) {
+                seen.insert(id);
                 QSet<QString> &ids = m_deskIds[id];
                 auto plain = [](QString w) { return w.remove(QLatin1Char('{')).remove(QLatin1Char('}')).toLower(); };
                 for (const QJsonValue &cv : d.value(QStringLiteral("cols")).toArray()) {
@@ -1875,25 +1946,37 @@ void OverviewEffect::applyLayout(const QString &layout)
             }
             auto it = m_scrolls.find(id);
             if (it != m_scrolls.end()) {
-                it->published = scroll;
+                if (it->published != scroll) {
+                    it->published = scroll;
+                }
             }
             if (it == m_scrolls.end()) {
                 Scroll sc;
                 sc.shown = sc.target = sc.published = scroll;
                 it = m_scrolls.insert(id, sc);
                 m_viewOffsets.insert(id, scroll);
+                offsetsChanged = true;
+                scrollChanged = true;
             } else if (idle) {
                 // nothing of the overview is on screen: the first frame must show the strip where the script put it
+                if (it->target != scroll || it->shown != scroll || it->animating) {
+                    scrollChanged = true;
+                }
                 it->target = it->shown = scroll;
                 it->animating = false;
                 it->localUntil = 0;
-                m_viewOffsets.insert(id, scroll);
+                const auto shown = m_viewOffsets.constFind(id);
+                if (shown == m_viewOffsets.constEnd() || shown->toDouble() != scroll) {
+                    m_viewOffsets.insert(id, scroll);
+                    offsetsChanged = true;
+                }
             } else if (t < it->localUntil) {
                 // the user is scrolling it (right-drag, touchpad scroll): the layout lags behind and answers an older
                 // message; taking it as the target would pull the strip back under the pointer for a frame.
                 // It is only remembered (published): the script's place, clamped at the strip's ends, is taken when the user stops
             } else if (std::abs(scroll - it->target) > 0.5) {
                 it->target = scroll;
+                scrollChanged = true;
                 if (!it->swiping) {
                     // a new target while it moves carries the speed on
                     const double velocity = it->animating ? it->spring.velocity(seconds(it->start, it->factor)) : 0.0;
@@ -1923,16 +2006,36 @@ void OverviewEffect::applyLayout(const QString &layout)
         }
         ws.layoutCurrent = current;
     }
-    for (auto it = m_scrolls.begin(); it != m_scrolls.end();) {
-        if (!seen.contains(it.key())) {
-            m_viewOffsets.remove(it.key());
-            it = m_scrolls.erase(it);
-        } else {
-            ++it;
+    if (!structureSame) {
+        for (auto it = m_scrolls.begin(); it != m_scrolls.end();) {
+            if (!seen.contains(it.key())) {
+                m_viewOffsets.remove(it.key());
+                offsetsChanged = true;
+                it = m_scrolls.erase(it);
+            } else {
+                ++it;
+            }
         }
     }
 
     m_layout = layout;
+    m_layoutScrolls = scrolls;
+    m_lastLayoutObject = obj;
+    m_hasLayoutObject = true;
+    if (structureSame) {
+        // Only the desktop scrolls changed: the tiles and desktop rows stay as they are, and the scroll spring moves
+        // the strip. Nothing of the QML model needs to be rebuilt.
+        if (!layoutSame) {
+            Q_EMIT layoutScrollsChanged();
+        }
+        if (offsetsChanged) {
+            Q_EMIT viewOffsetsChanged();
+        }
+        if (isRunning() && scrollChanged) {
+            effects->addRepaintFull();
+        }
+        return;
+    }
     {
         FT_SCOPE("emit layoutChanged");
         Q_EMIT layoutChanged();
@@ -2188,6 +2291,9 @@ QString OverviewEffect::setLayout(const QString &layout)
     FT_SCOPE("setLayout");
     if (isRunning()) {
         // the script sends one whenever its layout changed: they are applied once, on the frame that paints them
+        if (layout == m_layout || layout == m_pendingLayout) {
+            return QStringLiteral("ok");
+        }
         m_pendingLayout = layout;
         effects->addRepaintFull();
     }

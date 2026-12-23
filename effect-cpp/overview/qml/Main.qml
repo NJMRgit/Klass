@@ -430,29 +430,32 @@ FocusScope {
     // the corner radius or the blur setting changed: look at every window again
     Connections {
         target: root.effect
-        function onOptionsChanged() { root.syncModel(); }
+        function onOptionsChanged() { root.lookCache = ({}); root.syncModel(); }
+        function onBlurChanged() { root.lookCache = ({}); root.syncModel(); }
     }
 
     // a window changed size or shadow after the layout was made: its tile crops the thumbnail to the frame again
     Connections {
         target: root.effect
         function onWindowLookChanged(windowId) {
-            const key = windowId.replace(/[{}]/g, "");
-            for (const model of [tiledModel, floatingModel]) {
-                for (let i = 0; i < model.count; i++) {
-                    const w = model.get(i);
-                    if (w.wid.replace(/[{}]/g, "") !== key) {
-                        continue;
-                    }
-                    const k = root.effect.tileLook(w.wid);
-                    const c = k.crop || [0, 0, 1, 1];
-                    if (w.cx !== c[0] || w.cy !== c[1] || w.cw !== c[2] || w.ch !== c[3] || w.bare !== (k.bare === true)
-                        || w.blur !== (k.blur === true) || w.contentBlur !== (k.contentBlur === true)
-                        || w.shape !== (k.shape === true) || w.outline !== (k.outline === true)) {
-                        model.set(i, { cx: c[0], cy: c[1], cw: c[2], ch: c[3], bare: k.bare === true, shadow: k.shadow === true,
-                                       blur: k.blur === true, contentBlur: k.contentBlur === true,
-                                       shape: k.shape === true, outline: k.outline === true });
-                    }
+            const key = root.widKey(windowId);
+            delete root.lookCache[key];
+            const loc = root.rowIndex[key];
+            if (loc === undefined) {
+                return;
+            }
+            const w = loc.model.get(loc.index);
+            if (!w || root.widKey(w.wid) !== key) {
+                return;
+            }
+            const k = root.lookFor(w.wid);
+            const c = k.crop || [0, 0, 1, 1];
+            const next = { cx: c[0], cy: c[1], cw: c[2], ch: c[3], bare: k.bare === true, shadow: k.shadow === true,
+                           blur: k.blur === true, contentBlur: k.contentBlur === true,
+                           shape: k.shape === true, outline: k.outline === true };
+            for (const role in next) {
+                if (w[role] !== next[role]) {
+                    loc.model.setProperty(loc.index, role, next[role]);
                 }
             }
         }
@@ -507,21 +510,22 @@ FocusScope {
             }
             handle = h;
         }
-        property Connections stepper: Connections {
-            target: root.effect
-            function onGlideTick() {
-                if (g.handle < 0) {
-                    return;
-                }
-                if (root.effect.glideDone(g.handle)) {
-                    g.value = g.target;
-                    g.finish();
-                } else {
-                    g.value = root.effect.glideValue(g.handle);
-                }
+        function stepGlide() {
+            if (handle < 0) {
+                return;
+            }
+            if (root.effect.glideDone(handle)) {
+                value = target;
+                finish();
+            } else {
+                value = root.effect.glideValue(handle);
             }
         }
-        Component.onDestruction: finish()
+        Component.onCompleted: root.registerGlide(g)
+        Component.onDestruction: {
+            root.unregisterGlide(g);
+            finish();
+        }
     }
 
     // A window-open (kind 2) or window-close (kind 3) of a tile: `value` runs 0 -> 1 on niri's curve and the effect's frame clock,
@@ -552,24 +556,25 @@ FocusScope {
             }
             running = false;
         }
-        property Connections stepper: Connections {
-            target: root.effect
-            function onGlideTick() {
-                if (tm.handle < 0) {
-                    return;
-                }
-                if (root.effect.glideDone(tm.handle)) {
-                    // it stays at 1 (and `running`), so the last frame is the animation's end, not a blink back to the start
-                    tm.value = 1;
-                    root.effect.glideFree(tm.handle);
-                    tm.handle = -1;
-                    tm.finished();
-                } else {
-                    tm.value = root.effect.glideValue(tm.handle);
-                }
+        function stepGlide() {
+            if (handle < 0) {
+                return;
+            }
+            if (root.effect.glideDone(handle)) {
+                // it stays at 1 (and `running`), so the last frame is the animation's end, not a blink back to the start
+                value = 1;
+                root.effect.glideFree(handle);
+                handle = -1;
+                finished();
+            } else {
+                value = root.effect.glideValue(handle);
             }
         }
-        Component.onDestruction: stop()
+        Component.onCompleted: root.registerGlide(tm)
+        Component.onDestruction: {
+            root.unregisterGlide(tm);
+            stop();
+        }
     }
 
     // Tiled and floating windows live in separate layers so the overview-wide blur can sample the
@@ -577,16 +582,52 @@ FocusScope {
     ListModel { id: tiledModel }
     ListModel { id: floatingModel }
     property int modelTick: 0
+    property var lookCache: ({})
+    property var rowIndex: ({})
     property bool anyTiledBlur: false
     property bool anyFloatBlur: false
     property bool anyTiledContentBlur: false
     property bool anyFloatContentBlur: false
     property bool anyFloatDecorationBlur: false
 
+    // one handler for all tile springs, instead of one Connections per Glider/Timed
+    Connections {
+        target: root.effect
+        function onGlideTick() { root.stepGlides(); }
+    }
+
+    function widKey(id) {
+        return String(id).replace(/[{}]/g, "");
+    }
+
+    // tileLook() is only invalidated when the window or the theme/shape/blur options change
+    function lookFor(id) {
+        const key = root.widKey(id);
+        let look = root.lookCache[key];
+        if (look === undefined) {
+            look = root.effect.tileLook(id);
+            root.lookCache[key] = look;
+        }
+        return look;
+    }
+
+    function rebuildRowIndex() {
+        const map = {};
+        for (let i = 0; i < tiledModel.count; i++) {
+            const row = tiledModel.get(i);
+            map[root.widKey(row.wid)] = { model: tiledModel, index: i };
+        }
+        for (let i = 0; i < floatingModel.count; i++) {
+            const row = floatingModel.get(i);
+            map[root.widKey(row.wid)] = { model: floatingModel, index: i };
+        }
+        root.rowIndex = map;
+    }
+
     function flatten(l) {
         const out = [];
         const look = w => {
-            const k = effect.tileLook(w.id);
+            const k = root.lookFor(w.id);
             const c = k.crop || [0, 0, 1, 1];
             return { blur: k.blur === true, contentBlur: k.contentBlur === true, round: k.round, bare: k.bare === true,
                      shadow: k.shadow === true, shape: k.shape === true, outline: k.outline === true,
@@ -621,6 +662,7 @@ FocusScope {
         const want = flatten(lay);
         const byId = {};
         want.forEach(w => { byId[w.wid] = w; });
+        const indexMap = {};
         for (const model of [tiledModel, floatingModel]) {
             const isFloat = model === floatingModel;
             for (let i = model.count - 1; i >= 0; i--) {
@@ -637,27 +679,55 @@ FocusScope {
                     model.remove(i);
                 }
             }
+            for (let i = 0; i < model.count; i++) {
+                const row = model.get(i);
+                indexMap[root.widKey(row.wid)] = { model: model, index: i };
+            }
         }
         want.forEach(w => {
             const model = w.floating ? floatingModel : tiledModel;
-            let at = -1;
-            for (let i = 0; i < model.count; i++) {
-                if (model.get(i).wid === w.wid) {
-                    at = i;
-                    break;
+            const key = root.widKey(w.wid);
+            const loc = indexMap[key];
+            if (loc === undefined || loc.model !== model) {
+                model.append(Object.assign({ closing: false }, w));
+                indexMap[key] = { model: model, index: model.count - 1 };
+            } else {
+                const existing = model.get(loc.index);
+                if (existing.closing === true) {
+                    model.setProperty(loc.index, "closing", false);
+                }
+                for (const role in w) {
+                    if (existing[role] !== w[role]) {
+                        model.setProperty(loc.index, role, w[role]);
+                    }
                 }
             }
-            if (at < 0) {
-                model.append(Object.assign({ closing: false }, w));
-            } else {
-                model.set(at, w);
-            }
         });
-        anyTiledBlur = want.some(w => w.blur && w.shown && !w.floating);
-        anyFloatBlur = want.some(w => w.blur && w.floating);
-        anyTiledContentBlur = want.some(w => w.blur && w.shown && !w.floating && w.contentBlur);
-        anyFloatContentBlur = want.some(w => w.blur && w.floating && w.contentBlur);
-        anyFloatDecorationBlur = want.some(w => w.blur && w.floating && !w.contentBlur);
+        root.rowIndex = indexMap;
+        let tiledBlur = false, floatBlur = false, tiledContentBlur = false, floatContentBlur = false, floatDecorationBlur = false;
+        for (const w of want) {
+            if (!w.blur) {
+                continue;
+            }
+            if (w.floating) {
+                floatBlur = true;
+                if (w.contentBlur) {
+                    floatContentBlur = true;
+                } else {
+                    floatDecorationBlur = true;
+                }
+            } else if (w.shown) {
+                tiledBlur = true;
+                if (w.contentBlur) {
+                    tiledContentBlur = true;
+                }
+            }
+        }
+        anyTiledBlur = tiledBlur;
+        anyFloatBlur = floatBlur;
+        anyTiledContentBlur = tiledContentBlur;
+        anyFloatContentBlur = floatContentBlur;
+        anyFloatDecorationBlur = floatDecorationBlur;
         modelTick++;
     }
 
@@ -679,6 +749,7 @@ FocusScope {
             for (let i = 0; i < model.count; i++) {
                 if (model.get(i).wid === wid) {
                     model.remove(i);
+                    rebuildRowIndex();
                     modelTick++;
                     return;
                 }
@@ -774,6 +845,7 @@ FocusScope {
             // hand-over, and layout changes then must still animate instead of snapping the tiles to their new places.
             const fresh = !root.effect.running;
             if (fresh) {
+                root.lookCache = ({});
                 setTilesReady(false);
             }
             syncModel();
@@ -799,9 +871,27 @@ FocusScope {
         }
     }
 
+    // a scroll-only layout update changes no tile geometry or model rows: only the desktop scrolls used by drag hints
+    function syncLayoutScrolls() {
+        if (!lay || !lay.desktops) {
+            return;
+        }
+        const scrolls = root.effect.layoutScrolls;
+        if (!scrolls) {
+            return;
+        }
+        for (const d of lay.desktops) {
+            const value = scrolls[root.outName + "/" + d.id];
+            if (value !== undefined) {
+                d.scroll = value;
+            }
+        }
+    }
+
     Connections {
         target: root.effect
         function onLayoutChanged() { root.reload(); }
+        function onLayoutScrollsChanged() { root.syncLayoutScrolls(); }
         // a closed window's tile starts its close animation on this very frame, the layout without it follows
         function onWindowClosed(windowId) { if (root.effect.running) root.closeTile(windowId); }
         function onStartRectsChanged() { Qt.callLater(root.applyStartRects); }
@@ -832,7 +922,14 @@ FocusScope {
         // the focused search field, which accepts input methods: KWin's input method then counts as active for good and
         // routes every physical key through the virtual keyboard (issue 108). So the focus is let go on stop and taken on start.
         function onDeactivated() { root.thumbsLive = false; root.focus = false; }
-        function onActivated() { root.thumbsLive = true; root.forceActiveFocus(); }
+        function onActivated() {
+            root.thumbsLive = true;
+            // a window's frame/shadow may have changed while the cached view was hidden (windowLookChanged is only
+            // emitted while running); refresh the cached looks on the first real open
+            root.lookCache = ({});
+            root.syncModel();
+            root.forceActiveFocus();
+        }
         // the drag follows the pointer and the left button as KWin reports them, not a Qt pointer grab
         function onPointerChanged() {
             if ((root.dragWid !== "" || root.pressWid !== "") && root.targetScreen) {

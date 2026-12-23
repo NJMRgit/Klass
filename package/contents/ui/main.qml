@@ -36,6 +36,29 @@ Item {
         return m[2] === undefined ? c : Qt.alpha(c, Math.min(1, Number(m[2]) / (m[3] === "%" ? 100 : 1)));
     }
 
+    // the tile springs (Glider/Timed): stepped by one driver per frame instead of one Connections per spring
+    property var glideSteppers: []
+    function registerGlide(stepper) {
+        if (qmlBase.glideSteppers.indexOf(stepper) === -1) {
+            qmlBase.glideSteppers.push(stepper);
+        }
+    }
+    function unregisterGlide(stepper) {
+        const i = qmlBase.glideSteppers.indexOf(stepper);
+        if (i !== -1) {
+            qmlBase.glideSteppers.splice(i, 1);
+        }
+    }
+    function stepGlides() {
+        const list = qmlBase.glideSteppers;
+        for (let i = list.length - 1; i >= 0; i--) {
+            const stepper = list[i];
+            if (stepper && stepper.handle >= 0) {
+                stepper.stepGlide();
+            }
+        }
+    }
+
     property var karouselInstance
     property var ringConfig: ({})
     // which touchpad gestures are on: {scroll, desktopSwitch, overview}
@@ -206,9 +229,13 @@ Item {
             },
             (reply) => {
                 const value = reply && reply.value !== undefined && reply.value !== null && typeof reply.value === "object" && "value" in reply.value ? reply.value.value : reply.value;
-                qmlBase.swipeEffect = value === true;
+                const loaded = value === true;
+                if (!loaded && qmlBase.swipeEffect) {
+                    qmlBase.resetEffectHeal();
+                }
+                qmlBase.swipeEffect = loaded;
             },
-            (error) => { qmlBase.swipeEffect = false; },
+            (error) => { if (qmlBase.swipeEffect) { qmlBase.resetEffectHeal(); } qmlBase.swipeEffect = false; },
         );
     }
     function checkOverviewEffect() {
@@ -224,6 +251,9 @@ Item {
             (reply) => {
                 const value = reply && reply.value !== undefined && reply.value !== null && typeof reply.value === "object" && "value" in reply.value ? reply.value.value : reply.value;
                 const loaded = value === true;
+                if (!loaded && qmlBase.overviewEffect) {
+                    qmlBase.resetEffectHeal();
+                }
                 if (loaded && !qmlBase.overviewEffect) {
                     overviewWarmTimer.restart();
                 }
@@ -312,10 +342,11 @@ Item {
             },
         );
     }
-    // plasmashell sends no signal when the edit mode changes, so it is asked twice a second (no D-Bus activation exists for it)
+    // plasmashell sends no signal when the edit mode changes, so it is asked (no D-Bus activation exists for it):
+    // twice a second while the overview or a raw swipe needs it, and only every 2 s when idle
     property bool editModePending: false
     Timer {
-        interval: 500
+        interval: qmlBase.overviewPolling || swipeTimer.running ? 500 : 2000
         repeat: true
         running: true
         onTriggered: {
@@ -437,8 +468,8 @@ Item {
     }
     Timer {
         id: swipeTimer
-        // a window drag is asked for at every few ms: the insert hint and the columns' reflow follow the fingers
-        interval: qmlBase.swipeFast ? 3 : 8
+        // batched to display rate: the fast path follows a window drag, the normal one a touchpad swipe
+        interval: qmlBase.swipeFast ? 8 : 16
         repeat: true
         onTriggered: qmlBase.pollSwipe()
     }
@@ -468,9 +499,13 @@ Item {
             },
             (reply) => {
                 const value = reply && reply.value !== undefined && reply.value !== null && typeof reply.value === "object" && "value" in reply.value ? reply.value.value : reply.value;
-                qmlBase.decorationsEffect = value === true;
-                if (counted) { qmlBase.noteDecorationsEffect(value === true); }
-                if (value === true) {
+                const loaded = value === true;
+                if (!loaded && qmlBase.decorationsEffect) {
+                    qmlBase.resetEffectHeal();
+                }
+                qmlBase.decorationsEffect = loaded;
+                if (counted) { qmlBase.noteDecorationsEffect(loaded); }
+                if (loaded) {
                     qmlBase.sendTabGroups(); // also after the effect was reloaded
                     qmlBase.effectGeneration("/KlassDecorations", "org.kde.klass.Decorations", (generation) => {
                         if (generation >= 0 && generation !== qmlBase.decorationsGeneration) {
@@ -480,7 +515,7 @@ Item {
                     });
                 }
             },
-            (error) => { qmlBase.decorationsEffect = false; },
+            (error) => { if (qmlBase.decorationsEffect) { qmlBase.resetEffectHeal(); } qmlBase.decorationsEffect = false; },
         );
     }
 
@@ -791,12 +826,27 @@ Item {
         if (qmlBase.karouselInstance) qmlBase.karouselInstance.decorationsEffectChanged();
     }
 
+    // Effects that are healthy are checked less and less often after startup: still catches an unload/reload and heals it,
+    // without a D-Bus round trip (and generation checks) every 3 s for the whole session.
+    property int effectHealCount: 0
+    function resetEffectHeal() {
+        qmlBase.effectHealCount = 0;
+        if (effectHealTimer.interval !== 3000) {
+            effectHealTimer.interval = 3000;
+        }
+    }
     Timer {
+        id: effectHealTimer
         interval: 3000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
+            qmlBase.effectHealCount++;
+            const next = qmlBase.effectHealCount < 10 ? 3000 : qmlBase.effectHealCount < 20 ? 15000 : 30000;
+            if (interval !== next) {
+                interval = next;
+            }
             qmlBase.healKlassEffects();
             qmlBase.checkDecorationsEffect(true);
             qmlBase.checkSwipeEffect();
@@ -935,7 +985,12 @@ Item {
                     qmlBase.unloadPlasmaEffect("overview");
                 }
             } else {
-                qmlBase.effectFailed[name] = (qmlBase.effectFailed[name] || 0) + 1;
+                const attempts = (qmlBase.effectFailed[name] || 0) + 1;
+                qmlBase.effectFailed[name] = attempts;
+                // still retrying: keep the healing interval fast; once KWin keeps refusing, let it back off
+                if (attempts < (qmlBase.effectEverLoaded[name] ? 5 : 3)) {
+                    qmlBase.resetEffectHeal();
+                }
                 // the script effect is only the fallback where the compiled one is not installed
                 if (name === "klass_motion" && !qmlBase.effectEverLoaded["klass_motion"]) {
                     qmlBase.effectCall("loadEffect", "klass_animations", (ok2) => {

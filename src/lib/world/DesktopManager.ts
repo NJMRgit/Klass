@@ -328,6 +328,10 @@ class DesktopManager {
             this.followActiveOutput(active);
         }
         this.forcedOutputName = null;
+        // the work areas of the desktops changed with the outputs: re-read them in their next arrange
+        for (const desktop of this.desktops.values()) {
+            desktop.onLayoutChanged();
+        }
     }
 
     // KWin's active output only follows the pointer, so it goes to the output of the focused window

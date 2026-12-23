@@ -394,6 +394,39 @@ class ClientManager {
         }
     }
 
+    private static sameValue(a: unknown, b: unknown): boolean {
+        if (a === b) {
+            return true;
+        }
+        if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+            return false;
+        }
+        if (Array.isArray(a) || Array.isArray(b)) {
+            if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+                return false;
+            }
+            for (let i = 0; i < a.length; i++) {
+                if (!ClientManager.sameValue(a[i], b[i])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        const ao = a as Record<string, unknown>;
+        const bo = b as Record<string, unknown>;
+        const akeys = Object.keys(ao);
+        const bkeys = Object.keys(bo);
+        if (akeys.length !== bkeys.length) {
+            return false;
+        }
+        for (const key of akeys) {
+            if (!Object.prototype.hasOwnProperty.call(bo, key) || !ClientManager.sameValue(ao[key], bo[key])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private applyContinuousRules(client: ClientWrapper, rules: ResolvedRules) {
         if (client.stateManager.getState() instanceof ClientState.Shell) {
             return;
@@ -401,12 +434,18 @@ class ClientManager {
         const limits = ClientManager.limitsOf(rules);
         const opacity = rules.opacity ?? null;
         const style = ClientManager.mergeLooks(this.layoutLookOf(client.kwinClient), rules.style);
-        const key = JSON.stringify([limits, opacity, style]);
-        if (key === client.rulesKey) {
+        if (client.ruleKeySet
+            && limits.minWidth === client.ruleKeyLimits.minWidth && limits.minHeight === client.ruleKeyLimits.minHeight
+            && limits.maxWidth === client.ruleKeyLimits.maxWidth && limits.maxHeight === client.ruleKeyLimits.maxHeight
+            && opacity === client.ruleKeyOpacity && ClientManager.sameValue(style, client.ruleKeyStyle)) {
             return;
         }
-        client.rulesKey = key;
-        const limitsChanged = JSON.stringify(limits) !== JSON.stringify(client.ruleLimits);
+        client.ruleKeySet = true;
+        client.ruleKeyLimits = limits;
+        client.ruleKeyOpacity = opacity;
+        client.ruleKeyStyle = style;
+        const limitsChanged = limits.minWidth !== client.ruleLimits.minWidth || limits.minHeight !== client.ruleLimits.minHeight
+            || limits.maxWidth !== client.ruleLimits.maxWidth || limits.maxHeight !== client.ruleLimits.maxHeight;
         client.ruleLimits = limits;
         client.setRuleOpacity(opacity);
         setWindowDecorations(String(client.kwinClient.internalId), style);
@@ -431,8 +470,14 @@ class ClientManager {
         if (rule === null || rule === undefined) {
             return layout;
         }
+        const keys = Object.keys(rule);
+        if (keys.length === 0) {
+            return layout;
+        }
         const merged: Record<string, any> = Object.assign({}, layout);
-        for (const [key, value] of Object.entries(rule)) {
+        const source = rule as any;
+        for (const key of keys) {
+            const value = source[key];
             const base = merged[key];
             merged[key] = typeof value === "object" && value !== null && typeof base === "object" ? Object.assign({}, base, value) : value;
         }

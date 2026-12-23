@@ -20,7 +20,13 @@ class Desktop {
     private dirty: boolean;
     private dirtyScroll: boolean;
     private dirtyPins: boolean;
-    private margins = "";
+    private marginTop = NaN;
+    private marginBottom = NaN;
+    private marginLeft = NaN;
+    private marginRight = NaN;
+    private lastOutputCount = -1;
+    private lastPublishedShown: boolean | null = null;
+    private parkTop: number | null = null;
     public clientArea: QmlRect;
     public fullScreenArea: QmlRect;
     public tilingArea: QmlRect;
@@ -43,7 +49,10 @@ class Desktop {
         this.clientArea = Desktop.getClientArea(this.getScreen(), kwinDesktop);
         this.fullScreenArea = Desktop.getFullScreenArea(this.getScreen(), kwinDesktop);
         const config = this.config;
-        this.margins = [config.marginTop, config.marginBottom, config.marginLeft, config.marginRight].join();
+        this.marginTop = config.marginTop;
+        this.marginBottom = config.marginBottom;
+        this.marginLeft = config.marginLeft;
+        this.marginRight = config.marginRight;
         this.tilingArea = Desktop.getTilingArea(this.clientArea, kwinDesktop, pinManager, config);
     }
 
@@ -72,14 +81,18 @@ class Desktop {
     private updateArea() {
         const newClientArea = Desktop.getClientArea(this.getScreen(), this.kwinDesktop);
         const config = this.config;
-        const margins = [config.marginTop, config.marginBottom, config.marginLeft, config.marginRight].join();
-        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && margins === this.margins) {
+        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins
+            && config.marginTop === this.marginTop && config.marginBottom === this.marginBottom
+            && config.marginLeft === this.marginLeft && config.marginRight === this.marginRight) {
             return;
         }
-        this.margins = margins;
+        this.marginTop = config.marginTop;
+        this.marginBottom = config.marginBottom;
+        this.marginLeft = config.marginLeft;
+        this.marginRight = config.marginRight;
         this.clientArea = newClientArea;
         this.fullScreenArea = Desktop.getFullScreenArea(this.getScreen(), this.kwinDesktop);
-        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, this.config);
+        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, config);
         this.dirty = true;
         this.dirtyScroll = true;
         this.dirtyPins = false;
@@ -438,8 +451,6 @@ class Desktop {
         }
     }
 
-    private parkTop: number | null = null;
-
     public getParkOffset() {
         // measured from the output's top, not the tiling area's: a full-screen or maximized window starts above the tiling
         // area and would otherwise stay partly on the screens, where the effects don't take it for parked
@@ -455,17 +466,37 @@ class Desktop {
         }
     }
 
-    public arrange() {
-        // TODO (optimization): only arrange visible windows
-        this.updateArea();
-        this.updateParking();
-        this.grid.refreshMinHeights();
+    // returns whether the layout was rebuilt (dirty before or made dirty by the area/parking/min-height checks)
+    public arrange(): boolean {
+        if (this.dirty || this.dirtyPins) {
+            this.updateArea();
+            this.updateParking();
+            this.lastOutputCount = this.getOutputCount();
+        } else if (this.getOutputCount() !== this.lastOutputCount) {
+            this.lastOutputCount = this.getOutputCount();
+            this.updateParking();
+        }
+        let changed = this.dirty;
+        const shown = this.isShown();
+        // KWin has no signal for a client's minimum size: refresh it for dirty desktops and the shown ones (a hidden
+        // desktop is caught by the timer and when it is shown); the full arrange below still only runs when dirty
+        if (this.dirty || shown) {
+            this.grid.refreshMinHeights();
+            if (this.dirty) {
+                changed = true;
+            }
+        }
         if (this.dirty) {
             this.tabIndicators = [];
             this.grid.arrange(this.tilingArea.x - this.scrollX, this.getCurrentVisibleRange());
             this.dirty = false;
         }
-        publishTabIndicators(this, this.tabIndicators);
+        // tab indicators are only republished when their content changed or the desktop became shown/hidden
+        if (changed || shown !== this.lastPublishedShown) {
+            this.lastPublishedShown = shown;
+            publishTabIndicators(this, this.tabIndicators);
+        }
+        return changed;
     }
 
     // on screen now: the desktop its output shows

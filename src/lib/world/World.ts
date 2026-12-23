@@ -37,6 +37,7 @@ class World {
     // set once two outputs show different desktops: the per-screen setting is on (a script cannot read the setting)
     private perScreenSeen = false;
     private overview!: Overview;
+    private outputBackgrounds: Record<string, string> = {};
     private readonly shortcutKeys: Record<string, string[]>;
     private readonly layoutProfiles: LayoutProfiles;
     private readonly presetStrings: { widths: string, heights: string };
@@ -105,13 +106,25 @@ class World {
         this.minSizeTimer = initQmlTimer()!;
         this.minSizeTimer.interval = 500;
         this.minSizeTimer.repeat = true;
+        let minSizeTicks = 0;
         this.minSizeTimer.triggered.connect(() => {
-            let changed = this.desktopManager.getCurrentDesktop()?.grid.minHeightsChanged() ?? false;
+            let changed = false;
+            const checkHidden = (minSizeTicks++ & 3) === 0;
             // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
             // edit mode ends), and KWin tells scripts nothing then: compare the work area too
             for (const desktop of this.desktopManager.getAllDesktops()) {
-                if (desktop.isAreaStale()) {
+                // shown desktops are checked every tick; hidden ones every 2 s (they are refreshed when shown)
+                if ((checkHidden || desktop.isShown()) && desktop.grid.minHeightsChanged()) {
                     desktop.onLayoutChanged();
+                    changed = true;
+                }
+                if (desktop.isAreaStale()) {
+                    const output = desktop.outputName;
+                    for (const sameOutput of this.desktopManager.getAllDesktops()) {
+                        if (sameOutput.outputName === output) {
+                            sameOutput.onLayoutChanged();
+                        }
+                    }
                     changed = true;
                 }
             }
@@ -494,18 +507,22 @@ class World {
             return;
         }
         const currentDesktop = this.desktopManager.getCurrentDesktop();
+        let layoutChanged = false;
         if (currentDesktop !== undefined) {
-            currentDesktop.arrange();
+            layoutChanged = currentDesktop.arrange() || layoutChanged;
         }
         // like niri, every desktop stays laid out
         for (const desktop of this.desktopManager.getAllDesktops()) {
             // a desktop KWin removed but has not said so yet is dead: it goes when KWin's desktop list changes
             if (desktop !== currentDesktop && Workspace.desktops.includes(desktop.kwinDesktop)) {
-                desktop.arrange();
+                layoutChanged = desktop.arrange() || layoutChanged;
             }
         }
         flushCursorWarp();
         this.flushChannels();
+        if (layoutChanged) {
+            this.overview.markLayoutDirty();
+        }
         // the overview shows the change on the frame it happens, not after its next poll
         if (overviewActive()) {
             try {
@@ -535,6 +552,25 @@ class World {
                 colors[output.name] = color;
             }
         }
+        let changed = false;
+        for (const name of Object.keys(colors)) {
+            if (this.outputBackgrounds[name] !== colors[name]) {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) {
+            for (const name of Object.keys(this.outputBackgrounds)) {
+                if (!(name in colors)) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        this.outputBackgrounds = colors;
         setOutputBackgrounds(colors);
     }
 
@@ -561,6 +597,7 @@ class World {
         } finally {
             this.nesting--;
         }
+        this.overview?.markLayoutDirty();
         this.update();
     }
 
@@ -580,6 +617,7 @@ class World {
         } finally {
             this.nesting--;
         }
+        this.overview?.markLayoutDirty();
         this.update();
     }
 
