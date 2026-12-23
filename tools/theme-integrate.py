@@ -2904,8 +2904,10 @@ def steam_opaque_css(template, palette):
         "html.friendsui-container",
     ]
     roots = ",\n".join(s + " body" for s in selectors)
-    everything = ",\n".join(s + " body *" for s in selectors)
-    links = ",\n".join(s + " body a" for s in selectors)
+    # Dark native overlays keep their own light text colors.
+    preserve_light = ":not(.vO1QeI3w9Dk-):not(.vO1QeI3w9Dk- *):not(.miniProfileHoverInner):not(.miniProfileHoverInner *)"
+    everything = ",\n".join(s + " body *" + preserve_light for s in selectors)
+    links = ",\n".join(s + " body a" + preserve_light for s in selectors)
     inputs = ",\n".join(s + " body :where(input, textarea, select)" for s in selectors)
     extra = f"""
 

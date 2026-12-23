@@ -819,3 +819,11 @@ html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk- .mfVnvBmTnpI- {
 html.MillenniumWindow_MainSteamWindow .Mfwu5QaGDfk-:hover {
     box-shadow: 0 0 16px rgba(102, 108, 255, 0.2), 0 0 32px rgba(0, 200, 240, 0.2) !important;
 }
+
+/* Keep native light text on dark article modal and profile hover cards */
+html.MillenniumWindow_MainSteamWindow .vO1QeI3w9Dk- {
+    color: #eef3f7 !important;
+}
+:is(html.MillenniumWindow_FriendsList, html.friendsui-container) .miniProfileHoverInner {
+    color: #eef3f7 !important;
+}
