@@ -28,6 +28,7 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QImage>
+#include <QImageReader>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -318,6 +319,39 @@ QColor colorWithAlpha(const QColor &base, int alpha)
 constexpr int kModePreviewWidth = 280;
 constexpr int kModePreviewHeight = 145;
 
+// Decode a wallpaper once at the size a preview needs instead of loading the
+// full 4K image for every mode card. Keep a small cache so redraws and shared
+// wallpapers do not decode again.
+QPixmap scaledWallpaper(const QString &path, const QSize &target, bool cache = true)
+{
+    if (path.isEmpty() || !QFile::exists(path)) {
+        return QPixmap();
+    }
+    const QString key = path + QLatin1Char('@') + QString::number(target.width()) + QLatin1Char('x') + QString::number(target.height());
+    static QHash<QString, QPixmap> *cacheEntries = new QHash<QString, QPixmap>;
+    if (cache) {
+        const auto it = cacheEntries->constFind(key);
+        if (it != cacheEntries->constEnd()) {
+            return it.value();
+        }
+    }
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize original = reader.size();
+    if (original.isValid() && target.isValid()) {
+        reader.setScaledSize(original.scaled(target, Qt::KeepAspectRatioByExpanding));
+    }
+    const QImage image = reader.read();
+    QPixmap pixmap = image.isNull() ? QPixmap() : QPixmap::fromImage(image);
+    if (cache) {
+        if (cacheEntries->size() >= 24) {
+            cacheEntries->clear();
+        }
+        cacheEntries->insert(key, pixmap);
+    }
+    return pixmap;
+}
+
 QIcon makePencilIcon()
 {
     QIcon icon = QIcon::fromTheme(QStringLiteral("edit"));
@@ -441,7 +475,7 @@ void WallpaperPreview::setWallpaper(const QString &path)
     if (it != m_cache.constEnd()) {
         m_full = it.value();
     } else if (QFile::exists(path)) {
-        const QPixmap p(path);
+        const QPixmap p = scaledWallpaper(path, QSize(900, 520));
         if (!p.isNull()) {
             m_cache.insert(path, p);
             m_full = p;
@@ -547,12 +581,7 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
         m_wallpaperPath = wallpaper;
         m_wallpaper = QPixmap();
         m_scaled = QPixmap();
-        if (!wallpaper.isEmpty() && QFile::exists(wallpaper)) {
-            QPixmap p(wallpaper);
-            if (!p.isNull()) {
-                m_wallpaper = p;
-            }
-        }
+        m_wallpaperPending = false;
     }
     m_tint = tint;
     m_opaqueWindow = opaqueWindow;
@@ -598,6 +627,21 @@ void ThemeModePreview::paintEvent(QPaintEvent *event)
     QPainterPath clip;
     clip.addRoundedRect(card, 9, 9);
     p.setClipPath(clip);
+
+    if (m_wallpaper.isNull() && !m_wallpaperPending && !m_wallpaperPath.isEmpty() && QFile::exists(m_wallpaperPath)) {
+        m_wallpaperPending = true;
+        const QString path = m_wallpaperPath;
+        // Let the settings window paint and show first; fill in the card images
+        // right after, instead of delaying the whole window on wallpaper decoding.
+        QTimer::singleShot(25, this, [this, path] {
+            if (m_wallpaperPath != path) {
+                return;
+            }
+            m_wallpaperPending = false;
+            m_wallpaper = scaledWallpaper(path, QSize(kModePreviewWidth, kModePreviewHeight));
+            update();
+        });
+    }
 
     QImage wallpaperLayer(width(), height(), QImage::Format_ARGB32_Premultiplied);
     wallpaperLayer.fill(Qt::transparent);

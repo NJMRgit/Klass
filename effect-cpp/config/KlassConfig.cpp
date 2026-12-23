@@ -1032,7 +1032,6 @@ private:
         }
         addResetButtons(form);
         addImportButton(form);
-        addListEditors(form);
         if (m_shortcutsBuilt) {
             setupShortcuts(form);
         }
@@ -1802,6 +1801,16 @@ private:
 
     // The list settings' text boxes get visual editors (the kcfg_ text box stays the setting; an editor only rewrites its
     // text). Every text setting has one except the niri config paste.
+    void buildListEditors()
+    {
+        if (m_listEditorsBuilt || !m_form) {
+            return;
+        }
+        m_listEditorsBuilt = true;
+        addListEditors(m_form);
+        fitWindow();
+    }
+
     void addListEditors(QWidget *form)
     {
         swapInEditor(form, "gestureBinds", [](QPlainTextEdit *text) { return new KlassGestureEditor::Editor(text); });
@@ -2502,6 +2511,12 @@ public:
             QTimer::singleShot(0, this, &KlassConfig::afterShow);
             QTimer::singleShot(0, this, &KlassConfig::fitWindow);
         }
+        if (e->type() == QEvent::Paint && o == widget() && !m_listEditorsBuilt && !m_listEditorsScheduled) {
+            // The text editors sit on the non-visible tabs; build them once the
+            // window has painted its first frame instead of delaying its opening.
+            m_listEditorsScheduled = true;
+            QTimer::singleShot(0, this, &KlassConfig::buildListEditors);
+        }
         // scrolling the page over a combo box or spin box that has no focus scrolls the page: the box gets the
         // focus by a click or Tab only (StrongFocus), and its wheel event goes to the parent
         if ((e->type() == QEvent::Polish || e->type() == QEvent::Wheel) && m_form && o->isWidgetType()) {
@@ -2711,6 +2726,8 @@ private:
     bool m_workScheduled = false;
     QWidget *m_form = nullptr;
     QUiLoader *m_uiLoader = nullptr;
+    bool m_listEditorsBuilt = false;
+    bool m_listEditorsScheduled = false;
     ThemePanel *m_themePanel = nullptr;
     QWidget *m_themeTab = nullptr;
     GlassSettingsPanel *m_glassPanel = nullptr;

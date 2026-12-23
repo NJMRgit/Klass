@@ -147,6 +147,7 @@ private:
     QString m_wallpaperPath;
     QPixmap m_wallpaper;
     QPixmap m_scaled;
+    bool m_wallpaperPending = false;
     QColor m_tint;
     QColor m_opaqueWindow;
     QColor m_outlineActive;
