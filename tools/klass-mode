@@ -1033,7 +1033,10 @@ start_script() {
     _p=$(fresh_script_path "$_p")
     _id=$(kint /Scripting org.kde.kwin.Scripting.loadDeclarativeScript string:"$_p" string:klass)
     [ -n "$_id" ] && [ "$_id" -ge 0 ] 2>/dev/null || return 1
-    run_script "$_id"
+    kcall "/Scripting/Script$_id" org.kde.kwin.Script.run >/dev/null 2>&1 || true
+    # KWin 6.8 leaves a declarative script loaded but not started after Script.run alone (which still
+    # reports success): Scripting.start runs the loaded scripts, just as KWin's own startup does.
+    kcall /Scripting org.kde.kwin.Scripting.start >/dev/null || true
 }
 
 # A script KWin lists as loaded is not always running: one that was stopped late (Plasma mode left it behind), or whose
