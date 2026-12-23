@@ -182,23 +182,37 @@ def state_path():
     return xdg_state() / "klass" / "integrations.json"
 
 
+_STATE_RAW = None
+
+
 def load_state():
+    global _STATE_RAW
     try:
         with open(state_path(), encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
+            raw = f.read()
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            _STATE_RAW = raw
+            return data
     except Exception:
-        return {}
+        pass
+    _STATE_RAW = None
+    return {}
 
 
 def save_state(state):
+    global _STATE_RAW
+    text = json.dumps(state, indent=2, sort_keys=True) + "\n"
+    if text == _STATE_RAW:
+        return False
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2, sort_keys=True)
-        f.write("\n")
+        f.write(text)
     os.replace(tmp, path)
+    _STATE_RAW = text
+    return True
 
 
 def parse_rgb(text, fallback=(76, 91, 91)):
@@ -346,24 +360,37 @@ def read_lines(path):
         return []
 
 
-def write_if_changed(path, lines, original_exists=True):
-    text = "".join(lines)
-    old = None
-    if path.exists():
-        try:
-            old = path.read_text(encoding="utf-8")
-        except Exception:
-            old = None
-    if old == text:
-        return False
-    if not original_exists and not lines:
-        return False
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+def _write_text_atomic(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".klass-tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, path)
+
+
+def write_text_if_changed(path, text, old_text=None, original_exists=True):
+    if old_text is None:
+        old = read_text(path)
+    else:
+        old = old_text
+    if old == text:
+        return False
+    if not original_exists and not text:
+        return False
+    _write_text_atomic(path, text)
     return True
+
+
+def write_if_changed(path, lines, original_exists=True):
+    return write_text_if_changed(path, "".join(lines), original_exists=original_exists)
 
 
 # ---- simple key=value ini editor (keeps the rest of the file intact) ------------------------------
@@ -385,8 +412,7 @@ def ini_group_bounds(lines, group):
     return None, None
 
 
-def ini_get(path, group, key):
-    lines = read_lines(path)
+def ini_get_lines(lines, group, key):
     start, end = ini_group_bounds(lines, group)
     if start is None:
         return None
@@ -398,8 +424,7 @@ def ini_get(path, group, key):
     return None
 
 
-def ini_set(path, group, key, value):
-    lines = read_lines(path)
+def ini_set_lines(lines, group, key, value):
     start, end = ini_group_bounds(lines, group)
     if start is None:
         if lines and not lines[-1].endswith("\n"):
@@ -408,7 +433,7 @@ def ini_set(path, group, key, value):
             lines.append("\n")
         lines.append("[%s]\n" % group)
         lines.append("%s=%s\n" % (key, value))
-        return write_if_changed(path, lines)
+        return
     pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
     found = None
     for i in range(start + 1, end):
@@ -424,19 +449,62 @@ def ini_set(path, group, key, value):
         lines.insert(insert_at, "%s=%s\n" % (key, value))
     else:
         lines[found] = "%s=%s\n" % (key, value)
-    return write_if_changed(path, lines)
+
+
+def ini_delete_lines(lines, group, key):
+    start, end = ini_group_bounds(lines, group)
+    if start is None:
+        return lines, False
+    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
+    new_lines = [line for i, line in enumerate(lines) if not (start < i < end and pat.match(line))]
+    return new_lines, len(new_lines) != len(lines)
+
+
+class IniDocument:
+    """In-memory key=value document: one read, any edits, at most one atomic write."""
+
+    __slots__ = ("path", "lines", "original")
+
+    def __init__(self, path):
+        self.path = path
+        self.lines = read_lines(path)
+        self.original = "".join(self.lines)
+
+    def get(self, group, key):
+        return ini_get_lines(self.lines, group, key)
+
+    def set(self, group, key, value):
+        ini_set_lines(self.lines, group, key, value)
+
+    def delete(self, group, key):
+        new_lines, removed = ini_delete_lines(self.lines, group, key)
+        if removed:
+            self.lines = new_lines
+        return removed
+
+    def flush(self):
+        text = "".join(self.lines)
+        if text == self.original:
+            return False
+        changed = write_text_if_changed(self.path, text, old_text=self.original)
+        self.original = text
+        return changed
+
+
+def ini_get(path, group, key):
+    return ini_get_lines(read_lines(path), group, key)
+
+
+def ini_set(path, group, key, value):
+    doc = IniDocument(path)
+    doc.set(group, key, value)
+    return doc.flush()
 
 
 def ini_delete(path, group, key):
-    lines = read_lines(path)
-    start, end = ini_group_bounds(lines, group)
-    if start is None:
-        return False
-    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
-    new_lines = [line for i, line in enumerate(lines) if not (start < i < end and pat.match(line))]
-    if len(new_lines) == len(lines):
-        return False
-    return write_if_changed(path, new_lines)
+    doc = IniDocument(path)
+    doc.delete(group, key)
+    return doc.flush()
 
 
 # ---- Dorkly / Dolphin ------------------------------------------------------------------------
@@ -460,52 +528,58 @@ def apply_darkly(glass, state):
     changed = False
     if glass == "off":
         saved = state.setdefault("darklyrc", {})
+        doc = IniDocument(cfg)
         if "values" not in saved:
             saved["values"] = {
-                key: ini_get(cfg, "Style", key) for key in list(DARKLY_OPAQUE_KEYS) + ["OpaqueApps"]
+                key: doc.get("Style", key) for key in list(DARKLY_OPAQUE_KEYS) + ["OpaqueApps"]
             }
             saved["had_file"] = cfg.exists()
         for key, value in DARKLY_OPAQUE_KEYS.items():
-            changed |= ini_set(cfg, "Style", key, value)
-        opaque = ini_get(cfg, "Style", "OpaqueApps") or ""
+            doc.set("Style", key, value)
+        opaque = doc.get("Style", "OpaqueApps") or ""
         apps = [a.strip() for a in opaque.split(",") if a.strip()]
         if "dolphin" not in [a.lower() for a in apps]:
             apps.append("dolphin")
-            changed |= ini_set(cfg, "Style", "OpaqueApps", ",".join(apps))
+            doc.set("Style", "OpaqueApps", ",".join(apps))
+        changed = doc.flush()
         if changed:
             notify_darkly()
     else:
         saved = state.get("darklyrc")
         if saved and "values" in saved:
+            doc = IniDocument(cfg)
             for key, value in saved["values"].items():
                 if value is None:
-                    changed |= ini_delete(cfg, "Style", key)
+                    doc.delete("Style", key)
                 else:
-                    changed |= ini_set(cfg, "Style", key, value)
+                    doc.set("Style", key, value)
             state.pop("darklyrc", None)
+            changed = doc.flush()
             if changed:
                 notify_darkly()
             if not saved.get("had_file", True):
                 try:
-                    if cfg.exists() and not any(l.strip() and not l.strip().startswith("[") and l.strip() != "[Style]" for l in read_lines(cfg)):
+                    if cfg.exists() and not any(l.strip() and not l.strip().startswith("[") and l.strip() != "[Style]" for l in doc.lines):
                         cfg.unlink()
                 except Exception:
                     pass
         elif cfg.exists():
             # Older/missing integration state must not leave Dolphin in OpaqueApps or
             # the Glass slider values stuck at 100 from an opaque mode.
+            doc = IniDocument(cfg)
             for key, value in DARKLY_GLASS_KEYS.items():
-                changed |= ini_set(cfg, "Style", key, value)
+                doc.set("Style", key, value)
             for key in DARKLY_GLASS_RESET_KEYS:
-                changed |= ini_delete(cfg, "Style", key)
-            opaque = ini_get(cfg, "Style", "OpaqueApps") or ""
+                doc.delete("Style", key)
+            opaque = doc.get("Style", "OpaqueApps") or ""
             apps = [a.strip() for a in opaque.split(",") if a.strip()]
             filtered = [a for a in apps if a.lower() != "dolphin"]
             if filtered != apps:
                 if filtered:
-                    changed |= ini_set(cfg, "Style", "OpaqueApps", ",".join(filtered))
+                    doc.set("Style", "OpaqueApps", ",".join(filtered))
                 else:
-                    changed |= ini_delete(cfg, "Style", "OpaqueApps")
+                    doc.delete("Style", "OpaqueApps")
+            changed = doc.flush()
             if changed:
                 notify_darkly()
 
@@ -513,13 +587,28 @@ def apply_darkly(glass, state):
 # ---- kitty ---------------------------------------------------------------------------------------
 
 
+_MANAGED_BLOCK_PATTERNS = {}
+
+
+def _managed_block_pattern(begin, end):
+    key = (begin, end)
+    pattern = _MANAGED_BLOCK_PATTERNS.get(key)
+    if pattern is None:
+        pattern = re.compile(
+            r"(?ms)^" + re.escape(begin) + r"[^\n]*\n.*?^" + re.escape(end) + r"[^\n]*(?:\n|\Z)"
+        )
+        _MANAGED_BLOCK_PATTERNS[key] = pattern
+    return pattern
+
+
 def set_managed_block(path, body_lines, begin, end):
-    existing_exists = path.exists()
-    text = "".join(read_lines(path))
-    pattern = re.compile(
-        r"(?ms)^" + re.escape(begin) + r"[^\n]*\n.*?^" + re.escape(end) + r"[^\n]*(?:\n|\Z)"
-    )
-    stripped = pattern.sub("", text)
+    try:
+        text = path.read_text(encoding="utf-8")
+        existing_exists = True
+    except FileNotFoundError:
+        text = ""
+        existing_exists = False
+    stripped = _managed_block_pattern(begin, end).sub("", text)
     if body_lines is None:
         new_text = stripped
     else:
@@ -538,10 +627,7 @@ def set_managed_block(path, body_lines, begin, end):
         except Exception:
             pass
         return True
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".klass-tmp")
-    tmp.write_text(new_text, encoding="utf-8")
-    os.replace(tmp, path)
+    _write_text_atomic(path, new_text)
     return True
 
 
@@ -556,6 +642,10 @@ def apply_kitty(glass, active, state, light=False):
     cfgdir = xdg_config() / "kitty"
     main_conf = cfgdir / "kitty.conf"
     quick_conf = cfgdir / "quick-access-terminal.conf"
+    main_exists = main_conf.exists()
+    quick_exists = quick_conf.exists()
+    if not main_exists and not quick_exists:
+        return
     bg = kitty_background(active, light)
     block = ["background_opacity 1.0", "background %s" % bg]
     if light:
@@ -573,14 +663,14 @@ def apply_kitty(glass, active, state, light=False):
             block.append("%s %s" % (key, value))
     block.append("background_blur 0")
     if glass == "off":
-        if main_conf.exists():
+        if main_exists:
             set_managed_block(main_conf, block, BEGIN_KITTY, END_KITTY)
-        if quick_conf.exists():
+        if quick_exists:
             set_managed_block(quick_conf, block, BEGIN_KITTY, END_KITTY)
     else:
-        if main_conf.exists():
+        if main_exists:
             set_managed_block(main_conf, None, BEGIN_KITTY, END_KITTY)
-        if quick_conf.exists():
+        if quick_exists:
             set_managed_block(quick_conf, None, BEGIN_KITTY, END_KITTY)
 
 
@@ -625,13 +715,18 @@ def zen_pref_expr(value):
     return json.dumps(value)
 
 
-def zen_read_original(path, key):
-    lines = read_lines(path)
+def zen_read_original_lines(lines, key):
     pat = zen_pref_regex(key)
-    for idx, line in enumerate(lines):
-        if pat.match(line.rstrip("\r\n")):
-            return {"present": True, "line": line.rstrip("\r\n"), "value": pat.match(line.rstrip("\r\n")).group(1)}
+    for line in lines:
+        stripped = line.rstrip("\r\n")
+        match = pat.match(stripped)
+        if match:
+            return {"present": True, "line": stripped, "value": match.group(1)}
     return {"present": False, "line": None, "value": "false"}
+
+
+def zen_read_original(path, key):
+    return zen_read_original_lines(read_lines(path), key)
 
 
 def zen_set_pref_lines(lines, key, expr):
@@ -673,18 +768,21 @@ def zen_restore_pref_lines(lines, key, meta):
 
 def zen_processes():
     pids = []
-    proc = Path("/proc")
-    if not proc.exists():
+    try:
+        entries = os.scandir("/proc")
+    except OSError:
         return pids
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            comm = (entry / "comm").read_text().strip()
-        except Exception:
-            continue
-        if comm in ("zen-bin", "zen"):
-            pids.append(int(entry.name))
+    with entries:
+        for entry in entries:
+            if not entry.name.isdigit():
+                continue
+            try:
+                with open("/proc/%s/comm" % entry.name, encoding="utf-8", errors="replace") as f:
+                    comm = f.read().strip()
+            except OSError:
+                continue
+            if comm in ("zen-bin", "zen"):
+                pids.append(int(entry.name))
     return pids
 
 
@@ -707,6 +805,9 @@ def zen_active_profile(profiles, pids=None):
     return None
 
 
+_ZEN_MOD_TARGETS_CACHE = {}
+
+
 def zen_mod_targets(profile):
     """The installed Zen mods that contain the transparency preferences we manage.
 
@@ -714,12 +815,17 @@ def zen_mod_targets(profile):
     checkbox entries of its preferences.json, which is what maps the accessibility
     check boxes back to preference names.
     """
+    cache_key = str(profile)
+    cached = _ZEN_MOD_TARGETS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     wanted = set(ZEN_TRANSPARENCY_PREFS)
     try:
         themes = json.loads((profile / "zen-themes.json").read_text(encoding="utf-8"))
     except Exception:
-        return []
+        themes = None
     if not isinstance(themes, dict):
+        _ZEN_MOD_TARGETS_CACHE[cache_key] = []
         return []
     found = []
     for mod_id, info in themes.items():
@@ -746,6 +852,7 @@ def zen_mod_targets(profile):
                 "name": str(info.get("name") or mod_id),
                 "checks": checks,
             })
+    _ZEN_MOD_TARGETS_CACHE[cache_key] = found
     return found
 
 
@@ -837,9 +944,17 @@ def _a11y_press(node):
     return False
 
 
-def _zen_atspi_open():
-    pids = set(zen_processes())
+def _zen_atspi_open(pids=None):
+    if pids is None:
+        pids = zen_processes()
+    pids = set(pids)
     if not pids:
+        return None
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except Exception:
         return None
     enabled_before = None
     try:
@@ -848,16 +963,9 @@ def _zen_atspi_open():
         enabled_before = None
     if enabled_before is False:
         _a11y_set_enabled(True)
-    try:
-        import gi
-        gi.require_version("Atspi", "2.0")
-        from gi.repository import Atspi
-    except Exception:
-        if enabled_before is False:
-            _a11y_set_enabled(False)
-        return None
-    deadline = time.time() + 3.0
-    while time.time() < deadline:
+    deadline = time.monotonic() + 3.0
+    delay = 0.1
+    while True:
         try:
             desktop = Atspi.get_desktop(0)
             for index in range(desktop.get_child_count()):
@@ -873,7 +981,11 @@ def _zen_atspi_open():
                     return {"Atspi": Atspi, "app": app, "enabled_before": enabled_before}
         except Exception:
             pass
-        time.sleep(0.1)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+        delay = min(0.5, delay * 1.5)
     if enabled_before is False:
         _a11y_set_enabled(False)
     return None
@@ -939,14 +1051,18 @@ def _zen_accessible_settings_doc(app, mods):
     return doc
 
 
-def _zen_file_pref_meta(prefs_path, key, default):
-    original = zen_read_original(prefs_path, key)
+def _zen_pref_meta_lines(lines, key, default):
+    original = zen_read_original_lines(lines, key)
     if not original.get("present"):
         return {"present": False, "line": None, "value": "true" if default else "false"}
     line = original.get("line") or ""
     match = re.search(r",\s*(true|false)\s*\)", line)
     value = (match.group(1) == "true") if match else bool(default)
     return {"present": True, "line": line, "value": "true" if value else "false"}
+
+
+def _zen_file_pref_meta(prefs_path, key, default):
+    return _zen_pref_meta_lines(read_lines(prefs_path), key, default)
 
 
 def _zen_doc_dialogs(doc):
@@ -980,13 +1096,17 @@ def _zen_close_dialog(app, mods, mod_name):
     if button is None:
         return False
     _a11y_press(button)
-    deadline = time.time() + 1.5
-    while time.time() < deadline:
+    deadline = time.monotonic() + 1.5
+    delay = 0.05
+    while True:
         dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
         if dialog is None:
             return True
-        time.sleep(0.05)
-    return False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(delay, remaining))
+        delay = min(0.25, delay * 1.6)
 
 
 def _zen_selected_pane(doc):
@@ -1019,7 +1139,17 @@ def _zen_show_mods_pane(app, mods):
         return None
     if not _a11y_has_state(tab, "selected"):
         _a11y_press(tab)
-        time.sleep(0.3)
+        deadline = time.monotonic() + 0.5
+        delay = 0.05
+        while True:
+            _a11y_clear_cache(tab)
+            if _a11y_has_state(tab, "selected"):
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(delay, remaining))
+            delay = min(0.2, delay * 1.5)
     return _zen_accessible_settings_doc(app, mods)
 
 
@@ -1079,34 +1209,50 @@ def _zen_open_mod_dialog(app, mods, mod_name):
     # Another modal is open: do not close the user's dialog just to reach this mod.
     doc = _zen_accessible_settings_doc(app, mods)
     if doc is None:
-        deadline = time.time() + 1.5
-        while time.time() < deadline and doc is None:
+        deadline = time.monotonic() + 1.5
+        delay = 0.05
+        while doc is None:
             try:
                 app.clear_cache()
             except Exception:
                 pass
             doc = _zen_accessible_settings_doc(app, mods)
-            if doc is None:
-                time.sleep(0.05)
+            if doc is not None:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(delay, remaining))
+            delay = min(0.25, delay * 1.5)
     if doc is None or _zen_doc_dialogs(doc):
         return None, False
     _zen_show_mods_pane(app, mods)
-    deadline = time.time() + 2.0
+    deadline = time.monotonic() + 2.0
+    delay = 0.1
     button = None
-    while time.time() < deadline:
+    while True:
         button = _zen_find_configure_button(app, mods, mod_name)
         if button is not None:
             break
-        time.sleep(0.1)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+        delay = min(0.35, delay * 1.5)
     if button is None:
         return None, False
     _a11y_press(button)
-    deadline = time.time() + 2.0
-    while time.time() < deadline:
+    deadline = time.monotonic() + 2.0
+    delay = 0.05
+    while True:
         dialog, _ = _zen_open_dialog_for(app, mods, mod_name)
         if dialog is not None:
             return dialog, True
-        time.sleep(0.05)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+        delay = min(0.25, delay * 1.5)
     return None, False
 
 
@@ -1135,11 +1281,13 @@ def _zen_find_atspi_app(Atspi, pids):
     return None
 
 
-def _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0):
-    deadline = time.time() + timeout
+def _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0, app=None):
+    deadline = time.monotonic() + timeout
     last = None
-    while time.time() < deadline:
-        app = _zen_find_atspi_app(Atspi, pids)
+    delay = 0.1
+    while True:
+        if app is None:
+            app = _zen_find_atspi_app(Atspi, pids)
         if app is not None:
             doc = _zen_accessible_settings_doc(app, mods)
             if doc is not None:
@@ -1149,12 +1297,16 @@ def _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0):
                     _a11y_role(n) == "page tab" and _a11y_name(n) == "Zen Mods"
                 )) is not None:
                     return app, doc
-        time.sleep(0.1)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+        delay = min(0.4, delay * 1.5)
     return last if last is not None else (None, None)
 
 
-def _zen_zen_launcher():
-    running = zen_processes()
+def _zen_zen_launcher(pids=None):
+    running = list(pids) if pids is not None else zen_processes()
     if not running:
         return None
     try:
@@ -1171,8 +1323,8 @@ def _zen_zen_launcher():
     return None
 
 
-def _zen_open_background_settings():
-    launcher = _zen_zen_launcher()
+def _zen_open_background_settings(pids=None):
+    launcher = _zen_zen_launcher(pids)
     if launcher is None:
         return False
     try:
@@ -1186,7 +1338,7 @@ def _zen_open_background_settings():
         return False
 
 
-def zen_live_sync(profile, desired, open_settings=True):
+def zen_live_sync(profile, desired, open_settings=True, pids=None):
     """Set the target Zen mod checkboxes to desired values in the running Zen.
 
     Works on an already open Zen settings modal / the Settings tab through AT-SPI
@@ -1209,16 +1361,19 @@ def zen_live_sync(profile, desired, open_settings=True):
     if not target_mods:
         return {}
     prefs_path = profile / "prefs.js"
-    ctx = _zen_atspi_open()
+    if pids is None:
+        pids = zen_processes()
+    ctx = _zen_atspi_open(pids)
     if ctx is None:
         return None
-    Atspi = ctx["Atspi"]
-    pids = set(zen_processes())
+    prefs_lines = None
     try:
-        app, doc = _zen_wait_settings_doc(Atspi, pids, mods, timeout=1.5)
+        Atspi = ctx["Atspi"]
+        app_pids = set(pids)
+        app, doc = _zen_wait_settings_doc(Atspi, app_pids, mods, timeout=1.5, app=ctx.get("app"))
         if doc is None and open_settings:
-            if _zen_open_background_settings():
-                app, doc = _zen_wait_settings_doc(Atspi, pids, mods, timeout=3.0)
+            if _zen_open_background_settings(app_pids):
+                app, doc = _zen_wait_settings_doc(Atspi, app_pids, mods, timeout=3.0, app=app)
         if doc is None:
             return None
         open_dialogs = _zen_doc_dialogs(doc)
@@ -1268,9 +1423,11 @@ def zen_live_sync(profile, desired, open_settings=True):
                 if mod_diffs:
                     diffs.append((mod, relevant, mod_diffs, True))
             else:
+                if prefs_lines is None:
+                    prefs_lines = read_lines(prefs_path)
                 mod_diffs = {}
                 for prop, label, default in relevant:
-                    meta = _zen_file_pref_meta(prefs_path, prop, default)
+                    meta = _zen_pref_meta_lines(prefs_lines, prop, default)
                     before[prop] = meta
                     want = bool(desired[prop])
                     if zen_pref_bool(meta) != want:
@@ -1367,10 +1524,19 @@ def zen_live_sync(profile, desired, open_settings=True):
                     ok = False
                     for _ in range(2):
                         _a11y_press(box)
-                        time.sleep(0.15)
-                        _a11y_clear_cache(box)
-                        if _a11y_has_state(box, "checked") == want:
-                            ok = True
+                        poll_deadline = time.monotonic() + 0.3
+                        delay = 0.03
+                        while True:
+                            _a11y_clear_cache(box)
+                            if _a11y_has_state(box, "checked") == want:
+                                ok = True
+                                break
+                            remaining = poll_deadline - time.monotonic()
+                            if remaining <= 0:
+                                break
+                            time.sleep(min(delay, remaining))
+                            delay = min(0.12, delay * 1.5)
+                        if ok:
                             break
                     if not ok:
                         if opened:
@@ -1420,8 +1586,9 @@ def zen_prefs_match(profile, desired):
     for mod in zen_mod_targets(profile):
         for prop, _label, default in mod["checks"]:
             defaults[prop] = default
+    prefs_lines = read_lines(prefs_path)
     for key, want in desired.items():
-        meta = _zen_file_pref_meta(prefs_path, key, defaults.get(key, False))
+        meta = _zen_pref_meta_lines(prefs_lines, key, defaults.get(key, False))
         if zen_pref_bool(meta) != bool(want):
             return False
     return True
@@ -1442,13 +1609,13 @@ def apply_zen(glass, state):
         # state from the old integration, keep the prefs it relies on in
         # user.js, and leave the running browser alone.
         if "zen_internet" in state:
-            apply_zen_internet("on", state)
+            apply_zen_internet("on", state, profiles=profiles)
         state.pop("zen", None)
+        user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
         for profile in profiles:
-            user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
             set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
         return
-    apply_zen_internet(glass, state)
+    apply_zen_internet(glass, state, profiles=profiles)
     saved = state.get("zen", {}).get("prefs")
     if glass == "off" and saved is None:
         saved = {}
@@ -1463,7 +1630,7 @@ def apply_zen(glass, state):
         if glass == "off":
             desired = {key: False for key in ZEN_OFF_PREFS}
             if not zen_prefs_match(active, desired):
-                live_before = zen_live_sync(active, desired)
+                live_before = zen_live_sync(active, desired, pids=pids)
         else:
             active_orig = saved.get(str(active)) or {}
             desired = {key: True for key in ZEN_REQUIRED_PREFS}
@@ -1473,9 +1640,10 @@ def apply_zen(glass, state):
             if zen_prefs_match(active, desired):
                 live_before = {}
             else:
-                live_before = zen_live_sync(active, desired)
+                live_before = zen_live_sync(active, desired, pids=pids)
 
     if glass == "off":
+        user_lines = ['user_pref("%s", false);' % key for key in ZEN_OFF_PREFS]
         for profile in profiles:
             keypath = str(profile)
             orig = saved.setdefault(keypath, {})
@@ -1493,13 +1661,13 @@ def apply_zen(glass, state):
                 # The running browser updates prefs.js itself; only user.js is
                 # written here so the setting survives a restart.
             else:
-                lines = read_lines(prefs)
+                orig_lines = read_lines(prefs)
+                lines = list(orig_lines)
                 for key in ZEN_OFF_PREFS:
                     if key not in orig:
-                        orig[key] = zen_read_original(prefs, key)
+                        orig[key] = zen_read_original_lines(orig_lines, key)
                     lines = zen_set_pref_lines(lines, key, "false")
                 write_if_changed(prefs, lines)
-            user_lines = ['user_pref("%s", false);' % key for key in ZEN_OFF_PREFS]
             set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
     else:
         for profile in profiles:
@@ -1550,7 +1718,13 @@ SC_REGEXP = 0xFFFF0006
 SC_FLOAT_MAX = 0xFFF00000
 
 
+_SNAPPY_LIB = None
+
+
 def _snappy():
+    global _SNAPPY_LIB
+    if _SNAPPY_LIB is not None:
+        return _SNAPPY_LIB
     name = ctypes.util.find_library("snappy") or "libsnappy.so.1"
     lib = ctypes.CDLL(name)
     lib.snappy_uncompressed_length.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
@@ -1561,6 +1735,7 @@ def _snappy():
     lib.snappy_max_compressed_length.restype = ctypes.c_size_t
     lib.snappy_compress.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.POINTER(ctypes.c_size_t)]
     lib.snappy_compress.restype = ctypes.c_int
+    _SNAPPY_LIB = lib
     return lib
 
 
@@ -1658,9 +1833,17 @@ def _zen_key_blob(key):
     return b"0" + bytes((ord(ch) + 1) if ord(ch) < 128 else ord(ch) for ch in key)
 
 
+_ZEN_INTERNET_DB_CACHE = {}
+
+
 def find_zen_internet_databases(profile):
+    cache_key = str(profile)
+    cached = _ZEN_INTERNET_DB_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     storage = profile / "storage" / "default"
     if not storage.is_dir():
+        _ZEN_INTERNET_DB_CACHE[cache_key] = []
         return []
     key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
     found = []
@@ -1669,14 +1852,21 @@ def find_zen_internet_databases(profile):
         if not idb.is_dir():
             continue
         for db in idb.glob("*.sqlite"):
+            conn = None
             try:
                 conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=1)
                 row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
-                conn.close()
                 if row is not None and isinstance(row[0], (bytes, bytearray)):
                     found.append(db)
             except Exception:
                 continue
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+    _ZEN_INTERNET_DB_CACHE[cache_key] = found
     return found
 
 
@@ -1706,18 +1896,18 @@ def zen_internet_set_bool(profile, key, desired):
                 updated, old = structured_clone_set_bool(uncompressed, key, desired)
                 if updated is None:
                     break
-                if old != desired:
-                    conn.execute("UPDATE object_data SET data = ? WHERE key = ?",
-                                 (snappy_compress(updated), key_blob))
-                    conn.commit()
+                if old == desired:
+                    ok = True
+                    break
+                conn.execute("UPDATE object_data SET data = ? WHERE key = ?",
+                             (snappy_compress(updated), key_blob))
+                conn.commit()
                 check = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
                 if check and isinstance(check[0], (bytes, bytearray)):
-                    checked, _ = structured_clone_set_bool(snappy_decompress(bytes(check[0])), key, desired)
-                    if checked is not None:
-                        _raw, now = structured_clone_set_bool(snappy_decompress(bytes(check[0])), key, desired)
-                        if now == desired:
-                            ok = True
-                            break
+                    checked, now = structured_clone_set_bool(snappy_decompress(bytes(check[0])), key, desired)
+                    if checked is not None and now == desired:
+                        ok = True
+                        break
             except Exception:
                 pass
             finally:
@@ -1734,10 +1924,10 @@ def zen_internet_set_bool(profile, key, desired):
 def zen_internet_get_bool(profile, key):
     key_blob = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
     for db in find_zen_internet_databases(profile):
+        conn = None
         try:
             conn = sqlite3.connect("file:" + str(db) + "?mode=ro", uri=True, timeout=2)
             row = conn.execute("SELECT data FROM object_data WHERE key = ?", (key_blob,)).fetchone()
-            conn.close()
             if not row or not isinstance(row[0], (bytes, bytearray)):
                 continue
             uncompressed = snappy_decompress(bytes(row[0]))
@@ -1746,13 +1936,20 @@ def zen_internet_get_bool(profile, key):
                 return old
         except Exception:
             continue
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
     return None
 
 
 
 
-def apply_zen_internet(glass, state):
-    profiles = zen_profile_dirs()
+def apply_zen_internet(glass, state, profiles=None):
+    if profiles is None:
+        profiles = zen_profile_dirs()
     if not profiles:
         return
     if glass == "off":
@@ -1795,16 +1992,24 @@ def apply_zen_internet(glass, state):
 # ---- Yapfast -------------------------------------------------------------------------------------
 
 
+_GLASS_TEMPLATE_CACHE = None
+
+
 def load_glass_template():
+    global _GLASS_TEMPLATE_CACHE
+    if _GLASS_TEMPLATE_CACHE is not None:
+        return _GLASS_TEMPLATE_CACHE
     for candidate in (Path(__file__).with_name("glass-yapfast-theme.json"), xdg_data() / "klass" / "glass-yapfast-theme.json"):
         try:
             with open(candidate, encoding="utf-8") as f:
                 data = json.load(f)
             if data.get("custom_themes"):
+                _GLASS_TEMPLATE_CACHE = data
                 return data
         except Exception:
             pass
-    return DEFAULT_GLASS_TEMPLATE
+    _GLASS_TEMPLATE_CACHE = DEFAULT_GLASS_TEMPLATE
+    return _GLASS_TEMPLATE_CACHE
 
 
 def allocate_custom_id(customs):
@@ -1971,34 +2176,46 @@ def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=Fals
     theme["id"] = "live"
     theme["folder"] = "themes/klass/live"
     rel = "themes/klass/live"
+    dest_dir = data_root / rel
+    files = yapfast_package_files(theme, amount)
+    pending = []
+    for rel_file, data in files:
+        dest = dest_dir / rel_file
+        if rel_file == "LICENSE":
+            if not dest.exists():
+                pending.append((rel_file, data))
+            continue
+        try:
+            if dest.read_bytes() == data:
+                continue
+        except OSError:
+            pass
+        pending.append((rel_file, data))
+    if not pending:
+        return
     stage_root = data_root / ".live-stage"
     stage_rel = "pkg"
     try:
         if stage_root.exists():
             shutil.rmtree(stage_root, ignore_errors=True)
-        write_yapfast_theme_package(stage_root, stage_rel, theme, amount)
         staged = stage_root / stage_rel
-        dest_dir = data_root / rel
+        pending_names = set()
+        for rel_file, data in pending:
+            path = staged / rel_file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            pending_names.add(rel_file)
         dest_dir.mkdir(parents=True, exist_ok=True)
         # Move assets first, theme.json last, all from a sibling staging folder
         # so the dev watcher never sees a temporary/partial package.
-        for src in sorted(staged.rglob("*")):
-            if not src.is_file():
-                continue
-            rel_file = src.relative_to(staged)
-            if rel_file.name == "theme.json":
+        for rel_file, _data in sorted(pending, key=lambda item: item[0]):
+            if rel_file == "theme.json":
                 continue
             dest = dest_dir / rel_file
-            if rel_file.name == "LICENSE" and dest.exists():
-                continue
             dest.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(src, dest)
-        src_json = staged / "theme.json"
-        dest_json = dest_dir / "theme.json"
-        if not dest_json.exists() or dest_json.read_bytes() != src_json.read_bytes():
-            os.replace(src_json, dest_json)
-        else:
-            src_json.unlink(missing_ok=True)
+            os.replace(staged / rel_file, dest)
+        if "theme.json" in pending_names:
+            os.replace(staged / "theme.json", dest_dir / "theme.json")
     finally:
         shutil.rmtree(stage_root, ignore_errors=True)
 
@@ -2048,20 +2265,20 @@ def _solid_png(colour_hex, fallback=(18, 19, 22), side=16):
 
 
 def _write_bytes_if_changed(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
         if path.read_bytes() == data:
             return False
     except OSError:
         pass
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".klass-tmp")
-    wait = time.time() + 1.0
+    wait = time.monotonic() + 1.0
     while True:
         try:
             tmp.write_bytes(data)
             break
         except OSError:
-            if time.time() >= wait:
+            if time.monotonic() >= wait:
                 raise
             time.sleep(0.05)
     for attempt in range(20):
@@ -2075,16 +2292,19 @@ def _write_bytes_if_changed(path, data):
     return True
 
 
-def write_yapfast_theme_package(root, folder_rel, theme, window):
-    folder = root / folder_rel
-    folder.mkdir(parents=True, exist_ok=True)
+YAPFAST_LICENSE_TEXT = (
+    "This theme is released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).\n"
+)
+
+
+def yapfast_package_files(theme, window):
+    """Build the files of a Yapfast theme package in memory."""
     name = theme.get("name") or "Theme"
     dark = bool(theme.get("dark", True))
     colour_map = copy.deepcopy(theme.get("colours") or {})
     outline = colour_map.get("line") or colour_map.get("outline") or "#3a3b42"
     panel = colour_map.get("panel") or "#121316"
     sidebar = colour_map.get("sidebar") or "#17181c"
-    changed = False
     see_through = int(window or 0) > 0
     # A package with only colours makes Yapfast's profile, account and docked
     # profile-pane overlays use the faded window colours. In the opaque theme,
@@ -2092,8 +2312,6 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
     # theme they stay unfilled so the account card and profile pane use the
     # faded see-through ground instead of an opaque slab. Raised cards keep
     # their solid art in both.
-    changed |= _write_bytes_if_changed(folder / "art" / "panel.png", _solid_png(panel))
-    changed |= _write_bytes_if_changed(folder / "art" / "sidebar.png", _solid_png(sidebar))
     surfaces = {
         "card": {"image": "art/sidebar.png", "fit": "cover"},
     }
@@ -2139,14 +2357,26 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
         "window": yapfast_window_layer(window),
     }
     text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
-    changed |= _write_bytes_if_changed(folder / "theme.json", text.encode("utf-8"))
-    licence = folder / "LICENSE"
-    if not licence.exists():
-        changed = True
-        licence.write_text(
-            "This theme is released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).\n",
-            encoding="utf-8",
-        )
+    return [
+        ("art/panel.png", _solid_png(panel)),
+        ("art/sidebar.png", _solid_png(sidebar)),
+        ("theme.json", text.encode("utf-8")),
+        ("LICENSE", YAPFAST_LICENSE_TEXT.encode("utf-8")),
+    ]
+
+
+def write_yapfast_theme_package(root, folder_rel, theme, window):
+    folder = root / folder_rel
+    changed = False
+    for rel_file, data in yapfast_package_files(theme, window):
+        path = folder / rel_file
+        if rel_file == "LICENSE":
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                changed = True
+            continue
+        changed |= _write_bytes_if_changed(path, data)
     return changed
 
 
@@ -2295,11 +2525,10 @@ def apply_yapfast(glass, active, state, restart=True, inactive=None, light=False
     layout = read_yapfast_layout()
     if layout is None:
         return
-    before = copy.deepcopy(layout)
     after, _changes = yapfast_transform(layout, glass, active, state, light=light)
     # Never force Yapfast to restart: update its layout so the next start shows
     # the new theme, and let the settings page remind the user if a restart helps.
-    if after != before:
+    if after != layout:
         yapfast_save_layout(after)
 
 
@@ -2418,7 +2647,7 @@ def restore_all():
 def acquire_instance_lock():
     path = state_path().parent / "integrate.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(path, "w")
+    handle = open(path, "a")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
     except Exception:
