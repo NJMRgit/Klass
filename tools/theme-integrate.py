@@ -2806,6 +2806,8 @@ def steam_palette_colors(active, inactive, level):
             link_visited = mix(link, (126, 90, 180), 0.30)
             selection_bg = active
             control_bg = mix((255, 255, 255), active, 0.55)
+            deep = mix(surface, active, 0.45)
+            button_bg = mix(deep, accent, 0.35)
         else:
             bg = mix((35, 35, 35), active, 0.18)
             surface = mix((35, 35, 35), active, 0.26)
@@ -2820,35 +2822,46 @@ def steam_palette_colors(active, inactive, level):
             link_visited = mix(link, (196, 170, 232), 0.35)
             selection_bg = mix((35, 35, 35), active, 0.68)
             control_bg = mix((35, 35, 35), active, 0.30)
+            deep = mix(surface, active, 0.45)
+            button_bg = mix(deep, (10, 12, 16), 0.35)
         selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
         return {
             "accent": accent, "accentHover": accent_hover, "inactive": inactive,
             "bg": bg, "surface": surface, "raised": raised, "border": border,
             "text": text, "textDim": text_dim, "link": link, "linkHover": link_hover,
             "linkVisited": link_visited, "selectionBg": selection_bg,
-            "selectionFg": selection_fg, "controlBg": control_bg,
+            "selectionFg": selection_fg, "controlBg": control_bg, "deep": deep,
+            "buttonBg": button_bg,
         }
 
     dark = endpoint(False)
     light = endpoint(True)
     if level <= 0:
-        return dark
-    if level >= 100:
-        return light
-    amount = level / 100.0
-    out = {key: mix(dark[key], light[key], amount) for key in (
-        "accent", "accentHover", "bg", "surface", "raised", "border", "controlBg")}
-    grounds = [out[key] for key in ("bg", "surface", "raised", "controlBg")]
-    for key in ("text", "textDim", "link", "linkHover", "linkVisited"):
-        def worst(value):
-            return min(contrast_ratio(value, ground) for ground in grounds)
-        out[key] = dark[key] if worst(dark[key]) >= worst(light[key]) else light[key]
-    out["selectionBg"] = mix(dark["selectionBg"], light["selectionBg"], amount)
-    out["selectionFg"] = (dark["selectionFg"]
-                          if contrast_ratio(dark["selectionFg"], out["selectionBg"])
-                          >= contrast_ratio(light["selectionFg"], out["selectionBg"])
-                          else light["selectionFg"])
-    out["inactive"] = dark["inactive"]
+        out = dark
+    elif level >= 100:
+        out = light
+    else:
+        amount = level / 100.0
+        out = {key: mix(dark[key], light[key], amount) for key in (
+            "accent", "accentHover", "bg", "surface", "raised", "border", "controlBg",
+            "deep", "buttonBg")}
+        grounds = [out[key] for key in ("bg", "surface", "raised", "controlBg")]
+        for key in ("text", "textDim", "link", "linkHover", "linkVisited"):
+            def worst(value):
+                return min(contrast_ratio(value, ground) for ground in grounds)
+            out[key] = dark[key] if worst(dark[key]) >= worst(light[key]) else light[key]
+        out["selectionBg"] = mix(dark["selectionBg"], light["selectionBg"], amount)
+        out["selectionFg"] = (dark["selectionFg"]
+                              if contrast_ratio(dark["selectionFg"], out["selectionBg"])
+                              >= contrast_ratio(light["selectionFg"], out["selectionBg"])
+                              else light["selectionFg"])
+        out["inactive"] = dark["inactive"]
+    ink = (20, 22, 24)
+    light_ink = (245, 245, 245)
+    out["buttonFg"] = (ink
+                       if contrast_ratio(ink, out["buttonBg"])
+                       >= contrast_ratio(light_ink, out["buttonBg"])
+                       else light_ink)
     return out
 
 
@@ -2861,6 +2874,14 @@ def steam_opaque_css(template, palette):
         # Marker used by the template for selected rows/items.
         if (r, g, b) == (0, 200, 240):
             return palette["selectionBg"]
+        # Marker used by the template for deep surfaces (menus, cards).
+        if (r, g, b) == (46, 42, 58):
+            return palette["deep"]
+        # Markers used by the template for compact action buttons and their ink.
+        if (r, g, b) == (54, 50, 66):
+            return palette["buttonBg"]
+        if (r, g, b) == (244, 248, 251):
+            return palette["buttonFg"]
         if b > r + 40 and b > g + 40:
             return palette["accent"]
         value = 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -2940,19 +2961,54 @@ def steam_opaque_css(template, palette):
     return css.rstrip("\n") + extra
 
 
+def steam_ui_build():
+    """The running Steam UI build, whose hashed CSS module classes this theme targets."""
+    build_re = re.compile(r"(?:^|\s)-buildid(?:=|\s+)(\d+)")
+    try:
+        procs = sorted(Path("/proc").iterdir(), key=lambda path: path.name)
+    except OSError:
+        procs = []
+    for proc in procs:
+        if not proc.name.isdigit():
+            continue
+        try:
+            raw = (proc / "cmdline").read_bytes()
+        except OSError:
+            continue
+        cmdline = raw.replace(b"\0", b" ").decode("utf-8", "ignore")
+        if "steamwebhelper" not in cmdline:
+            continue
+        match = build_re.search(cmdline)
+        if match:
+            return match.group(1)
+    steam_root = Path.home() / ".local/share/Steam"
+    for name in ("content_log.txt", "content_log.previous.txt", "bootstrap_log.txt", "console-linux.txt"):
+        try:
+            text = (steam_root / "logs" / name).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        matches = re.findall(r"(?:Client version:\s*|buildid[=:\s]+)(\d{6,})", text)
+        if matches:
+            return matches[-1]
+    return "unknown"
+
+
 def apply_steam(glass, active, inactive, state, light=False, lightness=None):
     level = resolve_lightness(light, lightness)
     template = steam_theme_template()
     if template is None:
         return
     palette = steam_palette_colors(active, inactive, level)
+    build = steam_ui_build()
     css = template if glass == "on" else steam_opaque_css(template, palette)
+    css = "/* Steam UI build: %s */\n%s" % (build, css)
     state_dir = xdg_state() / "klass"
     state_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "glass": glass == "on",
         "lightness": level,
         "light": relative_luminance(palette["bg"]) >= 0.18,
+        "steamuiBuild": build,
         "palette": {key: rgb_hex(value) for key, value in palette.items()},
     }
     write_text_if_changed(state_dir / STEAM_THEME_STATE,

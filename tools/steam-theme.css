@@ -1,4 +1,5 @@
 /* Transparent Steam default theme - Millennium QuickCSS
+   Steam UI build: 1797911173
    Default Steam layout/colors with SpaceTheme's 20% Mica transparency.
    Native per-pixel window transparency comes from the steam-linux-transparency plugin. */
 
@@ -44,7 +45,7 @@ html.MillenniumWindow_MainSteamWindow ._2iJsgdTIX9Tj23rWnB7Q-c {
 html.MillenniumWindow_ContextMenu body.ContextMenuPopupBody { background: transparent !important; }
 html.MillenniumWindow_ContextMenu .PP7LM0Ow1K5qkR8WElLpt,
 html.MillenniumWindow_ContextMenu ._2EstNjFIIZm_WUSKm5Wt7n {
-    background-color: rgba(61, 68, 80, 0.2) !important;
+    background-color: rgba(46, 42, 58, 0.8) !important;
 }
 html.MillenniumWindow_ContextMenu ._1n7Wloe5jZ6fSuvV18NNWI:hover,
 html.MillenniumWindow_ContextMenu ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFldRK {
@@ -231,7 +232,7 @@ html:has(._1OOQPJx0nCNP9ME9toCmV7) body {
     border-radius: 2px !important;
 }
 
-/* ===== Current Steam UI build (1797451042) class refresh ===== */
+/* ===== Current Steam UI build (1797911173) class refresh ===== */
 /* Root backdrop / window shell */
 html.MillenniumWindow_MainSteamWindow .q3O-Z2poN58-.yykO4xP2AMw- { background: transparent !important; }
 
@@ -274,7 +275,7 @@ html.MillenniumWindow_MainSteamWindow .JZ8485HPDBE- { background-color: transpar
 /* Context menu surfaces and hover state (current build) */
 html.MillenniumWindow_ContextMenu .JFSzUCtMXFw-,
 html.MillenniumWindow_ContextMenu .n2n5yuvfD-s- {
-    background-color: rgba(61, 68, 80, 0.2) !important;
+    background-color: rgba(46, 42, 58, 0.8) !important;
 }
 html.MillenniumWindow_ContextMenu .contextMenuItem:hover,
 html.MillenniumWindow_ContextMenu .contextMenuItem._1Zkw8Hwe0PE-,
@@ -283,7 +284,7 @@ html.MillenniumWindow_ContextMenu .odv3qL0jKrQ-._7kRaAK4EOMc-:hover {
     color: rgb(220, 222, 223) !important;
 }
 html.MillenniumWindow_ContextMenu .n2n5yuvfD-s-.utQL2z8t8js- {
-    background-color: rgba(37, 40, 46, 0.2) !important;
+    background-color: rgba(46, 42, 58, 0.86) !important;
 }
 html.MillenniumWindow_ContextMenu button.xplDJzQRG2A- {
     background-color: rgba(61, 68, 80, 0.2) !important;
@@ -369,7 +370,7 @@ html.friendsui-container .CKeTo7GUttw-.vkipGY2XbEk- {
 
 /* ===== In-window context menus (main UI, Friends List, Settings) ===== */
 :is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.JFSzUCtMXFw-, .n2n5yuvfD-s-) {
-    background-color: rgba(61, 68, 80, 0.2) !important;
+    background-color: rgba(46, 42, 58, 0.8) !important;
 }
 :is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) .contextMenuItem:hover,
 :is(html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) .contextMenuItem._1Zkw8Hwe0PE-,
@@ -481,8 +482,39 @@ html.MillenniumWindow_ContextMenu ::-webkit-scrollbar-button {
 }
 
 /* Main window game pages and cards */
+html.MillenniumWindow_MainSteamWindow .uSPWpZWGB-M- {
+    background-color: rgba(46, 42, 58, 0.2) !important;
+    color: #dfe3e6 !important;
+}
+html.MillenniumWindow_MainSteamWindow .uSPWpZWGB-M- .kz0P-9LLVOU- {
+    background: none !important;
+    border: none !important;
+}
+html.MillenniumWindow_MainSteamWindow .rOIqmU9Ripo- {
+    background: radial-gradient(100% 100% at 33% 45%, rgba(49, 61, 83, 0.2) 0%, rgba(16, 19, 20, 0.2) 100%) !important;
+}
+html.MillenniumWindow_MainSteamWindow .kz0P-9LLVOU- {
+    background-color: rgba(46, 42, 58, 0.2) !important;
+    border: 1px solid rgba(61, 68, 80, 0.2) !important;
+    color: #dfe3e6 !important;
+}
+html.MillenniumWindow_MainSteamWindow .kz0P-9LLVOU- .PrqLE6C-l2Y- .PdQnvZuz-so-,
+html.MillenniumWindow_MainSteamWindow .kz0P-9LLVOU- .kbUgrLXElZY- {
+    color: #dfe3e6 !important;
+}
+html.MillenniumWindow_MainSteamWindow .O64vJx8zoz0-,
+html.MillenniumWindow_MainSteamWindow .EyKhYMC02pU- {
+    background-color: rgba(54, 50, 66, 0.45) !important;
+    color: rgba(244, 248, 251, 1) !important;
+}
+html.MillenniumWindow_MainSteamWindow .O64vJx8zoz0- .zvviLWT1IXY-,
+html.MillenniumWindow_MainSteamWindow .EyKhYMC02pU- .zvviLWT1IXY- {
+    fill: rgba(244, 248, 251, 1) !important;
+}
 html.MillenniumWindow_MainSteamWindow .PbWfCuawz0Q- {
-    background: linear-gradient(rgba(23, 29, 37, 0.2) 0%, rgba(35, 38, 46, 0.2) 82px, rgba(45, 51, 60, 0.2) 80%, rgba(23, 29, 37, 0.2) 100%) !important;
+    background: linear-gradient(rgba(23, 29, 37, 0.2) 0%, rgba(35, 38, 46, 0.2) 82px, rgba(45, 51, 60, 0.2) 80%, rgba(23, 29, 37, 0) 100%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 html.MillenniumWindow_MainSteamWindow ._1Xf7shL-iHY- {
     background-color: rgba(35, 38, 46, 0.2) !important;
@@ -574,7 +606,7 @@ html.MillenniumWindow_MainSteamWindow .FUKKf8hvFls- svg {
 
 /* In-window and popup menu images (Friends List menus use a gradient background) */
 :is(html.MillenniumWindow_ContextMenu, html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.JFSzUCtMXFw-, .n2n5yuvfD-s-, .PP7LM0Ow1K5qkR8WElLpt, ._2EstNjFIIZm_WUSKm5Wt7n) {
-    background: rgba(61, 68, 80, 0.2) !important;
+    background: rgba(46, 42, 58, 0.8) !important;
 }
 :is(html.MillenniumWindow_ContextMenu, html.MillenniumWindow_MainSteamWindow, html.MillenniumWindow_FriendsList, html.friendsui-container, :is(html.MillenniumWindow_Settings, html.MillenniumWindow_MainSteamWindow .MillenniumSettings)) :is(.contextMenuItem:hover, .contextMenuItem._1Zkw8Hwe0PE-, .odv3qL0jKrQ-._7kRaAK4EOMc-:hover, ._1n7Wloe5jZ6fSuvV18NNWI:hover, ._1n7Wloe5jZ6fSuvV18NNWI._18z-3vkWndCBO5WJgFldRK) {
     background: rgba(0, 200, 240, 0.2) !important;
@@ -826,4 +858,28 @@ html.MillenniumWindow_MainSteamWindow .vO1QeI3w9Dk- {
 }
 :is(html.MillenniumWindow_FriendsList, html.friendsui-container) .miniProfileHoverInner {
     color: #eef3f7 !important;
+}
+
+/* Steam menu bar and footer controls stay readable on glass surfaces */
+html.MillenniumWindow_MainSteamWindow .ytSNyYnMij4-,
+html.MillenniumWindow_MainSteamWindow .ytSNyYnMij4- * ,
+html.MillenniumWindow_MainSteamWindow .HlivdmRReCw-,
+html.MillenniumWindow_MainSteamWindow .HlivdmRReCw- *,
+html.MillenniumWindow_MainSteamWindow .h6ztqgqtW-M-,
+html.MillenniumWindow_MainSteamWindow .h6ztqgqtW-M- *,
+html.MillenniumWindow_MainSteamWindow .kQa4r1iuV-g-,
+html.MillenniumWindow_MainSteamWindow .kQa4r1iuV-g- * {
+    color: #dfe3e6 !important;
+}
+
+/* Top bar controls, icons and account/wallet text stay readable on glass surfaces */
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .g6Q-3IUe2mE-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .ziPcljHzxAg-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .NrXJnE7n0oc-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- ._-7-qiduVay0-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .VqBHOVNze5M-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .VqBHOVNze5M- ._36OzmTZ5Kwo-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .VqBHOVNze5M- .xwVQiHw96As-,
+html.MillenniumWindow_MainSteamWindow .lTKivHuJlDM- .JWXZwNncFjE- {
+    color: #dfe3e6 !important;
 }

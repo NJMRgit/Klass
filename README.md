@@ -63,9 +63,10 @@ Glass/opaque application integration. Run `klass` for the available modes or `kl
 ### Steam / Millennium integration
 
 When the Steam Linux Transparency (STLT) plugin is installed, `theme-integrate.py` writes the live Steam theme
-state and CSS to `~/.local/state/klass/steam-theme.json` and `steam-theme.css`. Glass mode keeps STLT's
-transparent theme, while opaque mode supplies an opaque Klass-palette Steam theme that follows the mode's
-0–100 lightness slider (dark to light). The STLT plugin backend/frontend picks the files up live, so switching
+state and CSS to `~/.local/state/klass/steam-theme.json` and `steam-theme.css`. The state records the running
+`steamuiBuild`, and the generated CSS header names it too, because Steam's hashed UI class names are specific to
+each UI build. Glass mode keeps STLT's transparent theme, while opaque mode supplies an opaque Klass-palette Steam
+theme that follows the mode's 0–100 lightness slider (dark to light). The STLT plugin backend/frontend picks the files up live, so switching
 Glass or changing the slider updates Steam windows without restarting Steam or editing Quick CSS. See
 [`tools/steam-theme.css`](tools/steam-theme.css) for the base theme and the
 [STLT repository](https://github.com/NJMRgit/STLT) for the plugin.
