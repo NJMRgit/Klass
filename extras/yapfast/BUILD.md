@@ -9,8 +9,10 @@ there is no Slint tree after `0694104`. It builds the Discord desktop app
 
 **Theming is upstream:** custom themes, `--theme-dev`, `yapfast theme check`,
 See-through window (`see_through`) and GPU rendering (`gpu_rendering`) are
-Yapfast features and are not changed by `local-patches.patch`. The Glass'd
-theme and `apply-glass-theme.sh` work on an unpatched upstream checkout too.
+Yapfast features. The Glass'd theme and `apply-glass-theme.sh` work on an
+unpatched upstream checkout too. The only theme-related local fix makes dialogs
+keep their opaque background with package/custom palette themes instead of
+painting that background transparent.
 
 The last Slint-era sync is the `sync-slint` branch (tag `patched-0694104`); this
 branch, `sync-iced`, is its successor.
@@ -87,7 +89,7 @@ machine with less than 8 GB of memory set `CARGO_BUILD_JOBS=2`, as upstream's
 
 ## What the patches change
 
-Four code patches remain local, plus the Glass'd theme data/helper files.
+Five code patches remain local, plus the Glass'd theme data/helper files.
 None of the patches touch Yapfast's theme loader, theme package format,
 `--theme-dev`, See-through window or rendering code; all of that is upstream.
 Everything else the local Slint patch set used to change is now upstream's own
@@ -120,7 +122,16 @@ code in the iced window; see the next section.
    about 650 px over one). A release more than 40 ms after the last delta, or
    slower than 50 px/s, doesn't coast; a new delta takes the list back at once,
    a press, the wheel or a jump stops it, and Reduce motion turns it off.
-5. **Glass'd theme through See-through** (`glass-theme.json`,
+5. **Opaque dialogs with palette package themes**
+   (`crates/yapfast-iced-kit/src/dialog.rs`): dialogs in themes that supply a
+   palette paint (custom themes and the generated Klass themes) used to leave
+   their card ground transparent because the kit treated any `raised` paint as
+   if the dialog art were drawn under it. A dialog is now only left clear when
+   the theme actually decorates the dialog surface, while the other custom
+   dialogs painted directly with `dialog()` stay filled with the theme's raised
+   or chat colour. This also fixes the Delete Message confirmation being
+   see-through in the opaque Klass theme.
+6. **Glass'd theme through See-through** (`glass-theme.json`,
    `apply-glass-theme.sh`): a theme layout and helper using upstream's
    **See-through window** (`see_through` in `layout.json`), the iced window's
    own way of letting the desktop through. The helper writes both, keeping

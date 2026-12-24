@@ -4,14 +4,15 @@ Klass integrates with Yapfast through its custom themes, its `--theme-dev` live
 theme folder and its upstream See-through window support. Those are features
 of [upstream Yapfast](https://github.com/yapfast/yapfast) itself (pinned here
 to commit `c02ce74c66a61f44b81b772fd40781e47e3c7505`, 2026-12-10, after v0.5.0,
-the iced-window client): **none of the local patches add or change theming**.
-The Glass'd theme, `apply-glass-theme.sh` and Klass's generated themes under
-`~/.local/share/yapfast/themes/klass/` therefore work with an **unpatched**
+the iced-window client): the local patch set does not add theming features,
+only one fix keeping dialog cards opaque with package palette themes. The
+Glass'd theme, `apply-glass-theme.sh` and Klass's generated themes under
+`~/.local/share/yapfast/themes/klass/` otherwise work with an **unpatched**
 upstream Yapfast build as well.
 
-The optional local patch set only adds unrelated desktop conveniences
-(monochrome tray icon, tray left-click toggle, server-rail inset, touchpad
-momentum) plus copies of these helper scripts for convenience.
+The optional local patch set adds desktop conveniences (monochrome tray icon,
+tray left-click toggle, server-rail inset, touchpad momentum) and the dialog
+opacity fix, plus copies of these helper scripts for convenience.
 
 ## What is here
 
@@ -96,12 +97,13 @@ The template Klass starts from is `tools/glass-yapfast-theme.json` in the Klass 
 
 ## Patches
 
-The four code patches are unrelated to theming: monochrome tray icon, tray
-click toggle, server-rail top inset, and touchpad scroll momentum. They are
-documented in `BUILD.md`. The patch set also puts the Glass'd theme files and
-helpers into the checkout, but those only consume upstream Yapfast capabilities
-(`theme_api` 1 custom themes, `catppuccin-latte` for light variants, contrast
-checks, `--theme-dev` and `see_through`).
+The five code patches are monochrome tray icon, tray click toggle, server-rail
+top inset, touchpad scroll momentum, and keeping dialog cards opaque when a
+palette package theme supplies a `raised` paint. They are documented in
+`BUILD.md`. The patch set also puts the Glass'd theme files and helpers into
+the checkout; those only consume upstream Yapfast capabilities (`theme_api` 1
+custom themes, `catppuccin-latte` for light variants, contrast checks,
+`--theme-dev` and `see_through`).
 
 ## Licence
 
