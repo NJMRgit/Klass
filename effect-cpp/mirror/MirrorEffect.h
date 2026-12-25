@@ -5,14 +5,15 @@
     (FilteredSceneView) and into the PipeWire buffer. With blur that second pass costs as much as the one for the screen,
     and two of them no longer fit in one frame. This effect renders nothing twice: when the output's own view has painted
     the screen, it copies the finished framebuffer into a texture (one GPU blit); when a screencast view of the same whole
-    output then paints, it blits that texture into the PipeWire buffer and does not call the rest of the effect chain,
-    which would paint the scene again.
+    output then paints, it draws that texture into the PipeWire buffer (a colour-space and transform conversion shader
+    when the recording target differs, e.g. SDR recording of an HDR output) and skips the rest of the effect chain, both
+    its prePaint and its paint, so nothing prepares or advances the overview a second time per recorded frame.
 
     It sits first in the chain (position 0), so the copy is taken after every other effect has painted, and the screencast
     skips all of them. It falls back to the normal painting whenever the two views would not show the same picture: a
-    region or window recording, another size, scale, transform or colour description, a window hidden from the recording
-    or drawn on a hardware plane in only one of the views, a cursor drawn in only one of them, or a copy older than a
-    few frames while the screen is repainting.
+    region or window recording, another size or scale, a window hidden from the recording or drawn on a hardware plane in
+    only one of the views, a cursor drawn in only one of them, or a copy older than a few frames while the screen is
+    repainting.
 
     The screencast is timed by its own timer, so it can paint before or after the output's frame. Before: it shows the
     previous frame, and as it has no damage left when the output's frame comes, the effect schedules one more screencast
@@ -28,6 +29,7 @@
 #include "core/output.h"
 
 #include <QHash>
+#include <QMatrix4x4>
 #include <QSet>
 #include <map>
 #include <QPointer>
@@ -46,6 +48,7 @@ public:
     MirrorEffect();
 
     void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
+    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL) override;
     KLASS_PAINT_RET paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
     void postPaintScreen() override;
     int requestedEffectChainPosition() const override { return 0; }
@@ -63,6 +66,9 @@ private:
         const void *context = nullptr;
         quint64 generation = 0;
         std::chrono::steady_clock::time_point time;
+        // output view's projection: with the cast view's own projection it maps the copy into a recording target
+        // with another transform (FlipY for image casts)
+        QMatrix4x4 projection;
         // the newest generation each screencast view of this output has been given
         QHash<RenderView *, quint64> given;
     };
@@ -84,10 +90,14 @@ private:
     Probe *m_probe = nullptr;
 
     KLASS_PAINT_RET paintMirrored(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen);
-    void capture(Mirror &mirror, const RenderTarget &renderTarget, RenderView *view);
+    void capture(Mirror &mirror, const RenderTarget &renderTarget, const RenderViewport &viewport, RenderView *view);
     bool mayMirror(const Mirror &mirror, SceneView *cast, const RenderTarget &renderTarget, LogicalOutput *screen) const;
+    const char *whyNotMirror(const Mirror &mirror, SceneView *cast, LogicalOutput *screen, const QSize &targetSize, const void *targetContext) const;
+    void drawConverted(const Mirror &mirror, const RenderTarget &renderTarget, const RenderViewport &viewport) const;
 
     RenderView *m_view = nullptr;
+    // this view's prePaintScreen skipped the rest of the chain because its paint will be mirrored, not rendered
+    bool m_skippedView = false;
     std::map<LogicalOutput *, Mirror> m_mirrors;
     bool m_enabled = true;
     bool m_log = false;

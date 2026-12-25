@@ -16,7 +16,7 @@ and reinstall after a KWin update.
 | `motion/` | `klass_motion.so` | niri-style window animations: move/resize springs, open/close transitions, cross-faded resizes and window mix state. |
 | `swipe/` | `klass_swipe.so` | Delivers raw, uncapped 3-finger touchpad swipe deltas to the script so scrolling and gestures feel like niri's view gesture. |
 | `overview/` | `klass_overview.so` | niri-style overview: zoomed-out desktops stacked vertically, window tiles at Klass's layout positions, blurred backdrops, drag/drop targets and the QML scene in `overview/qml/`. |
-| `mirror/` | `klass_mirror.so` | Gives whole-output screen recordings the already-composed frame instead of rendering the scene and blur a second time. |
+| `mirror/` | `klass_mirror.so` | Gives whole-output screen recordings the already-composed frame instead of rendering the scene and blur a second time, converting HDR output colour and target transforms as needed and skipping the effects chain for the recording view. |
 | `glass/` | `glassfix.so` | Patched Glass blur/refraction/tint effect (folded in from kwin-effects-glass 1.6.3). Settings live in kwinrc `[Effect-blurplus]`; configuration is exposed through Klass's Appearance tab rather than a separate KCM. |
 | `rounded/` | `kwin4_effect_shapecorners.so` | Folded-in Rounded Corners (ShapeCorners) effect with outlines and shadows. Settings live in `[Round-Corners]` and are driven by Klass's Appearance/Rounded Corners panel. |
 | `config/` | `kcm_klass.so` | Klass's System Settings page (Qt Widgets + KCMUtils): Theme, Appearance, Glass and Rounded Corners panels, search, mode previews and live apply. |
