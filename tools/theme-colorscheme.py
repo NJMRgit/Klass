@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Build Klass's opaque colour scheme from the active theme colours.
 
-Usage: theme-colorscheme.py opaque --base glassd.colors --output glassd-opaque.colors
+Usage: theme-colorscheme.py opaque --base klass.colors --output klass-opaque.colors
                                    [--active r,g,b or #AARRGGBB] [--inactive r,g,b]
                                    [--lightness 0..100] [--mode dark|light]
 
-Glass'd uses translucent window colours so the Glass effect can blur behind them. When Glass
+Klass uses translucent window colours so the Glass effect can blur behind them. When Glass
 is disabled those surfaces must be opaque, but they should still follow the active Klass
-theme's colour. This takes the Glass'd palette, composites its translucent backgrounds onto
+theme's colour. This takes the Klass palette, composites its translucent backgrounds onto
 an opaque base, tints them with the active/inactive theme colours, and writes a new KDE
-colour scheme (glassd-opaque.colors). --lightness runs from 0 (the dark base) to 100 (a
+colour scheme (klass-opaque.colors). --lightness runs from 0 (the dark base) to 100 (a
 light base with dark foregrounds); values between blend the surface palette continuously.
 --mode dark|light is still accepted for older callers.
 """
@@ -21,7 +21,7 @@ import sys
 BASE_SURFACE = (35, 35, 35)
 LIGHT_BASE_SURFACE = (242, 242, 242)
 
-# Light variants keep the same hierarchy as the dark Glass'd scheme, but tint their
+# Light variants keep the same hierarchy as the dark Klass scheme, but tint their
 # surfaces from white towards the mode colour so the result is a coloured pastel rather
 # than a neutral white/grey theme. The values are the fraction of the mode colour in
 # white: Window is the main tinted ground, View/raised areas are lighter, and buttons,
@@ -320,8 +320,8 @@ def generate(base_path, output_path, active, inactive, light=False, lightness=No
         out = blend_variants(build(False), build(True), level / 100.0)
 
     if out.has_section("General"):
-        out.set("General", "ColorScheme", "glassd-opaque")
-        out.set("General", "Name", "Glass'd Opaque Light" if level >= 50 else "Glass'd Opaque")
+        out.set("General", "ColorScheme", "klass-opaque")
+        out.set("General", "Name", "Klass Opaque")
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     tmp = output_path + ".tmp"
@@ -357,7 +357,7 @@ def generate_dark(parser, out, active, inactive):
                     base = theme_colour if key == "BackgroundNormal" else lighten(theme_colour, 0.14)
                     out.set(section, key, fmt(base))
                 else:
-                    # Composite translucent Glass'd surfaces onto the dark base, then let the theme tint them.
+                    # Composite translucent Klass surfaces onto the dark base, then let the theme tint them.
                     base = opaque(parsed)
                     amount = amounts[0] if key == "BackgroundNormal" else amounts[1]
                     out.set(section, key, fmt(blend_theme(base, theme_colour, amount)))
@@ -413,7 +413,7 @@ def main():
     active = parse_color(args.active)
     inactive = parse_color(args.inactive)
     if active is None or inactive is None:
-        # A neutral fallback based on Glass'd's own window accent.
+        # A neutral fallback based on Klass's own window accent.
         active = active or (76, 91, 91, 255)
         inactive = inactive or (67, 74, 74, 255)
     generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive),

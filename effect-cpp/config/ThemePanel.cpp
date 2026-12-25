@@ -165,7 +165,7 @@ QColor mixRgb(const QColor &from, const QColor &to, double amount)
 }
 
 // Keep the opaque mode preview in step with tools/theme-colorscheme.py: 0 is the dark
-// Window background (18% theme over the Glass'd base), 100 the light pastel (47% theme
+// Window background (18% theme over the Klass base), 100 the light pastel (47% theme
 // into white), and the slider interpolates between them.
 QColor opaqueWindowColor(const QColor &activeTheme, int lightness)
 {
@@ -1021,7 +1021,7 @@ void ThemeModePreview::ensureCache()
             p.fillRect(window.adjusted(1, 1, -1, -1), highlight);
             p.restore();
         } else {
-            // Opaque modes are solid and match the tinted glassd-opaque window colour, not a
+            // Opaque modes are solid and match the tinted klass-opaque window colour, not a
             // translucent grey placeholder (which also let the wallpaper bleed through).
             p.fillPath(windowPath, m_opaqueWindow);
         }
@@ -4096,7 +4096,7 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
         if (!m_appliedMode.isEmpty()) {
             applyKlassShadowForMode(m_appliedMode);
         }
-        // klass may have regenerated glassd-opaque and applied it under the same scheme
+        // klass may have regenerated klass-opaque and applied it under the same scheme
         // name. Reload kdeglobals and update this process's palette so the settings window
         // switches colour live instead of keeping the previous mode's surfaces.
         auto colorConfig = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));

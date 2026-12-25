@@ -579,7 +579,7 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
         // An alpha-capable buffer can paint translucent pixels even while its stale
         // wl_surface opaque region still covers the whole window. QtQuick/Kirigami
         // windows created during an opaque theme keep that full opaque region after
-        // switching to Glass'd and keep painting the alpha-1 Window colour; KWin then
+        // switching to Klass and keep painting the alpha-1 Window colour; KWin then
         // shows the RGB as opaque (#232323) unless Glass marks the window translucent.
         // Treating the full frame as forced-blur lets the existing pixels composite
         // correctly the moment the palette updates, without restarting the app.

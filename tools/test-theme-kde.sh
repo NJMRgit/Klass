@@ -50,13 +50,13 @@ make_mini_breeze() {
 # ---- accent: existing value restored, other keys preserved ----
 setup_env accent1
 mkdir -p "$XDG_CONFIG_HOME"
-printf '[General]\nAccentColor=10,20,30\nColorScheme=glassd-opaque\n\n[KDE]\nFoo=bar\n' > "$CFG"
+printf '[General]\nAccentColor=10,20,30\nColorScheme=klass-opaque\n\n[KDE]\nFoo=bar\n' > "$CFG"
 python3 "$tool" --glass on --active 73,205,255 --lightness 0 --no-icons --no-notify
 new=$(sed -n 's/^AccentColor=//p' "$CFG")
 check "accent written rgb format" '[[ "$new" =~ ^[0-9]+,[0-9]+,[0-9]+$ ]]'
 check "accent changed from old" '[ "$new" != "10,20,30" ]'
 check "other key preserved" 'grep -q "^Foo=bar$" "$CFG"'
-check "scheme key preserved" 'grep -q "^ColorScheme=glassd-opaque$" "$CFG"'
+check "scheme key preserved" 'grep -q "^ColorScheme=klass-opaque$" "$CFG"'
 check "state file created" '[ -f "$STATE" ]'
 before=$(sha256sum "$CFG" "$STATE")
 python3 "$tool" --glass on --active 73,205,255 --lightness 0 --no-icons --no-notify
@@ -73,12 +73,12 @@ check "restore removes state file" '[ ! -e "$STATE" ]'
 # ---- accent: originally absent key -> deleted on restore ----
 setup_env accent2
 mkdir -p "$XDG_CONFIG_HOME"
-printf '[General]\nColorScheme=glassd\n' > "$CFG"
+printf '[General]\nColorScheme=klass\n' > "$CFG"
 python3 "$tool" --glass off --active 176,114,0 --lightness 100 --no-icons --no-notify
 check "accent applied when absent" 'grep -q "^AccentColor=" "$CFG"'
 python3 "$tool" --restore-all --no-notify
 check "restore deletes absent-original key" '! grep -q "^AccentColor=" "$CFG"'
-check "existing file kept when other keys remain" '[ -f "$CFG" ] && grep -q "^ColorScheme=glassd$" "$CFG"'
+check "existing file kept when other keys remain" '[ -f "$CFG" ] && grep -q "^ColorScheme=klass$" "$CFG"'
 
 # ---- accent: originally absent file -> removed on restore ----
 setup_env accent3
@@ -91,7 +91,7 @@ check "restore removes created empty config" '[ ! -e "$CFG" ]'
 setup_env icons1
 make_mini_breeze breeze; make_mini_breeze breeze-dark
 for p in Papirus Papirus-Dark Papirus-Light; do make_mini_papirus "$p"; done
-printf '[General]\nColorScheme=glassd\n\n[Icons]\nTheme=Papirus-Light\n' > "$CFG"
+printf '[General]\nColorScheme=klass\n\n[Icons]\nTheme=Papirus-Light\n' > "$CFG"
 python3 "$tool" --glass on --active 73,205,255 --lightness 0 --no-notify
 check "dark selects Papirus-Dark (family preserved)" '[ "$(sed -n "s/^Theme=//p" "$CFG")" = "Papirus-Dark" ]'
 P="$XDG_DATA_HOME/icons/Papirus-Dark/48x48/places"
@@ -216,7 +216,7 @@ cat > "$XDG_DATA_DIRS/icons/breeze/preferences/22/preferences-desktop-display-ra
 SVG
 cat > "$CFG" <<'GLOBALS'
 [General]
-ColorScheme=glassd
+ColorScheme=klass
 
 [Icons]
 Theme=char-white
@@ -266,7 +266,7 @@ check "mono restore removes generated theme cache" '! ls -d "$XDG_DATA_HOME/icon
 # ---- pre-set accent keeps restore state ----
 setup_env accentpre
 mkdir -p "$XDG_CONFIG_HOME"
-printf '[General]\nAccentColor=10,20,30\nColorScheme=glassd\n' > "$CFG"
+printf '[General]\nAccentColor=10,20,30\nColorScheme=klass\n' > "$CFG"
 python3 "$tool" --set-accent --no-notify --active 73,205,255 --lightness 0
 check "set-accent writes new accent before scheme apply" '[ "$(sed -n "s/^AccentColor=//p" "$CFG")" != "10,20,30" ]'
 check "set-accent records original accent in state" 'grep -q "\"value\": \"10,20,30\"" "$STATE" && grep -q "\"had_key\": true" "$STATE"'
@@ -294,7 +294,7 @@ cat > "$XDG_DATA_HOME/icons/char-white/places/16/folder.svg" <<'SVG'
   <path fill="currentColor" class="ColorScheme-Text" d="M0 0h16v16H0z"/>
 </svg>
 SVG
-cat > "$XDG_DATA_HOME/color-schemes/glassd.colors" <<'COLORS'
+cat > "$XDG_DATA_HOME/color-schemes/klass.colors" <<'COLORS'
 [Colors:Button]
 BackgroundNormal=20,20,20,40
 ForegroundNormal=230,230,230
@@ -335,7 +335,7 @@ NOON_OUTLINE_COLOR_INACTIVE="112,86,37"
 NOON_GLASS_ENABLED="false"
 NOON_LIGHT_THEME="90"
 MODES
-printf '[General]\nColorScheme=glassd\n\n[Icons]\nTheme=char-white\n' > "$CFG"
+printf '[General]\nColorScheme=klass\n\n[Icons]\nTheme=char-white\n' > "$CFG"
 python3 "$tool" --prewarm-script "$base/prewarm-modes.sh" --prewarm-no-wait --no-notify
 prewarm_count=$(find "$XDG_DATA_HOME/icons" -maxdepth 1 -type d -name 'Klass-Mono-*' | wc -l)
 check "prewarm builds cached variants for all modes" '[ "$prewarm_count" -eq 2 ]'
@@ -365,7 +365,7 @@ cat > "$XDG_DATA_HOME/icons/char-white/places/16/folder.svg" <<'SVG'
   <path fill="currentColor" class="ColorScheme-Text" d="M0 0h16v16H0z"/>
 </svg>
 SVG
-printf '[General]\nColorScheme=glassd\n\n[Icons]\nTheme=char-white\n' > "$CFG"
+printf '[General]\nColorScheme=klass\n\n[Icons]\nTheme=char-white\n' > "$CFG"
 python3 "$tool" --prepare-icons --glass on --active 73,205,255 --lightness 0 --no-notify
 PREP_NAME=$(sed -n 's/^Theme=//p' "$CFG")
 check "prepare-icons selects a cached Klass-Mono variant early" 'case "$PREP_NAME" in Klass-Mono-*) [ -d "$XDG_DATA_HOME/icons/$PREP_NAME" ];; *) false;; esac'
@@ -375,10 +375,10 @@ check "later apply preserves prepare-icons restore state" 'grep -q "\"value\": \
 python3 "$tool" --restore-all --no-notify
 check "restore after prepare-icons returns source theme" '[ "$(sed -n "s/^Theme=//p" "$CFG")" = "char-white" ]'
 
-# ---- Glass'd translucent accent alpha repair ----
+# ---- Klass translucent accent alpha repair ----
 setup_env accent4
 mkdir -p "$XDG_DATA_HOME/color-schemes"
-cat > "$XDG_DATA_HOME/color-schemes/glassd.colors" <<'COLORS'
+cat > "$XDG_DATA_HOME/color-schemes/klass.colors" <<'COLORS'
 [Colors:Button]
 BackgroundAlternate=105,105,105
 
@@ -396,7 +396,7 @@ COLORS
 cat > "$CFG" <<'GLOBALS'
 [General]
 AccentColor=3,98,134
-ColorScheme=glassd
+ColorScheme=klass
 
 [Colors:Button]
 BackgroundAlternate=2,68,93,0
@@ -428,7 +428,7 @@ check "repair is idempotent" '[ "$hash1" = "$hash2" ]'
 # ---- opaque accent highlight contrast repair ----
 setup_env accent5
 mkdir -p "$XDG_DATA_HOME/color-schemes"
-cat > "$XDG_DATA_HOME/color-schemes/glassd-opaque.colors" <<'COLORS'
+cat > "$XDG_DATA_HOME/color-schemes/klass-opaque.colors" <<'COLORS'
 [Colors:Selection]
 BackgroundNormal=234,133,170
 ForegroundNormal=20,22,24
@@ -440,7 +440,7 @@ COLORS
 cat > "$CFG" <<'GLOBALS'
 [General]
 AccentColor=165,28,79
-ColorScheme=glassd-opaque
+ColorScheme=klass-opaque
 
 [Colors:Selection]
 BackgroundNormal=183,77,116

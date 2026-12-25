@@ -429,7 +429,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
 if [ -d "$darkly" ] && ! $effects_only; then
-    echo "  - install the bundled Dorkly application style, Glass'd colour schemes, QML popup fixes and the unified Klass Plasma style"
+    echo "  - install the bundled Dorkly application style, Klass colour schemes, QML popup fixes and the unified Klass Plasma style"
 fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
@@ -729,15 +729,16 @@ if $effects_only; then
     exit 0
 fi
 
-# ---- bundled Dorkly application style and Glass'd colour scheme ------------------------------------------------
-# Dorkly is Klass's fork of Darkly with early ARGB surface setup for Qt Widgets; together with the Glass'd colour
+# ---- bundled Dorkly application style and Klass colour scheme ------------------------------------------------
+# Dorkly is Klass's fork of Darkly with early ARGB surface setup for Qt Widgets; together with the Klass colour
 # scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
 if [ -d "$darkly" ]; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
     step 90 "Installing the Dorkly application style, colour schemes, QML popup fixes and Klass Plasma style"
     mkdir -p "$data/color-schemes" "$data/kstyle/themes" "$data/plasma/desktoptheme"
-    install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
-    install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
+    install -m 644 "$darkly/colors/klass.colors" "$data/color-schemes/klass.colors"
+    install -m 644 "$darkly/colors/klass-opaque.colors" "$data/color-schemes/klass-opaque.colors"
+    rm -f "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
     install -m 644 "$darkly/kstyle/dorkly.themerc" "$data/kstyle/themes/dorkly.themerc"
     install_qml_overrides "$darkly/qml"
     rm -f "$data/kstyle/themes/darklyfork.themerc" "$plugindir/styles/darklyfork6.so"
@@ -787,11 +788,11 @@ if [ -d "$darkly" ]; then
                 darkly_installed=true
             else
                 bar_clear
-                echo "Skipping the Dorkly style build (missing Qt6/KF6 development packages?); the Glass'd colour scheme is still installed." >&2
+                echo "Skipping the Dorkly style build (missing Qt6/KF6 development packages?); the Klass colour scheme is still installed." >&2
             fi
         else
             bar_clear
-            echo "Skipping the Dorkly style build: Qt6/KF6 development packages are missing; the Glass'd colour scheme is still installed." >&2
+            echo "Skipping the Dorkly style build: Qt6/KF6 development packages are missing; the Klass colour scheme is still installed." >&2
         fi
     fi
     if $darkly_installed || [ -f "$plugindir/styles/dorkly6.so" ]; then
@@ -801,13 +802,13 @@ if [ -d "$darkly" ]; then
         if command -v kwriteconfig6 >/dev/null 2>&1; then
             kwriteconfig6 --file "$cfgdir/kdeglobals" --group KDE --key widgetStyle Dorkly
             if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-                plasma-apply-colorscheme glassd >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme glassd
+                plasma-apply-colorscheme klass >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme klass
             else
-                kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme glassd
+                kwriteconfig6 --file "$cfgdir/kdeglobals" --group General --key ColorScheme klass
             fi
         fi
         bar_clear
-        echo "Installed the Dorkly application style, Glass'd colour schemes, QML popup fixes and Klass Plasma style."
+        echo "Installed the Dorkly application style, Klass colour schemes, QML popup fixes and Klass Plasma style."
     fi
 fi
 
@@ -1208,7 +1209,7 @@ WantedBy=default.target
 UNIT
 cat >"$sysd/klass-kde-repair.service" <<UNIT
 [Unit]
-Description=Repair Glass'd accent alpha values after KDE changes colors
+Description=Repair Klass accent alpha values after KDE changes colors
 
 [Service]
 Type=oneshot
@@ -1218,7 +1219,7 @@ ExecStart=/usr/bin/env python3 $data/klass/theme-kde.py --repair --settle 0.8
 UNIT
 cat >"$sysd/klass-kde-repair.path" <<UNIT
 [Unit]
-Description=Watch kdeglobals for KDE accent rewrites of the Glass'd scheme
+Description=Watch kdeglobals for KDE accent rewrites of the Klass scheme
 
 [Path]
 PathChanged=$cfgdir/kdeglobals

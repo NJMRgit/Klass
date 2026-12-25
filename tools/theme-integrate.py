@@ -8,7 +8,7 @@ Usage:
     theme-integrate.py --prepare-darkly --glass on|off
     theme-integrate.py --restore-all
 
-When Glass is disabled the transparent Glass'd surfaces are replaced with the opaque
+When Glass is disabled the transparent Klass surfaces are replaced with the opaque
 theme-tinted scheme (done by tools/klass). This helper carries the same switch into the
 parts the KDE colour scheme does not cover:
 
@@ -30,9 +30,9 @@ parts the KDE colour scheme does not cover:
     extension handles live transparency and page theming; this helper only keeps
     the required transparency prefs enabled and restores the old Zen Internet
     switch. Otherwise it falls back to the legacy Zen Mods / Zen Internet sync.
-  * Yapfast: keeps the Glass'd custom theme at 80% see-through and a derived opaque
-    "Klass" theme at 0%, selecting Klass while Glass is off and Glass'd again when it
-    is enabled. Yapfast is not restarted automatically; its layout is updated for its
+  * Yapfast: keeps the Klass custom theme at 80% see-through and a derived opaque
+    "Klass Opaque" theme at 0%, selecting Klass Opaque while Glass is off and Klass
+    again when it is enabled. Yapfast is not restarted automatically; its layout is updated for its
     next start. --lightness runs from 0 (dark opaque theme) to 100 (light opaque theme);
     values between blend the surfaces and choose readable foregrounds. --mode dark|light
     is still accepted for older callers.
@@ -85,7 +85,7 @@ DARKLY_OPAQUE_KEYS = {
 }
 
 # Glass mode uses Dorkly's translucent slider values (the defaults of the
-# Glass'd look: 20% for popup menus, 18% for tab bars and Dolphin panes) so the
+# Klass look: 20% for popup menus, 18% for tab bars and Dolphin panes) so the
 # window colour and Glass effect show through. MenuBar/ToolBar/alt-row keys are
 # left at their defaults, which already follow the translucent window palette.
 DARKLY_GLASS_KEYS = {
@@ -119,7 +119,7 @@ ZEN_TRANSPARENCY_PREFS = ZEN_REQUIRED_PREFS + ZEN_OPTIONAL_PREFS
 ZEN_OFF_PREFS = [key for key in ZEN_TRANSPARENCY_PREFS
                  if key != "browser.tabs.allow_transparent_browser"]
 
-# Only used to create a Glass'd theme when the user does not have one yet.
+# Only used to create a Klass theme when the user does not have one yet.
 DEFAULT_GLASS_TEMPLATE = {
     "see_through": {
         "follow_theme": True,
@@ -134,7 +134,7 @@ DEFAULT_GLASS_TEMPLATE = {
     "custom_themes": [
         {
             "id": "custom:1",
-            "name": "Glass'd",
+            "name": "Klass",
             "base": "yap",
             "dark": True,
             "colours": {
@@ -2631,7 +2631,7 @@ def blend_opaque_yapfast_theme(dark_theme, light_theme, amount, active=None):
     out["colours"] = colours
     out["dark"] = not light_side
     out["base"] = dark_theme.get("base") if not light_side else (light_theme.get("base") or "catppuccin-latte")
-    out["name"] = "Glass'd Opaque" if not light_side else "Glass'd Opaque Light"
+    out["name"] = "Klass Opaque"
     if active is not None:
         _yapfast_finalize_palette(out, active, dark=not light_side)
     return out
@@ -2675,7 +2675,7 @@ def _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark, tint_scal
         colours.pop("row-selected", None)
         theme["base"] = "yap"
         theme["dark"] = True
-        theme["name"] = "Glass'd Opaque"
+        theme["name"] = "Klass Opaque"
     else:
         for key, amount in LIGHT_YAPFAST_SURFACES.items():
             colours[key] = rgb_hex(mix((255, 255, 255), active, min(0.85, amount * tint_scale)))
@@ -2685,7 +2685,7 @@ def _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark, tint_scal
         colours.pop("row-selected", None)
         theme["base"] = "catppuccin-latte"
         theme["dark"] = False
-        theme["name"] = "Glass'd Opaque Light"
+        theme["name"] = "Klass Opaque"
     theme["colours"] = colours
     return _yapfast_finalize_palette(theme, active, dark=dark)
 
@@ -3044,31 +3044,45 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
     data_root = xdg_data() / "yapfast"
 
     glass_id = saved.get("glass_id")
-    glass_theme = next(
-        (t for t in customs if isinstance(t, dict) and (t.get("name") == "Glass'd" or (glass_id and t.get("id") == glass_id))),
-        None,
-    )
+    opaque_id_saved = saved.get("opaque_id")
+
+    def legacy_glass(theme):
+        # installs before the rename stored the glass theme in this folder
+        return theme.get("folder") == "themes/klass/glassd"
+
+    glass_theme = None
+    if glass_id:
+        glass_theme = next((t for t in customs if isinstance(t, dict) and t.get("id") == glass_id), None)
+    if glass_theme is None:
+        glass_theme = next((t for t in customs if isinstance(t, dict) and legacy_glass(t)), None)
+    if glass_theme is None:
+        glass_theme = next((t for t in customs if isinstance(t, dict) and t.get("name") == "Klass"), None)
     if glass_theme is None:
         template = load_glass_template()
         glass_theme = copy.deepcopy(template["custom_themes"][0])
         glass_theme["id"] = allocate_custom_id(customs)
         customs.append(glass_theme)
-    glass_theme["name"] = "Glass'd"
-    glass_theme["folder"] = "themes/klass/glassd"
+    glass_theme["name"] = "Klass"
+    glass_theme["folder"] = "themes/klass/klass"
     glass_colours = glass_theme.setdefault("colours", {})
     glass_colours.update(YAPFAST_STATUS_COLOURS)
     glass_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
+    if data_root.joinpath("themes/klass/glassd").is_dir():
+        shutil.rmtree(data_root / "themes/klass/glassd", ignore_errors=True)
 
-    opaque_id_saved = saved.get("opaque_id")
-    opaque = next(
-        (
-            t
-            for t in customs
-            if isinstance(t, dict)
-            and (t.get("name") in ("Glass'd Opaque", "Klass") or (opaque_id_saved and t.get("id") == opaque_id_saved))
-        ),
-        None,
-    )
+    opaque = None
+    if opaque_id_saved:
+        opaque = next((t for t in customs if isinstance(t, dict) and t.get("id") == opaque_id_saved), None)
+    if opaque is None:
+        opaque = next(
+            (
+                t
+                for t in customs
+                if isinstance(t, dict) and t is not glass_theme
+                and (t.get("name") in ("Klass Opaque", "Klass") or t.get("folder") == "themes/klass/klass-opaque")
+            ),
+            None,
+        )
     opaque_added = False
     opaque_changed = False
     if opaque is None:
@@ -3078,20 +3092,20 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
         opaque_added = True
     else:
         opaque_id = opaque.get("id") or allocate_custom_id(customs)
-    opaque["name"] = "Klass"
-    opaque["folder"] = "themes/klass/klass"
+    opaque["name"] = "Klass Opaque"
+    opaque["folder"] = "themes/klass/klass-opaque"
     if glass == "off" or opaque_added:
         index = customs.index(opaque)
         opaque = make_opaque_yapfast_theme(glass_theme, active, opaque_id, lightness=resolve_lightness(light, lightness))
-        opaque["name"] = "Klass"
-        opaque["folder"] = "themes/klass/klass"
+        opaque["name"] = "Klass Opaque"
+        opaque["folder"] = "themes/klass/klass-opaque"
         customs[index] = opaque
         opaque_changed = write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
     elif not (data_root / opaque["folder"] / "theme.json").is_file():
         # First migration while Glass is already on: write the hidden package
         # from its stored colours without changing them or restarting Yapfast.
         opaque_changed = write_yapfast_theme_package(data_root, opaque["folder"], opaque, 0)
-    # While Glass is on the Glass'd theme is static; the hidden opaque theme
+    # While Glass is on the Klass theme is static; the hidden opaque theme
     # keeps its existing colours until Glass is switched off (when it is
     # rebuilt from the current Klass tint). That avoids rewriting layout or
     # restarting Yapfast on ordinary tint/mode changes with Glass enabled.
@@ -3135,8 +3149,8 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
         # Yapfast opens its window while the stock protected screen is up
         # (the saved session is still loading) and then switches to the chosen
         # theme without recreating the window. Keeping the fallback at 80%
-        # makes that initial surface transparent, while the Glass'd theme
-        # still carries 80 and Klass carries 0 in its own window layer.
+        # makes that initial surface transparent, while the Klass theme
+        # still carries 80 and Klass Opaque carries 0 in its own window layer.
         see["follow_theme"] = True
         see["amount"] = 80
         layout["see_through"] = see
@@ -3725,9 +3739,9 @@ def main():
         if not args.glass:
             parser.error("--glass on|off or --restore-all is required")
         if args.prepare_darkly:
-            # Klass calls this before switching from glassd-opaque to glassd so running
+            # Klass calls this before switching from klass-opaque to klass so running
             # Dolphin windows drop OpaqueApps / 100% sliders while their palette is still
-            # opaque, then become translucent when the Glass'd scheme arrives.
+            # opaque, then become translucent when the Klass scheme arrives.
             state = load_state()
             apply_darkly(args.glass, state)
             save_state(state)

@@ -80,7 +80,7 @@ StartupWMClass=io.github.yapfast.Yapfast
 EOF
 
 # Leave layout.json to Yapfast: a fresh profile starts on the default Yap
-# theme. The Glass'd theme is an optional extra; see apply-glass-theme.sh.
+# theme. The Klass theme is an optional extra; see apply-glass-theme.sh.
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
@@ -99,5 +99,5 @@ echo
 echo "installed: $PREFIX/bin/yapfast"
 echo "run:       $PREFIX/bin/yapfast"
 echo "Sign in by scanning Discord's QR code. Yapfast starts with its default Yap theme."
-echo "For the optional Glass'd glass theme, close Yapfast and run: $HERE/apply-glass-theme.sh"
-echo "Glass'd is the theme and Appearance's See-through window (apply-glass-theme.sh sets both); it needs GPU rendering, which that enables, and a compositor blur effect such as KWin's Glass."
+echo "For the optional Klass glass theme, close Yapfast and run: $HERE/apply-glass-theme.sh"
+echo "Klass is the theme and Appearance's See-through window (apply-glass-theme.sh sets both); it needs GPU rendering, which that enables, and a compositor blur effect such as KWin's Glass."

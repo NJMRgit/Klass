@@ -9,7 +9,7 @@ there is no Slint tree after `0694104`. It builds the Discord desktop app
 
 **Theming is upstream:** custom themes, `--theme-dev`, `yapfast theme check`,
 See-through window (`see_through`) and GPU rendering (`gpu_rendering`) are
-Yapfast features. The Glass'd theme and `apply-glass-theme.sh` work on an
+Yapfast features. The Klass theme and `apply-glass-theme.sh` work on an
 unpatched upstream checkout too. The only theme-related local fix makes dialogs
 keep their opaque background with package/custom palette themes instead of
 painting that background transparent.
@@ -45,7 +45,7 @@ incremental. The output binary is `.build/target/release/yapfast`.
 
 `install.sh --no-mime` installs without changing your default `discord://`
 handler. The installer leaves `~/.local/share/yapfast/layout.json` untouched, so
-a fresh Yapfast starts on its default **Yap** theme. The **Glass'd** theme is an
+a fresh Yapfast starts on its default **Yap** theme. The **Klass** theme is an
 optional extra; see below.
 
 ## Build dependencies (Arch names)
@@ -89,7 +89,7 @@ machine with less than 8 GB of memory set `CARGO_BUILD_JOBS=2`, as upstream's
 
 ## What the patches change
 
-Five code patches remain local, plus the Glass'd theme data/helper files.
+Five code patches remain local, plus the Klass theme data/helper files.
 None of the patches touch Yapfast's theme loader, theme package format,
 `--theme-dev`, See-through window or rendering code; all of that is upstream.
 Everything else the local Slint patch set used to change is now upstream's own
@@ -130,8 +130,8 @@ code in the iced window; see the next section.
    the theme actually decorates the dialog surface, while the other custom
    dialogs painted directly with `dialog()` stay filled with the theme's raised
    or chat colour. This also fixes the Delete Message confirmation being
-   see-through in the opaque Klass theme.
-6. **Glass'd theme through See-through** (`glass-theme.json`,
+   see-through in the `Klass Opaque` theme.
+6. **Klass theme through See-through** (`glass-theme.json`,
    `apply-glass-theme.sh`): a theme layout and helper using upstream's
    **See-through window** (`see_through` in `layout.json`), the iced window's
    own way of letting the desktop through. The helper writes both, keeping
@@ -148,7 +148,7 @@ did:
   double-darken it.
 - **Opaque floating surfaces**: upstream's `See-through window` fades only the
   window's grounds and keeps what rises over it (menus, popouts, cards,
-  tooltips, dialogs) solid. The Glass'd theme is now solid colours, so nothing
+  tooltips, dialogs) solid. The Klass theme is now solid colours, so nothing
   shows through floating UI.
 - **Enhanced Role Styles**: upstream parses a role's `colors.primary_color`,
   `secondary_color` and `tertiary_color` and draws a member's gradient or
@@ -193,9 +193,9 @@ git merge origin/main          # or a chosen upstream commit
 `local-patches.patch` is regenerated with
 `git diff <upstream-commit> HEAD > local-patches.patch`.
 
-## Optional Glass'd theme
+## Optional Klass theme
 
-`glass-theme.json` is a minimal Yapfast layout that selects the Glass'd custom
+`glass-theme.json` is a minimal Yapfast layout that selects the Klass custom
 theme and its see-through window. `install.sh` does not use it, so a fresh
 install starts on the default Yap theme. To opt in:
 
@@ -206,8 +206,8 @@ install starts on the default Yap theme. To opt in:
 
 The helper adds the theme to an existing `layout.json` (keeping window sizes,
 accounts and other preferences), selects it, enables GPU rendering and sets
-Appearance's See-through window. Running it again updates the Glass'd entry in
-place. On a fresh profile it copies `glass-theme.json` directly. Glass'd is also
+Appearance's See-through window. Running it again updates the Klass entry in
+place. On a fresh profile it copies `glass-theme.json` directly. Klass is also
 listed in Settings -> Appearance and can be switched off there.
 
 ## Transparency / glass theme
@@ -230,7 +230,7 @@ The theme colours are colours only; Yapfast has no CSS theming.
 
 - Upstream base: `yapfast/yapfast` commit
   `c02ce74c66a61f44b81b772fd40781e47e3c7505` (2026-12-10, after v0.5.0).
-- The local changes are the four patches and the Glass'd theme above; see
+- The local changes are the four patches and the Klass theme above; see
   `local-patches.patch`.
 - Yapfast is GPL-3.0-or-later; the bundled `LICENSE` applies. Third-party
   components and fonts keep their own licences in `vendor/` and

@@ -14,8 +14,8 @@ cmake --build build --target darkly6 -j "$(nproc)"
 
 install -Dm755 build/bin/dorkly6.so "$HOME/.local/lib/qt6/plugins/styles/dorkly6.so"
 install -Dm644 kstyle/dorkly.themerc "$HOME/.local/share/kstyle/themes/dorkly.themerc"
-install -Dm644 colors/glassd.colors "$HOME/.local/share/color-schemes/glassd.colors"
-install -Dm644 colors/glassd-opaque.colors "$HOME/.local/share/color-schemes/glassd-opaque.colors"
+install -Dm644 colors/klass.colors "$HOME/.local/share/color-schemes/klass.colors"
+install -Dm644 colors/klass-opaque.colors "$HOME/.local/share/color-schemes/klass-opaque.colors"
 if [ -d desktoptheme ]; then
     theme_dir="$HOME/.local/share/plasma/desktoptheme/klass"
     if [ -f ../tools/theme-desktoptheme.py ]; then
@@ -48,7 +48,7 @@ if command -v kwriteconfig6 >/dev/null; then
     kwriteconfig6 --file "$HOME/.config/kdeglobals" --group KDE --key widgetStyle Dorkly
 fi
 if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-    plasma-apply-colorscheme glassd >/dev/null 2>&1 || true
+    plasma-apply-colorscheme klass >/dev/null 2>&1 || true
 elif command -v kwriteconfig6 >/dev/null; then
-    kwriteconfig6 --file "$HOME/.config/kdeglobals" --group General --key ColorScheme glassd
+    kwriteconfig6 --file "$HOME/.config/kdeglobals" --group General --key ColorScheme klass
 fi

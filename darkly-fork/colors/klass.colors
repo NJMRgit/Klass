@@ -131,8 +131,8 @@ ForegroundPositive=39,174,96
 ForegroundVisited=155,89,182
 
 [General]
-ColorScheme=Glass'd
-Name=Glass'd
+ColorScheme=klass
+Name=Klass
 shadeSortColumn=true
 
 [KDE]

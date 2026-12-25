@@ -386,13 +386,13 @@ fi
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners #unload rounded-corners so colors update properly
 qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners #reload rounded-corners
 
-# Switch between the translucent Glass'd scheme and its opaque, theme-tinted variant.
+# Switch between the translucent Klass scheme and its opaque, theme-tinted variant.
 # When Glass is disabled, windows must not stay translucent (there is no blur behind them).
 klass_data="${XDG_DATA_HOME:-$HOME/.local/share}"
 scheme_dir="$klass_data/color-schemes"
-scheme_opaque="$scheme_dir/glassd-opaque.colors"
-scheme_glassd="$scheme_dir/glassd.colors"
-[ -f "$scheme_glassd" ] || scheme_glassd="/usr/share/color-schemes/glassd.colors"
+scheme_opaque="$scheme_dir/klass-opaque.colors"
+scheme_klass="$scheme_dir/klass.colors"
+[ -f "$scheme_klass" ] || scheme_klass="/usr/share/color-schemes/klass.colors"
 scheme_helper=""
 for p in "$klass_data/klass/theme-colorscheme.py" "$(dirname "$0")/theme-colorscheme.py" "/usr/share/klass/theme-colorscheme.py"; do
     if [ -f "$p" ]; then scheme_helper="$p"; break; fi
@@ -419,8 +419,8 @@ apply_klass_colorscheme() {
         # then switch back to the target name.
         if [ -n "$current" ] && [ "$current" = "$target" ]; then
             refresh_src=""
-            [ "$target" = "glassd-opaque" ] && refresh_src="$scheme_opaque"
-            [ "$target" = "glassd" ] && refresh_src="$scheme_glassd"
+            [ "$target" = "klass-opaque" ] && refresh_src="$scheme_opaque"
+            [ "$target" = "klass" ] && refresh_src="$scheme_klass"
             if [ -n "$refresh_src" ] && [ -f "$refresh_src" ]; then
                 tmp_scheme="$scheme_dir/klass-refresh-$$.colors"
                 refresh_id="klass-refresh-$$"
@@ -485,15 +485,15 @@ if command -v kreadconfig6 >/dev/null 2>&1; then
 fi
 # Opaque -> Glass: drop Dorkly's OpaqueApps/100% sliders while the palette is still
 # opaque, so running Dolphin/Dorkly windows create/recreate their alpha surface before
-# glassd's translucent colours arrive. Doing it after the scheme switch briefly painted
+# klass's translucent colours arrive. Doing it after the scheme switch briefly painted
 # Dolphin's view as an opaque black hole and left it there.
-if $glass_on && [ "$current_scheme" != "glassd" ] && [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
+if $glass_on && [ "$current_scheme" != "klass" ] && [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     python3 "$integrate_helper" --prepare-darkly --glass on >/dev/null 2>&1 </dev/null || true
 fi
 if ! $glass_on; then
     mkdir -p "$scheme_dir"
-    if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then
-        python3 "$scheme_helper" opaque --base "$scheme_glassd" --output "$scheme_opaque" \
+    if [ -n "$scheme_helper" ] && [ -f "$scheme_klass" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "$scheme_helper" opaque --base "$scheme_klass" --output "$scheme_opaque" \
             --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" >/dev/null 2>&1 || true
     fi
     if [ -f "$scheme_opaque" ]; then
@@ -502,21 +502,21 @@ if ! $glass_on; then
                 --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
                 >/dev/null 2>&1 || true
         fi
-        apply_klass_colorscheme glassd-opaque "$current_scheme"
+        apply_klass_colorscheme klass-opaque "$current_scheme"
     fi
 else
-    if [ "$current_scheme" != "glassd" ] || [ "$accent_changed" = true ]; then
+    if [ "$current_scheme" != "klass" ] || [ "$accent_changed" = true ]; then
         if [ -n "$kde_helper" ] && [ -n "$theme_active" ] && command -v python3 >/dev/null 2>&1; then
             python3 "$kde_helper" --prepare-icons --glass on \
                 --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
                 >/dev/null 2>&1 || true
         fi
-        apply_klass_colorscheme glassd "$current_scheme"
+        apply_klass_colorscheme klass "$current_scheme"
     fi
 fi
 
 # KDE's accent blender stores 0/1 instead of 0-255 alpha when the accent is
-# blended over Glass'd's translucent View background (Selection backgrounds,
+# blended over Klass's translucent View background (Selection backgrounds,
 # selected text and Button alternate background end up transparent). Repair
 # them immediately after the scheme is applied, before apps pick the palette up.
 if [ -n "$kde_helper" ] && command -v python3 >/dev/null 2>&1; then

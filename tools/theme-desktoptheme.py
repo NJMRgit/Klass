@@ -41,7 +41,7 @@ shape masks, and hint margins are emitted consistently.  Control-internal
 SVGs (buttons, tabs, sliders, ...) are copied verbatim from the source theme;
 their small radii are part of the control design, not window corners.  The
 exception is ``widgets/lineedit.svg``: the source one paints its fill with
-``ColorScheme-ButtonBackground``, which becomes opaque black under the Glass'd
+``ColorScheme-ButtonBackground``, which becomes opaque black under the Klass
 colour scheme, so text fields (including KRunner's search field) are generated
 as the same scheme-following translucent frames with base/hover/focus states.
 
@@ -751,7 +751,7 @@ def build_lineedit_svg(radius: float, glass_mode: str) -> str:
 
     The bundled Darkly lineedit is a legacy hard-coded asset: its base fill uses
     ``ColorScheme-ButtonBackground``, which resolves to opaque black under the
-    Glass'd colour scheme (0,0,0 with a low alpha that KSvg drops), so KRunner's
+    Klass colour scheme (0,0,0 with a low alpha that KSvg drops), so KRunner's
     search field and other Plasma text fields become solid black slabs whenever
     Glass is enabled.  Build the control as a normal scheme-following 9-slice
     instead, with the base/hover/focus prefixes KSvg's TextField requests.
@@ -921,7 +921,7 @@ def build_theme_files(source_dir: Path, theme_name: str, radius: float, glass_mo
 
     # Control-internal assets normally come verbatim from the source theme,
     # except lineedit.svg: its legacy ButtonBackground fill turns into an opaque
-    # black block under the Glass'd scheme, so it is generated like the frames.
+    # black block under the Klass scheme, so it is generated like the frames.
     files["widgets/lineedit.svg"] = build_lineedit_svg(radius, glass_mode).encode("utf-8")
 
     files["metadata.json"] = metadata_for(source_dir, theme_name, version).encode("utf-8")

@@ -6,7 +6,7 @@ of [upstream Yapfast](https://github.com/yapfast/yapfast) itself (pinned here
 to commit `c02ce74c66a61f44b81b772fd40781e47e3c7505`, 2026-12-10, after v0.5.0,
 the iced-window client): the local patch set does not add theming features,
 only one fix keeping dialog cards opaque with package palette themes. The
-Glass'd theme, `apply-glass-theme.sh` and Klass's generated themes under
+Klass theme, `apply-glass-theme.sh` and Klass's generated themes under
 `~/.local/share/yapfast/themes/klass/` otherwise work with an **unpatched**
 upstream Yapfast build as well.
 
@@ -18,8 +18,8 @@ opacity fix, plus copies of these helper scripts for convenience.
 
 ```
 local-patches.patch     optional local diff against the pinned upstream commit
-apply-glass-theme.sh    enable the standalone Glass'd theme + See-through window in a profile
-glass-theme.json        the standalone Glass'd theme layout
+apply-glass-theme.sh    enable the standalone Klass theme + See-through window in a profile
+glass-theme.json        the standalone Klass theme layout
 build.sh / install.sh   build and install either a patched or unpatched source tree
 BUILD.md                full build notes: dependencies, pinned WebRTC, patches, theming
 LICENSE                 Yapfast's GPL-3.0-or-later licence
@@ -50,7 +50,7 @@ builds `.build/target/release/yapfast` inside that checkout. `install.sh` also
 works from this directory with `YAPFAST_SRC` pointing at an upstream checkout
 or with `YAPFAST_BIN=/path/to/yapfast` pointing at an existing build; it
 installs the desktop entry with the `--theme-dev` flag and does not touch
-`layout.json`. The Glass'd theme helper uses only upstream Yapfast fields
+`layout.json`. The Klass theme helper uses only upstream Yapfast fields
 (`custom_themes`, `see_through`, `gpu_rendering`).
 
 ### With the optional local patches
@@ -69,13 +69,13 @@ commit from the patch header if the short hash differs; `BUILD.md` has the
 full dependency list and notes. The direct copies of `build.sh` and
 `install.sh` here are the same files the patch adds.
 
-The standalone Glass'd theme can be enabled in a profile with:
+The standalone Klass theme can be enabled in a profile with:
 
 ```bash
 /path/to/klass/extras/yapfast/apply-glass-theme.sh     # close Yapfast first; it writes layout.json on exit
 ```
 
-Klass itself also manages the generated Glass'd and opaque `Klass` themes in
+Klass itself also manages the generated `Klass` and `Klass Opaque` themes in
 `~/.local/share/yapfast/` and switches between them with the mode's Glass setting.
 
 ## Klass live updates
@@ -100,7 +100,7 @@ The template Klass starts from is `tools/glass-yapfast-theme.json` in the Klass 
 The five code patches are monochrome tray icon, tray click toggle, server-rail
 top inset, touchpad scroll momentum, and keeping dialog cards opaque when a
 palette package theme supplies a `raised` paint. They are documented in
-`BUILD.md`. The patch set also puts the Glass'd theme files and helpers into
+`BUILD.md`. The patch set also puts the Klass theme files and helpers into
 the checkout; those only consume upstream Yapfast capabilities (`theme_api` 1
 custom themes, `catppuccin-latte` for light variants, contrast checks,
 `--theme-dev` and `see_through`).

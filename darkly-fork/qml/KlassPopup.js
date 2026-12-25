@@ -2,7 +2,7 @@
 
 // QML menus, popups, tooltips and drawers are rendered inside the application
 // window, over its other content, so KWin's Glass backdrop cannot sit behind
-// them. Composite the colour scheme's translucent surface onto the Glass'd
+// them. Composite the colour scheme's translucent surface onto the Klass
 // dark base colour (35, 35, 35) so they stay readable. Opaque colour schemes
 // already have alpha 1 and are returned unchanged.
 function surface(color) {

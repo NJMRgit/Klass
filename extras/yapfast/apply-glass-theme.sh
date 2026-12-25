@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enable the optional Glass'd theme in an existing Yapfast profile.
+# Enable the optional Klass theme in an existing Yapfast profile.
 # Close Yapfast first: it writes layout.json when it exits, which would undo this.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,7 +20,7 @@ fi
 mkdir -p "$DATA/yapfast"
 if [ ! -f "$LAYOUT" ]; then
     cp "$THEME" "$LAYOUT"
-    echo "Glass'd theme and its see-through window set in $LAYOUT (new profile)."
+    echo "Klass theme and its see-through window set in $LAYOUT (new profile)."
     exit 0
 fi
 
@@ -36,7 +36,7 @@ with open(theme_path) as f:
     glass = wanted["custom_themes"][0]
 
 customs = layout.setdefault("custom_themes", [])
-existing = next((t for t in customs if t.get("name") == "Glass'd"), None)
+existing = next((t for t in customs if t.get("name") == "Klass"), None)
 if existing is not None:
     glass["id"] = existing["id"]
     customs[customs.index(existing)] = glass
@@ -56,7 +56,7 @@ layout["gpu_rendering"] = True
 layout["see_through"] = wanted["see_through"]
 with open(layout_path, "w") as f:
     json.dump(layout, f, separators=(",", ":"))
-print(f"Glass'd theme and its see-through window set in {layout_path}.")
+print(f"Klass theme and its see-through window set in {layout_path}.")
 PY
 
-echo "Restart Yapfast; Settings -> Appearance should show Glass'd selected and See-through on."
+echo "Restart Yapfast; Settings -> Appearance should show Klass selected and See-through on."

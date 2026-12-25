@@ -487,9 +487,9 @@ def test_colorscheme_design():
     print("\n-- opaque KDE colour scheme design constraints --")
     tc = load_tool("design_colorscheme", "theme-colorscheme.py")
     tg = load_tool("design_gtk", "theme-gtk.py")
-    source = REPO / "darkly-fork" / "colors" / "glassd.colors"
+    source = REPO / "darkly-fork" / "colors" / "klass.colors"
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    out = BASE / "scheme" / "glassd-opaque.colors"
+    out = BASE / "scheme" / "klass-opaque.colors"
     out.parent.mkdir(parents=True)
     bad = []
     mono_bad = []
@@ -509,13 +509,12 @@ def test_colorscheme_design():
             parser = configparser.ConfigParser(interpolation=None)
             parser.optionxform = str
             parser.read(out, encoding="utf-8")
-            if parser.get("General", "ColorScheme", fallback="") != "glassd-opaque":
+            if parser.get("General", "ColorScheme", fallback="") != "klass-opaque":
                 bad.append(("ColorScheme key", mode, level))
-            expected_light = level >= 50
             name = parser.get("General", "Name", fallback="")
-            if ("Light" in name) != expected_light:
-                bad.append(("Name light threshold", mode, level, name))
-            # Glass'd source sections and keys all survive; no alpha channel remains.
+            if name != "Klass Opaque":
+                bad.append(("Name should be Klass Opaque", mode, level, name))
+            # Klass source sections and keys all survive; no alpha channel remains.
             src = configparser.ConfigParser(interpolation=None)
             src.optionxform = str
             src.read(source, encoding="utf-8")
@@ -560,7 +559,7 @@ def test_colorscheme_design():
     check("opaque colour scheme lightness is monotonic", not mono_bad, mono_bad)
     check("opaque selection foreground meets AA contrast across modes/levels",
           sel_worst >= 4.5 - 1e-6, sel_worst)
-    check("theme-colorscheme leaves the source Glass'd scheme untouched",
+    check("theme-colorscheme leaves the source Klass scheme untouched",
           hashlib.sha256(source.read_bytes()).hexdigest() == source_hash)
 
 
@@ -727,7 +726,7 @@ def test_kde_repair_design():
     print("\n-- KDE repair debounce design constraints --")
     tkde = load_tool("design_theme_kde", "theme-kde.py")
     cfg = BASE / "repair-kdeglobals"
-    cfg.write_text("[General]\nColorScheme=glassd\n")
+    cfg.write_text("[General]\nColorScheme=klass\n")
     started = time.monotonic()
     tkde.wait_for_config_settle(str(cfg), 0.0)
     check("theme-kde settle=0 returns immediately", time.monotonic() - started < 0.15)
@@ -754,17 +753,17 @@ def test_kde_repair_design():
     set_accent_at = klass_text.index("--set-accent")
     prepare_at = klass_text.index("--prepare-icons")
     check("klass writes the new accent before applying a colour scheme",
-          set_accent_at < klass_text.index("apply_klass_colorscheme glassd-opaque")
-          and set_accent_at < klass_text.index("apply_klass_colorscheme glassd"))
+          set_accent_at < klass_text.index("apply_klass_colorscheme klass-opaque")
+          and set_accent_at < klass_text.index("apply_klass_colorscheme klass"))
     check("klass switches cached icons before applying a colour scheme",
-          prepare_at < klass_text.index("apply_klass_colorscheme glassd-opaque")
-          and prepare_at < klass_text.index("apply_klass_colorscheme glassd"))
+          prepare_at < klass_text.index("apply_klass_colorscheme klass-opaque")
+          and prepare_at < klass_text.index("apply_klass_colorscheme klass"))
     prepare_darkly_at = klass_text.index("--prepare-darkly")
-    check("klass restores Dorkly's Glass state before applying glassd",
-          set_accent_at < prepare_darkly_at < klass_text.index("apply_klass_colorscheme glassd"))
-    check("klass refreshes the Glass'd scheme when only the accent changed",
+    check("klass restores Dorkly's Glass state before applying klass",
+          set_accent_at < prepare_darkly_at < klass_text.index("apply_klass_colorscheme klass"))
+    check("klass refreshes the Klass scheme when only the accent changed",
           "accent_changed" in klass_text
-          and 'apply_klass_colorscheme glassd "$current_scheme"' in klass_text)
+          and 'apply_klass_colorscheme klass "$current_scheme"' in klass_text)
     check("klass rejects unknown/option-like mode arguments safely",
           "unknown mode" in klass_text and "_mode_upper" in klass_text)
     integrate_text = (REPO / "tools" / "theme-integrate.py").read_text(encoding="utf-8")

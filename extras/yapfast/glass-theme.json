@@ -14,7 +14,7 @@
   "custom_themes": [
     {
       "id": "custom:1",
-      "name": "Glass'd",
+      "name": "Klass",
       "base": "yap",
       "dark": true,
       "colours": {

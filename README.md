@@ -93,7 +93,7 @@ Then run the installer from the checkout or unpacked release:
 ```
 
 From a git checkout, run `./tools/install.sh`. The installer builds the compiled effects against your installed
-KWin, installs the KWin script, Dorkly style, Glass'd colour schemes and Plasma style, and offers the optional
+KWin, installs the KWin script, Dorkly style, Klass colour schemes and Plasma style, and offers the optional
 extras (Pillow for wallpaper colours, OpenRGB profiles, the We10X GTK theme and Matugen). Run it again after a KWin
 update to rebuild the effects. `./uninstall.sh` reverses the installation.
 
@@ -105,7 +105,7 @@ Nix users can use the supplied flake. See [`nix/`](nix) and the comments at the 
 Optional integrations live under [`extras/`](extras/README.md):
 
 - [Klass for Zen Browser](extras/zen/README.md) — live transparency control and page theming.
-- [Yapfast helpers](extras/yapfast/README.md) — build/install helpers and Glass'd theme integration.
+- [Yapfast helpers](extras/yapfast/README.md) — build/install helpers and Klass theme integration.
 
 ## Documentation for developers
 

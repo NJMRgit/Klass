@@ -14,7 +14,7 @@ mix(mix((10,11,12), active, 0.18), tint_light(active, 0.47), lightness / 100)
 ```
 
 So evening (`active=#b07200`, `inactive=#705625`) at lightness 50 is again
-`#816e48`, matching KDE's glassd-opaque main surface. Endpoints are unchanged
+`#816e48`, matching KDE's klass-opaque main surface. Endpoints are unchanged
 (evening L0 `#281e0a`, L100 `#dabd87`). The previous light-beige midpoint
 override (`#e7d5b2`) is gone.
 

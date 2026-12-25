@@ -37,7 +37,7 @@ do not require (or modify) a running Plasma/KWin session.
   supersedes an older one before it starts that pass (and is rechecked under the icon
   lock), so rapid switches therefore don't queue behind the previous icon recolour.
 * `klass` writes the new mode's `AccentColor` (with restore state preserved) *before*
-  applying `glassd`/`glassd-opaque`, and re-applies Glass'd when only the accent changed.
+  applying `klass`/`klass-opaque`, and re-applies Klass when only the accent changed.
   KDE's accent blender derives selection/highlight roles from the current `AccentColor`,
   so applying the scheme first made highlights and focus colours lag one mode behind.
   Opaque schemes also get the Selection `ForegroundActive` contrast repair.
@@ -51,8 +51,8 @@ do not require (or modify) a running Plasma/KWin session.
   missing variants for all modes in the background with reduced CPU/IO priority, yields
   while a real theme transition is active, and `klass` rejects unknown/option-like mode
   arguments instead of expanding malformed shell variables.
-* Opaque -> Glass prepares Dorkly before applying `glassd`: when the current scheme is not
-  `glassd`, `klass` runs `theme-integrate.py --prepare-darkly --glass on` first so Dolphin
+* Opaque -> Glass prepares Dorkly before applying `klass`: when the current scheme is not
+  `klass`, `klass` runs `theme-integrate.py --prepare-darkly --glass on` first so Dolphin
   drops `OpaqueApps`/100% sliders while the palette is still opaque and recreates its
   alpha-capable surface before translucent colours arrive. Dorkly registers the blur region
   on that new surface (with the Dolphin flag set before computing the region), refreshes blur
@@ -60,7 +60,7 @@ do not require (or modify) a running Plasma/KWin session.
   `KItemListContainer` scroll areas so their transparent main-view paint path survives the
   opaque -> Glass transition instead of leaving the view as an opaque black hole.
 * QtQuick/Kirigami windows created while opaque (e.g. System Monitor's Overview) keep a stale
-  full-surface `wl_surface` opaque region after the palette switches to `glassd`; they must
+  full-surface `wl_surface` opaque region after the palette switches to `klass`; they must
   become Glass without being relaunched. Glass treats an alpha-capable client buffer as
   force-blurred even when that stale opaque region is present (so KWin marks the window
   translucent), and `klass_decorations` stops injecting the rounded-corner shader's
@@ -95,9 +95,9 @@ do not require (or modify) a running Plasma/KWin session.
 
 ## Opaque palette and colour scheme rules
 
-* `glassd-opaque.colors` written by `theme-colorscheme.py` has no alpha components in any
+* `klass-opaque.colors` written by `theme-colorscheme.py` has no alpha components in any
   `Colors:*` role (all values are exactly `r,g,b`), keeps every section/key from the
-  source Glass'd scheme, is deterministic, and keeps `ColourScheme=glassd-opaque`.
+  source Klass scheme, is deterministic, and keeps `ColourScheme=klass-opaque`.
 * Opaque main layers (`Window`, `Header`, `WindowAlternate`) match the shared GTK palette
   model in `theme-gtk.py`, so the colour scheme and GTK theme do not drift apart.
 * Opaque window luminance is monotonic from lightness 0 (dark) to 100 (light).

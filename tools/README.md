@@ -16,14 +16,14 @@ schedule helper and developer/test utilities.
 | `klass-update` | `~/.local/bin/klass-update` | Daily release check and rebuild of compiled effects after a KWin update. |
 | `niri2klass.py` | command line | Convert a niri `config.kdl` into Klass shortcuts and settings; `--apply` writes to `kwinrc [Script-klass]`. Man page in `man/niri2klass.1`. |
 | `theme-palette.py` | `~/.local/share/klass/` | Extract a dominant/average/vibrant/muted accent colour from a wallpaper. |
-| `theme-colorscheme.py` | `~/.local/share/klass/` | Generate `glassd-opaque.colors` from `glassd.colors` and active theme colours/lightness. |
+| `theme-colorscheme.py` | `~/.local/share/klass/` | Generate `klass-opaque.colors` from `klass.colors` and active theme colours/lightness. |
 | `theme-effective.py` | `~/.local/share/klass/` | Merge Appearance defaults with per-mode Advanced overrides into `kwinrc` (`[Effect-blurplus]`, `[Round-Corners]`) and batch-write kwinrc atomically. |
-| `theme-kde.py` | `~/.local/share/klass/` | KDE accent, icon integration (Breeze/Papirus folder recolouring/Klass Mono cache + prewarm), accent-before-scheme prep, Glass'd accent alpha repair, restore. |
+| `theme-kde.py` | `~/.local/share/klass/` | KDE accent, icon integration (Breeze/Papirus folder recolouring/Klass Mono cache + prewarm), accent-before-scheme prep, Klass accent alpha repair, restore. |
 | `theme-desktoptheme.py` | `~/.local/share/klass/` | Build/sync the single unified `klass` Plasma style with Glass/translucent/solid/opaque variants and radius matching. |
 | `theme-gtk.py` | `~/.local/share/klass/` | Generate and select the `Klass` GTK 3/4 theme from active colours, Glass state and lightness. |
 | `theme-kitty.py` | `~/.local/share/klass/` | Managed kitty colour block and reversible s2udio theme; see `../docs/theme-kitty.md`. |
 | `theme-integrate.py` | `~/.local/share/klass/` | Apply a full Glass/opaque transition across Darkly/Dolphin, kitty/s2udio, Zen, GTK, Yapfast, Steam/Millennium, Plasma style and KDE; saves/restores state. |
-| `glass-yapfast-theme.json` | helper data | Base Glass'd Yapfast theme template transformed into Klass live/opaque packages. |
+| `glass-yapfast-theme.json` | helper data | Base Klass Yapfast theme template transformed into Klass live/opaque packages. |
 | `steam-theme.css` | helper data | Base live Klass Steam theme CSS for the Steam Linux Transparency plugin; see `theme-integrate.py` docstring and STLT. |
 | `gen_config_ui.py` | developer tool | Generates `package/contents/ui/config.ui` from config and shortcut definitions. |
 | `store-config-ui.mjs` | developer tool | Produces the KDE Store light version of the config UI (removes effect-only rows). |
@@ -46,11 +46,11 @@ A mode switch starts in `tools/klass`:
 3. `theme-kde.py --set-accent` writes the new KDE accent before the colour scheme is applied, so selection and
    highlight roles are derived from the right accent.
 4. Glass is loaded/reconfigured or unloaded in KWin. For opaque → Glass, `theme-integrate.py --prepare-darkly
-   --glass on` restores Dorkly's opacity settings before `glassd` is applied so running Dolphin windows can
+   --glass on` restores Dorkly's opacity settings before `klass` is applied so running Dolphin windows can
    recreate their alpha surface.
-5. `theme-colorscheme.py` regenerates `glassd-opaque.colors` when Glass is off. `theme-kde.py --prepare-icons`
+5. `theme-colorscheme.py` regenerates `klass-opaque.colors` when Glass is off. `theme-kde.py --prepare-icons`
    switches the cached Klass-Mono icon variant before the scheme changes, then `plasma-apply-colorscheme` applies
-   `glassd` or `glassd-opaque`.
+   `klass` or `klass-opaque`.
 6. `theme-integrate.py --glass on|off --active ... --inactive ... --lightness ...` runs in the background (or
    synchronously when `KLASS_WAIT_FOR_INTEGRATE=1`). It fans out integrations in parallel:
    - Darkly/Dolphin opacity settings (`darklyrc`, including `OpaqueApps=dolphin`)
@@ -128,7 +128,7 @@ Installed user units include:
 - `klass-update.timer` / `klass-update.service` — daily release check and effects rebuild.
 - `klass-theme-radius.path` / `.service` — re-syncs Plasma style corners when `Round-Corners/Size` changes.
 - `klass-kde-repair.path` / `.service` — runs `theme-kde.py --repair --settle 0.8` when `kdeglobals` changes,
-  keeping Glass'd accent alpha and icon variants consistent after external accent edits.
+  keeping Klass accent alpha and icon variants consistent after external accent edits.
 - scheduler units for `klass-theme-auto` when installed by the Theme tab.
 
 Unit files and install logic live in `install.sh`; templates are under `systemd/` for the updater.

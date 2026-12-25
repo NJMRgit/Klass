@@ -511,7 +511,7 @@ private:
 };
 
 //______________________________________________________________
-// Opaque surface colour for editor overlays inside Dolphin: the Glass'd palette stores
+// Opaque surface colour for editor overlays inside Dolphin: the Klass palette stores
 // the Window/Base fill as near-transparent (35,35,35, alpha 1) and KWin supplies the tint.
 // An opaque overlay has to supply that tint itself, so mix the palette's accent
 // (Selection Highlight) into the base the way the Glass tint colours a dark window.
@@ -530,7 +530,7 @@ static QColor dolphinTintedOpaque(const QColor &base, const QColor &accent)
 }
 
 // Dolphin's inline rename editor is a KTextEdit overlay (KItemListRoleEditor) parented to
-// the item view. Its viewport paints QPalette::Base directly; under Glass'd that colour is
+// the item view. Its viewport paints QPalette::Base directly; under Klass that colour is
 // (35,35,35, alpha 1), so the editor was transparent and the item's original label showed
 // through/around the new name. Make the role editor's base/window colours solid and
 // theme-tinted in the Dolphin process only (the same palette roles stay translucent for the
@@ -2717,7 +2717,7 @@ void Style::loadConfiguration()
         }
     }
 
-    // Switching the colour scheme from an opaque one back to Glass'd must also make windows
+    // Switching the colour scheme from an opaque one back to Klass must also make windows
     // that were created while opaque translucent again. On Wayland a QWidget whose first
     // QWindow was created with an opaque surface keeps that format after only setting
     // WA_TranslucentBackground, and paints its translucent palette as opaque black. Add the
@@ -2789,7 +2789,7 @@ void Style::loadConfiguration()
     // Windows created while opaque were polished with DolphinViewOpacity=100. Switching
     // to Glass later, plus the palette/style changes around it, could drop the style's
     // scroll-area event filter and leave KItemListContainer on its default opaque paint
-    // path (the glassd View colour has alpha 1, i.e. premultiplied black). Re-run the
+    // path (the klass View colour has alpha 1, i.e. premultiplied black). Re-run the
     // Dolphin scroll-area polish so the transparent main-view paint path is installed.
     if (_isDolphin && !_isOpaque && StyleConfigData::dolphinViewOpacity() < 100) {
         const auto topLevels = QApplication::topLevelWidgets();
@@ -4563,7 +4563,7 @@ bool Style::drawFrameLineEditPrimitive(const QStyleOption *option, QPainter *pai
 
     // Keep the location/search bars translucent, but give other Dolphin line edits
     // (dialogs and compact editors) a theme-tinted opaque background that covers what is
-    // below. Under a Glass'd scheme QPalette::Base has alpha 1 and the fill would otherwise
+    // below. Under a Klass scheme QPalette::Base has alpha 1 and the fill would otherwise
     // be transparent.
     if (_isDolphin && !isControl && widget && background.alpha() < 255) {
         bool inBar = false;

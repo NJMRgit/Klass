@@ -24,12 +24,12 @@ Design
   enough opacity to stay readable over a blurred wallpaper, plus crisp
   borders.  With --glass off every surface is an opaque hex colour.
 * Palette: the three main layers replicate Klass's KDE opaque theme
-  ("glassd-opaque" from tools/theme-colorscheme.py / glassd.colors) so GTK
+  ("klass-opaque" from tools/theme-colorscheme.py / klass.colors) so GTK
   follows the rest of the desktop at every lightness:
     bg      = Colors:Window BackgroundNormal      (#8b7752 at L50 for #b07200)
     header  = Colors:Header BackgroundNormal      (#8c764c)
     sidebar = Colors:Window BackgroundAlternate   (#8e784c)
-  Dark side = composite Glass'd over the dark base then tint with the active
+  Dark side = composite Klass over the dark base then tint with the active
   colour; light side = white tinted with the active colour; the result is the
   linear mix(dark, light, lightness/100).  Main layers are only nudged a few
   RGB steps when the mid-tone crossover would otherwise leave no text colour
@@ -135,10 +135,10 @@ SURFACE_RATIOS = {
     "tooltip": 1.42,   # tooltips
 }
 
-# Klass's KDE opaque theme ("glassd-opaque", built by theme-colorscheme.py from
-# darkly-fork/colors/glassd.colors) is replicated here so the GTK main layers
+# Klass's KDE opaque theme ("klass-opaque", built by theme-colorscheme.py from
+# darkly-fork/colors/klass.colors) is replicated here so the GTK main layers
 # stay in sync with the KDE Window/Header surfaces at every lightness without
-# running KDE.  Dark side: composite the translucent Glass'd colour over the
+# running KDE.  Dark side: composite the translucent Klass colour over the
 # dark base, then tint with the active colour by `amount`.  Light side: mix
 # white with the active colour by `tint` (BackgroundAlternate adds 0.07).
 # The final colour is the linear blend mix(dark, light, lightness / 100),
@@ -393,10 +393,10 @@ def _kde_opaque(rgba, base=KDE_BASE_SURFACE):
 
 
 def kde_main_layers(active, blend):
-    """KDE glassd-opaque main-layer colours at dark->light blend 0..1.
+    """KDE klass-opaque main-layer colours at dark->light blend 0..1.
 
     Mirrors theme-colorscheme.py generate_dark()/generate_light()/blend_variants()
-    for glassd.colors, so the GTK main surfaces match glassd-opaque.colors at
+    for klass.colors, so the GTK main surfaces match klass-opaque.colors at
     the same active colour and lightness without needing KDE to be running.
     """
     out = {}

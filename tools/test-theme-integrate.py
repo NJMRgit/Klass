@@ -97,7 +97,7 @@ USER_LAYOUT = {
 }
 
 ORIGINAL_KDE = """[General]
-ColorScheme=glassd
+ColorScheme=klass
 AccentColor=13,37,73
 
 [KDE]
@@ -195,10 +195,10 @@ def setup_env(name):
     home = Path(env["HOME"])
 
     (data / "color-schemes").mkdir(parents=True)
-    shutil.copy(REPO / "darkly-fork" / "colors" / "glassd.colors",
-                data / "color-schemes" / "glassd.colors")
-    shutil.copy(REPO / "darkly-fork" / "colors" / "glassd-opaque.colors",
-                data / "color-schemes" / "glassd-opaque.colors")
+    shutil.copy(REPO / "darkly-fork" / "colors" / "klass.colors",
+                data / "color-schemes" / "klass.colors")
+    shutil.copy(REPO / "darkly-fork" / "colors" / "klass-opaque.colors",
+                data / "color-schemes" / "klass-opaque.colors")
     (cfg / "kdeglobals").write_text(ORIGINAL_KDE)
     (cfg / "darklyrc").write_text(ORIGINAL_DARKLY)
 
@@ -420,15 +420,15 @@ def test_opaque_palette_update():
     # Yapfast
     layout = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "layout.json")
     live_theme = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "live" / "theme.json")
-    opaque_theme = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass" / "theme.json")
-    glass_theme = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "glassd" / "theme.json")
+    opaque_theme = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass-opaque" / "theme.json")
+    glass_theme = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass" / "theme.json")
     opaque_id = state.get("yapfast", {}).get("opaque_id")
-    check("opaque: Yapfast keeps original user theme and adds Glass'd/Klass once",
+    check("opaque: Yapfast keeps original user theme and adds Klass/Klass Opaque once",
           len(layout.get("custom_themes", [])) == 3
           and layout["custom_themes"][0]["id"] == "custom:user"
-          and any(t.get("name") == "Glass'd" for t in layout["custom_themes"])
-          and any(t.get("name") == "Klass" for t in layout["custom_themes"]))
-    check("opaque: Yapfast layout selects opaque Klass at 0% see-through",
+          and any(t.get("name") == "Klass" for t in layout["custom_themes"])
+          and any(t.get("name") == "Klass Opaque" for t in layout["custom_themes"]))
+    check("opaque: Yapfast layout selects Klass Opaque at 0% see-through",
           layout.get("theme") == opaque_id and layout.get("theme") != "custom:user"
           and layout.get("see_through", {}).get("amount") == 0
           and layout.get("see_through", {}).get("follow_theme") is True, layout.get("see_through"))
@@ -448,12 +448,12 @@ def test_opaque_palette_update():
     surfaces = live_theme.get("art", {}).get("surfaces", {})
     check("opaque: opaque package uses solid account/profile surfaces, no composer slab hack",
           "account" in surfaces and "profile-pane" in surfaces and "composer" not in surfaces, surfaces)
-    check("opaque: opaque Klass package mirrors live palette",
+    check("opaque: opaque package mirrors live palette",
           opaque_theme.get("variants", {}).get("dark", {}).get("colours") == live_colours)
-    check("opaque: Glass'd package is generated alongside", glass_theme.get("window", {}).get("see_through") == 80)
+    check("opaque: Klass package is generated alongside", glass_theme.get("window", {}).get("see_through") == 80)
     check("opaque: PNG artwork files are valid",
           all((Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / sub / "art" / name).read_bytes().startswith(b"\x89PNG")
-              for sub in ("live", "klass", "glassd") for name in ("panel.png", "sidebar.png")))
+              for sub in ("live", "klass", "klass-opaque") for name in ("panel.png", "sidebar.png")))
     check_theme_dev_entries(env, "opaque")
 
     # --- palette update while staying opaque ---
@@ -478,7 +478,7 @@ def test_opaque_palette_update():
     darkly2 = (Path(env["XDG_CONFIG_HOME"]) / "darklyrc").read_text(encoding="utf-8")
     layout2 = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "layout.json")
     live_theme2 = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "live" / "theme.json")
-    opaque_theme2 = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass" / "theme.json")
+    opaque_theme2 = read_json(Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass-opaque" / "theme.json")
     kitty2 = (Path(env["XDG_CONFIG_HOME"]) / "kitty" / "kitty.conf").read_text()
     css3_after = css3_path.read_text()
     zen_after = (Path(env["XDG_STATE_HOME"]) / "klass" / "zen-palette.css").read_text()
@@ -564,7 +564,7 @@ def test_glass_opaque_round_trip():
 
     check("roundtrip: glass baseline keeps user theme selected",
           glass_layout.get("theme") == "custom:user", glass_layout.get("theme"))
-    check("roundtrip: glass baseline uses 80% see-through and Glass'd package",
+    check("roundtrip: glass baseline uses 80% see-through and Klass package",
           glass_layout.get("see_through", {}).get("amount") == 80
           and glass_layout.get("see_through", {}).get("follow_theme") is True)
     glass_surfaces = glass_live.get("art", {}).get("surfaces", {})
@@ -711,7 +711,7 @@ def test_glass_opaque_round_trip():
     blue_off_colours = blue_off_live.get("variants", {}).get("dark", {}).get("colours", {})
     check("roundtrip: opaque package and live theme stay in sync",
           blue_off_colours == read_json(
-              Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass" / "theme.json"
+              Path(env["XDG_DATA_HOME"]) / "yapfast" / "themes" / "klass" / "klass-opaque" / "theme.json"
           ).get("variants", {}).get("dark", {}).get("colours"))
     check("roundtrip: opaque palette update after switch reflects blue, not stale amber",
           blue_off_layout.get("theme") == off_layout.get("theme")

@@ -30,18 +30,18 @@ get from the generated colour scheme file:
     notification (`kwriteconfig6 --notify` when available, addressed to
     /kdeglobals). The colour scheme itself is not reapplied or reset, and
     plasma-apply-colorscheme is never called, so the active
-    glassd/glassd-opaque scheme stays selected. xdg-desktop-portal (through
+    klass/klass-opaque scheme stays selected. xdg-desktop-portal (through
     kded's accent service) picks up the change live; no portal restart is
     needed.
-  * Glass'd accent alpha repair: KDE's accent blender loses the alpha range
+  * Klass accent alpha repair: KDE's accent blender loses the alpha range
     when it blends a translucent accent over a translucent View background,
     storing 0 or 1 instead of 0-255 (Selection backgrounds/foregrounds and
     Button alternate background), and it sets Selection ForegroundActive to
     the accent itself, making selected text disappear on the accent-tinted
     selection. --repair restores the intended 70% accent blend opacity, opaque
-    text and a readable ForegroundActive in the active Glass'd scheme. It is
+    text and a readable ForegroundActive in the active Klass scheme. It is
     also run automatically after apply and by the klass-kde-repair path unit
-    so System Settings applying a custom accent colour cannot leave Glass'd
+    so System Settings applying a custom accent colour cannot leave Klass
     elements transparent or selected text unreadable.
   * Icon packs: supports Breeze, Papirus and a dynamic monochrome family.
     All follow the KDE colour scheme when AccentColor is set. When the selected
@@ -417,7 +417,7 @@ def kconfig_write(path, group, key, value, notify=True):
 
 
 # ---------------------------------------------------------------------------
-# Glass'd accent alpha repair
+# Klass accent alpha repair
 
 
 def _rgba_components(value):
@@ -506,12 +506,12 @@ def _sync_mono_icon_theme(config_path, notify=True):
     return changed
 
 
-def repair_glassd_accent_alphas(kde_config=None, notify=True, sync_icons=True):
+def repair_klass_accent_alphas(kde_config=None, notify=True, sync_icons=True):
     """Repair KDE's accent-blender alpha bug in the active translucent scheme.
 
     plasma-apply-colorscheme / the Colors KCM blends accent roles over the
     View background. Its transparent-input path computes a 0-1 alpha but
-    stores it as the 0-255 KConfig alpha, so translucent Glass'd colours end
+    stores it as the 0-255 KConfig alpha, so translucent Klass colours end
     up at alpha 0 or 1 (completely transparent). Only the accent-written
     roles are touched, and only when the containing scheme really has a
     translucent View background. It also fixes Selection ForegroundActive
@@ -916,7 +916,7 @@ def _mono_source(installed):
 def theme_surface_profile(kde_config=None):
     """Classify how bright the active colour scheme is, including transparent ones.
 
-    Glass'd stores translucent BackgroundNormal/RGB tints (often alpha 1) and
+    Klass stores translucent BackgroundNormal/RGB tints (often alpha 1) and
     relies on light foreground text; opaque light schemes store bright opaque
     surfaces and dark text. Combining the tint luminance, foreground polarity
     and surface opacity gives a stable dark/light/mixed classification for
@@ -1799,7 +1799,7 @@ def prepare_mono_icons(glass="on", active=None, inactive=None, lightness=None,
         "glass_on": glass_on,
         "lightness": resolve_lightness(False, lightness, mode),
     }
-    icon_color = _klass_mode_icon_color(spec, _load_colorscheme_helper(), _klass_glassd_scheme())
+    icon_color = _klass_mode_icon_color(spec, _load_colorscheme_helper(), _klass_scheme())
     config_path = _abs_path(kde_config if kde_config else default_kde_config())
     state_path = _abs_path(state_path if state_path else default_state_path())
     with mono_icon_lock(), state_lock(state_path):
@@ -1968,7 +1968,7 @@ def apply(glass=True, active=None, inactive=None, lightness=None, mode="dark",
         save_state(state_path, state)
         summary["state"] = str(state_path)
     try:
-        repaired = repair_glassd_accent_alphas(config_path, notify=notify, sync_icons=False)
+        repaired = repair_klass_accent_alphas(config_path, notify=notify, sync_icons=False)
         summary["alpha_repaired"] = len(repaired)
     except (RuntimeError, OSError) as exc:
         warnings.append("repair accent alpha: %s" % exc)
@@ -2188,9 +2188,9 @@ def _parse_mode_lightness(text):
         return 0
 
 
-def _klass_glassd_scheme():
-    for path in (xdg_data() / "color-schemes" / "glassd.colors",
-                 Path("/usr/share/color-schemes/glassd.colors")):
+def _klass_scheme():
+    for path in (xdg_data() / "color-schemes" / "klass.colors",
+                 Path("/usr/share/color-schemes/klass.colors")):
         if path.is_file():
             return path
     return None
@@ -2211,19 +2211,19 @@ def _load_colorscheme_helper():
         return None
 
 
-def _klass_mode_icon_color(spec, scheme_helper, glassd_path):
+def _klass_mode_icon_color(spec, scheme_helper, klass_path):
     active = parse_color(spec.get("active"), parse_color(spec.get("inactive"), (76, 91, 91)))
     inactive = parse_color(spec.get("inactive"), active)
     accent = derive_accent(active, inactive, lightness=spec.get("lightness"), mode="dark")
     profile = None
-    if glassd_path is not None:
+    if klass_path is not None:
         if spec.get("glass_on"):
-            profile = theme_surface_profile(glassd_path)
+            profile = theme_surface_profile(klass_path)
         elif scheme_helper is not None:
             try:
                 with tempfile.TemporaryDirectory(prefix="klass-mono-prewarm-") as tmpdir:
-                    out = Path(tmpdir) / "glassd-opaque.colors"
-                    scheme_helper.generate(str(glassd_path), str(out),
+                    out = Path(tmpdir) / "klass-opaque.colors"
+                    scheme_helper.generate(str(klass_path), str(out),
                                            active[:3], inactive[:3],
                                            lightness=spec.get("lightness"))
                     if out.is_file():
@@ -2269,7 +2269,7 @@ def prewarm_klass_mono(script_path, wait_idle=True, idle_timeout=30.0):
     if source_root is None:
         return 0
     scheme_helper = _load_colorscheme_helper()
-    glassd_path = _klass_glassd_scheme()
+    klass_path = _klass_scheme()
     missing = []
     seen = set()
     for _mode, vals in parsed:
@@ -2287,7 +2287,7 @@ def prewarm_klass_mono(script_path, wait_idle=True, idle_timeout=30.0):
             "glass_on": glass_on,
             "lightness": _parse_mode_lightness(vals.get("LIGHT_THEME", "")),
         }
-        icon_color = _klass_mode_icon_color(spec, scheme_helper, glassd_path)
+        icon_color = _klass_mode_icon_color(spec, scheme_helper, klass_path)
         color_hex = ("%02x%02x%02x" % tuple(icon_color[:3])).encode("ascii")
         source_marker = _mono_marker(source_name, source_root, icon_color)
         theme_id = _mono_theme_id(source_marker, color_hex)
@@ -2391,7 +2391,7 @@ def main(argv=None):
             if integration_in_progress():
                 # Active integration will repair/sync from the final palette itself.
                 return 0
-            repair_glassd_accent_alphas(args.kde_config, notify=not args.no_notify,
+            repair_klass_accent_alphas(args.kde_config, notify=not args.no_notify,
                                         sync_icons=not args.no_sync_icons)
             return 0
         if args.print_accent:
