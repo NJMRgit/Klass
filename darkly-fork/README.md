@@ -4,6 +4,13 @@ Klass bundles a customized fork of [Darkly](https://github.com/Bali10050/Darkly)
 It provides the Qt application styling and the special translucency handling that Klass's Glass'd colour scheme
 relies on.
 
+Dorkly is built against and for **Klass** and Klass's included fork of the **Glass** effect (`effect-cpp/glass/`,
+installed as `glassfix`). It includes multiple fixes for transparency — alpha-capable window creation and
+recreation, blur-region registration and refresh across Glass/opaque switches, Dolphin view/sidebar translucency,
+and readable overlays over translucent surfaces — as well as fixes such as KDE accent integration while using
+transparent themes, keeping accent-derived highlights, focus indicators and selected text readable over Glass'd
+backgrounds.
+
 ## Fork notes (technical)
 
 - **Style identity:** `kstyle/dorkly.themerc` registers widget style key `Dorkly`; CMake builds the Qt 6 plugin as
