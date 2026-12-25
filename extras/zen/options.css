@@ -171,3 +171,7 @@ output {
 .secondary:hover {
   background: #383838;
 }
+
+summary {
+  cursor: pointer;
+}

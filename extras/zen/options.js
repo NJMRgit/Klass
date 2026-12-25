@@ -4,12 +4,11 @@ const STORE_KEY = "klassZen";
 
 const toggleBtn = document.getElementById("transparency-toggle");
 const toggleStatus = document.getElementById("transparency-status");
-const themePages = document.getElementById("theme-pages");
+const useKlassEngine = document.getElementById("use-klass-engine");
 const themeWhenTransparent = document.getElementById("theme-when-transparent");
-const opacityInput = document.getElementById("page-opacity");
-const opacityValue = document.getElementById("page-opacity-value");
 const swatches = document.getElementById("swatches");
 const modeLabel = document.getElementById("klass-mode");
+const pageBridgeStatus = document.getElementById("page-bridge-status");
 const bridgeStatus = document.getElementById("bridge-status");
 const refreshBtn = document.getElementById("refresh");
 
@@ -30,11 +29,21 @@ function render() {
   const transparent = data.transparent !== false;
   toggleBtn.setAttribute("aria-pressed", String(transparent));
   toggleStatus.textContent = transparent ? "Transparency is on" : "Transparency is off (opaque window)";
-  themePages.checked = data.themePages !== false;
+  const engine = data.pageEngine || "klass";
+  useKlassEngine.checked = engine === "klass";
   themeWhenTransparent.checked = data.themeWhenTransparent === true;
-  const opacity = Math.max(0.3, Math.min(0.95, Number(data.pageOpacity) || 0.58));
-  opacityInput.value = String(opacity);
-  opacityValue.textContent = `${Math.round(opacity * 100)}%`;
+  if (engine !== "klass") {
+    pageBridgeStatus.textContent = "Klass page engine is off.";
+  } else if (data.zenInternetBridge === "unavailable") {
+    pageBridgeStatus.textContent =
+      "Klass page engine ready (Zen Internet bridge unavailable).";
+  } else if (data.transparent === false) {
+    pageBridgeStatus.textContent =
+      "Klass page engine active — Zen Internet styling is paused.";
+  } else {
+    pageBridgeStatus.textContent =
+      "Klass page engine ready — page theming follows transparency and Klass mode.";
+  }
 
   const palette = data.palette || {};
   modeLabel.textContent = data.mode || palette.mode || "default";
@@ -72,18 +81,12 @@ toggleBtn.addEventListener("click", async () => {
   await load();
 });
 
-themePages.addEventListener("change", () => {
-  savePatch({ themePages: themePages.checked });
+useKlassEngine.addEventListener("change", () => {
+  savePatch({ pageEngine: useKlassEngine.checked ? "klass" : "off" });
 });
 
 themeWhenTransparent.addEventListener("change", () => {
   savePatch({ themeWhenTransparent: themeWhenTransparent.checked });
-});
-
-opacityInput.addEventListener("input", () => {
-  const value = Number(opacityInput.value);
-  opacityValue.textContent = `${Math.round(value * 100)}%`;
-  savePatch({ pageOpacity: value });
 });
 
 refreshBtn.addEventListener("click", async () => {

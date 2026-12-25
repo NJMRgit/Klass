@@ -100,13 +100,15 @@ BlurHelper::BlurHelper(QObject *parent)
 //___________________________________________________________
 void BlurHelper::registerWidget(QWidget *widget, const bool isDolphin)
 {
+    // The blur region depends on _isDolphin (sidebar / main view widgets), so
+    // update it with the caller's flag already in place.
+    _isDolphin = isDolphin;
+
     // install event filter
     addEventFilter(widget);
 
     // schedule shadow area repaint
     update(widget);
-
-    _isDolphin = isDolphin;
 }
 
 //___________________________________________________________

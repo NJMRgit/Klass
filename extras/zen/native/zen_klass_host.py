@@ -26,9 +26,13 @@ KLASS_SCHEDULE = Path.home() / ".klass-schedule"
 STATE_FILE = STATE_HOME / "klass" / "zen-transparency"
 
 BASE_SURFACE = (35, 35, 35)
-LIGHT_BASE_SURFACE = (242, 242, 242)
+DARK_BASE = (16, 16, 18)
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
 FRONT = (242, 242, 238)
 DIM = (170, 178, 188)
+DARK_SELECTION_FG = (12, 12, 14)
+LIGHT_SELECTION_FG = (248, 248, 246)
 FALLBACK_ACTIVE = (73, 205, 255)
 FALLBACK_INACTIVE = (82, 166, 197)
 
@@ -158,15 +162,6 @@ def read_theme_colors():
     return active[:3], inactive[:3]
 
 
-def readable_on_light(c, target_luminance=0.36):
-    """Scale a colour down until it is readable on a light surface."""
-    current = luminance(c)
-    if current <= target_luminance or current <= 0.0:
-        return clamp_rgb(c)
-    factor = target_luminance / current
-    return clamp_rgb(x * factor for x in c)
-
-
 def relative_luminance(c):
     def channel(value):
         value = max(0.0, min(1.0, value / 255.0))
@@ -181,37 +176,221 @@ def contrast_ratio(a, b):
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
-def base_palette_colors(active, inactive, light):
+def with_luminance(color, target):
+    """Return ``color`` moved toward black/white to reach a relative luminance."""
+    color = clamp_rgb(color)
+    target = max(0.0, min(1.0, float(target)))
+    current = relative_luminance(color)
+    if abs(current - target) < 1e-9:
+        return color
+    darken = target < current
+    toward = BLACK if darken else WHITE
+    lo, hi = 0.0, 1.0
+    for _ in range(28):
+        mid = (lo + hi) / 2.0
+        candidate = mix(color, toward, mid)
+        lum = relative_luminance(candidate)
+        if (darken and lum > target) or (not darken and lum < target):
+            lo = mid
+        else:
+            hi = mid
+    return mix(color, toward, hi)
+
+
+def min_contrast(color, grounds):
+    return min(contrast_ratio(color, ground) for ground in grounds)
+
+
+def ensure_contrast(color, grounds, target, brighten):
+    """Move ``color`` toward white (brighten) or black until every ground passes."""
+    color = clamp_rgb(color)
+    if min_contrast(color, grounds) >= target:
+        return color
+    toward = WHITE if brighten else BLACK
+    lo, hi = 0.0, 1.0
+    for _ in range(28):
+        mid = (lo + hi) / 2.0
+        candidate = mix(color, toward, mid)
+        if min_contrast(candidate, grounds) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return mix(color, toward, hi)
+
+
+def pick_foreground(dark_value, light_value, grounds):
+    def worst(value):
+        return min(contrast_ratio(value, ground) for ground in grounds)
+
+    return dark_value if worst(dark_value) >= worst(light_value) else light_value
+
+
+def readable_on_light(c, target_luminance=0.36):
+    """Scale a colour down until it is readable on a light surface."""
+    current = luminance(c)
+    if current <= target_luminance or current <= 0.0:
+        return clamp_rgb(c)
+    factor = target_luminance / current
+    return clamp_rgb(x * factor for x in c)
+
+
+def old_base_layers(active, inactive, light):
+    """Original dark/light background and foreground formulas (pre-palette rewrite)."""
     if light:
-        bg = mix((255, 255, 255), active, 0.47)
-        surface = mix((255, 255, 255), active, 0.42)
-        raised = mix((255, 255, 255), active, 0.31)
-        border = mix((255, 255, 255), active, 0.70)
-        text = mix((24, 26, 30), active, 0.04)
-        text_dim = mix((72, 78, 88), active, 0.05)
-        accent = mix(active, (16, 18, 22), 0.18)
-        accent_hover = mix(accent, (255, 255, 255), 0.10)
-        link = readable_on_light(mix(active, (0, 0, 0), 0.30), 0.30)
-        link_hover = readable_on_light(mix(link, (0, 0, 0), 0.15), 0.26)
-        link_visited = mix(link, (126, 90, 180), 0.30)
-        selection_bg = active
-        selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
-        control_bg = mix((255, 255, 255), active, 0.55)
+        layers = {
+            "bg": mix(WHITE, active, 0.47),
+            "surface": mix(WHITE, active, 0.42),
+            "raised": mix(WHITE, active, 0.31),
+            "border": mix(WHITE, active, 0.70),
+        }
+        fg = {
+            "text": mix((24, 26, 30), active, 0.04),
+            "textDim": mix((72, 78, 88), active, 0.05),
+        }
+        link = readable_on_light(mix(active, BLACK, 0.30), 0.30)
+        fg["link"] = link
+        fg["linkHover"] = readable_on_light(mix(link, BLACK, 0.15), 0.26)
+        fg["linkVisited"] = mix(link, (126, 90, 180), 0.30)
     else:
-        bg = mix(BASE_SURFACE, active, 0.18)
-        surface = mix(BASE_SURFACE, active, 0.26)
-        raised = mix(BASE_SURFACE, active, 0.34)
-        border = mix(BASE_SURFACE, active, 0.46)
-        text = mix(FRONT, active, 0.05)
-        text_dim = mix(DIM, active, 0.16)
-        accent = active
-        accent_hover = mix(active, (255, 255, 255), 0.25)
-        link = mix(active, (255, 255, 255), 0.48)
-        link_hover = mix(active, (255, 255, 255), 0.72)
-        link_visited = mix(link, (196, 170, 232), 0.35)
-        selection_bg = mix(BASE_SURFACE, active, 0.68)
-        selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
-        control_bg = mix(BASE_SURFACE, active, 0.30)
+        layers = {
+            "bg": mix(BASE_SURFACE, active, 0.18),
+            "surface": mix(BASE_SURFACE, active, 0.26),
+            "raised": mix(BASE_SURFACE, active, 0.34),
+            "border": mix(BASE_SURFACE, active, 0.46),
+        }
+        fg = {
+            "text": mix(FRONT, active, 0.05),
+            "textDim": mix(DIM, active, 0.16),
+        }
+        link = mix(active, WHITE, 0.48)
+        fg["link"] = link
+        fg["linkHover"] = mix(active, WHITE, 0.72)
+        fg["linkVisited"] = mix(link, (196, 170, 232), 0.35)
+    return layers, fg
+
+
+def best_extreme(grounds):
+    """Pick pure black or white, whichever has the stronger worst-case contrast."""
+    dark = min_contrast(BLACK, grounds)
+    light = min_contrast(WHITE, grounds)
+    if dark >= light:
+        return BLACK, dark
+    return WHITE, light
+
+
+def ensure_best(base, grounds, target):
+    """Move a foreground toward the better black/white extreme until it passes."""
+    extreme, best = best_extreme(grounds)
+    if min_contrast(base, grounds) >= target:
+        return base
+    if best <= target:
+        return extreme
+    lo, hi = 0.0, 1.0
+    for _ in range(28):
+        mid = (lo + hi) / 2.0
+        if min_contrast(mix(base, extreme, mid), grounds) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return mix(base, extreme, hi)
+
+
+def target_fill_luminance(bg_lum, fg_dark, threshold, desired_ratio, lo=0.02, hi=0.78):
+    """Pick an element-fill luminance that stands out from bg without hurting text."""
+    candidates = []
+    for direction, target in (
+        (1, desired_ratio * (bg_lum + 0.05) - 0.05),
+        (-1, (bg_lum + 0.05) / desired_ratio - 0.05),
+    ):
+        lum = max(lo, min(hi, target))
+        if fg_dark:
+            fg_contrast = (lum + 0.05) / 0.05
+        else:
+            fg_contrast = 1.05 / (lum + 0.05)
+        separation = (max(lum, bg_lum) + 0.05) / (min(lum, bg_lum) + 0.05)
+        if fg_contrast + 1e-9 >= threshold:
+            candidates.append((separation, direction, lum))
+    if candidates:
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        return candidates[-1][2]
+    # No visible fill can satisfy the text target: stay on the readable side.
+    return lo if not fg_dark else hi
+
+
+def fill_color(base, bg_lum, fg_dark, threshold, desired_ratio):
+    lum = target_fill_luminance(bg_lum, fg_dark, threshold, desired_ratio)
+    return with_luminance(base, lum)
+
+
+def hover_fill(accent, fg_dark, threshold):
+    """Make hover visibly different from accent while improving/keeping contrast."""
+    if fg_dark:
+        return mix(accent, WHITE, 0.18)
+    lighter = mix(accent, WHITE, 0.16)
+    if contrast_ratio(WHITE, lighter) + 1e-9 >= threshold:
+        return lighter
+    return mix(accent, BLACK, 0.15)
+
+
+def scheme_colors(active, inactive, light, progress):
+    """Build the dark or light palette with consistent contrast and surface steps.
+
+    Surfaces are tinted with the active colour and placed at fixed relative
+    luminance targets so elevation steps stay visible and text/links/borders
+    keep strong contrast against every surface.  ``progress`` (0..1) gently
+    deepens the dark scheme or brightens the light scheme across the opaque
+    lightness slider; the two branches meet at the midpoint without ever
+    passing through low-contrast mid-grey surfaces.
+    """
+    p = max(0.0, min(1.0, float(progress)))
+    if not light:
+        tone = mix(DARK_BASE, active, 0.55)
+        bg = with_luminance(tone, 0.016 + 0.0025 * p)
+        surface = with_luminance(tone, 0.033 + 0.0035 * p)
+        control_bg = with_luminance(tone, 0.0425 + 0.0045 * p)
+        raised = with_luminance(tone, 0.053 + 0.004 * p)
+        border = with_luminance(mix(DARK_BASE, active, 0.85), 0.160 + 0.04 * p)
+        accent_tone = mix(active, DARK_BASE, 0.15)
+        accent = with_luminance(accent_tone, 0.060 + 0.006 * p)
+        accent_hover = with_luminance(mix(accent_tone, WHITE, 0.15), 0.075 + 0.008 * p)
+        selection_bg = with_luminance(accent_tone, 0.050 + 0.006 * p)
+        selection_fg = pick_foreground(
+            DARK_SELECTION_FG, LIGHT_SELECTION_FG, [selection_bg, accent]
+        )
+        standard = [bg, surface, raised, control_bg]
+        accents = [accent, selection_bg]
+        grounds = standard + accents
+        text = ensure_contrast(mix(FRONT, active, 0.05), standard, 10.0 - 0.5 * p, True)
+        text = ensure_contrast(text, accents, 8.5, True)
+        text_dim = ensure_contrast(mix(DIM, active, 0.12), grounds, 4.8, True)
+        link = ensure_contrast(mix(active, WHITE, 0.60), grounds, 5.0, True)
+        link_hover = ensure_contrast(mix(active, WHITE, 0.80), grounds, 6.0, True)
+        link_visited = ensure_contrast(
+            mix(mix(active, WHITE, 0.55), (196, 170, 232), 0.40), grounds, 5.0, True
+        )
+    else:
+        tone = mix(WHITE, active, 0.40)
+        bg = with_luminance(tone, 0.48 + 0.04 * p)
+        control_bg = with_luminance(tone, 0.546 + 0.045 * p)
+        surface = with_luminance(tone, 0.62 + 0.05 * p)
+        raised = with_luminance(tone, 0.79 + 0.07 * p)
+        border = with_luminance(mix(WHITE, active, 0.55), 0.24 - 0.05 * p)
+        accent_tone = mix(WHITE, active, 0.65)
+        accent = with_luminance(accent_tone, 0.50 + 0.05 * p)
+        accent_hover = with_luminance(mix(accent_tone, WHITE, 0.20), 0.54 + 0.05 * p)
+        selection_bg = with_luminance(accent_tone, 0.48 + 0.04 * p)
+        selection_fg = pick_foreground(
+            DARK_SELECTION_FG, LIGHT_SELECTION_FG, [selection_bg, accent]
+        )
+        grounds = [bg, surface, raised, control_bg, accent, selection_bg]
+        text = ensure_contrast(mix((24, 26, 30), active, 0.04), grounds, 10.0, False)
+        text_dim = ensure_contrast(mix((72, 78, 88), active, 0.05), grounds, 4.8, False)
+        link_tone = mix(active, BLACK, 0.25)
+        link = ensure_contrast(link_tone, grounds, 5.0, False)
+        link_hover = ensure_contrast(mix(link_tone, BLACK, 0.30), grounds, 6.0, False)
+        link_visited = ensure_contrast(
+            mix(link_tone, (126, 80, 150), 0.45), grounds, 5.0, False
+        )
     return {
         "accent": accent,
         "accentHover": accent_hover,
@@ -231,34 +410,142 @@ def base_palette_colors(active, inactive, light):
     }
 
 
-def pick_foreground(dark_value, light_value, grounds):
-    def worst(value):
-        return min(contrast_ratio(value, ground) for ground in grounds)
-    return dark_value if worst(dark_value) >= worst(light_value) else light_value
+def link_target_contrast(best, kind):
+    desired = {"link": 5.5, "hover": 6.5, "visited": 5.2}[kind]
+    if best >= desired:
+        return desired
+    if kind == "link":
+        if best >= 4.65:
+            return max(4.55, best - 0.22)
+        if best >= 4.5:
+            return 4.5
+        return max(0.0, best - 0.02)
+    if kind == "hover":
+        if best >= 4.8:
+            return max(4.7, best - 0.05)
+        if best >= 4.55:
+            return 4.55
+        return max(0.0, best - 0.01)
+    # visited
+    if best >= 4.7:
+        return max(4.55, best - 0.18)
+    if best >= 4.55:
+        return 4.55
+    return max(0.0, best - 0.03)
 
 
-def blend_palette(dark, light, amount):
-    blur_surfaces = ("bg", "surface", "raised", "border", "accent", "accentHover", "selectionBg", "controlBg")
-    out = {key: mix(dark[key], light[key], amount) for key in blur_surfaces}
-    grounds = [out[key] for key in ("bg", "surface", "raised", "controlBg")]
-    for key in ("text", "textDim", "link", "linkHover", "linkVisited"):
-        out[key] = pick_foreground(dark[key], light[key], grounds)
-    out["selectionFg"] = pick_foreground(dark["selectionFg"], light["selectionFg"], [out["selectionBg"]])
-    out["inactive"] = dark["inactive"]
-    return out
+def link_color(kind, active, grounds, fg_layers):
+    """Coloured, readable link tone: dark navy when text is dark, light tint when light."""
+    extreme, best = best_extreme(grounds)
+    if best < 4.5:
+        # Mid-tone ceiling below 4.5: take the highest-contrast extreme; the
+        # underline keeps links identifiable.
+        return extreme
+    target = link_target_contrast(best, kind)
+    fg_dark = extreme == BLACK
+    if fg_dark:
+        if kind == "link":
+            base = mix((0, 0, 110), active, 0.06)
+        elif kind == "hover":
+            base = mix((0, 24, 140), active, 0.08)
+        else:
+            base = mix((52, 0, 108), active, 0.05)
+        lmin = min(relative_luminance(g) for g in grounds)
+        lum = max(0.0004, (lmin + 0.05) / max(target, 0.001) - 0.05)
+        lum = min(lum, 0.5)
+    else:
+        key = {"link": "link", "hover": "linkHover", "visited": "linkVisited"}[kind]
+        base = fg_layers[key]
+        lmax = max(relative_luminance(g) for g in grounds)
+        lum = target * (lmax + 0.05) - 0.05
+        lum = max(0.5, min(0.985, lum))
+    return with_luminance(base, lum)
+
+
+def palette_colors(active, inactive, level):
+    amount = level / 100.0
+    dark_layers, dark_fg = old_base_layers(active, inactive, False)
+    light_layers, light_fg = old_base_layers(active, inactive, True)
+    if level <= 0:
+        layers = dark_layers
+    elif level >= 100:
+        layers = light_layers
+    else:
+        # Original linear blend of the old dark/light surfaces at level/100.
+        layers = {
+            key: mix(dark_layers[key], light_layers[key], amount)
+            for key in dark_layers
+        }
+
+    # Use the earlier contrast-tuned colours only as tinted hue/saturation
+    # carriers for buttons, selection and controls; their luminance is
+    # steered below so text/links stay readable on every ground.
+    dark_fills = scheme_colors(active, inactive, False, 0.0)
+    light_fills = scheme_colors(active, inactive, True, 1.0)
+    if level <= 0:
+        base_accent = dark_fills["accent"]
+        base_selection = dark_fills["selectionBg"]
+        base_control = dark_fills["controlBg"]
+    elif level >= 100:
+        base_accent = light_fills["accent"]
+        base_selection = light_fills["selectionBg"]
+        base_control = light_fills["controlBg"]
+    else:
+        base_accent = mix(dark_fills["accent"], light_fills["accent"], amount)
+        base_selection = mix(dark_fills["selectionBg"], light_fills["selectionBg"], amount)
+        base_control = mix(dark_fills["controlBg"], light_fills["controlBg"], amount)
+
+    bg, surface, raised = layers["bg"], layers["surface"], layers["raised"]
+    surfaces = [bg, surface, raised]
+    fg_extreme, best_surface = best_extreme(surfaces)
+    fg_dark = fg_extreme == BLACK
+    threshold = min(10.0, best_surface)
+    bg_lum = relative_luminance(bg)
+
+    control_bg = fill_color(base_control, bg_lum, fg_dark, threshold, 1.15)
+    selection_bg = fill_color(base_selection, bg_lum, fg_dark, threshold, 1.30)
+    accent = fill_color(base_accent, bg_lum, fg_dark, threshold, 1.45)
+    accent_hover = hover_fill(accent, fg_dark, threshold)
+    grounds = [bg, surface, raised, control_bg, accent, selection_bg, accent_hover]
+
+    if level <= 0:
+        fg_layers = dark_fg
+    elif level >= 100:
+        fg_layers = light_fg
+    else:
+        fg_layers = {
+            key: mix(dark_fg[key], light_fg[key], amount)
+            for key in dark_fg
+        }
+    text = ensure_best(fg_layers["text"], grounds, 10.0)
+    text_dim = ensure_best(fg_layers["textDim"], grounds, 4.8)
+    link = link_color("link", active, grounds, fg_layers)
+    link_hover = link_color("hover", active, grounds, fg_layers)
+    link_visited = link_color("visited", active, grounds, fg_layers)
+    selection_fg = best_extreme(grounds)[0]
+    return {
+        "accent": accent,
+        "accentHover": accent_hover,
+        "inactive": inactive,
+        "bg": bg,
+        "surface": surface,
+        "raised": raised,
+        "border": layers["border"],
+        "text": text,
+        "textDim": text_dim,
+        "link": link,
+        "linkHover": link_hover,
+        "linkVisited": link_visited,
+        "selectionBg": selection_bg,
+        "selectionFg": selection_fg,
+        "controlBg": control_bg,
+    }
 
 
 def build_palette():
     active, inactive = read_theme_colors()
     level = read_lightness()
-    dark = base_palette_colors(active, inactive, False)
-    light = base_palette_colors(active, inactive, True)
-    if level <= 0:
-        colours = dark
-    elif level >= 100:
-        colours = light
-    else:
-        colours = blend_palette(dark, light, level / 100.0)
+    colours = palette_colors(active, inactive, level)
     return {
         "mode": current_mode() or "klass",
         "light": relative_luminance(colours["bg"]) >= 0.18,
@@ -278,6 +565,42 @@ def build_palette():
         "selectionFg": rgb_hex(colours["selectionFg"]),
         "controlBg": rgb_hex(colours["controlBg"]),
     }
+
+
+def script_candidates():
+    candidates = []
+    env_script = os.environ.get("KLASS_SCRIPT", "")
+    if env_script:
+        candidates.append(Path(env_script))
+    home = Path.home()
+    candidates.extend([
+        home / ".local" / "bin" / "klass",
+        home / ".local" / "share" / "klass" / "klass",
+        Path("/usr/local/bin/klass"),
+        Path("/usr/bin/klass"),
+    ])
+    return candidates
+
+
+def _feed_fingerprint(parts, path):
+    try:
+        st = path.stat()
+        parts.append((str(path), st.st_size, st.st_mtime_ns))
+    except OSError:
+        parts.append((str(path), None, None))
+
+
+def palette_fingerprint():
+    parts = []
+    for path in (KWINRC, KLASS_SCHEDULE, *script_candidates()):
+        _feed_fingerprint(parts, path)
+    return tuple(parts)
+
+
+def state_fingerprint():
+    parts = []
+    _feed_fingerprint(parts, STATE_FILE)
+    return tuple(parts)
 
 
 def read_script_value(name):
@@ -427,9 +750,12 @@ def main():
     last_theme_sig = None
     last_glass = read_glass_enabled()
     last_state = read_state()
+    last_palette_fp = palette_fingerprint()
+    last_state_fp = state_fingerprint()
 
+    palette = build_palette()
     send_message(theme_message())
-    last_theme_sig = theme_signature(build_palette())
+    last_theme_sig = theme_signature(palette)
     send_message(state_message(last_state, last_glass))
 
     while True:
@@ -452,26 +778,34 @@ def main():
                 enabled = bool(message.get("enabled"))
                 write_state(enabled)
                 last_state = enabled
+                last_state_fp = state_fingerprint()
                 send_message({"type": "ack", "enabled": enabled})
             elif kind == "ping":
                 send_message({"type": "pong"})
 
-        glass = read_glass_enabled()
-        if glass != last_glass:
-            last_glass = glass
-            # The active Klass theme's Glass switch changed: follow it.
-            write_state(glass)
+        # Only rebuild the palette/glass state when a source file changes.
+        palette_fp = palette_fingerprint()
+        if palette_fp != last_palette_fp:
+            last_palette_fp = palette_fp
+            glass = read_glass_enabled()
+            if glass != last_glass:
+                last_glass = glass
+                # The active Klass theme's Glass switch changed: follow it.
+                write_state(glass)
+                last_state_fp = state_fingerprint()
+            palette = build_palette()
+            signature = theme_signature(palette)
+            if signature != last_theme_sig:
+                last_theme_sig = signature
+                send_message({"type": "theme", "palette": palette, "mode": palette.get("mode", "")})
 
-        state = read_state()
-        if state != last_state:
-            last_state = state
-            send_message(state_message(last_state, last_glass))
-
-        palette = build_palette()
-        signature = theme_signature(palette)
-        if signature != last_theme_sig:
-            last_theme_sig = signature
-            send_message({"type": "theme", "palette": palette, "mode": palette.get("mode", "")})
+        state_fp = state_fingerprint()
+        if state_fp != last_state_fp:
+            last_state_fp = state_fp
+            state = read_state()
+            if state != last_state:
+                last_state = state
+                send_message(state_message(last_state, last_glass))
 
 
 if __name__ == "__main__":

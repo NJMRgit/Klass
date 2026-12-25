@@ -7,33 +7,50 @@ const NATIVE_HOST = "zen_klass";
 const DEFAULT_PALETTE = {
   mode: "default",
   light: false,
-  accent: "#49cdff",
-  accentHover: "#83ddff",
+  accent: "#315c6c",
+  accentHover: "#2a4e5c",
   inactive: "#52a6c5",
-  bg: "#233640",
-  surface: "#27414e",
-  raised: "#2c4a5a",
-  border: "#356075",
-  text: "#eef4f7",
-  textDim: "#a7bcc6",
-  link: "#8fdcff",
-  linkHover: "#c4eeff",
-  linkVisited: "#b6c9ee",
-  selectionBg: "#2f6b86",
+  bg: "#2a424b",
+  surface: "#2d4f5c",
+  raised: "#305d6e",
+  border: "#347188",
+  text: "#ffffff",
+  textDim: "#c6d6df",
+  link: "#b0eaff",
+  linkHover: "#e2f7ff",
+  linkVisited: "#c5def9",
+  selectionBg: "#2d5564",
   selectionFg: "#ffffff",
-  controlBg: "#2b495a",
+  controlBg: "#294d5a",
 };
 
 const DEFAULT_STATE = {
   transparent: true,
+  pageEngine: "klass",
   themePages: true,
   themeWhenTransparent: false,
-  pageOpacity: 0.58,
   palette: DEFAULT_PALETTE,
   mode: "",
   glassEnabled: null,
   bridge: "starting",
+  zenInternetBridge: "starting",
+  zenInternetHosts: [],
+  zenInternetAll: false,
 };
+
+const ZEN_INTERNET_EXTENSION_ID = "{91aa3897-2634-4a8a-9092-279db23a7689}";
+
+async function sendExternal(extensionId, message) {
+  try {
+    const result = await browser.runtime.sendMessage(extensionId, message);
+    if (result && result.ok === false) {
+      throw new Error(result.error || "bridge rejected request");
+    }
+    return { ok: true, result };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+}
 
 let nativePort = null;
 let reconnectTimer = null;
@@ -183,31 +200,46 @@ async function applyHostTheme(msg) {
     data.bridge = "connected";
     await saveData(data);
   });
+  schedulePageSync();
+}
+
+// Keep the transparency flag and the Zen Internet host cache in sync. While
+// opaque (and while entering glass from opaque), clear the cached host list so
+// page scripts never clear Klass styling for a host until Zen Internet has
+// actually been restored and reported its live styled hosts.
+function setTransparencyField(data, enabled) {
+  const value = Boolean(enabled);
+  const changed = data.transparent !== value;
+  data.transparent = value;
+  if (!value || changed) {
+    data.zenInternetHosts = [];
+    data.zenInternetAll = false;
+  }
+  return changed;
 }
 
 async function applyHostState(enabled, glassEnabled) {
   await withStateLock(async () => {
     const data = await readData();
-    const previous = data.transparent;
-    data.transparent = Boolean(enabled);
+    const changed = setTransparencyField(data, enabled);
     if (typeof glassEnabled === "boolean") data.glassEnabled = glassEnabled;
     data.bridge = "connected";
     await saveData(data);
-    if (previous !== data.transparent) {
+    if (changed) {
       await Promise.allSettled([
         applyTransparencyPref(data.transparent),
         updateAction(data.transparent),
       ]);
     }
   });
+  schedulePageSync();
 }
 
 async function setTransparency(enabled, { notifyHost = true } = {}) {
   const next = await withStateLock(async () => {
     const data = await readData();
     const value = Boolean(enabled);
-    const changed = data.transparent !== value;
-    data.transparent = value;
+    const changed = setTransparencyField(data, value);
     await saveData(data);
     if (changed) {
       await Promise.allSettled([
@@ -218,6 +250,7 @@ async function setTransparency(enabled, { notifyHost = true } = {}) {
     return value;
   });
   if (notifyHost) postNative({ type: "setState", enabled: next });
+  schedulePageSync();
   return next;
 }
 
@@ -225,8 +258,7 @@ async function toggleTransparency() {
   return withStateLock(async () => {
     const data = await readData();
     const next = !data.transparent;
-    const changed = data.transparent !== next;
-    data.transparent = next;
+    const changed = setTransparencyField(data, next);
     await saveData(data);
     if (changed) {
       await Promise.allSettled([
@@ -237,6 +269,7 @@ async function toggleTransparency() {
     return next;
   }).then((next) => {
     postNative({ type: "setState", enabled: next });
+    schedulePageSync();
     return next;
   });
 }
@@ -244,15 +277,159 @@ async function toggleTransparency() {
 async function updateOptions(patch) {
   await withStateLock(async () => {
     const data = await readData();
+    if (patch.pageEngine === "klass" || patch.pageEngine === "off") {
+      data.pageEngine = patch.pageEngine;
+    }
     if (typeof patch.themePages === "boolean") data.themePages = patch.themePages;
     if (typeof patch.themeWhenTransparent === "boolean") {
       data.themeWhenTransparent = patch.themeWhenTransparent;
     }
-    if (typeof patch.pageOpacity === "number" && Number.isFinite(patch.pageOpacity)) {
-      data.pageOpacity = Math.max(0.3, Math.min(0.95, patch.pageOpacity));
-    }
     await saveData(data);
   });
+}
+
+// Pause Zen Internet's page styling while the built-in Klass page engine is
+// active (opaque mode), and restore it again when transparency comes back.
+async function setPageBridgeStatus(patch) {
+  await withStateLock(async () => {
+    const data = await readData();
+    let changed = false;
+    for (const [key, value] of Object.entries(patch)) {
+      if (data[key] !== value) {
+        data[key] = value;
+        changed = true;
+      }
+    }
+    if (changed) await saveData(data);
+  }).catch(() => {});
+}
+
+const CONTENT_SETTLE_TIMEOUT = 4000;
+
+// Give content scripts a chance to finish applying the Klass theme before Zen
+// Internet's stylesheet is removed. Klass reads its style snapshot without Zen
+// Internet's rules, but keeping Zen Internet's CSS on screen until the inline
+// Klass styles are in place avoids a default-theme flash during the switch.
+async function waitForPagesSettled(target) {
+  let tabs = [];
+  try {
+    tabs = await browser.tabs.query({});
+  } catch (_) {
+    return;
+  }
+  const timeout = new Promise((resolve) => {
+    setTimeout(() => resolve({ timeout: true }), CONTENT_SETTLE_TIMEOUT);
+  });
+  const waits = [];
+  for (const tab of tabs) {
+    if (!tab || typeof tab.id !== "number" || tab.id < 0) continue;
+    try {
+      const request = browser.tabs
+        .sendMessage(tab.id, { type: "klassWaitSettled", target }, { frameId: 0 })
+        .catch(() => null);
+      waits.push(Promise.race([request, timeout]));
+    } catch (_) {}
+  }
+  if (waits.length) await Promise.allSettled(waits);
+}
+
+async function syncPageTheme() {
+  const data = await getData();
+  const engine = data.pageEngine || "klass";
+
+  if (engine !== "klass" || data.themePages === false) {
+    const zi = await sendExternal(ZEN_INTERNET_EXTENSION_ID, {
+      type: "klassRestore",
+    });
+    await setPageBridgeStatus({
+      zenInternetBridge: zi.ok ? "connected" : "unavailable",
+      zenInternetHosts: [],
+      zenInternetAll: false,
+    });
+    return;
+  }
+
+  const themeAllPages = !data.transparent || data.themeWhenTransparent === true;
+
+  if (themeAllPages) {
+    // Opaque mode (or explicit transparent theming): Klass handles every page,
+    // so pause Zen Internet to avoid stacked styles. Clear the cached host list
+    // before pausing so a later switch back to glass starts without stale hosts.
+    await setPageBridgeStatus({
+      zenInternetHosts: [],
+      zenInternetAll: false,
+    });
+    await waitForPagesSettled({
+      transparent: data.transparent !== false,
+      themeWhenTransparent: data.themeWhenTransparent === true,
+      hostsEmpty: true,
+    });
+    const latest = await getData();
+    const stillThemeAllPages =
+      (latest.pageEngine || "klass") === "klass" &&
+      latest.themePages !== false &&
+      (!latest.transparent || latest.themeWhenTransparent === true);
+    if (!stillThemeAllPages) return;
+    const zi = await sendExternal(ZEN_INTERNET_EXTENSION_ID, {
+      type: "klassDisableStyling",
+    });
+    await setPageBridgeStatus({
+      zenInternetBridge: zi.ok ? "connected" : "unavailable",
+    });
+    return;
+  }
+
+  // Transparent mode: Zen Internet keeps its pages, and Klass themes the rest.
+  // Query the host list while paused (the bridge reads its saved original
+  // settings), restore Zen Internet first so its page styles are applied, and
+  // only then publish the host list to the content scripts. That ordering keeps
+  // Klass styling on Zen Internet hosts until their replacement styling exists.
+  const hostsRes = await sendExternal(ZEN_INTERNET_EXTENSION_ID, {
+    type: "klassGetStyledHosts",
+  });
+  const info = hostsRes.ok && hostsRes.result ? hostsRes.result : {};
+  const hosts = Array.isArray(info.hosts) ? info.hosts : [];
+
+  const latest = await getData();
+  if (
+    (latest.pageEngine || "klass") !== "klass" ||
+    latest.themePages === false ||
+    !latest.transparent ||
+    latest.themeWhenTransparent === true
+  ) {
+    return;
+  }
+
+  const zi = await sendExternal(ZEN_INTERNET_EXTENSION_ID, {
+    type: "klassRestore",
+  });
+  await setPageBridgeStatus({
+    zenInternetBridge: zi.ok ? "connected" : "unavailable",
+    zenInternetHosts: hosts,
+    zenInternetAll: info.all === true,
+  });
+}
+
+let pageSyncRunning = false;
+let pageSyncQueued = false;
+function schedulePageSync() {
+  if (pageSyncRunning) {
+    pageSyncQueued = true;
+    return;
+  }
+  pageSyncRunning = true;
+  (async () => {
+    try {
+      do {
+        pageSyncQueued = false;
+        await syncPageTheme();
+      } while (pageSyncQueued);
+    } catch (err) {
+      console.warn("[KlassZen] page sync:", err);
+    } finally {
+      pageSyncRunning = false;
+    }
+  })();
 }
 
 async function init() {
@@ -264,6 +441,7 @@ async function init() {
   ]);
   browser.alarms.create("klass-sync", { periodInMinutes: 1 });
   connectNative();
+  schedulePageSync();
 }
 
 browser.browserAction.onClicked.addListener(() => {
@@ -288,7 +466,10 @@ browser.runtime.onMessage.addListener((msg) => {
     return toggleTransparency().then((transparent) => ({ ok: true, transparent }));
   }
   if (msg.type === "setOptions") {
-    return updateOptions(msg.patch || {}).then(() => ({ ok: true }));
+    return updateOptions(msg.patch || {}).then(() => {
+      schedulePageSync();
+      return { ok: true };
+    });
   }
   if (msg.type === "refreshTheme") {
     if (nativePort) {
@@ -298,6 +479,7 @@ browser.runtime.onMessage.addListener((msg) => {
       reconnectDelay = 1000;
       connectNative();
     }
+    schedulePageSync();
     return Promise.resolve({ ok: true });
   }
   if (msg.type === "getStatus") {
@@ -318,6 +500,7 @@ browser.alarms.onAlarm.addListener((alarm) => {
     postNative({ type: "getTheme" });
     postNative({ type: "getState" });
   }
+  schedulePageSync();
 });
 
 init().catch((err) => console.warn("[KlassZen] init failed:", err));

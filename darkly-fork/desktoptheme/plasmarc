@@ -1,8 +1,8 @@
 [BlurBehindEffect]
-enabled=false
+enabled=true
 
 [Settings]
 FallbackTheme=breeze
 
 [AdaptiveTransparency]
-enabled=false
+enabled=true

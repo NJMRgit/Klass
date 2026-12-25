@@ -11,6 +11,7 @@
 #include "blurconfig.h"
 #include "settings.h"
 
+#include "core/graphicsbuffer.h"
 #include "core/pixelgrid.h"
 #ifndef GLASS_X11
 #include "core/region.h"
@@ -574,8 +575,22 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
         // and Spectacle's Save Image dialog have no recognized content-blur request.
         // When KWin makes them translucent, subtracting the opaque region would
         // exclude areas that now need forced blur, so retain the full region.
+        //
+        // An alpha-capable buffer can paint translucent pixels even while its stale
+        // wl_surface opaque region still covers the whole window. QtQuick/Kirigami
+        // windows created during an opaque theme keep that full opaque region after
+        // switching to Glass'd and keep painting the alpha-1 Window colour; KWin then
+        // shows the RGB as opaque (#232323) unless Glass marks the window translucent.
+        // Treating the full frame as forced-blur lets the existing pixels composite
+        // correctly the moment the palette updates, without restarting the app.
+        bool alphaCapableBuffer = false;
+        if (SurfaceInterface *surface = w->surface()) {
+            if (const GraphicsBuffer *buffer = surface->buffer()) {
+                alphaCapableBuffer = buffer->hasAlphaChannel();
+            }
+        }
         const bool forceTranslucentContent =
-            !content.has_value() && w->opacity() < 1.0;
+            !content.has_value() && (w->opacity() < 1.0 || alphaCapableBuffer);
         if (SurfaceInterface *surface = w->surface(); surface && !forceTranslucentContent) {
 #ifdef GLASS_KWIN_67
             const RegionF opaque = surface->opaque();

@@ -88,7 +88,6 @@ effects_only=false
 updates=
 want_pillow=false
 want_openrgb=false
-want_iridescent=false
 want_we10x=false
 want_matugen=false
 for arg in "$@"; do
@@ -430,7 +429,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
     echo "  - add ~/.config/environment.d/klass.conf so KWin and System Settings find the effects (needs one new login)"
 fi
 if [ -d "$darkly" ] && ! $effects_only; then
-    echo "  - install the bundled Dorkly application style, Glass'd colour schemes, QML popup fixes and the Klass Opaque Plasma style"
+    echo "  - install the bundled Dorkly application style, Glass'd colour schemes, QML popup fixes and the unified Klass Plasma style"
 fi
 echo "  - install the Klass KWin script into $data/kwin/scripts/klass"
 $effects_only || $nixos || echo "  - add klass-update (daily check for a new Klass, rebuild of the effects after a KWin update; klass-update off stops it)"
@@ -461,11 +460,6 @@ if ! $yes && $tty; then
             printf 'Install OpenRGB for per-theme RGB lighting profiles? [Y/n] '
             read -r answer </dev/tty || answer=
             case $answer in [nN]*) ;; *) want_openrgb=true ;; esac
-        fi
-        if ! { [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; }; then
-            printf 'Install the Iridescent-round Plasma theme from GitHub? [Y/n] '
-            read -r answer </dev/tty || answer=
-            case $answer in [nN]*) ;; *) want_iridescent=true ;; esac
         fi
         have_we10x=false
         for d in "$HOME/.themes" "$data/themes" /usr/share/themes; do
@@ -740,7 +734,7 @@ fi
 # scheme (whose window colour has alpha < 255) it lets Qt applications use transparent windows.
 if [ -d "$darkly" ]; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
-    step 90 "Installing the Dorkly application style, colour schemes, QML popup fixes and Klass Opaque Plasma style"
+    step 90 "Installing the Dorkly application style, colour schemes, QML popup fixes and Klass Plasma style"
     mkdir -p "$data/color-schemes" "$data/kstyle/themes" "$data/plasma/desktoptheme"
     install -m 644 "$darkly/colors/glassd.colors" "$data/color-schemes/glassd.colors"
     install -m 644 "$darkly/colors/glassd-opaque.colors" "$data/color-schemes/glassd-opaque.colors"
@@ -748,16 +742,21 @@ if [ -d "$darkly" ]; then
     install_qml_overrides "$darkly/qml"
     rm -f "$data/kstyle/themes/darklyfork.themerc" "$plugindir/styles/darklyfork6.so"
     if [ -d "$darkly/desktoptheme" ]; then
-        opaque_theme_dir="$data/plasma/desktoptheme/klass-opaque"
-        rm -rf "$opaque_theme_dir"
-        mkdir -p "$opaque_theme_dir"
-        cp -r "$darkly/desktoptheme/dialogs" "$darkly/desktoptheme/widgets" "$opaque_theme_dir/"
-        for variant in opaque solid translucent; do
-            [ -d "$darkly/desktoptheme/$variant" ] && cp -r "$darkly/desktoptheme/$variant" "$opaque_theme_dir/"
-        done
-        install -m 644 "$darkly/desktoptheme/plasmarc" "$opaque_theme_dir/plasmarc"
-        darkly_version=$(cat "$darkly/VERSION" 2>/dev/null || echo 1.0)
-        sed "s/@PROJECT_VERSION@/$darkly_version/g" "$darkly/desktoptheme/metadata.json.in" > "$opaque_theme_dir/metadata.json"
+        mkdir -p "$data/klass"
+        rm -rf "$data/klass/desktoptheme"
+        cp -r "$darkly/desktoptheme" "$data/klass/desktoptheme"
+        install -m 755 "$(src_file theme-desktoptheme.py)" "$data/klass/theme-desktoptheme.py" 2>/dev/null || true
+        rm -rf "$data/plasma/desktoptheme/klass-opaque" "$data/plasma/desktoptheme/Iridescent-round"
+        if command -v python3 >/dev/null 2>&1 && [ -f "$data/klass/theme-desktoptheme.py" ]; then
+            python3 "$data/klass/theme-desktoptheme.py" \
+                --source-dir "$data/klass/desktoptheme" \
+                --install-dir "$data/plasma/desktoptheme/klass" --glass auto --quiet >>"$log" 2>&1 || true
+        fi
+        if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+            plasma-apply-desktoptheme klass >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name klass >/dev/null 2>&1 || true
+        elif command -v kwriteconfig6 >/dev/null 2>&1; then
+            kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name klass >/dev/null 2>&1 || true
+        fi
     fi
     darkly_installed=false
     if $build; then
@@ -808,12 +807,12 @@ if [ -d "$darkly" ]; then
             fi
         fi
         bar_clear
-        echo "Installed the Dorkly application style, Glass'd colour schemes, QML popup fixes and Klass Opaque Plasma style."
+        echo "Installed the Dorkly application style, Glass'd colour schemes, QML popup fixes and Klass Plasma style."
     fi
 fi
 
 # ---- optional additions (offered interactively, replacing STTM's installer options) --------------------------------
-if ! $effects_only && ! $nixos && { $want_pillow || $want_openrgb || $want_iridescent || $want_we10x || $want_matugen; }; then
+if ! $effects_only && ! $nixos && { $want_pillow || $want_openrgb || $want_we10x || $want_matugen; }; then
     cfgdir=${XDG_CONFIG_HOME:-$HOME/.config}
     step 91 "Installing optional themes and tools"
     pkg_install() {
@@ -861,22 +860,6 @@ if ! $effects_only && ! $nixos && { $want_pillow || $want_openrgb || $want_iride
             bar_clear; echo "Installed Matugen."
         else
             bar_clear; echo "Could not install Matugen automatically; install it with your package manager or cargo install matugen." >&2
-        fi
-    fi
-    if $want_iridescent; then
-        if [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; then
-            bar_clear; echo "Iridescent-round Plasma theme is already installed."
-        elif command -v git >/dev/null 2>&1 && git clone --depth=1 https://github.com/ddh4r4m/Iridescent.git "$builddir/Iridescent" >>"$log" 2>&1 && [ -d "$builddir/Iridescent/plasma" ]; then
-            mkdir -p "$data/plasma"
-            cp -r "$builddir/Iridescent/plasma/." "$data/plasma/" 2>/dev/null || true
-            if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
-                plasma-apply-desktoptheme Iridescent-round >/dev/null 2>&1 || kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name Iridescent-round >/dev/null 2>&1 || true
-            elif command -v kwriteconfig6 >/dev/null 2>&1; then
-                kwriteconfig6 --file "$cfgdir/plasmarc" --group Theme --key name Iridescent-round >/dev/null 2>&1 || true
-            fi
-            bar_clear; echo "Installed and applied the Iridescent-round Plasma theme."
-        else
-            bar_clear; echo "Could not install the Iridescent-round Plasma theme (git/network missing)." >&2
         fi
     fi
     if $want_we10x; then
@@ -1135,6 +1118,13 @@ install -m 755 "$here/theme-palette.py" "$data/klass/theme-palette.py" 2>/dev/nu
 install -m 755 "$(src_file theme-colorscheme.py)" "$data/klass/theme-colorscheme.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-integrate.py)" "$data/klass/theme-integrate.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-effective.py)" "$data/klass/theme-effective.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-kitty.py)" "$data/klass/theme-kitty.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-desktoptheme.py)" "$data/klass/theme-desktoptheme.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-kde.py)" "$data/klass/theme-kde.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-gtk.py)" "$data/klass/theme-gtk.py" 2>/dev/null || true
+if [ -d "$darkly/desktoptheme" ] && [ ! -d "$data/klass/desktoptheme" ]; then
+    cp -r "$darkly/desktoptheme" "$data/klass/desktoptheme"
+fi
 install -m 644 "$(src_file glass-yapfast-theme.json)" "$data/klass/glass-yapfast-theme.json" 2>/dev/null || true
 install -m 644 "$(src_file steam-theme.css)" "$data/klass/steam-theme.css" 2>/dev/null || true
 install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/dev/null || true
@@ -1197,6 +1187,46 @@ ${watch}Unit=klass-update-kwin.service
 [Install]
 WantedBy=default.target
 UNIT
+cat >"$sysd/klass-theme-radius.service" <<UNIT
+[Unit]
+Description=Sync Klass Plasma style corners with the Rounded Corners radius
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 $data/klass/theme-desktoptheme.py --sync-radius --reload --quiet
+UNIT
+cat >"$sysd/klass-theme-radius.path" <<UNIT
+[Unit]
+Description=Watch kwinrc for Klass Rounded Corners radius changes
+
+[Path]
+PathChanged=$cfgdir/kwinrc
+Unit=klass-theme-radius.service
+
+[Install]
+WantedBy=default.target
+UNIT
+cat >"$sysd/klass-kde-repair.service" <<UNIT
+[Unit]
+Description=Repair Glass'd accent alpha values after KDE changes colors
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/bin/env python3 $data/klass/theme-kde.py --repair --settle 0.8
+UNIT
+cat >"$sysd/klass-kde-repair.path" <<UNIT
+[Unit]
+Description=Watch kdeglobals for KDE accent rewrites of the Glass'd scheme
+
+[Path]
+PathChanged=$cfgdir/kdeglobals
+Unit=klass-kde-repair.service
+
+[Install]
+WantedBy=default.target
+UNIT
 # System Settings > KWin Scripts and the KDE Store's "Get New" page remove only the script folder: this unit notices when
 # it is gone and runs uninstall.sh for the rest (klass-update gone). It does not depend on the automatic updates being on.
 cat >"$sysd/klass-update-gone.path" <<UNIT
@@ -1234,7 +1264,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"
@@ -1247,7 +1277,7 @@ case $updates in
 esac
 if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
     systemctl --user daemon-reload >/dev/null 2>&1 || true
-    systemctl --user enable --now klass-update-gone.path >/dev/null 2>&1 || true
+    systemctl --user enable --now klass-update-gone.path klass-theme-radius.path klass-kde-repair.path >/dev/null 2>&1 || true
 fi
 fi
 

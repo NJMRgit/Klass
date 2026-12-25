@@ -378,6 +378,7 @@ private:
     int m_scheduleInstalledKnown = -1;
     bool m_autoExplicit = false;
     bool m_applyQueued = false;
+    qint64 m_applyStartedMs = 0;
     QFileSystemWatcher *m_activeModeWatcher = nullptr;
     QString m_appliedMode;
     bool m_loaded = false;

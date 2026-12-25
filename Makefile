@@ -18,11 +18,18 @@ lint: npm-install
 lint-fix: npm-install
 	pnpm exec eslint ./src --fix
 
-test:
+test: theme-test
 	./run-ts.sh ./src/tests "${PATTERN}"
 	sh ./tools/test-version.sh
 	sh ./tools/test-store-ui.sh
 	sh ./tools/test-color.sh
+
+# pure/isolated theme checks: no running Plasma/KWin session needed
+theme-test:
+	sh ./tools/test-theme-kde.sh
+	python3 ./tools/test-theme-gtk.py
+	python3 ./tools/test-theme-integrate.py
+	python3 ./tools/test-theme-design.py
 
 # a long seeded stress run: make fuzz FUZZ_SEEDS=2000 (FUZZ_STEPS=300; FUZZ_ONLY=<seed> replays one seed)
 fuzz:
@@ -40,7 +47,7 @@ package: build
 	rm -rf ./klass-pkg-tmp
 	mkdir -p ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}
 	cp -r ./package ./effect ./effect-cpp ./locale ./po ./darkly-fork ./extras ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
-	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/theme-colorscheme.py ./tools/theme-integrate.py ./tools/theme-effective.py ./tools/glass-yapfast-theme.json ./tools/steam-theme.css ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
+	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/theme-colorscheme.py ./tools/theme-integrate.py ./tools/theme-effective.py ./tools/theme-kitty.py ./tools/theme-desktoptheme.py ./tools/theme-kde.py ./tools/theme-gtk.py ./tools/glass-yapfast-theme.json ./tools/steam-theme.css ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	cp -r ./tools/systemd ./tools/man ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	rm -rf ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/effect-cpp/build ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/darkly-fork/build
 	tar -czf ./klass_${subst .,_,${VERSION}}.tar.gz -C ./klass-pkg-tmp klass_${subst .,_,${VERSION}}

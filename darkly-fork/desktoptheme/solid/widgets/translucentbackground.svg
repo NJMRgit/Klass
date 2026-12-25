@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="110" viewBox="0 0 320 110" version="1.1">
+  <defs>
+    <style type="text/css" id="current-color-scheme">
+      .ColorScheme-Text { color:#232629; stop-color:#232629; }
+      .ColorScheme-Background { color:#eff0f1; stop-color:#eff0f1; }
+      .ColorScheme-ButtonBackground { color:#eff0f1; stop-color:#eff0f1; }
+      .ColorScheme-Highlight { color:#3daee9; stop-color:#3daee9; }
+      .ColorScheme-NegativeText { color:#da4453; stop-color:#da4453; }
+      .ColorScheme-PositiveText { color:#27ae60; stop-color:#27ae60; }
+      .ColorScheme-NeutralText { color:#f67400; stop-color:#f67400; }
+    </style>
+    <linearGradient id="shadow-grad-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.3333" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="0.3333" stop-color="#000000" stop-opacity="0" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="shadow-grad-bottom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="shadow-grad-left" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.3333" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="0.3333" stop-color="#000000" stop-opacity="0" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="shadow-grad-right" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="shadow-grad-topleft" cx="1" cy="1" r="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="shadow-grad-topright" cx="0" cy="1" r="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="shadow-grad-bottomleft" cx="1" cy="0" r="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="shadow-grad-bottomright" cx="0" cy="0" r="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0" />
+      <stop offset="0.6667" stop-color="#000000" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect id="shadow-topleft" x="0" y="0" width="30" height="30" fill="url(#shadow-grad-topleft)" />
+  <rect id="shadow-topright" x="62" y="0" width="30" height="30" fill="url(#shadow-grad-topright)" />
+  <rect id="shadow-bottomleft" x="0" y="62" width="30" height="30" fill="url(#shadow-grad-bottomleft)" />
+  <rect id="shadow-bottomright" x="62" y="62" width="30" height="30" fill="url(#shadow-grad-bottomright)" />
+  <rect id="shadow-top" x="30" y="0" width="32" height="30" fill="url(#shadow-grad-top)" />
+  <rect id="shadow-bottom" x="30" y="62" width="32" height="30" fill="url(#shadow-grad-bottom)" />
+  <rect id="shadow-left" x="0" y="30" width="30" height="32" fill="url(#shadow-grad-left)" />
+  <rect id="shadow-right" x="62" y="30" width="30" height="32" fill="url(#shadow-grad-right)" />
+  <rect id="shadow-center" x="30" y="30" width="32" height="32" fill="#000000" fill-opacity="0" />
+  <g id="top">
+    <rect x="116" y="0" width="32" height="20" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="116" y="0" width="32" height="1" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+    <rect x="116" y="1" width="32" height="1" fill="#ffffff" fill-opacity="0.08" />
+  </g>
+  <g id="bottom">
+    <rect x="116" y="52" width="32" height="20" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="116" y="71" width="32" height="1" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="left">
+    <rect x="96" y="20" width="20" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="96" y="20" width="1" height="32" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+    <rect x="97" y="20" width="1" height="32" fill="#ffffff" fill-opacity="0.048" />
+  </g>
+  <g id="right">
+    <rect x="148" y="20" width="20" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="167" y="20" width="1" height="32" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <rect id="center" x="116" y="20" width="32" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+  <g id="topleft" transform="translate(96,0)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="topright" transform="translate(168,0) scale(-1,1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="bottomleft" transform="translate(96,72) scale(1,-1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="bottomright" transform="translate(168,72) scale(-1,-1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="thick-top">
+    <rect x="192" y="0" width="32" height="20" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="192" y="0" width="32" height="1" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+    <rect x="192" y="1" width="32" height="1" fill="#ffffff" fill-opacity="0.08" />
+  </g>
+  <g id="thick-bottom">
+    <rect x="192" y="52" width="32" height="20" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="192" y="71" width="32" height="1" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="thick-left">
+    <rect x="172" y="20" width="20" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="172" y="20" width="1" height="32" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+    <rect x="173" y="20" width="1" height="32" fill="#ffffff" fill-opacity="0.048" />
+  </g>
+  <g id="thick-right">
+    <rect x="224" y="20" width="20" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <rect x="243" y="20" width="1" height="32" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <rect id="thick-center" x="192" y="20" width="32" height="32" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+  <g id="thick-topleft" transform="translate(172,0)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="thick-topright" transform="translate(244,0) scale(-1,1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="thick-bottomleft" transform="translate(172,72) scale(1,-1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="thick-bottomright" transform="translate(244,72) scale(-1,-1)">
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,0 L 20,20 L 0,20 Z" fill="currentColor" class="ColorScheme-Background" fill-opacity="1" />
+    <path d="M 0,20 A 20,20 0 0 1 20,0 L 20,1 A 19,19 0 0 0 1,20 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.13" />
+  </g>
+  <g id="mask-top">
+    <rect x="268" y="0" width="32" height="20" fill="#000000" />
+  </g>
+  <g id="mask-bottom">
+    <rect x="268" y="52" width="32" height="20" fill="#000000" />
+  </g>
+  <g id="mask-left">
+    <rect x="248" y="20" width="20" height="32" fill="#000000" />
+  </g>
+  <g id="mask-right">
+    <rect x="300" y="20" width="20" height="32" fill="#000000" />
+  </g>
+  <rect id="mask-center" x="268" y="20" width="32" height="32" fill="#000000" />
+  <g id="mask-topleft" transform="translate(248,0)">
+    <path d="M 0,19 A 19,19 0 0 1 19,0 L 20,0 L 20,20 L 0,20 Z" fill="#000000" />
+  </g>
+  <g id="mask-topright" transform="translate(320,0) scale(-1,1)">
+    <path d="M 0,19 A 19,19 0 0 1 19,0 L 20,0 L 20,20 L 0,20 Z" fill="#000000" />
+  </g>
+  <g id="mask-bottomleft" transform="translate(248,72) scale(1,-1)">
+    <path d="M 0,19 A 19,19 0 0 1 19,0 L 20,0 L 20,20 L 0,20 Z" fill="#000000" />
+  </g>
+  <g id="mask-bottomright" transform="translate(320,72) scale(-1,-1)">
+    <path d="M 0,19 A 19,19 0 0 1 19,0 L 20,0 L 20,20 L 0,20 Z" fill="#000000" />
+  </g>
+  <rect id="hint-top-margin" x="0" y="96" width="4" height="4" fill="#ff00ff" />
+  <rect id="hint-bottom-margin" x="6" y="96" width="4" height="4" fill="#ff00ff" />
+  <rect id="hint-left-margin" x="12" y="96" width="4" height="4" fill="#ff00ff" />
+  <rect id="hint-right-margin" x="18" y="96" width="4" height="4" fill="#ff00ff" />
+  <rect id="hint-top-inset" x="24" y="96" width="4" height="1e-06" fill="#00ff00" />
+  <rect id="hint-bottom-inset" x="30" y="96" width="4" height="1e-06" fill="#00ff00" />
+  <rect id="hint-left-inset" x="36" y="96" width="1e-06" height="4" fill="#00ff00" />
+  <rect id="hint-right-inset" x="42" y="96" width="1e-06" height="4" fill="#00ff00" />
+  <rect id="hint-tile-center" x="48" y="96" width="5" height="5" fill="#ff00ff" />
+  <rect id="thick-hint-top-margin" x="55" y="96" width="4" height="8" fill="#800080" />
+  <rect id="thick-hint-bottom-margin" x="61" y="96" width="4" height="8" fill="#800080" />
+  <rect id="thick-hint-left-margin" x="67" y="96" width="4" height="8" fill="#800080" />
+  <rect id="thick-hint-right-margin" x="73" y="96" width="4" height="8" fill="#800080" />
+  <rect id="shadow-hint-top-margin" x="79" y="96" width="2" height="10" fill="#00ff00" />
+  <rect id="shadow-hint-bottom-margin" x="85" y="96" width="2" height="10" fill="#00ff00" />
+  <rect id="shadow-hint-left-margin" x="91" y="96" width="10" height="2" fill="#00ff00" />
+  <rect id="shadow-hint-right-margin" x="103" y="96" width="10" height="2" fill="#00ff00" />
+  <rect id="shadow-hint-top-inset" x="115" y="96" width="2" height="1e-06" fill="#00ff00" />
+  <rect id="shadow-hint-bottom-inset" x="121" y="96" width="2" height="1e-06" fill="#00ff00" />
+  <rect id="shadow-hint-left-inset" x="127" y="96" width="1e-06" height="2" fill="#00ff00" />
+  <rect id="shadow-hint-right-inset" x="133" y="96" width="1e-06" height="2" fill="#00ff00" />
+</svg>

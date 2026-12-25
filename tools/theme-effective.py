@@ -155,6 +155,15 @@ def desired_groups(mode):
     for group in GROUPS:
         for key in MODE_COLOR_KEYS.get(group, ()):
             merged[group].pop(key, None)
+    # Plasma's own frames are rounded by the style SVG; Glass rounds its blurred
+    # backdrop with its window corner radius.  Keep both radii equal so the blur
+    # corners stay inside the SVG corners.  (If UseDeclaredCornerRadius is on,
+    # the window's declared radius wins instead.)
+    radius = merged.get("Round-Corners", {}).get("Size")
+    declared = str(merged.get("Effect-blurplus", {}).get("UseDeclaredCornerRadius", "false")).lower()
+    if radius is not None and declared not in ("true", "1", "yes", "on"):
+        merged.setdefault("Effect-blurplus", {})["TopCornerRadius"] = radius
+        merged["Effect-blurplus"]["BottomCornerRadius"] = radius
     return merged, current
 
 

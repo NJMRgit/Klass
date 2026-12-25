@@ -8,11 +8,11 @@
             }
         ],
         "Category": "Plasma Theme",
-        "Description": "Opaque Plasma style that follows the active KDE colour scheme, used by Klass when Glass is disabled.",
+        "Description": "Klass Plasma style: colour-scheme-following translucent Glass surfaces with opaque solid fallbacks and corners matched to KWin's Rounded Corners setting.",
         "EnabledByDefault": true,
-        "Id": "klass-opaque",
+        "Id": "klass",
         "License": "GPLv2",
-        "Name": "Klass Opaque",
+        "Name": "Klass",
         "Version": "@PROJECT_VERSION@",
         "Website": "https://github.com/NJMRgit/Klass"
     },

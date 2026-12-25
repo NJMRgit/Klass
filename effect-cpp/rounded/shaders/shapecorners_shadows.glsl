@@ -133,12 +133,10 @@ vec4 getNativeShadow(vec2 coord0, float r, vec4 default_tex)
 vec4 getShadow(vec2 coord0, float r, vec4 default_tex)
 {
     if (!isDrawingShadows()) {
-        if (hasExpandedSize()) {
-            // Preserve RGB so anti-aliasing only fades alpha (fix for #430)
-            return vec4(default_tex.rgb, 0.0);
-        }
-        // Windows without a shadow buffer (e.g. CSD XWayland apps like Steam)
-        // need premultiplied-valid output or the compositor brightens edge pixels (#491)
+        // Premultiplied-valid transparent output: KWin blends offscreen effects with
+        // GL_ONE, GL_ONE_MINUS_SRC_ALPHA. Keeping the texture's RGB with alpha 0 made the
+        // anti-aliased corner edge add the window's own pixels again (a bright fringe
+        // along every rounded corner, more visible over bright windows like a browser).
         return vec4(0.0, 0.0, 0.0, 0.0);
     } else if (usesNativeShadows) {
         return getNativeShadow(coord0, r, default_tex);

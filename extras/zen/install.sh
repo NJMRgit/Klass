@@ -25,6 +25,16 @@ echo "Installed extension -> $PROFILE/extensions/klass-zen@local.xpi"
 python3 "$HELPER" apply-profile "$PROFILE"
 echo "Updated userChrome.css and user.js in profile"
 
+python3 "$HELPER" patch-extensions "$PROFILE"
+echo "Prepared Zen Internet bridge"
+
+python3 "$HELPER" install-watch "$PROFILE" >/dev/null
+if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  systemctl --user enable --now klass-zen-extension-watch.path >/dev/null 2>&1 || true
+fi
+echo "Installed extension update watcher"
+
 # The Rust native-messaging host is tiny and stays at a couple of MB RSS while Zen is running.
 # There are no crate dependencies, so building works offline; without a Rust toolchain the Python
 # bridge is installed as a fallback.

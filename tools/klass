@@ -186,7 +186,20 @@ _MODE="auto"
 [ -f "$HOME/.klass-schedule" ] && . "$HOME/.klass-schedule"
 
 if [ ! -z "$1" ]; then
-	MODE="$1"
+    case "$1" in
+        auto|smart) ;;
+        *)
+            _mode_upper=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
+            case "$_mode_upper" in
+                ''|*[!A-Z0-9_]*) echo "klass: unknown mode: $1" >&2; exit 2 ;;
+            esac
+            if ! grep -Eq "^${_mode_upper}_[A-Z0-9_]+=" "$0" 2>/dev/null; then
+                echo "klass: unknown mode: $1" >&2
+                exit 2
+            fi
+            ;;
+    esac
+    MODE="$1"
 fi
 
 # determine current time-based mode
@@ -384,6 +397,14 @@ scheme_helper=""
 for p in "$klass_data/klass/theme-colorscheme.py" "$(dirname "$0")/theme-colorscheme.py" "/usr/share/klass/theme-colorscheme.py"; do
     if [ -f "$p" ]; then scheme_helper="$p"; break; fi
 done
+kde_helper=""
+for p in "$klass_data/klass/theme-kde.py" "$(dirname "$0")/theme-kde.py" "/usr/share/klass/theme-kde.py"; do
+    if [ -f "$p" ]; then kde_helper="$p"; break; fi
+done
+integrate_helper=""
+for p in "$klass_data/klass/theme-integrate.py" "$(dirname "$0")/theme-integrate.py" "/usr/share/klass/theme-integrate.py"; do
+    if [ -f "$p" ]; then integrate_helper="$p"; break; fi
+done
 apply_klass_colorscheme() {
     target="$1"
     current="${2-}"
@@ -392,17 +413,22 @@ apply_klass_colorscheme() {
     fi
     if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
         # plasma-apply-colorscheme treats the already-active name as a no-op, so a
-        # regenerated glassd-opaque keeps its previous colours in kdeglobals and in
-        # already-running Qt apps. Apply a temporary opaque copy with the new colours
-        # first, so the palette never flickers through translucent Glass'd (which made
-        # Dorkly recreate the settings window) before switching back to the target.
-        if [ -n "$current" ] && [ "$current" = "$target" ] && [ "$target" = "glassd-opaque" ] && [ -f "$scheme_opaque" ]; then
-            tmp_scheme="$scheme_dir/klass-refresh-$$.colors"
-            refresh_id="klass-refresh-$$"
-            if sed -e "s/^ColorScheme=.*/ColorScheme=$refresh_id/" -e "s/^Name=.*/Name=Klass Refresh/" "$scheme_opaque" > "$tmp_scheme" 2>/dev/null; then
-                plasma-apply-colorscheme "$refresh_id" >/dev/null 2>&1 || true
+        # regenerated/changed palette keeps old roles in kdeglobals and in
+        # already-running Qt apps. Apply a temporary copy with the new colours first
+        # (same Glass/opaque kind, so apps don't flicker between translucency modes),
+        # then switch back to the target name.
+        if [ -n "$current" ] && [ "$current" = "$target" ]; then
+            refresh_src=""
+            [ "$target" = "glassd-opaque" ] && refresh_src="$scheme_opaque"
+            [ "$target" = "glassd" ] && refresh_src="$scheme_glassd"
+            if [ -n "$refresh_src" ] && [ -f "$refresh_src" ]; then
+                tmp_scheme="$scheme_dir/klass-refresh-$$.colors"
+                refresh_id="klass-refresh-$$"
+                if sed -e "s/^ColorScheme=.*/ColorScheme=$refresh_id/" -e "s/^Name=.*/Name=Klass Refresh/" "$refresh_src" > "$tmp_scheme" 2>/dev/null; then
+                    plasma-apply-colorscheme "$refresh_id" >/dev/null 2>&1 || true
+                fi
+                rm -f "$tmp_scheme"
             fi
-            rm -f "$tmp_scheme"
         fi
         plasma-apply-colorscheme "$target" >/dev/null 2>&1 && return 0
     fi
@@ -419,6 +445,26 @@ theme_active="$OUTLINE_COLOR_ACTIVE"
 theme_inactive="$OUTLINE_COLOR_INACTIVE"
 [ -n "$theme_inactive" ] || theme_inactive="$SHADOW_COLOR_INACTIVE"
 [ -n "$theme_inactive" ] || theme_inactive="$theme_active"
+# KDE's accent blender derives selection/highlight roles from the current
+# AccentColor when a colour scheme is applied. Write the new mode's accent first
+# so those roles don't lag one mode behind the visible theme.
+old_accent=""
+if command -v kreadconfig6 >/dev/null 2>&1; then
+    old_accent=$(kreadconfig6 --file kdeglobals --group General --key AccentColor 2>/dev/null || true)
+fi
+accent_changed=false
+if [ -n "$theme_active" ] && [ -n "$kde_helper" ] && command -v python3 >/dev/null 2>&1; then
+    if python3 "$kde_helper" --set-accent --no-notify \
+        --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
+        >/dev/null 2>&1; then
+        if command -v kreadconfig6 >/dev/null 2>&1; then
+            new_accent=$(kreadconfig6 --file kdeglobals --group General --key AccentColor 2>/dev/null || true)
+            [ -n "$new_accent" ] && [ "$new_accent" != "$old_accent" ] && accent_changed=true
+        else
+            accent_changed=true
+        fi
+    fi
+fi
 if [ -n "$GLASS_ENABLED" ]; then
     if $glass_on; then
         if ! $batch_cfg; then
@@ -437,6 +483,13 @@ current_scheme=""
 if command -v kreadconfig6 >/dev/null 2>&1; then
     current_scheme=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
 fi
+# Opaque -> Glass: drop Dorkly's OpaqueApps/100% sliders while the palette is still
+# opaque, so running Dolphin/Dorkly windows create/recreate their alpha surface before
+# glassd's translucent colours arrive. Doing it after the scheme switch briefly painted
+# Dolphin's view as an opaque black hole and left it there.
+if $glass_on && [ "$current_scheme" != "glassd" ] && [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
+    python3 "$integrate_helper" --prepare-darkly --glass on >/dev/null 2>&1 </dev/null || true
+fi
 if ! $glass_on; then
     mkdir -p "$scheme_dir"
     if [ -n "$scheme_helper" ] && [ -f "$scheme_glassd" ] && command -v python3 >/dev/null 2>&1; then
@@ -444,36 +497,69 @@ if ! $glass_on; then
             --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" >/dev/null 2>&1 || true
     fi
     if [ -f "$scheme_opaque" ]; then
+        if [ -n "$kde_helper" ] && [ -n "$theme_active" ] && command -v python3 >/dev/null 2>&1; then
+            python3 "$kde_helper" --prepare-icons --glass off \
+                --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
+                >/dev/null 2>&1 || true
+        fi
         apply_klass_colorscheme glassd-opaque "$current_scheme"
     fi
 else
-    if [ "$current_scheme" = "glassd-opaque" ]; then
+    if [ "$current_scheme" != "glassd" ] || [ "$accent_changed" = true ]; then
+        if [ -n "$kde_helper" ] && [ -n "$theme_active" ] && command -v python3 >/dev/null 2>&1; then
+            python3 "$kde_helper" --prepare-icons --glass on \
+                --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
+                >/dev/null 2>&1 || true
+        fi
         apply_klass_colorscheme glassd "$current_scheme"
+    fi
+fi
+
+# KDE's accent blender stores 0/1 instead of 0-255 alpha when the accent is
+# blended over Glass'd's translucent View background (Selection backgrounds,
+# selected text and Button alternate background end up transparent). Repair
+# them immediately after the scheme is applied, before apps pick the palette up.
+if [ -n "$kde_helper" ] && command -v python3 >/dev/null 2>&1; then
+    # With theme-integrate present, its KDE apply/alpha repair runs as part of
+    # the async transition; doing a second synchronous repair here would only
+    # delay launching the integration and trigger the path service early.
+    if [ -z "$integrate_helper" ]; then
+        python3 "$kde_helper" --repair >/dev/null 2>&1 || true
     fi
 fi
 
 # The colour scheme alone does not cover the Plasma style, Dolphin/Dorkly opacity, kitty,
 # Zen Browser or Yapfast. The helper switches those with the same Glass state (and stores
 # their original values so enabling Glass again restores them).
-integrate_helper=""
-for p in "$klass_data/klass/theme-integrate.py" "$(dirname "$0")/theme-integrate.py" "/usr/share/klass/theme-integrate.py"; do
-    if [ -f "$p" ]; then integrate_helper="$p"; break; fi
-done
 if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
     # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
     # Under a systemd oneshot scheduler (blurswitch-auto.service) the unit's cgroup is
     # torn down as soon as the script returns, which killed a backgrounded helper before
     # it updated Plasma style/kitty/Yapfast (leaving apps stale after scheduled switches).
-    # Wait for it there; interactive runs still integrate in the background.
-    if [ -n "${INVOCATION_ID:-}" ]; then
+    # Wait for it there only: desktop processes like kcmshell also inherit INVOCATION_ID
+    # from their parent service, and waiting there froze the settings UI until the whole
+    # integration (including the icon sync) finished.
+    if [ "${KLASS_WAIT_FOR_INTEGRATE:-0}" = "1" ]; then
         python3 "$integrate_helper" --glass "$glass_state" \
             --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
-            --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null || true
+            --desktop-theme klass >/dev/null 2>&1 </dev/null || true
     else
         python3 "$integrate_helper" --glass "$glass_state" \
             --active "$theme_active" --inactive "$theme_inactive" --lightness "$theme_lightness" \
-            --desktop-theme klass-opaque >/dev/null 2>&1 </dev/null &
+            --desktop-theme klass >/dev/null 2>&1 </dev/null &
+    fi
+fi
+
+# Cache Klass-Mono variants for all modes after the visible switch settles so
+# future mode switches never have to rewrite thousands of icon files.
+if [ -n "$kde_helper" ] && command -v python3 >/dev/null 2>&1 && [ -f "$0" ]; then
+    if [ "${KLASS_WAIT_FOR_INTEGRATE:-0}" = "1" ]; then
+        python3 "$kde_helper" --prewarm-script "$0" >/dev/null 2>&1 </dev/null || true
+    elif command -v setsid >/dev/null 2>&1; then
+        setsid python3 "$kde_helper" --prewarm-script "$0" >/dev/null 2>&1 </dev/null &
+    else
+        python3 "$kde_helper" --prewarm-script "$0" >/dev/null 2>&1 </dev/null &
     fi
 fi
 

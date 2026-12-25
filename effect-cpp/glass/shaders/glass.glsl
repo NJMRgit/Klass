@@ -28,19 +28,6 @@ struct GlassFragment {
 #include "snells-glass.glsl"
 #include "rim.glsl"
 
-vec4 roundedRectangle(vec2 fragCoord, vec3 color, vec4 cornerRadius)
-{
-    vec2 halfblurSize = blurSize * 0.5;
-    vec2 p = fragCoord - halfblurSize;
-    float dist = roundedRectangleDist(p, halfblurSize, cornerRadius);
-
-    if (dist <= 0.0) {
-        return vec4(color, 1.0);
-    }
-
-    float s = smoothstep(0.0, 1.0, dist);
-    return vec4(color, mix(1.0, 0.0, s));
-}
 
 GlassFragment glassRefraction(vec2 position, vec2 halfBlurSize, vec4 cornerRadius, float dist, float concaveFactor)
 {
@@ -104,7 +91,10 @@ vec4 glass(vec4 sum, vec4 cornerRadius)
     vec2 position = uv * blurSize - halfBlurSize.xy;
     float dist = roundedRectangleDist(position, halfBlurSize, cornerRadius);
 
-    if (dist >= 0.0) {
+    // Let the sub-pixel antialias band outside the shape sample the glass too;
+    // the final onscreen pass applies the analytic coverage mask.  Staying
+    // inside dist <= 0 lost the outer half of the coverage ramp (jaggies).
+    if (dist >= 0.75) {
         return sum;
     }
 
@@ -112,19 +102,23 @@ vec4 glass(vec4 sum, vec4 cornerRadius)
     float edgeFactor = 1.0 - clamp(abs(dist) / minEsp, 0.0, 1.0);
     float concaveFactor = 1.0 - sqrt(1.0 - pow(smoothstep(0.0, 1.0, edgeFactor), refractionNormalPow));
 
+    float edgeDist = min(dist, 0.0);
     GlassFragment s;
     if (refractionStrength > 0.0) {
         vec4 r = clamp(cornerRadius * 2.0, min(64.0, minHalfSize), min(128.0, minHalfSize));
         s = physicallyBasedRefraction == 0
-            ? glassRefraction(position, halfBlurSize, r, dist, concaveFactor)
-            : snellsRefraction(position, halfBlurSize, r, minHalfSize, dist, concaveFactor);
+            ? glassRefraction(position, halfBlurSize, r, edgeDist, concaveFactor)
+            : snellsRefraction(position, halfBlurSize, r, minHalfSize, edgeDist, concaveFactor);
     } else {
-        s = GlassFragment(sum, dist, concaveFactor);
+        s = GlassFragment(sum, edgeDist, concaveFactor);
     }
 
     vec3 rgb = s.concaveFactor < 1.0 ? glassGlow(position, s) : s.color.rgb;
     vec3 untinted = rgb;
     s.color.rgb = mix(rgb, tintColor, adjustedTintStrength(tintStrength, rgb));
     vec3 final = glassOutline(position, s, untinted);
-    return roundedRectangle(uv * blurSize, final, cornerRadius);
+    // The final onscreen pass clips to the rounded box with analytic SDF coverage;
+    // doing a second alpha mask here was dead work inside dist <= 0 and doubled the
+    // alpha transition on the edge.
+    return vec4(final, 1.0);
 }

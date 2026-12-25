@@ -2,7 +2,7 @@
 # Removes what install.sh put on this machine: the Klass script, the klass_animations effect, the compiled
 # effects (klass_decorations, klass_desktop_switch, klass_motion, klass_swipe, klass_mirror, klass_overview, plus the
 # folded-in glassfix / kwin4_effect_shapecorners effects and their settings pages), the bundled Dorkly application
-# style, Glass'd colour schemes, QML popup fixes and Klass Opaque Plasma style, and the build cache, and turns Plasma's own effects back on.
+# style, Glass'd colour schemes, QML popup fixes and the unified Klass Plasma style, and the build cache, and turns Plasma's own effects back on.
 # On atomic distros it also removes the effects in ~/.local/lib/qt6/plugins, the QT_PLUGIN_PATH/QML_IMPORT_PATH files and the klass-build container.
 # It lists what it is going to do and asks first, then asks again whether to delete your Klass settings and
 # shortcuts too. Keep them if you only want Klass gone for a while: installing it again brings everything back as
@@ -34,7 +34,7 @@ echo "This removes Klass. It will:"
 echo "  - switch back to Plasma mode: Plasma's effects, your focus policy, wrap-around and desktop rows come back"
 echo "  - give back the keys Klass put on KWin's own actions (keys you set yourself stay)"
 echo "  - remove the Klass KWin script, the klass-mode and klass-update commands (and their timers) and the shortcut"
-echo "  - remove Klass's compiled effects and settings page, the bundled Dorkly style, Glass'd colour schemes, QML popup fixes and Klass Opaque Plasma style, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
+echo "  - remove Klass's compiled effects and settings page, the bundled Dorkly style, Glass'd colour schemes, QML popup fixes and the unified Klass Plasma style, and the build files in ~/.cache/klass-build (sudo only for effects an older install put in Qt's plugin folder)"
 own_plugins=$HOME/.local/lib/qt6/plugins
 [ -n "$(find "$own_plugins/kwin" -name 'klass_*.so' -o -name 'kcm_klass.so' 2>/dev/null | head -1)" ] || [ -f "$config_dir/environment.d/klass.conf" ] || [ -f "$config_dir/environment.d/klass-qml.conf" ] &&
     echo "  - remove the effects in $own_plugins, the QT_PLUGIN_PATH/QML_IMPORT_PATH files for them and the klass-build container"
@@ -152,11 +152,11 @@ d Plugins klassEnabled
 q org.kde.KWin /KWin org.kde.KWin.reconfigure
 # the updater: timers and path/login units first, then its command and state
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user disable --now klass-update.timer klass-update-kwin.path klass-update-gone.path klass-update-login.service >/dev/null 2>&1 || true
+    systemctl --user disable --now klass-update.timer klass-update-kwin.path klass-update-gone.path klass-update-login.service klass-theme-radius.path klass-kde-repair.path >/dev/null 2>&1 || true
 fi
 sysd=$config_dir/systemd/user
-rm -f "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-kwin.path "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$sysd"/klass-update-gone.path
-rm -f "$sysd"/default.target.wants/klass-update-login.service "$sysd"/default.target.wants/klass-update-kwin.path "$sysd"/default.target.wants/klass-update-gone.path "$sysd"/timers.target.wants/klass-update.timer
+rm -f "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-kwin.path "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$sysd"/klass-update-gone.path "$sysd"/klass-theme-radius.service "$sysd"/klass-theme-radius.path
+rm -f "$sysd"/default.target.wants/klass-update-login.service "$sysd"/default.target.wants/klass-update-kwin.path "$sysd"/default.target.wants/klass-update-gone.path "$sysd"/timers.target.wants/klass-update.timer "$sysd"/default.target.wants/klass-theme-radius.path
 command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1 || true
 for mo in "$data"/locale/*/LC_MESSAGES/klass.mo; do
     [ -f "$mo" ] || continue
@@ -169,14 +169,12 @@ fi
 rm -rf "$data/klass" "${XDG_CACHE_HOME:-$HOME/.cache}/klass-update"
 rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/klass/integrations.json"
 rmdir "${XDG_STATE_HOME:-$HOME/.local/state}/klass" 2>/dev/null || true
-if [ "$(kreadconfig6 --file "$config_dir/plasmarc" --group Theme --key name 2>/dev/null)" = "klass-opaque" ]; then
+current_theme=$(kreadconfig6 --file "$config_dir/plasmarc" --group Theme --key name 2>/dev/null || true)
+if [ "$current_theme" = "klass" ] || [ "$current_theme" = "klass-opaque" ]; then
     fallback_theme=breeze-dark
-    if [ -d "$data/plasma/desktoptheme/Iridescent-round" ] || [ -d /usr/share/plasma/desktoptheme/Iridescent-round ]; then
-        fallback_theme=Iridescent-round
-    fi
     plasma-apply-desktoptheme "$fallback_theme" >/dev/null 2>&1 || kwriteconfig6 --file "$config_dir/plasmarc" --group Theme --key name "$fallback_theme" >/dev/null 2>&1 || true
 fi
-rm -rf "$data/plasma/desktoptheme/klass-opaque"
+rm -rf "$data/plasma/desktoptheme/klass" "$data/plasma/desktoptheme/klass-opaque"
 rm -f "$HOME/.local/bin/klass-update" "$HOME/.local/bin/klass"
 rm -f "$HOME/.local/bin/niri2klass" "$HOME/.local/bin/klass-mode" "$data/applications/klass-mode.desktop"
 # man pages and shell completions
@@ -239,7 +237,7 @@ if [ -n "$home_effects" ] || [ -f "$home_kcm" ]; then
     rm -f "$data"/kwin/shaders/klass_* "$data"/kwin/shaders/shapecorners.frag "$data"/kwin/shaders/shapecorners_core.frag
     relogin=true
 fi
-# the bundled Dorkly style, Glass'd colour schemes and Klass Opaque Plasma style (installed by install.sh)
+# the bundled Dorkly style, Glass'd colour schemes and unified Klass Plasma style (installed by install.sh)
 rm -f "$own_plugins/styles/dorkly6.so" "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/dorkly.themerc" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
 rm -rf "$data/lib/qt6/qml/org/kde/desktop" "$data/lib/qt6/qml/org/kde/breeze"
 if [ -f "$config_dir/kdeglobals" ] && command -v kwriteconfig6 >/dev/null 2>&1; then

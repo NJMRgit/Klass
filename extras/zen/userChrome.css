@@ -8,21 +8,88 @@
 }
 
 @media -moz-pref("ui.context_menus.after_mouseup") {
+  /* Klass palette colours come from theme-integrate.py's managed
+   * KLASS ZEN PALETTE block. The fallbacks keep Zen's own theme colours
+   * usable before that block has been written. */
   #main-window,
   #main-window[windowtype="navigator:browser"]:not([popup-window]) {
-    background-color: #131313 !important;
+    background-color: var(
+      --klass-zen-chrome,
+      var(--zen-theme-shaded-dark, #131313)
+    ) !important;
+    --toolbox-textcolor: var(--klass-zen-text, light-dark(#201e24, #f2edeb)) !important;
+    --toolbar-color: var(--klass-zen-text, light-dark(#201e24, #f2edeb)) !important;
+    --toolbox-textcolor-inactive: var(
+      --klass-zen-text,
+      light-dark(#201e24, #f2edeb)
+    ) !important;
+    --tab-background-color-selected: var(
+      --klass-zen-selected,
+      var(--zen-theme-shaded-dark, #131313)
+    ) !important;
+    --zen-urlbar-background: var(
+      --klass-zen-raised,
+      var(--zen-main-browser-background-toolbar, light-dark(rgb(236, 236, 238), rgb(60, 60, 64)))
+    ) !important;
+    --toolbar-field-background-color: var(
+      --klass-zen-raised,
+      var(--zen-main-browser-background-toolbar, light-dark(rgb(236, 236, 238), rgb(60, 60, 64)))
+    ) !important;
   }
 
   #zen-main-app-wrapper {
-    --zen-themed-toolbar-bg-transparent: #131313 !important;
-    background-color: #131313 !important;
+    --zen-themed-toolbar-bg-transparent: var(
+      --klass-zen-chrome,
+      var(--zen-theme-shaded-dark, #131313)
+    ) !important;
+    background-color: var(
+      --klass-zen-chrome,
+      var(--zen-theme-shaded-dark, #131313)
+    ) !important;
   }
 
-  /* Unloaded/discarded tabs have no page background; keep their browser
-   * surface opaque instead of letting the transparent window show through. */
+  /* The full-window layer visible before a page paints or while a tab resizes.
+   * Use the Klass palette's main background instead of Zen's translucent glass
+   * tint over the dark backing (which rendered as neutral grey/white). */
+  #zen-browser-background,
+  #zen-browser-background::after {
+    background: var(
+      --klass-zen-bg,
+      var(--zen-main-browser-background-toolbar, light-dark(rgb(235, 235, 235), #1b1b1b))
+    ) !important;
+    opacity: 1 !important;
+  }
+
+  #zen-browser-background::before {
+    opacity: 0 !important;
+  }
+
+  /* Sidebar / toolbar theme surface: the darker palette shade matching the
+   * active theme colour. */
+  #zen-toolbar-background {
+    background: var(
+      --klass-zen-chrome,
+      var(--zen-main-browser-background-toolbar, light-dark(rgb(235, 235, 235), #1b1b1b))
+    ) !important;
+  }
+
+  #zen-toolbar-background::after {
+    background: var(
+      --klass-zen-chrome,
+      var(--zen-main-browser-background-toolbar, light-dark(rgb(235, 235, 235), #1b1b1b))
+    ) !important;
+    opacity: 1 !important;
+  }
+
+  #zen-toolbar-background::before {
+    opacity: 0 !important;
+  }
+
+  /* Unloaded/discarded tabs and pages without their own background should show
+   * the opaque theme layers above, not the transparent window. */
   browser[type="content"],
   browser[type="content"][transparent="true"] {
-    background: #131313 !important;
+    background: transparent !important;
   }
 }
 /* END KLASS ZEN EXTENSION */

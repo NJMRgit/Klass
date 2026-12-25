@@ -567,10 +567,14 @@ public:
         // groups. Refresh those effects now that the file has been reparsed, so their colours
         // change in the same Apply as Klass's own effects; the switches above load or unload them too.
         const KConfigGroup plugins = rc->group(QStringLiteral("Plugins"));
-        ReconfigureEffects::syncExternal(plugins.readEntry(QStringLiteral("glassfixEnabled"), false),
-                                         plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true));
+        if (!(themeDirty && m_themePanel)) {
+            ReconfigureEffects::syncExternal(plugins.readEntry(QStringLiteral("glassfixEnabled"), false),
+                                             plugins.readEntry(QStringLiteral("kwin4_effect_shapecornersEnabled"), true));
+        }
         // The Theme tab's edits are applied with its script just like its mode previews: on a
-        // normal Apply this runs the current mode after everything has been saved.
+        // normal Apply this runs the current mode after everything has been saved. That script
+        // reloads the active external effects itself, so the syncExternal above is skipped for
+        // this path to avoid a duplicate unload/load flash.
         if (themeDirty && m_themePanel) {
             m_themePanel->apply();
         }

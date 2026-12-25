@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Klass Zen",
-  "version": "1.0.6",
-  "description": "Quickly toggle Zen transparency and apply the Klass theme palette to web pages.",
+  "version": "1.2.0",
+  "description": "Quickly toggle Zen transparency and recolour pages with the Klass palette.",
   "browser_specific_settings": {
     "gecko": {
       "id": "klass-zen@local",

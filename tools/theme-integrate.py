@@ -4,19 +4,28 @@
 Usage:
     theme-integrate.py --glass on|off [--active R,G,B] [--inactive R,G,B]
                        [--lightness 0..100] [--mode dark|light]
-                       [--desktop-theme klass-opaque] [--no-restart-yapfast]
+                       [--desktop-theme klass] [--no-restart-yapfast]
+    theme-integrate.py --prepare-darkly --glass on|off
     theme-integrate.py --restore-all
 
 When Glass is disabled the transparent Glass'd surfaces are replaced with the opaque
 theme-tinted scheme (done by tools/klass). This helper carries the same switch into the
 parts the KDE colour scheme does not cover:
 
-  * Plasma style: switches to the bundled opaque, colour-scheme-following desktop theme
-    (klass-opaque) and restores the previous style when Glass is enabled again.
+  * Plasma style: keeps the single unified Klass style (klass) installed and synced,
+    regenerating its Glass/opaque surfaces and corners from KWin's Rounded Corners
+    radius instead of swapping between a separate opaque style and Iridescent-round.
+  * KDE accent and icons: writes [General] AccentColor to kdeglobals (for KDE,
+    portals and s2udio) and switches supported icon packs (Breeze, Papirus)
+    to their light/dark variant, recolouring Papirus folders to the accent.
+  * GTK: generates the unified Klass GTK 3 / GTK 4 theme from the palette and
+    Glass/opaque state and selects it in gtk settings.
   * Dorkly/Dolphin: sets the Darkly opacity sliders to 100 and adds Dolphin to
     OpaqueApps, then asks running Dorkly applications to reload their configuration.
-  * kitty: adds an overridden background_opacity/background block to kitty.conf and the
-    quick-access terminal configuration, and removes it again when Glass is enabled.
+  * kitty / s2udio: writes a full high-contrast palette block to kitty.conf and the
+    quick-access terminal configuration (keeping transparency in Glass mode, and the
+    original mid-tone background colour) and writes a matching Klass s2udio theme so
+    its text/controls stay readable on the terminal background.
   * Zen Browser: when the Klass Zen extension's native host is installed, the
     extension handles live transparency and page theming; this helper only keeps
     the required transparency prefs enabled and restores the old Zen Internet
@@ -37,10 +46,14 @@ The original values are kept in $XDG_STATE_HOME/klass/integrations.json and rest
 """
 import argparse
 import configparser
+import contextlib
 import fcntl
 import copy
 import ctypes
 import ctypes.util
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -50,6 +63,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -181,6 +195,40 @@ def xdg_data():
 
 def xdg_state():
     return Path(os.environ.get("XDG_STATE_HOME") or (home() / ".local/state"))
+
+
+_HELPER_MODULES = {}
+_HELPER_MODULE_LOCK = threading.Lock()
+
+
+def helper_module(filename):
+    """Load a sibling theme helper script (installed next to this one)."""
+    module = _HELPER_MODULES.get(filename)
+    if module is not None:
+        return module
+    with _HELPER_MODULE_LOCK:
+        module = _HELPER_MODULES.get(filename)
+        if module is not None:
+            return module
+        candidates = [
+            Path(__file__).resolve().parent / filename,
+            Path("/usr/share/klass") / filename,
+        ]
+        for candidate in candidates:
+            if not candidate.is_file():
+                continue
+            name = "klass_" + filename[:-3].replace("-", "_") if filename.endswith(".py") else filename
+            spec = importlib.util.spec_from_file_location(name, candidate)
+            if spec is None or spec.loader is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            try:
+                spec.loader.exec_module(module)
+            except Exception:
+                continue
+            _HELPER_MODULES[filename] = module
+            return module
+    return None
 
 
 def state_path():
@@ -622,13 +670,15 @@ def set_managed_block(path, body_lines, begin, end):
     except FileNotFoundError:
         text = ""
         existing_exists = False
-    stripped = _managed_block_pattern(begin, end).sub("", text)
+    pattern = _managed_block_pattern(begin, end)
+    had_block = pattern.search(text) is not None
+    stripped = pattern.sub("", text)
     if body_lines is None:
+        if had_block and stripped.endswith("\n\n"):
+            stripped = stripped[:-1]
         new_text = stripped
     else:
         if stripped and not stripped.endswith("\n"):
-            stripped += "\n"
-        if stripped and not stripped.endswith("\n\n"):
             stripped += "\n"
         new_text = stripped + begin + "\n" + "\n".join(body_lines) + "\n" + end + "\n"
     if new_text == text:
@@ -652,7 +702,14 @@ def kitty_background(active, light=False, lightness=None):
     return rgb_hex(mix(dark_bg, light_bg, amount))
 
 
-def apply_kitty(glass, active, state, light=False, lightness=None):
+def apply_kitty(glass, active, inactive=None, state=None, light=False, lightness=None):
+    level = resolve_lightness(light, lightness)
+    helper = helper_module("theme-kitty.py")
+    if helper is not None:
+        helper.apply_kitty_integration(
+            glass, active, inactive, lightness=level, config_dir=xdg_config() / "kitty"
+        )
+        return
     cfgdir = xdg_config() / "kitty"
     main_conf = cfgdir / "kitty.conf"
     quick_conf = cfgdir / "quick-access-terminal.conf"
@@ -660,7 +717,6 @@ def apply_kitty(glass, active, state, light=False, lightness=None):
     quick_exists = quick_conf.exists()
     if not main_exists and not quick_exists:
         return
-    level = resolve_lightness(light, lightness)
     bg = kitty_background(active, lightness=level)
     block = ["background_opacity 1.0", "background %s" % bg]
     bg_rgb = parse_hex(bg) or LIGHT_BASE_SURFACE
@@ -690,6 +746,101 @@ def apply_kitty(glass, active, state, light=False, lightness=None):
             set_managed_block(main_conf, None, BEGIN_KITTY, END_KITTY)
         if quick_exists:
             set_managed_block(quick_conf, None, BEGIN_KITTY, END_KITTY)
+
+
+def restore_kitty_tool():
+    helper = helper_module("theme-kitty.py")
+    if helper is not None:
+        helper.restore_kitty(xdg_config() / "kitty")
+    else:
+        apply_kitty("on", (0, 0, 0), None)
+
+
+def apply_kde(glass, active, inactive, light=False, lightness=None, request_token=None):
+    if request_token and not transition_request_current(request_token):
+        # A newer switch superseded this one before the slow KDE/icon sync;
+        # let the newer integration apply its own final state.
+        return
+    helper = helper_module("theme-kde.py")
+    if helper is None:
+        return
+    level = resolve_lightness(light, lightness)
+    try:
+        # Re-check under the icon/state lock: an older switch may have waited
+        # behind the previous KDE apply and must not write its stale accent over
+        # the newer mode's palette.
+        with helper.mono_icon_lock():
+            if request_token and not transition_request_current(request_token):
+                return
+            helper.apply(
+                glass, active, inactive,
+                lightness=level,
+                mode="light" if light else "dark",
+                icons=True,
+            )
+    except Exception:
+        pass
+
+
+def apply_gtk(glass, active, inactive, light=False, lightness=None):
+    helper = helper_module("theme-gtk.py")
+    if helper is None:
+        return
+    level = resolve_lightness(light, lightness)
+    try:
+        helper.main([
+            "--glass", "on" if glass == "on" else "off",
+            "--active", ",".join(str(int(round(x))) for x in active),
+            "--inactive", ",".join(str(int(round(x))) for x in inactive),
+            "--lightness", str(level),
+            "--quiet",
+        ])
+    except SystemExit:
+        pass
+    except Exception:
+        pass
+
+
+def restore_gtk_tool():
+    helper = helper_module("theme-gtk.py")
+    if helper is None:
+        return
+    try:
+        helper.main(["--restore", "--quiet"])
+    except SystemExit:
+        pass
+    except Exception:
+        pass
+
+
+def apply_s2udio_tool(glass, active, inactive, light=False, lightness=None):
+    helper = helper_module("theme-kitty.py")
+    if helper is None:
+        return
+    try:
+        helper.apply_s2udio(
+            active, inactive,
+            lightness=resolve_lightness(light, lightness),
+            glass=glass,
+            config_dir=xdg_config() / "kitty",
+        )
+    except Exception:
+        pass
+
+
+def restore_kde_tool():
+    helper = helper_module("theme-kde.py")
+    if helper is not None:
+        try:
+            helper.restore_all()
+        except Exception:
+            pass
+
+
+def restore_s2udio_tool():
+    helper = helper_module("theme-kitty.py")
+    if helper is not None:
+        helper.restore_s2udio()
 
 
 # ---- Zen Browser ---------------------------------------------------------------------------------
@@ -780,6 +931,76 @@ def zen_restore_pref_lines(lines, key, meta):
     else:
         lines = [line for line in lines if not pat.match(line.rstrip("\r\n"))]
     return lines
+
+
+ZEN_PALETTE_BEGIN = "/* BEGIN KLASS ZEN PALETTE */"
+ZEN_PALETTE_END = "/* END KLASS ZEN PALETTE */"
+ZEN_PALETTE_STATE = "zen-palette.css"
+
+
+def zen_palette_css(active, inactive, light=False, lightness=None):
+    """Klass palette variables for Zen's browser chrome and loading surfaces.
+
+    Both dark and light endpoints are emitted with light-dark() so Zen can
+    switch scheme live without a restart; the current mode's level is used on
+    its own side of the pair.
+    """
+    level = resolve_lightness(light, lightness)
+    current = steam_palette_colors(active, inactive, level)
+    current_is_light = relative_luminance(current["bg"]) >= 0.18
+    if current_is_light:
+        light_pal = current
+        dark_pal = steam_palette_colors(active, inactive, 0)
+    else:
+        dark_pal = current
+        light_pal = steam_palette_colors(active, inactive, 100)
+    mapping = (
+        ("bg", "bg"),
+        ("surface", "surface"),
+        ("raised", "raised"),
+        ("selected", "deep"),
+        ("control", "controlBg"),
+        ("chrome", "buttonBg"),
+        ("text", "text"),
+        ("dim", "textDim"),
+        ("accent", "accent"),
+        ("border", "border"),
+        ("selection", "selectionBg"),
+    )
+    lines = [":root {"]
+    for var, key in mapping:
+        lines.append(
+            "  --klass-zen-%s: light-dark(%s, %s);"
+            % (var, rgb_hex(light_pal[key]), rgb_hex(dark_pal[key]))
+        )
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def sync_zen_palette(profiles, active, inactive, light=False, lightness=None):
+    if active is None or inactive is None:
+        return
+    css = zen_palette_css(active, inactive, light=light, lightness=lightness)
+    state_dir = xdg_state() / "klass"
+    write_text_if_changed(state_dir / ZEN_PALETTE_STATE, css)
+    body = css.rstrip("\n").splitlines()
+    for profile in profiles:
+        user_css = profile / "chrome" / "userChrome.css"
+        if not user_css.exists():
+            continue
+        set_managed_block(user_css, body, ZEN_PALETTE_BEGIN, ZEN_PALETTE_END)
+
+
+def remove_zen_palette(profiles):
+    state_dir = xdg_state() / "klass"
+    try:
+        (state_dir / ZEN_PALETTE_STATE).unlink(missing_ok=True)
+    except OSError:
+        pass
+    for profile in profiles:
+        user_css = profile / "chrome" / "userChrome.css"
+        if user_css.exists():
+            set_managed_block(user_css, None, ZEN_PALETTE_BEGIN, ZEN_PALETTE_END)
 
 
 # ---- Zen live mod preferences ------------------------------------------------------------------
@@ -1617,10 +1838,14 @@ def zen_extension_installed():
     return manifest.exists()
 
 
-def apply_zen(glass, state):
+def apply_zen(glass, state, active=None, inactive=None, light=False, lightness=None):
     profiles = zen_profile_dirs()
     if not profiles:
         return
+    if active is not None and inactive is not None:
+        sync_zen_palette(profiles, active, inactive, light=light, lightness=lightness)
+    else:
+        remove_zen_palette(profiles)
     if zen_extension_installed():
         # The Klass Zen extension owns runtime transparency now (driven by the
         # active theme's GLASS_ENABLED switch in the Klass script). Restore any
@@ -2090,7 +2315,255 @@ def push_luminance(colour, target, upward):
     return mix(colour, extreme, hi)
 
 
-def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
+def _yapfast_contrast(colour, grounds, target, lighten):
+    """Move a colour towards white or black just until it reads on every ground."""
+    colour = clamp_rgb(colour)
+    if not grounds:
+        return colour
+    if min(contrast_ratio(colour, ground) for ground in grounds) >= target:
+        return colour
+    extreme = (255, 255, 255) if lighten else (0, 0, 0)
+    if min(contrast_ratio(extreme, ground) for ground in grounds) < target:
+        return extreme
+    lo, hi = 0.0, 1.0
+    for _ in range(26):
+        mid = (lo + hi) / 2.0
+        if min(contrast_ratio(mix(colour, extreme, mid), ground) for ground in grounds) >= target:
+            hi = mid
+        else:
+            lo = mid
+    candidate = mix(colour, extreme, hi)
+    for _ in range(12):
+        if min(contrast_ratio(candidate, ground) for ground in grounds) >= target:
+            break
+        hi = min(1.0, hi + 0.01)
+        candidate = mix(colour, extreme, hi)
+    return candidate
+
+
+def _yapfast_on_accent(accent, hover, active, dark):
+    """Pick white or a dark ink tinted by the active hue, whichever reads better."""
+    candidates = [
+        (255, 255, 255),
+        mix((18, 18, 20), active, 0.16),
+    ]
+    best = None
+    best_score = -1.0
+    for candidate in candidates:
+        score = min(contrast_ratio(candidate, accent), contrast_ratio(candidate, hover))
+        if candidate == (255, 255, 255) and score >= 4.7:
+            score += 0.2
+        if score > best_score:
+            best_score = score
+            best = candidate
+    return best if best_score >= 4.55 else None
+
+
+# Status indicators stay unthemed in every Yapfast variant and mode.
+YAPFAST_STATUS_COLOURS = {
+    "live": "#3ecf7e",
+    "loud": "#ff8c42",
+    "faint": "#8c8fa1",
+}
+
+
+def _yapfast_push_luminance(colour, target, upward, active):
+    """Push a colour's relative luminance toward target with a hue-tinted extreme."""
+    extreme = mix((255, 255, 255), active, 0.08) if upward else mix((0, 0, 0), active, 0.16)
+    lo, hi = 0.0, 1.0
+    for _ in range(26):
+        mid = (lo + hi) / 2.0
+        rel = relative_luminance(mix(colour, extreme, mid))
+        needs_more = rel < target if upward else rel > target
+        if needs_more:
+            lo = mid
+        else:
+            hi = mid
+    return mix(colour, extreme, hi)
+
+
+def _yapfast_boost(colour, panel, target, lighten, active):
+    """Raise a surface's separation from the main panel background."""
+    panel_l = relative_luminance(panel)
+    colour_l = relative_luminance(colour)
+    if lighten:
+        needed = target * (panel_l + 0.05) - 0.05
+        if colour_l >= needed:
+            return colour
+        return _yapfast_push_luminance(colour, needed, True, active)
+    needed = (panel_l + 0.05) / target - 0.05
+    if colour_l <= needed:
+        return colour
+    return _yapfast_push_luminance(colour, max(0.0, needed), False, active)
+
+
+def _yapfast_enhance_elements(colours, active, accent, light_side):
+    """Make boxes, buttons, selected rows and outlines stand out from the panel."""
+    panel = parse_hex(colours.get("panel"))
+    if panel is None:
+        return
+    panel_l = relative_luminance(panel)
+
+    def apply(key, target, mode="ground"):
+        value = parse_hex(colours.get(key))
+        if value is None:
+            return
+        if mode == "outline":
+            extreme_light = mix((255, 255, 255), active, 0.08)
+            lighten = panel_l <= 0.38 and contrast_ratio(extreme_light, panel) >= target
+        elif panel_l > 0.38:
+            lighten = False
+        elif light_side:
+            lighten = True
+        else:
+            # On the dark side of the blend keep the whole group on one side of
+            # the mid-grey contrast dip: light boxes at the darkest levels,
+            # darker boxes once the panel has risen a little.
+            lighten = panel_l < 0.07
+        colours[key] = rgb_hex(_yapfast_boost(value, panel, target, lighten, active))
+
+    # Boxes, cards and input surfaces: lighter on the light side, contrasting
+    # (and kept clear of the contrast dip) on the dark/mid side.
+    for key, target in {
+        "raised": 1.48,
+        "field": 1.48,
+        "menu": 1.48,
+        "actions": 1.48,
+        "composer": 1.48,
+        "embed": 1.48,
+        "tooltip": 1.48,
+        "code": 1.42,
+        "sunken": 1.35,
+    }.items():
+        apply(key, target, "ground")
+
+    # Buttons and row washes.
+    for key, target in {
+        "button-default": 1.60,
+        "button-default-hover": 1.85,
+        "hover": 1.45,
+        "row-hover": 1.42,
+    }.items():
+        apply(key, target, "ground")
+
+    # Selected / active controls: accent-leaning, standing out from the panel.
+    active_value = parse_hex(colours.get("active"))
+    if active_value is not None:
+        colours["active"] = rgb_hex(mix(active_value, accent, 0.35))
+    row_selected = mix(panel, accent, 0.38)
+    colours["row-selected"] = rgb_hex(row_selected)
+    for key, target in (
+        ("active", 1.65),
+        ("row-selected", 1.65),
+        ("accent-soft", 1.55),
+    ):
+        apply(key, target, "selected")
+
+    # Outlines and borders: strongly separated from the panel in both directions.
+    for key, target in {
+        "line": 2.40,
+        "outline": 2.40,
+        "outline-chat": 2.40,
+        "outline-field": 2.40,
+        "edge": 3.00,
+    }.items():
+        apply(key, target, "outline")
+
+
+def _yapfast_finalize_palette(theme, active, dark=None):
+    """Fill derived surfaces and tinted, readable inks for a Yapfast palette."""
+    colours = dict(theme.get("colours") or {})
+    if dark is None:
+        dark = bool(theme.get("dark", True))
+
+    accent = parse_hex(colours.get("accent")) or mix(active, (255, 255, 255), 0.55 if dark else 0.2)
+    hover = parse_hex(colours.get("accent-hover")) or (
+        mix(active, (255, 255, 255), 0.72) if dark else mix(accent, (255, 255, 255), 0.10)
+    )
+    on_accent = None
+    for _ in range(80):
+        on_accent = _yapfast_on_accent(accent, hover, active, dark)
+        if on_accent is not None:
+            break
+        if dark:
+            accent = mix(accent, (255, 255, 255), 0.04)
+            hover = mix(hover, (255, 255, 255), 0.04)
+        else:
+            accent = mix(accent, (0, 0, 0), 0.04)
+            hover = mix(accent, (255, 255, 255), 0.10)
+    if on_accent is None:
+        on_accent = (255, 255, 255)
+    colours["accent"] = rgb_hex(accent)
+    colours["accent-hover"] = rgb_hex(hover)
+    colours["on-accent"] = rgb_hex(on_accent)
+
+    for key, source_key in {
+        "menu": "raised",
+        "composer": "field",
+        "code": "panel",
+        "embed": "sidebar",
+        "members": "chat",
+        "account": "panel",
+        "actions": "raised",
+    }.items():
+        value = parse_hex(colours.get(source_key))
+        if value is not None:
+            colours[key] = rgb_hex(value)
+
+    _yapfast_enhance_elements(colours, active, accent, light_side=not dark)
+
+    grounds = []
+    for key in YAPFAST_TEXT_SURFACES:
+        value = parse_hex(colours.get(key))
+        if value is not None and value not in grounds:
+            grounds.append(value)
+    if not grounds:
+        grounds = [LIGHT_BASE_SURFACE]
+    colours["overlay"] = "#000000" if not dark else "#ffffff"
+
+    dark_worst = min(contrast_ratio((0, 0, 0), ground) for ground in grounds)
+    light_worst = min(contrast_ratio((255, 255, 255), ground) for ground in grounds)
+    lighten = light_worst > dark_worst
+    extreme = (255, 255, 255) if lighten else (0, 0, 0)
+    feasible = min(contrast_ratio(extreme, ground) for ground in grounds)
+
+    def readable(colour, requested):
+        target = min(requested, feasible * 0.96)
+        if target < 4.52:
+            target = min(4.52, feasible - 0.02)
+        return rgb_hex(_yapfast_contrast(colour, grounds, target, lighten))
+
+    if lighten:
+        # Subtly hue-tinted light inks for dark surfaces / glass.
+        text = readable(mix((246, 243, 238), active, 0.18), 6.2)
+        secondary = readable(mix((214, 208, 198), active, 0.16), 5.8)
+        muted = readable(mix((188, 180, 168), active, 0.20), 5.1)
+        link = readable(mix((143, 199, 255), active, 0.04), 4.9)
+    else:
+        # Tinted dark inks (warm dark brown for #b07200), darkened as much as
+        # the surfaces' contrast allows.
+        text = readable(mix((14, 14, 16), active, 0.32), 7.0)
+        secondary = readable(mix((54, 48, 40), active, 0.24), 5.6)
+        muted = readable(mix((88, 80, 68), active, 0.20), 5.0)
+        link = readable(mix((31, 95, 168), active, 0.05), 4.9)
+    accent_text = readable(accent, 5.0)
+    colours["text"] = text
+    colours["secondary"] = secondary
+    colours["muted"] = muted
+    colours["link"] = link
+    colours["accent-text"] = accent_text
+    colours.update(YAPFAST_STATUS_COLOURS)
+    colours["on-tooltip"] = text
+    colours["row-selected-text"] = text
+    colours["mention-chip"] = text
+    for key in ("danger", "danger-hover", "on-danger"):
+        colours.pop(key, None)
+    theme["colours"] = colours
+    return theme
+
+
+def blend_opaque_yapfast_theme(dark_theme, light_theme, amount, active=None):
+    """Blend dark and light endpoints linearly, preserving the old main colours."""
     out = copy.deepcopy(dark_theme)
     dark_colours = dark_theme.get("colours") or {}
     light_colours = light_theme.get("colours") or {}
@@ -2111,17 +2584,14 @@ def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
         if key in YAPFAST_FOREGROUND_KEYS:
             pending[key] = (dark_value, light_value)
         else:
-            # Accents and surfaces blend continuously between the two themes.
             backgrounds[key] = rgb_hex(mix(dark_value, light_value, amount))
-    # Surfaces the template leaves to its base theme would otherwise stay at that
-    # base's unblended colours while the text and the other panels interpolate.
     derived_surfaces = {
         "menu": "raised",
         "composer": "field",
-        "code": "sunken",
-        "embed": "raised",
-        "members": "sidebar",
-        "account": "raised",
+        "code": "panel",
+        "embed": "sidebar",
+        "members": "chat",
+        "account": "panel",
         "actions": "raised",
     }
     for key, source_key in derived_surfaces.items():
@@ -2129,14 +2599,9 @@ def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
             value = parse_hex(backgrounds.get(source_key)) or parse_hex(backgrounds.get("panel"))
             if value is not None:
                 backgrounds[key] = rgb_hex(value)
-    if parse_hex(backgrounds.get("row-selected")) is None:
-        panel_value = parse_hex(backgrounds.get("panel")) or (35, 35, 35)
-        accent_value = parse_hex(backgrounds.get("accent")) or panel_value
-        backgrounds["row-selected"] = rgb_hex(mix(panel_value, accent_value, 0.18))
     light_side = amount >= 0.5
-    # A single foreground colour has to be readable on every surface. Keep the
-    # blended surfaces on one side of the mid-grey contrast dip (lighter for dark
-    # text, darker for light text) so every check in Yapfast passes at each step.
+    # Keep every text ground on one side of the mid-grey contrast dip so a
+    # single ink can meet 4.5:1 at every intermediate lightness.
     for key in YAPFAST_TEXT_SURFACES:
         value = parse_hex(backgrounds.get(key))
         if value is None:
@@ -2146,195 +2611,94 @@ def blend_opaque_yapfast_theme(dark_theme, light_theme, amount):
         elif not light_side and relative_luminance(value) > 0.17:
             value = push_luminance(value, 0.17, False)
         backgrounds[key] = rgb_hex(value)
-    grounds = []
-    for key in YAPFAST_TEXT_SURFACES:
-        value = parse_hex(backgrounds.get(key))
-        if value is not None and value not in grounds:
-            grounds.append(value)
-    if not grounds:
-        grounds = [LIGHT_BASE_SURFACE]
     colours = dict(backgrounds)
-
-    def readable(ground):
-        white = (255, 255, 255)
-        dark_ink = (16, 18, 22)
-        chosen = white if contrast_ratio(white, ground) >= contrast_ratio(dark_ink, ground) else dark_ink
-        return rgb_hex(enforce_contrast(chosen, [ground]))
-
-    for key, (dark_value, light_value) in pending.items():
-        if key == "on-accent":
-            accent = parse_hex(colours.get("accent")) or grounds[0]
-            colours[key] = readable(accent)
-            continue
-        def worst(value):
-            return min(contrast_ratio(value, ground) for ground in grounds)
-        chosen = light_value if worst(light_value) >= worst(dark_value) else dark_value
-        colours[key] = rgb_hex(enforce_contrast(chosen, grounds))
-    # These tokens are not always spelled out in the template; give them explicit
-    # readable values for the blended surfaces instead of leaving the base's.
-    tooltip_ground = parse_hex(colours.get("tooltip")) or grounds[0]
-    row_ground = parse_hex(colours.get("row-selected")) or parse_hex(colours.get("panel")) or grounds[0]
-    chat_ground = parse_hex(colours.get("chat")) or grounds[0]
-    colours["on-tooltip"] = readable(tooltip_ground)
-    colours["row-selected-text"] = readable(row_ground)
-    colours["mention-chip"] = readable(chat_ground)
+    if active is None:
+        grounds = list(dict.fromkeys(
+            v for v in (parse_hex(colours.get(k)) for k in YAPFAST_TEXT_SURFACES) if v is not None
+        )) or [LIGHT_BASE_SURFACE]
+        for key, (dark_value, light_value) in pending.items():
+            if key in YAPFAST_STATUS_COLOURS:
+                colours[key] = YAPFAST_STATUS_COLOURS[key]
+                continue
+            if key == "on-accent":
+                accent = parse_hex(colours.get("accent")) or grounds[0]
+                colours[key] = rgb_hex(enforce_contrast((16, 18, 22), [accent]))
+                continue
+            def worst(value):
+                return min(contrast_ratio(value, ground) for ground in grounds)
+            chosen = light_value if worst(light_value) >= worst(dark_value) else dark_value
+            colours[key] = rgb_hex(enforce_contrast(chosen, grounds))
     out["colours"] = colours
-    if light_side:
-        out["base"] = light_theme.get("base") or "catppuccin-latte"
-        out["dark"] = False
-        out["name"] = "Glass'd Opaque Light"
-    else:
-        out["base"] = dark_theme.get("base") or "yap"
-        out["dark"] = True
-        out["name"] = "Glass'd Opaque"
+    out["dark"] = not light_side
+    out["base"] = dark_theme.get("base") if not light_side else (light_theme.get("base") or "catppuccin-latte")
+    out["name"] = "Glass'd Opaque" if not light_side else "Glass'd Opaque Light"
+    if active is not None:
+        _yapfast_finalize_palette(out, active, dark=not light_side)
     return out
 
 
-def yapfast_live_theme_path():
-    return xdg_data() / "yapfast" / "themes" / "klass" / "live"
-
-
-def yapfast_desktop_exec_with_theme_dev(exec_value, theme_dev_quoted):
-    pattern = re.compile(r"--theme-dev(?:\s+|=)(?:\"[^\"]*\"|'[^']*'|[^\s]+)")
-    if pattern.search(exec_value):
-        return pattern.sub(lambda _m: "--theme-dev " + theme_dev_quoted, exec_value, count=1)
-    insert = None
-    for pat in (r"\s+--open-link(?=\s|$)", r"\s+%[uU](?=\s|$)"):
-        match = re.search(pat, exec_value)
-        if match:
-            insert = match.start()
-            break
-    if insert is None:
-        return exec_value.rstrip() + " --theme-dev " + theme_dev_quoted
-    return exec_value[:insert] + " --theme-dev " + theme_dev_quoted + exec_value[insert:]
-
-
-def ensure_yapfast_theme_dev():
-    """Keep launch and autostart entries pointing Yapfast at the live theme package.
-
-    Yapfast may write its own autostart entry without the flag, and its installer writes a
-    launcher without it; patching both here keeps live theme updates working after either
-    happens. Paths are absolute because Desktop Entry Exec does not expand shell variables.
-    """
-    target = str(yapfast_live_theme_path().resolve())
-    quoted = '"%s"' % target.replace("\\", "\\\\").replace('"', '\\"')
-    changed = False
-    for path in (xdg_data() / "applications" / "io.github.yapfast.Yapfast.desktop",
-                 xdg_config() / "autostart" / "io.github.yapfast.Yapfast.desktop"):
-        lines = read_lines(path)
-        if not lines:
-            continue
-        exec_value = ini_get_lines(lines, "Desktop Entry", "Exec")
-        if not exec_value:
-            continue
-        updated = yapfast_desktop_exec_with_theme_dev(exec_value, quoted)
-        if updated == exec_value:
-            continue
-        ini_set_lines(lines, "Desktop Entry", "Exec", updated)
-        if write_if_changed(path, lines):
-            changed = True
-    return changed
+def _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark, tint_scale=1.0):
+    theme = copy.deepcopy(glass_theme)
+    theme["id"] = theme_id
+    colours = dict(theme.get("colours") or {})
+    if dark:
+        amounts = {
+            "panel": 0.18,
+            "rail": 0.16,
+            "sidebar": 0.17,
+            "chat": 0.19,
+            "stage": 0.19,
+            "sunken": 0.14,
+            "button-default": 0.20,
+            "button-default-hover": 0.25,
+            "active": 0.24,
+            "field": 0.22,
+            "hover": 0.28,
+            "row-hover": 0.27,
+            "accent-soft": 0.32,
+            "raised": 0.25,
+            "line": 0.32,
+            "outline": 0.32,
+            "outline-chat": 0.32,
+            "outline-field": 0.32,
+            "tooltip": 0.12,
+            "shimmer": 0.10,
+            "reply-spine": 0.22,
+            "avatar": 0.18,
+        }
+        for key, amount in amounts.items():
+            base = parse_hex(colours.get(key))
+            if base is not None:
+                colours[key] = rgb_hex(mix(base, active, min(0.85, amount * tint_scale)))
+        colours["accent"] = rgb_hex(mix(active, (255, 255, 255), 0.55))
+        colours["accent-hover"] = rgb_hex(mix(active, (255, 255, 255), 0.72))
+        colours.pop("row-selected", None)
+        theme["base"] = "yap"
+        theme["dark"] = True
+        theme["name"] = "Glass'd Opaque"
+    else:
+        for key, amount in LIGHT_YAPFAST_SURFACES.items():
+            colours[key] = rgb_hex(mix((255, 255, 255), active, min(0.85, amount * tint_scale)))
+        colours["accent"] = rgb_hex(mix(active, (16, 18, 22), 0.18))
+        colours["accent-hover"] = rgb_hex(mix(mix(active, (16, 18, 22), 0.18), (255, 255, 255), 0.10))
+        colours["overlay"] = "#000000"
+        colours.pop("row-selected", None)
+        theme["base"] = "catppuccin-latte"
+        theme["dark"] = False
+        theme["name"] = "Glass'd Opaque Light"
+    theme["colours"] = colours
+    return _yapfast_finalize_palette(theme, active, dark=dark)
 
 
 def make_opaque_yapfast_theme(glass_theme, active, theme_id, light=False, lightness=None):
     level = resolve_lightness(light, lightness)
-    if 0 < level < 100:
-        dark_theme = make_opaque_yapfast_theme(glass_theme, active, theme_id, lightness=0)
-        light_theme = make_opaque_yapfast_theme(glass_theme, active, theme_id, lightness=100)
-        return blend_opaque_yapfast_theme(dark_theme, light_theme, level / 100.0)
-    theme = copy.deepcopy(glass_theme)
-    theme["id"] = theme_id
-    theme["name"] = "Glass'd Opaque"
-    colours = dict(theme.get("colours") or {})
+    if level <= 0:
+        return _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark=True)
     if level >= 100:
-        for key, amount in LIGHT_YAPFAST_SURFACES.items():
-            colours[key] = rgb_hex(tint_light(active, amount))
-        ground_keys = ("sidebar", "panel", "chat", "field", "raised", "tooltip", "active", "menu")
-        grounds = []
-        for key in ground_keys:
-            parsed = parse_hex(colours.get(key))
-            if parsed is None:
-                parsed = parse_hex(colours.get("panel")) or LIGHT_BASE_SURFACE
-            grounds.append(parsed)
-        text = darken_for_light(mix((24, 26, 30), active, 0.04), grounds, 7.0)
-        secondary = darken_for_light(mix((54, 60, 68), active, 0.06), grounds, 5.5)
-        muted = darken_for_light(mix((72, 78, 86), active, 0.05), grounds, 4.9)
-        faint = mix((122, 128, 136), active, 0.06)
-        accent = mix(active, (16, 18, 22), 0.18)
-        dark_ink = (16, 18, 22)
-        white = (255, 255, 255)
-        for _ in range(80):
-            cw = contrast_ratio(white, accent)
-            cd = contrast_ratio(dark_ink, accent)
-            if max(cw, cd) >= 4.55:
-                on_accent = white if cw >= cd else dark_ink
-                break
-            accent = mix(accent, (0, 0, 0), 0.04)
-        else:
-            on_accent = white
-        if on_accent == dark_ink:
-            accent_hover = mix(accent, (255, 255, 255), 0.10)
-        else:
-            accent_hover = mix(accent, (0, 0, 0), 0.08)
-        link = darken_for_light(mix(active, (0, 0, 0), 0.35), grounds, 4.9)
-        accent_text = darken_for_light(accent, grounds, 4.9)
-        colours["accent"] = rgb_hex(accent)
-        colours["accent-hover"] = rgb_hex(accent_hover)
-        colours["accent-text"] = rgb_hex(accent_text)
-        colours["on-accent"] = rgb_hex(on_accent)
-        colours["text"] = rgb_hex(text)
-        colours["secondary"] = rgb_hex(secondary)
-        colours["muted"] = rgb_hex(muted)
-        colours["faint"] = rgb_hex(faint)
-        colours["link"] = rgb_hex(link)
-        for key in ("live", "loud"):
-            base = parse_hex(colours.get(key))
-            if base is not None:
-                colours[key] = rgb_hex(darken_for_light(base, grounds, 4.9))
-        for key in ("danger", "danger-hover", "on-danger"):
-            colours.pop(key, None)
-        colours["overlay"] = "#000000"
-        theme["base"] = "catppuccin-latte"
-        theme["dark"] = False
-        theme["name"] = "Glass'd Opaque Light"
-        theme["colours"] = colours
-        return theme
-    amounts = {
-        "panel": 0.18,
-        "rail": 0.16,
-        "sidebar": 0.17,
-        "chat": 0.19,
-        "stage": 0.19,
-        "sunken": 0.14,
-        "button-default": 0.20,
-        "button-default-hover": 0.25,
-        "active": 0.24,
-        "field": 0.22,
-        "hover": 0.28,
-        "row-hover": 0.27,
-        "accent-soft": 0.32,
-        "raised": 0.25,
-        "line": 0.32,
-        "outline": 0.32,
-        "outline-chat": 0.32,
-        "outline-field": 0.32,
-        "tooltip": 0.12,
-    }
-    for key, amount in amounts.items():
-        base = parse_hex(colours.get(key))
-        if base is not None:
-            colours[key] = rgb_hex(mix(base, active, amount))
-    accent = mix(active, (255, 255, 255), 0.55)
-    colours["accent"] = rgb_hex(accent)
-    colours["accent-hover"] = rgb_hex(mix(active, (255, 255, 255), 0.72))
-    colours["on-accent"] = "#111111" if luminance(accent) > 0.55 else "#ffffff"
-    # The opaque surfaces are lighter than Glass'd's, so keep quiet text readable on them.
-    colours["muted"] = "#c0c0c0"
-    colours["secondary"] = "#d2d2d2"
-    colours["faint"] = "#969696"
-    colours["link"] = "#8fc7ff"
-    theme["colours"] = colours
-    return theme
+        return _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark=False)
+    dark_theme = _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark=True)
+    light_theme = _make_opaque_yapfast_endpoint(glass_theme, active, theme_id, dark=False)
+    return blend_opaque_yapfast_theme(dark_theme, light_theme, level / 100.0, active=active)
 
 
 def make_glass_yapfast_theme(glass_theme, active, inactive, theme_id):
@@ -2373,14 +2737,9 @@ def make_glass_yapfast_theme(glass_theme, active, inactive, theme_id):
         accent = mix(active, (255, 255, 255), 0.42)
         colours["accent"] = rgb_hex(accent)
         colours["accent-hover"] = rgb_hex(mix(active, (255, 255, 255), 0.66))
-        colours["on-accent"] = "#111111" if luminance(accent) > 0.55 else "#ffffff"
-        colours["text"] = rgb_hex(mix((255, 255, 255), active, 0.04))
-        colours["secondary"] = rgb_hex(mix((204, 204, 204), active, 0.10))
-        colours["muted"] = rgb_hex(mix((176, 176, 176), active, 0.10))
-        colours["faint"] = rgb_hex(mix((130, 130, 130), active, 0.10))
-        colours["link"] = rgb_hex(mix(active, (255, 255, 255), 0.55))
     theme["colours"] = colours
-    return theme
+    theme["dark"] = True
+    return _yapfast_finalize_palette(theme, active if active else (0, 0, 0), dark=True)
 
 
 def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=False, lightness=None):
@@ -2439,6 +2798,52 @@ def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=Fals
             os.replace(staged / "theme.json", dest_dir / "theme.json")
     finally:
         shutil.rmtree(stage_root, ignore_errors=True)
+
+
+def yapfast_live_theme_path():
+    return xdg_data() / "yapfast" / "themes" / "klass" / "live"
+
+
+def yapfast_desktop_exec_with_theme_dev(exec_value, theme_dev_quoted):
+    pattern = re.compile(r"--theme-dev(?:\s+|=)(?:\"[^\"]*\"|'[^']*'|[^\s]+)")
+    if pattern.search(exec_value):
+        return pattern.sub(lambda _m: "--theme-dev " + theme_dev_quoted, exec_value, count=1)
+    insert = None
+    for pat in (r"\s+--open-link(?=\s|$)", r"\s+%[uU](?=\s|$)"):
+        match = re.search(pat, exec_value)
+        if match:
+            insert = match.start()
+            break
+    if insert is None:
+        return exec_value.rstrip() + " --theme-dev " + theme_dev_quoted
+    return exec_value[:insert] + " --theme-dev " + theme_dev_quoted + exec_value[insert:]
+
+
+def ensure_yapfast_theme_dev():
+    """Keep launch and autostart entries pointing Yapfast at the live theme package.
+
+    Yapfast may write its own autostart entry without the flag, and its installer writes a
+    launcher without it; patching both here keeps live theme updates working after either
+    happens. Paths are absolute because Desktop Entry Exec does not expand shell variables.
+    """
+    target = str(yapfast_live_theme_path().resolve())
+    quoted = '"%s"' % target.replace("\\", "\\\\").replace('"', '\\"')
+    changed = False
+    for path in (xdg_data() / "applications" / "io.github.yapfast.Yapfast.desktop",
+                 xdg_config() / "autostart" / "io.github.yapfast.Yapfast.desktop"):
+        lines = read_lines(path)
+        if not lines:
+            continue
+        exec_value = ini_get_lines(lines, "Desktop Entry", "Exec")
+        if not exec_value:
+            continue
+        updated = yapfast_desktop_exec_with_theme_dev(exec_value, quoted)
+        if updated == exec_value:
+            continue
+        ini_set_lines(lines, "Desktop Entry", "Exec", updated)
+        if write_if_changed(path, lines):
+            changed = True
+    return changed
 
 
 def yapfast_layout_path():
@@ -2523,6 +2928,9 @@ def yapfast_package_files(theme, window):
     name = theme.get("name") or "Theme"
     dark = bool(theme.get("dark", True))
     colour_map = copy.deepcopy(theme.get("colours") or {})
+    for locked in ("danger", "danger-hover", "on-danger"):
+        colour_map.pop(locked, None)
+    colour_map.update(YAPFAST_STATUS_COLOURS)
     outline = colour_map.get("line") or colour_map.get("outline") or "#3a3b42"
     panel = colour_map.get("panel") or "#121316"
     sidebar = colour_map.get("sidebar") or "#17181c"
@@ -2561,10 +2969,23 @@ def yapfast_package_files(theme, window):
         "preview": [],
         "shape": {
             "borders": {
-                "panes": {"style": "solid", "width": 1, "colour": outline},
+                "panes": {"style": "solid", "width": 2, "colour": outline},
             },
-            "card": {"border": 1, "border_colour": outline},
-            "outline_width": 1,
+            "outline_width": 2,
+            "card": {"border": 2, "border_colour": outline},
+            "button": {"border": 2, "border_colour": outline},
+            "field": {"border": 1, "border_colour": outline},
+            "composer": {"border": 1, "border_colour": outline},
+            "menu": {"border": 1, "border_colour": outline},
+            "tooltip": {"border": 1, "border_colour": outline},
+            "actions": {"border": 1, "border_colour": outline},
+            "code": {"border": 1, "border_colour": outline},
+            "embed": {"border": 1, "border_colour": outline},
+            "dialog": {"border": 1, "border_colour": outline},
+            "toast": {"border": 1, "border_colour": outline},
+            "picker": {"border": 1, "border_colour": outline},
+            "popout": {"border": 1, "border_colour": outline},
+            "scrollbar": {"width": 6, "hover_width": 9},
         },
         "source": "",
         "theme_api": 1,
@@ -2634,6 +3055,8 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
         customs.append(glass_theme)
     glass_theme["name"] = "Glass'd"
     glass_theme["folder"] = "themes/klass/glassd"
+    glass_colours = glass_theme.setdefault("colours", {})
+    glass_colours.update(YAPFAST_STATUS_COLOURS)
     glass_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
 
     opaque_id_saved = saved.get("opaque_id")
@@ -2824,7 +3247,10 @@ def steam_palette_colors(active, inactive, level):
             control_bg = mix((35, 35, 35), active, 0.30)
             deep = mix(surface, active, 0.45)
             button_bg = mix(deep, (10, 12, 16), 0.35)
-        selection_fg = (20, 22, 24) if luminance(selection_bg) > 0.55 else (245, 245, 245)
+        selection_fg = ((20, 22, 24)
+                        if contrast_ratio((20, 22, 24), selection_bg)
+                        >= contrast_ratio((245, 245, 245), selection_bg)
+                        else (245, 245, 245))
         return {
             "accent": accent, "accentHover": accent_hover, "inactive": inactive,
             "bg": bg, "surface": surface, "raised": raised, "border": border,
@@ -3077,67 +3503,190 @@ def plasma_theme_installed(name):
     )
 
 
-def default_transparent_plasma_theme():
-    for name in ("Iridescent-round", "breeze-dark"):
-        if plasma_theme_installed(name):
-            return name
-    return ""
+def plasma_style_fingerprint(theme_dir):
+    digest = hashlib.sha256()
+    try:
+        files = sorted(p for p in theme_dir.rglob("*") if p.is_file())
+    except OSError:
+        return ""
+    for path in files:
+        try:
+            rel = path.relative_to(theme_dir).as_posix()
+            data = path.read_bytes()
+        except OSError:
+            continue
+        digest.update(rel.encode("utf-8", "surrogateescape"))
+        digest.update(b"\0")
+        digest.update(data)
+        digest.update(b"\0")
+    return digest.hexdigest()
 
 
 def apply_plasma_style(glass, desired, state):
-    if not desired:
+    # One unified Klass style handles Glass and opaque surfaces by regenerating
+    # its variants in place; the old separate klass-opaque/Iridescent-round
+    # theme swap is retired.
+    theme = "klass" if not desired or desired in ("klass-opaque", "Iridescent-round") else desired
+    theme_dir = xdg_data() / "plasma" / "desktoptheme" / theme
+    manifest_path = theme_dir / ".klass-theme.json"
+    before = read_text(manifest_path)
+    before_fp = plasma_style_fingerprint(theme_dir)
+    helper = helper_module("theme-desktoptheme.py")
+    if helper is not None:
+        try:
+            helper.main([
+                "--sync", "--theme-name", theme,
+                "--glass", "on" if glass == "on" else "off",
+                "--quiet",
+            ])
+        except Exception:
+            pass
+    # Keep only the unified style in charge; drop the legacy saved swap state.
+    state.pop("plasma", None)
+    if not plasma_theme_installed(theme):
         return
+    after = read_text(manifest_path)
+    after_fp = plasma_style_fingerprint(theme_dir)
+    changed = before != after or before_fp != after_fp
     current = plasma_current_theme()
-    if glass == "off":
-        if current and current != desired and current != "klass-opaque":
-            state["plasma"] = {"theme": current}
-        if not plasma_theme_installed(desired):
-            return
-        if current != desired:
-            plasma_apply_theme(desired)
-    else:
-        saved = state.get("plasma")
-        target = (saved or {}).get("theme") or ""
-        # A previous state file may be missing (older install/restored settings),
-        # leaving plasmarc on the opaque style while Glass is on. Fall back to the
-        # transparent theme installed with Klass instead of keeping klass-opaque.
-        if not target and current in (desired, "klass-opaque", ""):
-            target = default_transparent_plasma_theme()
-        if target and current in (desired, "klass-opaque", "") and current != target:
-            plasma_apply_theme(target)
-        if saved:
-            state.pop("plasma", None)
+    if current != theme:
+        plasma_apply_theme(theme)
+    elif changed:
+        # The plasma-apply tool refuses to re-apply the already active name;
+        # bounce through the helper so Plasma/KSvg re-reads the regenerated SVGs
+        # instead of keeping stale Glass backgrounds cached in popups/tooltips.
+        reloader = getattr(helper, "reload_plasma_theme", None) if helper is not None else None
+        if callable(reloader):
+            try:
+                reloader(theme, theme_dir)
+            except Exception:
+                plasma_apply_theme(theme)
+        else:
+            plasma_apply_theme(theme)
 
 
 # ---- entry point ---------------------------------------------------------------------------------
 
 
-def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast, light=False, lightness=None):
+def lower_background_priority():
+    """Keep the background integration from starving the compositor or disk IO."""
+    try:
+        os.nice(10)
+    except (AttributeError, OSError):
+        pass
+    ionice = shutil.which("ionice")
+    if ionice:
+        try:
+            subprocess.run(
+                [ionice, "-c", "3", "-p", str(os.getpid())],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=2, check=False,
+            )
+        except Exception:
+            pass
+
+
+def apply_glass(glass, active, inactive, desktop_theme, restart_yapfast, light=False, lightness=None,
+                lock_handle=None, request_token=None):
     state = load_state()
     level = resolve_lightness(light, lightness)
-    apply_darkly(glass, state)
-    apply_kitty(glass, active, state, lightness=level)
-    apply_zen(glass, state)
-    apply_yapfast(glass, active, state, restart=restart_yapfast, inactive=inactive, lightness=level)
-    apply_steam(glass, active, inactive, state, lightness=level)
-    apply_plasma_style(glass, desktop_theme, state)
-    save_state(state)
+    # Load helper modules on the main thread so the worker threads only call
+    # their functions (and each module's import state is settled once).
+    for filename in ("theme-kde.py", "theme-kitty.py", "theme-gtk.py",
+                     "theme-desktoptheme.py"):
+        helper_module(filename)
+    # All fast app integrations touch separate files/configs and run together.
+    # The KDE/icon sync runs concurrently too, but its slow Klass-Mono pass does
+    # not hold the instance lock: once the fast app outputs and state are saved,
+    # the lock is released so the next quick switch can apply immediately. A
+    # newer request also supersedes the old KDE sync before it starts heavy work.
+    jobs = [
+        ("darkly", apply_darkly, (glass, state), {}),
+        ("kitty", apply_kitty, (glass, active, inactive, state), {"light": light, "lightness": level}),
+        ("s2udio", apply_s2udio_tool, (glass, active, inactive), {"light": light, "lightness": level}),
+        ("zen", apply_zen, (glass, state),
+         {"active": active, "inactive": inactive, "light": light, "lightness": level}),
+        ("gtk", apply_gtk, (glass, active, inactive), {"light": light, "lightness": level}),
+        ("yapfast", apply_yapfast, (glass, active, state),
+         {"restart": restart_yapfast, "inactive": inactive, "lightness": level}),
+        ("steam", apply_steam, (glass, active, inactive, state), {"lightness": level}),
+        ("plasma", apply_plasma_style, (glass, desktop_theme, state), {}),
+    ]
+    with ThreadPoolExecutor(max_workers=len(jobs) + 1, thread_name_prefix="klass-theme") as pool:
+        kde_future = pool.submit(
+            apply_kde, glass, active, inactive,
+            light=light, lightness=level, request_token=request_token,
+        )
+        futures = {
+            pool.submit(fn, *args, **kwargs): name
+            for name, fn, args, kwargs in jobs
+        }
+        for future in as_completed(futures):
+            name = futures[future]
+            try:
+                future.result()
+            except Exception as exc:
+                print("theme-integrate: %s: %s" % (name, exc), file=sys.stderr)
+        save_state(state)
+        if lock_handle is not None:
+            try:
+                lock_handle.close()
+            except Exception:
+                pass
+        try:
+            kde_future.result()
+        except Exception as exc:
+            print("theme-integrate: kde: %s" % exc, file=sys.stderr)
 
 
 def restore_all():
     state = load_state()
     apply_darkly("on", state)
-    apply_kitty("on", (0, 0, 0), state)
+    restore_kitty_tool()
+    restore_s2udio_tool()
+    restore_kde_tool()
+    restore_gtk_tool()
     apply_zen("on", state)
     apply_yapfast("on", (0, 0, 0), state, restart=False)
     remove_steam()
-    apply_plasma_style("on", "klass-opaque", state)
+    apply_plasma_style("on", "klass", state)
     save_state(state)
     try:
         state_path().unlink(missing_ok=True)
         state_path().parent.rmdir()
     except Exception:
         pass
+
+
+def transition_request_path():
+    return state_path().parent / "theme-request"
+
+
+def write_transition_request(token):
+    path = transition_request_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(".theme-request.%d.tmp" % os.getpid())
+    tmp.write_text(token, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def transition_request_current(token):
+    try:
+        return transition_request_path().read_text(encoding="utf-8").strip() == token
+    except OSError:
+        return False
+
+
+def acquire_transition_lock():
+    """Shared marker held while any integration is active (repair service checks it)."""
+    path = state_path().parent / "theme-transition.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
+    except Exception:
+        pass
+    return handle
 
 
 def acquire_instance_lock():
@@ -3152,28 +3701,49 @@ def acquire_instance_lock():
 
 
 def main():
+    lower_background_priority()
+    token = "%d-%d" % (time.time_ns(), os.getpid())
+    write_transition_request(token)
+    transition_handle = acquire_transition_lock()
     lock_handle = acquire_instance_lock()
-    parser = argparse.ArgumentParser(add_help=True)
-    parser.add_argument("--glass", choices=["on", "off"])
-    parser.add_argument("--active", default="")
-    parser.add_argument("--inactive", default="")
-    parser.add_argument("--desktop-theme", default="klass-opaque")
-    parser.add_argument("--lightness", type=float, default=None)
-    parser.add_argument("--mode", choices=("dark", "light"), default="dark")
-    parser.add_argument("--no-restart-yapfast", action="store_true")
-    parser.add_argument("--restore-all", action="store_true")
-    args = parser.parse_args()
-    if args.restore_all:
-        restore_all()
+    try:
+        parser = argparse.ArgumentParser(add_help=True)
+        parser.add_argument("--glass", choices=["on", "off"])
+        parser.add_argument("--active", default="")
+        parser.add_argument("--inactive", default="")
+        parser.add_argument("--desktop-theme", default="klass")
+        parser.add_argument("--lightness", type=float, default=None)
+        parser.add_argument("--mode", choices=("dark", "light"), default="dark")
+        parser.add_argument("--no-restart-yapfast", action="store_true")
+        parser.add_argument("--restore-all", action="store_true")
+        parser.add_argument("--prepare-darkly", action="store_true",
+                            help="only restore/apply the Dorkly (Dolphin) Glass state")
+        args = parser.parse_args()
+        if args.restore_all:
+            restore_all()
+            return 0
+        if not args.glass:
+            parser.error("--glass on|off or --restore-all is required")
+        if args.prepare_darkly:
+            # Klass calls this before switching from glassd-opaque to glassd so running
+            # Dolphin windows drop OpaqueApps / 100% sliders while their palette is still
+            # opaque, then become translucent when the Glass'd scheme arrives.
+            state = load_state()
+            apply_darkly(args.glass, state)
+            save_state(state)
+            return 0
+        active = parse_rgb(args.active)
+        inactive = parse_rgb(args.inactive, active)
+        apply_glass(args.glass, active, inactive, args.desktop_theme, not args.no_restart_yapfast,
+                    light=(args.mode == "light"), lightness=args.lightness,
+                    lock_handle=lock_handle, request_token=token)
         return 0
-    if not args.glass:
-        parser.error("--glass on|off or --restore-all is required")
-    active = parse_rgb(args.active)
-    inactive = parse_rgb(args.inactive, active)
-    apply_glass(args.glass, active, inactive, args.desktop_theme, not args.no_restart_yapfast,
-                light=(args.mode == "light"), lightness=args.lightness)
-    _ = lock_handle
-    return 0
+    finally:
+        for handle in (lock_handle, transition_handle):
+            try:
+                handle.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

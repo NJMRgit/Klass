@@ -11,6 +11,9 @@
 #include <QComboBox>
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusReply>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -1261,29 +1264,36 @@ void RoundedCornersSettingsPanel::updateColors()
     ui.kcfg_InactiveOuterOutlineAlpha->setSecondColor(outlineColor(ui.kcfg_InactiveOuterOutlineUsePalette, ui.kcfg_InactiveOuterOutlinePalette, ui.kcfg_InactiveOuterOutlineColor, false));
 }
 
-void RoundedCornersSettingsPanel::updateWindows() const
+void RoundedCornersSettingsPanel::updateWindows()
 {
-    QJsonArray array;
-    if (QDBusConnection::sessionBus().isConnected()) {
-        QDBusInterface interface(QStringLiteral("org.kde.ShapeCorners"), QStringLiteral("/ShapeCornersEffect"));
-        if (interface.isValid()) {
-            const QDBusReply<QString> reply = interface.call(QStringLiteral("get_window_titles"));
-            if (reply.isValid()) {
-                array = QJsonDocument::fromJson(reply.value().toUtf8()).array();
-            }
-        }
-    }
     ui.currentWindowList->clear();
-    ui.currentWindowList->setRowCount(static_cast<int>(array.size()));
+    ui.currentWindowList->setRowCount(0);
     ui.currentWindowList->setColumnCount(3);
     ui.currentWindowList->setHorizontalHeaderLabels({tr("Class 1"), tr("Class 2"), tr("Caption")});
-    for (int i = 0; i < array.size(); ++i) {
-        const QJsonObject obj = array.at(i).toObject();
-        const QStringList parts = obj.value(QStringLiteral("class")).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        ui.currentWindowList->setItem(i, 0, new QTableWidgetItem(parts.value(0)));
-        ui.currentWindowList->setItem(i, 1, new QTableWidgetItem(parts.value(1)));
-        ui.currentWindowList->setItem(i, 2, new QTableWidgetItem(obj.value(QStringLiteral("caption")).toString()));
+    if (!QDBusConnection::sessionBus().isConnected()) {
+        return;
     }
+    QDBusInterface interface(QStringLiteral("org.kde.ShapeCorners"), QStringLiteral("/ShapeCornersEffect"));
+    if (!interface.isValid()) {
+        return;
+    }
+    auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("get_window_titles")), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *self) {
+        self->deleteLater();
+        const QDBusPendingReply<QString> reply = *self;
+        if (!reply.isValid()) {
+            return;
+        }
+        const QJsonArray array = QJsonDocument::fromJson(reply.value().toUtf8()).array();
+        ui.currentWindowList->setRowCount(static_cast<int>(array.size()));
+        for (int i = 0; i < array.size(); ++i) {
+            const QJsonObject obj = array.at(i).toObject();
+            const QStringList parts = obj.value(QStringLiteral("class")).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            ui.currentWindowList->setItem(i, 0, new QTableWidgetItem(parts.value(0)));
+            ui.currentWindowList->setItem(i, 1, new QTableWidgetItem(parts.value(1)));
+            ui.currentWindowList->setItem(i, 2, new QTableWidgetItem(obj.value(QStringLiteral("caption")).toString()));
+        }
+    });
 }
 
 void RoundedCornersSettingsPanel::outlineGroupToggled(const bool value) const

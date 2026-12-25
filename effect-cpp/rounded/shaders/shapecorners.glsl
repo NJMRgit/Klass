@@ -62,93 +62,75 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
     vec4 secondOutlineColor = gradientColor(secondOutlineColor1, secondOutlineColor2, secondOutlineAngle, coord0);
     vec4 outerOutlineColor  = gradientColor(outerOutlineColor1, outerOutlineColor2, outerOutlineAngle, coord0);
 
-    vec2  angle_vector         = vec2(cos(angle), sin(angle));
-    float corner_length        = (abs(angle_vector.x) < 0.1 || abs(angle_vector.y) < 0.1) ? 1.0 : sqrt(2.0);
-    vec2  roundness_center     = start + radius * angle_vector * corner_length;
-    vec2  outlineStart         = start + outlineThickness * angle_vector * corner_length;
-    vec2  secondOutlineStart   = start + (outlineThickness + secondOutlineThickness) * angle_vector * corner_length;
-    vec2  outerOutlineEnd      = start - outerOutlineThickness * angle_vector * corner_length;
-    float distance_from_center = shape_distance(coord0, roundness_center, radius);
-    bool  inOutlineZone =
-            (hasPrimaryOutline() && outlineThickness >= radius && is_within(coord0, outlineStart, start)) ||
-            (hasSecondOutline() && outlineThickness + secondOutlineThickness >= radius &&
-             is_within(coord0, secondOutlineStart, start));
+    vec2  angle_vector     = vec2(cos(angle), sin(angle));
+    bool  isStraight       = abs(angle_vector.x) < 0.1 || abs(angle_vector.y) < 0.1;
+    float corner_length    = isStraight ? 1.0 : sqrt(2.0);
+    vec2  roundness_center = start + radius * angle_vector * corner_length;
 
-    if (hasOuterOutline()) {
-        vec4 outerOutlineOverlay = mix(coord_shadowColor, outerOutlineColor, outerOutlineColor.a);
-        if (distance_from_center > radius + outerOutlineThickness - 0.5) {
-            // antialiasing for the outer outline to shadow
-            float antialiasing = clamp(distance_from_center - radius - outerOutlineThickness + 0.5, 0.0, 1.0);
-            return mix(outerOutlineOverlay, coord_shadowColor, antialiasing);
-        } else if (!inOutlineZone && distance_from_center > radius - 0.5) {
-            // antialiasing for the outer outline to the window edge
-            float antialiasing = clamp(distance_from_center - radius + 0.5, 0.0, 1.0);
-            if (hasPrimaryOutline()) {
-                // if the primary outline is present
-                vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
-                return mix(outlineOverlay, outerOutlineOverlay, antialiasing);
-            } else if (hasSecondOutline()) {
-                // if the second outline is present
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
-                return mix(secondOutlineOverlay, outerOutlineOverlay, antialiasing);
-            } else {
-                // if the no other outline is not present
-                return mix(tex, outerOutlineOverlay, antialiasing);
-            }
-        }
+    // Distance field whose value equals `radius` on the window's outer edge, is smaller
+    // inside the frame (outline bands) and larger outside it (outer outline/shadow).
+    float distance_from_center;
+    if (isStraight) {
+        float local_distance = abs(angle_vector.x) > abs(angle_vector.y)
+                ? (angle_vector.x >= 0.0 ? 1.0 : -1.0) * (coord0.x - start.x)
+                : (angle_vector.y >= 0.0 ? 1.0 : -1.0) * (coord0.y - start.y);
+        distance_from_center = radius - local_distance;
     } else {
-        if (!inOutlineZone && distance_from_center > radius - 0.5) {
-            // antialiasing for the outer outline to the window edge
+        vec2 local = vec2((angle_vector.x >= 0.0 ? 1.0 : -1.0) * (coord0.x - start.x),
+                          (angle_vector.y >= 0.0 ? 1.0 : -1.0) * (coord0.y - start.y));
+        if (local.x < radius && local.y < radius) {
+            distance_from_center = shape_distance(coord0, roundness_center, radius);
+        } else {
+            // Beyond the rounded corner arc the nearest boundary is the adjacent straight edge.
+            distance_from_center = radius - min(local.x, local.y);
+        }
+    }
+
+    vec4 outlineOverlay       = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
+    vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
+    vec4 outerOutlineOverlay  = mix(coord_shadowColor, outerOutlineColor, outerOutlineColor.a);
+
+    // Resolve the window edge and outer outline before any inner outline band, so inner
+    // outlines never paint outside the rounded frame or into the shadow.
+    if (distance_from_center > radius - 0.5) {
+        vec4 innerColor;
+        if (hasPrimaryOutline()) {
+            innerColor = outlineOverlay;
+        } else if (hasSecondOutline()) {
+            innerColor = secondOutlineOverlay;
+        } else {
+            innerColor = tex;
+        }
+
+        if (hasOuterOutline()) {
+            if (distance_from_center > radius + outerOutlineThickness - 0.5) {
+                // antialiasing for the outer outline to shadow
+                float antialiasing =
+                        clamp(distance_from_center - radius - outerOutlineThickness + 0.5, 0.0, 1.0);
+                return mix(outerOutlineOverlay, coord_shadowColor, antialiasing);
+            }
+            // antialiasing for the outer outline to the window edge / inner outline
             float antialiasing = clamp(distance_from_center - radius + 0.5, 0.0, 1.0);
-            if (hasPrimaryOutline()) {
-                // if the primary outline is present
-                vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
-                return mix(outlineOverlay, coord_shadowColor, antialiasing);
-            } else if (hasSecondOutline()) {
-                // if the second outline is present
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
-                return mix(secondOutlineOverlay, coord_shadowColor, antialiasing);
-            } else {
-                // if the no other outline is not present
-                return mix(tex, coord_shadowColor, antialiasing);
-            }
+            return mix(innerColor, outerOutlineOverlay, antialiasing);
         }
+
+        // antialiasing from the window edge / inner outline to the shadow
+        float antialiasing = clamp(distance_from_center - radius + 0.5, 0.0, 1.0);
+        return mix(innerColor, coord_shadowColor, antialiasing);
     }
 
-    if (hasPrimaryOutline()) {
-        vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
-
-        if (outlineThickness >= radius && is_within(coord0, outlineStart, start)) {
-            // when the outline is bigger than the roundness radius
-            // from the window to the outline is sharp
-            // no antialiasing is needed because it is not round
-            return outlineOverlay;
-        } else if (distance_from_center > radius - outlineThickness - 0.5) {
-            // from the window to the outline
-            float antialiasing = clamp(distance_from_center - radius + outlineThickness + 0.5, 0.0, 1.0);
-            if (hasSecondOutline()) {
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
-                return mix(secondOutlineOverlay, outlineOverlay, antialiasing);
-            } else {
-                return mix(tex, outlineOverlay, antialiasing);
-            }
-        }
+    if (hasPrimaryOutline() && distance_from_center > radius - outlineThickness - 0.5) {
+        // from the window (or second outline) to the primary outline
+        float antialiasing = clamp(distance_from_center - radius + outlineThickness + 0.5, 0.0, 1.0);
+        vec4  innerColor   = hasSecondOutline() ? secondOutlineOverlay : tex;
+        return mix(innerColor, outlineOverlay, antialiasing);
     }
 
-    if (hasSecondOutline()) {
-        vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
-
-        if (outlineThickness + secondOutlineThickness >= radius && is_within(coord0, secondOutlineStart, start)) {
-            // when the outline is bigger than the roundness radius
-            // from the window to the outline is sharp
-            // no antialiasing is needed because it is not round
-            return secondOutlineOverlay;
-        } else if (distance_from_center > radius - outlineThickness - secondOutlineThickness - 0.5) {
-            // from the window to the outline
-            float antialiasing =
-                    clamp(distance_from_center - radius + outlineThickness + secondOutlineThickness + 0.5, 0.0, 1.0);
-            return mix(tex, secondOutlineOverlay, antialiasing);
-        }
+    if (hasSecondOutline() && distance_from_center > radius - outlineThickness - secondOutlineThickness - 0.5) {
+        // from the window to the second outline
+        float antialiasing =
+                clamp(distance_from_center - radius + outlineThickness + secondOutlineThickness + 0.5, 0.0, 1.0);
+        return mix(tex, secondOutlineOverlay, antialiasing);
     }
 
     // if other conditions don't apply, just don't draw an outline, from the window to the shadow
@@ -158,7 +140,7 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
 
 vec4 run(vec2 texcoord0, vec4 tex)
 {
-    float r = max(radius, outlineThickness);
+    float r = max(max(radius, outlineThickness + secondOutlineThickness), outerOutlineThickness);
 
     /* Since `texcoord0` is ranging from {0.0, 0.0} to {1.0, 1.0} is not pixel intuitive,
      * I am changing the range to become from {0.0, 0.0} to {width, height}
@@ -166,48 +148,62 @@ vec4 run(vec2 texcoord0, vec4 tex)
      * This means areas with negative numbers and areas beyond windowSize is considered part of the shadow. */
     vec2 coord0 = tex_to_pixel(texcoord0);
     bool insideFrame = coord0.x >= 0.0 && coord0.x < windowSize.x && coord0.y >= 0.0 && coord0.y < windowSize.y;
-    // Transparent client pixels outside the frame carry no shadow/outline, but
-    // inside the frame they still need the window's rounded edge and outline.
-    if (tex.a == 0.0 && !insideFrame) {
+    // Transparent client pixels outside the frame carry no content, but shadows and outer
+    // outlines still need to be drawn there. Inside the frame they still need the rounded edge.
+    if (tex.a == 0.0 && !insideFrame && !isDrawingShadows() && !hasOuterOutline()) {
         return tex;
     }
 
     vec4 coord_shadowColor = getShadow(coord0, r, tex);
 
+    // Distance to each straight edge; negative values lie outside the frame.
+    float left   = coord0.x;
+    float right  = windowSize.x - coord0.x;
+    float top    = coord0.y;
+    float bottom = windowSize.y - coord0.y;
+
     /*
-        Split the window into these sections below. They will have a different center of circle for rounding.
+        Corners are only rounded inside the radius-sized corner squares. Thick outlines can
+        reach further inward (and outward into the shadow), so straight edges use the nearest
+        edge distance below instead of a thickness-sized corner square.
 
         TL  T   T   TR
         L   x   x   R
         L   x   x   R
         BL  B   B   BR
     */
-    if (coord0.y < r) {
-        if (coord0.x < r) {
-            return shapeCorner(coord0, tex, vec2(0.0, 0.0), radians(45.0), coord_shadowColor); // Section TL
-        } else if (coord0.x > windowSize.x - r) {
-            return shapeCorner(coord0, tex, vec2(windowSize.x, 0.0), radians(135.0), coord_shadowColor); // Section TR
-        } else if (coord0.y < outlineThickness + secondOutlineThickness) {
+    if (top < radius && left < radius) {
+        return shapeCorner(coord0, tex, vec2(0.0, 0.0), radians(45.0), coord_shadowColor); // Section TL
+    }
+    if (top < radius && right < radius) {
+        return shapeCorner(coord0, tex, vec2(windowSize.x, 0.0), radians(135.0), coord_shadowColor); // Section TR
+    }
+    if (bottom < radius && left < radius) {
+        return shapeCorner(coord0, tex, vec2(0.0, windowSize.y), radians(315.0), coord_shadowColor); // Section BL
+    }
+    if (bottom < radius && right < radius) {
+        return shapeCorner(coord0, tex, vec2(windowSize.x, windowSize.y), radians(225.0),
+                           coord_shadowColor); // Section BR
+    }
+
+    // Straight edges: inner outlines reach `outlineThickness + secondOutlineThickness` inward
+    // (plus 0.5 px for antialiasing); outer outlines and shadows lie outside the frame.
+    float edge_distance = min(min(left, right), min(top, bottom));
+    if (edge_distance < outlineThickness + secondOutlineThickness + 0.5) {
+        if (top <= left && top <= right && top <= bottom) {
             return shapeCorner(coord0, tex, vec2(coord0.x, 0.0), radians(90.0), coord_shadowColor); // Section T
         }
-    } else if (coord0.y > windowSize.y - r) {
-        if (coord0.x < r) {
-            return shapeCorner(coord0, tex, vec2(0.0, windowSize.y), radians(315.0), coord_shadowColor); // Section BL
-        } else if (coord0.x > windowSize.x - r) {
-            return shapeCorner(coord0, tex, vec2(windowSize.x, windowSize.y), radians(225.0),
-                               coord_shadowColor); // Section BR
-        } else if (coord0.y > windowSize.y - outlineThickness - secondOutlineThickness) {
+        if (bottom <= left && bottom <= right && bottom <= top) {
             return shapeCorner(coord0, tex, vec2(coord0.x, windowSize.y), radians(270.0),
                                coord_shadowColor); // Section B
         }
-    } else {
-        if (coord0.x < r) {
+        if (left <= right && left <= top && left <= bottom) {
             return shapeCorner(coord0, tex, vec2(0.0, coord0.y), radians(0.0), coord_shadowColor); // Section L
-        } else if (coord0.x > windowSize.x - r) {
-            return shapeCorner(coord0, tex, vec2(windowSize.x, coord0.y), radians(180.0),
-                               coord_shadowColor); // Section R
         }
-        // For section x, the tex is not changing
+        return shapeCorner(coord0, tex, vec2(windowSize.x, coord0.y), radians(180.0),
+                           coord_shadowColor); // Section R
     }
+
+    // For section x, the tex is not changing
     return tex;
 }

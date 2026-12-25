@@ -2822,11 +2822,18 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         const bool covered = radius > 0 && data.opacity() * w->opacity() * (1.0 - expandedProgress(w)) >= 0.999 && edgeCovered(w);
         uni(m_cornerShader.get(), "grow", covered ? 1.0f : 0.0f);
         {
-            // the part of the frame the client declared opaque (one rectangle, the usual case): its alpha is not shown
+            // The part of the frame the client declared opaque (one rectangle, the usual case): its alpha is
+            // normally not shown. In Glass mode a QtQuick/Kirigami window created under an opaque theme keeps
+            // a stale full-surface opaque region after the palette turns translucent (its buffer has ARGB pixels
+            // painted with the alpha-1 Window colour). Glass force-blurs that window and marks it translucent;
+            // forcing alpha back to 1 here made the whole Overview window opaque (#232323) until restarted.
             QVector4D opaque(0, 0, 0, 0);
             if (const KWin::WindowItem *item = w->windowItem(); item && item->surfaceItem()) {
+                const QPalette windowPalette = w->window() ? w->window()->palette() : QPalette();
+                const bool translucentPalette = windowPalette.color(QPalette::Window).alpha() < 255;
+                const bool glassWindow = blurredBehind(w) && item->surfaceItem()->hasAlphaChannel() && translucentPalette;
                 const auto region = item->surfaceItem()->opaque(); // a Region on 6.6, a RegionF from 6.7
-                if (region.rects().size() == 1) {
+                if (!glassWindow && region.rects().size() == 1) {
                     const KWin::RectF r = KWin::RectF(region.rects().front()).translated(w->bufferGeometry().topLeft() - w->frameGeometry().topLeft());
                     opaque = QVector4D(r.x() * scale, r.y() * scale, r.width() * scale, r.height() * scale);
                 }

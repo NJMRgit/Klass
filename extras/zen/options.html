@@ -28,25 +28,21 @@
     <section class="card">
       <div class="row">
         <div>
-          <h2>Web page palette</h2>
-          <p class="hint">Apply the active Klass colours and glass to pages you visit.</p>
+          <h2>Klass page theme</h2>
+          <p class="hint">Recolours pages with the Klass palette using the built-in fast processor. Zen Internet styling is paused while transparency is off so the two do not stack.</p>
         </div>
         <label class="check">
-          <input id="theme-pages" type="checkbox" checked>
+          <input id="use-klass-engine" type="checkbox" checked>
           <span>Enabled</span>
         </label>
       </div>
 
-      <div class="slider-row">
-        <label for="page-opacity">Glass page opacity</label>
-        <input id="page-opacity" type="range" min="0.30" max="0.95" step="0.01" value="0.58">
-        <output id="page-opacity-value">58%</output>
-      </div>
-
       <label class="check">
         <input id="theme-when-transparent" type="checkbox">
-        <span>Also theme pages while transparent</span>
+        <span>Also theme Zen Internet pages while transparent</span>
       </label>
+
+      <p id="page-bridge-status" class="hint">Klass page engine: checking…</p>
 
       <div class="swatches" id="swatches"></div>
       <p class="hint">Mode: <strong id="klass-mode">—</strong></p>

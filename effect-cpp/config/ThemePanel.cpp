@@ -3589,6 +3589,7 @@ bool ThemePanel::manualThemeWarningDisabled() const
 
 void ThemePanel::apply()
 {
+    m_applyStartedMs = QDateTime::currentMSecsSinceEpoch();
     if (m_process->state() != QProcess::NotRunning) {
         // Apply is asynchronous; remember the latest request instead of dropping clicks.
         m_applyQueued = true;
@@ -3871,6 +3872,20 @@ void ThemePanel::syncSelectionToActiveMode()
     if (!m_modeCombo || m_loadingFields) {
         return;
     }
+    // Ignore the stale schedule file while an apply is running/queued, or a
+    // delayed watcher callback from before the click can bounce the selection
+    // back to the previous mode until the script writes the new mode.
+    if (m_process && m_process->state() != QProcess::NotRunning) {
+        return;
+    }
+    if (m_applyQueued) {
+        return;
+    }
+    const QFileInfo activeInfo(activeModePath());
+    if (m_applyStartedMs > 0 && activeInfo.exists()
+        && activeInfo.lastModified().toMSecsSinceEpoch() <= m_applyStartedMs) {
+        return;
+    }
     QFile f(activeModePath());
     if (!f.open(QIODevice::ReadOnly)) {
         watchActiveModeFile();
@@ -3939,6 +3954,23 @@ void ThemePanel::migrateScheduleService()
             text.replace(QRegularExpression(QStringLiteral("^OnCalendar=.*$"), QRegularExpression::MultilineOption),
                          QStringLiteral("OnCalendar=*:*:00"));
         }
+        if (name == QLatin1String("blurswitch-auto.service")
+            || name == QLatin1String("blurswitch-auto-login.service")) {
+            // The scheduler waits for theme integration so the oneshot cgroup does not kill
+            // the backgrounded helper; GUI processes also inherit INVOCATION_ID, so this
+            // explicit marker is what distinguishes the scheduler run.
+            if (!text.contains(QStringLiteral("KLASS_WAIT_FOR_INTEGRATE"))) {
+                const QString withMarker = QString(text).replace(
+                    QRegularExpression(QStringLiteral("^Type=oneshot\\s*$"), QRegularExpression::MultilineOption),
+                    QStringLiteral("Type=oneshot\nEnvironment=KLASS_WAIT_FOR_INTEGRATE=1"));
+                if (withMarker != text) {
+                    text = withMarker;
+                } else {
+                    text.replace(QRegularExpression(QStringLiteral("^ExecStart="), QRegularExpression::MultilineOption),
+                                 QStringLiteral("Environment=KLASS_WAIT_FOR_INTEGRATE=1\nExecStart="));
+                }
+            }
+        }
         if (text != original && f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             QTextStream(&f) << text;
             f.close();
@@ -3969,7 +4001,7 @@ void ThemePanel::setupAuto()
     const QString script = scriptPath();
     const QString command = helper.isEmpty() ? script : helper;
     const QString args = helper.isEmpty() ? QStringLiteral(" auto") : QString();
-    QString env;
+    QString env = QStringLiteral("Environment=KLASS_WAIT_FOR_INTEGRATE=1\n");
     for (const char *var : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"}) {
         const QByteArray v = qgetenv(var);
         if (!v.isEmpty()) {
@@ -4086,7 +4118,11 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
     ReconfigureEffects::send();
     if (m_applyQueued) {
         m_applyQueued = false;
-        QTimer::singleShot(0, this, &ThemePanel::apply);
+        // Start immediately rather than through a queued timer: the old script's
+        // .klass-schedule write may still deliver a watcher event, and the new
+        // process must already be running (or the selection already recorded)
+        // before that stale callback can be dispatched.
+        apply();
     }
 }
 

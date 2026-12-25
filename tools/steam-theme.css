@@ -88,12 +88,17 @@ html.MillenniumWindow_FriendsList .friendlistListContainer {
     background: linear-gradient(135deg, rgba(64, 68, 78, 0.2), rgba(20, 24, 30, 0.2)) !important;
     background-color: transparent !important;
 }
-html.MillenniumWindow_FriendsList .friendsListSectionTitle.chatSectionTitle {
-    background: linear-gradient(90deg, rgba(102, 108, 255, 0.2) 0%, rgba(35, 38, 46, 0.2) 100%) !important;
-}
 html.MillenniumWindow_FriendsList .friendListHeaderContainer { background: transparent !important; }
 html.MillenniumWindow_FriendsList .friendsListSectionTitle,
 html.MillenniumWindow_FriendsList .friendTab.socialListTab { background-color: rgba(67, 73, 83, 0.2) !important; }
+/* Keep game-group headers flat: no tinted glow behind the group name. */
+:is(html.MillenniumWindow_FriendsList, html.friendsui-container) .friendGroup.gameGroup .groupName {
+    background: rgba(0, 0, 0, 0) !important;
+}
+:is(html.MillenniumWindow_FriendsList, html.friendsui-container) .gpfocus .friendGroup.gameGroup .groupName,
+:is(html.MillenniumWindow_FriendsList, html.friendsui-container) .friendGroup.gameGroup .groupName.gpfocus {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+}
 html.MillenniumWindow_FriendsList .friendListFooter,
 html.MillenniumWindow_FriendsList .singleWindowDivider { background-color: rgba(34, 37, 43, 0.2) !important; }
 html.MillenniumWindow_FriendsList .ChatTabs { background-color: rgba(28, 35, 44, 0.2) !important; }
@@ -738,36 +743,14 @@ html.MillenniumWindow_MainSteamWindow .jxUdB556VLE- {
     background-color: rgba(35, 38, 46, 0.2) !important;
 }
 
-/* Friends chat dark-accent bars and controls */
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .chatHeader {
-    background: rgba(102, 108, 255, 0.2) !important;
+/* Hover/focus highlight on a chat message (stock UI paints it #3d4450). */
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) :is(.msg.gpfocus, .gpfocus .msg, .msg:hover, .ChatMessageBlock:hover .msg) {
+    background-color: rgba(45, 51, 60, 0.2) !important;
+    transition: none !important;
 }
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .doqBDS-zTtg- {
-    background: linear-gradient(rgba(102, 108, 255, 0.2) 0%, rgba(102, 108, 255, 0) 100%) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .DHv28C3kLqY- {
-    background: linear-gradient(rgba(102, 108, 255, 0) 0%, rgba(102, 108, 255, 0.2) 100%) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .FriendChatTypingNotification {
-    background: linear-gradient(0deg, rgba(102, 108, 255, 0.2) 0%, rgba(102, 108, 255, 0.2) 12px, rgba(102, 108, 255, 0) 80%) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .socialSearchContainer {
-    background-color: rgba(102, 108, 255, 0.2) !important;
-    border-color: rgba(61, 68, 80, 0.2) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .CVH0kQ-5qJ4-,
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-,
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle,
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .ChatMessageEntryVoice.Inactive {
-    background-color: rgba(102, 108, 255, 0.2) !important;
-    border-color: rgba(61, 68, 80, 0.2) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-:hover,
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .VoiceToggle.Inactive:hover {
-    background-color: rgba(0, 200, 240, 0.2) !important;
-}
-:is(html.friendsui-container, html.MillenniumWindow_FriendsList) button.kzKCSSWaRZ4-._4X5-n9MaD8g- {
-    background-color: rgba(61, 68, 80, 0.2) !important;
+/* The gamepad message selector uses the same blurred highlight. */
+:is(html.friendsui-container, html.MillenniumWindow_FriendsList) .ChatHistorySelector {
+    background: radial-gradient(120% 160% at 40% 50%, rgba(45, 51, 60, 0.2) 0%, rgba(45, 51, 60, 0) 75%) !important;
 }
 
 /* Downloads page current build */

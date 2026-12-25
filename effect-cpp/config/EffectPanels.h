@@ -122,7 +122,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void updateColors();
-    void updateWindows() const;
+    void updateWindows();
     void outlineGroupToggled(bool value) const;
 
 private:

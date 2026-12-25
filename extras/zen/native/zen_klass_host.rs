@@ -20,8 +20,13 @@ type Rgb = [i32; 3];
 type Rgba = [i32; 4];
 
 const BASE_SURFACE: Rgb = [35, 35, 35];
+const DARK_BASE: Rgb = [16, 16, 18];
+const WHITE: Rgb = [255, 255, 255];
+const BLACK: Rgb = [0, 0, 0];
 const FRONT: Rgb = [242, 242, 238];
 const DIM: Rgb = [170, 178, 188];
+const DARK_SELECTION_FG: Rgb = [12, 12, 14];
+const LIGHT_SELECTION_FG: Rgb = [248, 248, 246];
 const FALLBACK_ACTIVE: Rgb = [73, 205, 255];
 const FALLBACK_INACTIVE: Rgb = [82, 166, 197];
 
@@ -53,6 +58,55 @@ impl Paths {
             home,
         }
     }
+}
+
+fn script_candidates(paths: &Paths) -> Vec<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(script) = env::var("KLASS_SCRIPT") {
+        if !script.is_empty() {
+            candidates.push(PathBuf::from(script));
+        }
+    }
+    candidates.push(paths.home.join(".local").join("bin").join("klass"));
+    candidates.push(paths.home.join(".local").join("share").join("klass").join("klass"));
+    candidates.push(PathBuf::from("/usr/local/bin/klass"));
+    candidates.push(PathBuf::from("/usr/bin/klass"));
+    candidates
+}
+
+fn feed_path(hash: &mut u64, path: &Path) {
+    let (exists, len, mtime) = match fs::metadata(path) {
+        Ok(meta) => {
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_nanos() as u64)
+                .unwrap_or(0);
+            (1_u64, meta.len(), mtime)
+        }
+        Err(_) => (0_u64, 0_u64, 0_u64),
+    };
+    for value in [exists, len, mtime] {
+        *hash ^= value;
+        *hash = hash.wrapping_mul(1099511628211);
+    }
+}
+
+fn palette_fingerprint(paths: &Paths) -> u64 {
+    let mut hash = 1469598103934665603_u64;
+    feed_path(&mut hash, &paths.kwinrc);
+    feed_path(&mut hash, &paths.schedule);
+    for path in script_candidates(paths) {
+        feed_path(&mut hash, &path);
+    }
+    hash
+}
+
+fn state_fingerprint(paths: &Paths) -> u64 {
+    let mut hash = 1469598103934665603_u64;
+    feed_path(&mut hash, &paths.state_file);
+    hash
 }
 
 // ---- colour helpers ------------------------------------------------------------------------------
@@ -88,19 +142,6 @@ fn luminance(rgb: Rgb) -> f64 {
 
 fn rgb_hex(rgb: Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
-}
-
-fn readable_on_light(c: Rgb, target_luminance: f64) -> Rgb {
-    let current = luminance(c);
-    if current <= target_luminance || current <= 0.0 {
-        return c;
-    }
-    let factor = target_luminance / current;
-    clamp_rgb([
-        c[0] as f64 * factor,
-        c[1] as f64 * factor,
-        c[2] as f64 * factor,
-    ])
 }
 
 fn relative_luminance(rgb: Rgb) -> f64 {
@@ -258,17 +299,10 @@ fn read_script_value(paths: &Paths, name: &str) -> Option<String> {
     if mode.is_empty() {
         return None;
     }
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(script) = env::var("KLASS_SCRIPT") {
-        if !script.is_empty() {
-            candidates.push(PathBuf::from(script));
-        }
-    }
-    candidates.push(paths.home.join(".local").join("bin").join("klass"));
-    candidates.push(paths.home.join(".local").join("share").join("klass").join("klass"));
-    candidates.push(PathBuf::from("/usr/local/bin/klass"));
-    candidates.push(PathBuf::from("/usr/bin/klass"));
-    let Some(script) = candidates.into_iter().find(|path| path.is_file()) else {
+    let Some(script) = script_candidates(paths)
+        .into_iter()
+        .find(|path| path.is_file())
+    else {
         return None;
     };
     let prefix = format!("{}_{}=", mode.to_uppercase(), name);
@@ -396,43 +430,322 @@ struct PaletteColors {
     control_bg: Rgb,
 }
 
-fn base_palette_colors(active: Rgb, inactive: Rgb, light: bool) -> PaletteColors {
-    let white = [255, 255, 255];
-    let (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg) = if light {
-        let bg = mix(white, active, 0.47);
-        let surface = mix(white, active, 0.42);
-        let raised = mix(white, active, 0.31);
-        let border = mix(white, active, 0.70);
-        let text = mix([24, 26, 30], active, 0.04);
-        let text_dim = mix([72, 78, 88], active, 0.05);
-        let accent = mix(active, [16, 18, 22], 0.18);
-        let accent_hover = mix(accent, white, 0.10);
-        let link = readable_on_light(mix(active, [0, 0, 0], 0.30), 0.30);
-        let link_hover = readable_on_light(mix(link, [0, 0, 0], 0.15), 0.26);
-        let link_visited = mix(link, [126, 90, 180], 0.30);
-        let selection_bg = active;
-        let control_bg = mix(white, active, 0.55);
-        (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg)
-    } else {
-        let bg = mix(BASE_SURFACE, active, 0.18);
-        let surface = mix(BASE_SURFACE, active, 0.26);
-        let raised = mix(BASE_SURFACE, active, 0.34);
-        let border = mix(BASE_SURFACE, active, 0.46);
-        let text = mix(FRONT, active, 0.05);
-        let text_dim = mix(DIM, active, 0.16);
-        let accent = active;
-        let accent_hover = mix(active, white, 0.25);
-        let link = mix(active, white, 0.48);
-        let link_hover = mix(active, white, 0.72);
-        let link_visited = mix(link, [196, 170, 232], 0.35);
-        let selection_bg = mix(BASE_SURFACE, active, 0.68);
-        let control_bg = mix(BASE_SURFACE, active, 0.30);
-        (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, control_bg)
+fn with_luminance(color: Rgb, target: f64) -> Rgb {
+    // Move `color` toward black/white until it reaches a relative luminance.
+    let color = clamp_rgb([color[0] as f64, color[1] as f64, color[2] as f64]);
+    let target = target.clamp(0.0, 1.0);
+    let current = relative_luminance(color);
+    if (current - target).abs() < 1e-9 {
+        return color;
+    }
+    let darken = target < current;
+    let toward = if darken { BLACK } else { WHITE };
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    for _ in 0..28 {
+        let mid = (lo + hi) / 2.0;
+        let candidate = mix(color, toward, mid);
+        let lum = relative_luminance(candidate);
+        if (darken && lum > target) || (!darken && lum < target) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    mix(color, toward, hi)
+}
+
+fn min_contrast(color: Rgb, grounds: &[Rgb]) -> f64 {
+    grounds
+        .iter()
+        .map(|ground| contrast_ratio(color, *ground))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn ensure_contrast(color: Rgb, grounds: &[Rgb], target: f64, brighten: bool) -> Rgb {
+    // Move `color` toward white (brighten) or black until every ground passes.
+    let color = clamp_rgb([color[0] as f64, color[1] as f64, color[2] as f64]);
+    if min_contrast(color, grounds) >= target {
+        return color;
+    }
+    let toward = if brighten { WHITE } else { BLACK };
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    for _ in 0..28 {
+        let mid = (lo + hi) / 2.0;
+        let candidate = mix(color, toward, mid);
+        if min_contrast(candidate, grounds) >= target {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    mix(color, toward, hi)
+}
+
+fn pick_foreground(dark_value: Rgb, light_value: Rgb, grounds: &[Rgb]) -> Rgb {
+    let worst = |value: Rgb| {
+        grounds
+            .iter()
+            .map(|ground| contrast_ratio(value, *ground))
+            .fold(f64::INFINITY, f64::min)
     };
-    let selection_fg = if luminance(selection_bg) > 0.55 {
-        [20, 22, 24]
+    if worst(dark_value) >= worst(light_value) {
+        dark_value
     } else {
-        [245, 245, 245]
+        light_value
+    }
+}
+
+fn readable_on_light(c: Rgb, target_luminance: f64) -> Rgb {
+    let current = luminance(c);
+    if current <= target_luminance || current <= 0.0 {
+        return clamp_rgb([c[0] as f64, c[1] as f64, c[2] as f64]);
+    }
+    let factor = target_luminance / current;
+    clamp_rgb([
+        c[0] as f64 * factor,
+        c[1] as f64 * factor,
+        c[2] as f64 * factor,
+    ])
+}
+
+// Original dark/light background and foreground formulas (pre-palette rewrite).
+fn old_base_layers(active: Rgb, light: bool) -> ([Rgb; 4], [Rgb; 5]) {
+    if light {
+        let layers = [
+            mix(WHITE, active, 0.47),
+            mix(WHITE, active, 0.42),
+            mix(WHITE, active, 0.31),
+            mix(WHITE, active, 0.70),
+        ];
+        let link = readable_on_light(mix(active, BLACK, 0.30), 0.30);
+        let fg = [
+            mix([24, 26, 30], active, 0.04),
+            mix([72, 78, 88], active, 0.05),
+            link,
+            readable_on_light(mix(link, BLACK, 0.15), 0.26),
+            mix(link, [126, 90, 180], 0.30),
+        ];
+        (layers, fg)
+    } else {
+        let layers = [
+            mix(BASE_SURFACE, active, 0.18),
+            mix(BASE_SURFACE, active, 0.26),
+            mix(BASE_SURFACE, active, 0.34),
+            mix(BASE_SURFACE, active, 0.46),
+        ];
+        let link = mix(active, WHITE, 0.48);
+        let fg = [
+            mix(FRONT, active, 0.05),
+            mix(DIM, active, 0.16),
+            link,
+            mix(active, WHITE, 0.72),
+            mix(link, [196, 170, 232], 0.35),
+        ];
+        (layers, fg)
+    }
+}
+
+// Pick pure black or white, whichever has the stronger worst-case contrast.
+fn best_extreme(grounds: &[Rgb]) -> (Rgb, f64) {
+    let dark = min_contrast(BLACK, grounds);
+    let light = min_contrast(WHITE, grounds);
+    if dark >= light {
+        (BLACK, dark)
+    } else {
+        (WHITE, light)
+    }
+}
+
+// Move a foreground toward the better black/white extreme until it passes.
+fn ensure_best(base: Rgb, grounds: &[Rgb], target: f64) -> Rgb {
+    let (extreme, best) = best_extreme(grounds);
+    if min_contrast(base, grounds) >= target {
+        return base;
+    }
+    if best <= target {
+        return extreme;
+    }
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    for _ in 0..28 {
+        let mid = (lo + hi) / 2.0;
+        if min_contrast(mix(base, extreme, mid), grounds) >= target {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    mix(base, extreme, hi)
+}
+
+// Pick an element-fill luminance that stands out from bg without hurting text.
+fn target_fill_luminance(
+    bg_lum: f64,
+    fg_dark: bool,
+    threshold: f64,
+    desired_ratio: f64,
+) -> f64 {
+    let lo = 0.02_f64;
+    let hi = 0.78_f64;
+    let candidates = [
+        (1_i32, desired_ratio * (bg_lum + 0.05) - 0.05),
+        (-1_i32, (bg_lum + 0.05) / desired_ratio - 0.05),
+    ];
+    let mut best: Option<(f64, i32, f64)> = None;
+    for (direction, target) in candidates {
+        let lum = target.clamp(lo, hi);
+        let fg_contrast = if fg_dark {
+            (lum + 0.05) / 0.05
+        } else {
+            1.05 / (lum + 0.05)
+        };
+        let separation = (lum.max(bg_lum) + 0.05) / (lum.min(bg_lum) + 0.05);
+        if fg_contrast + 1e-9 >= threshold {
+            let candidate = (separation, direction, lum);
+            let better = match best {
+                None => true,
+                Some(current) => {
+                    candidate.0 > current.0
+                        || (candidate.0 == current.0 && candidate.1 > current.1)
+                }
+            };
+            if better {
+                best = Some(candidate);
+            }
+        }
+    }
+    if let Some(chosen) = best {
+        return chosen.2;
+    }
+    // No visible fill can satisfy the text target: stay on the readable side.
+    if fg_dark { hi } else { lo }
+}
+
+fn fill_color(
+    base: Rgb,
+    bg_lum: f64,
+    fg_dark: bool,
+    threshold: f64,
+    desired_ratio: f64,
+) -> Rgb {
+    let lum = target_fill_luminance(bg_lum, fg_dark, threshold, desired_ratio);
+    with_luminance(base, lum)
+}
+
+// Make hover visibly different from accent while improving/keeping contrast.
+fn hover_fill(accent: Rgb, fg_dark: bool, threshold: f64) -> Rgb {
+    if fg_dark {
+        return mix(accent, WHITE, 0.18);
+    }
+    let lighter = mix(accent, WHITE, 0.16);
+    if contrast_ratio(WHITE, lighter) + 1e-9 >= threshold {
+        lighter
+    } else {
+        mix(accent, BLACK, 0.15)
+    }
+}
+
+fn scheme_colors(active: Rgb, inactive: Rgb, light: bool, progress: f64) -> PaletteColors {
+    // Build the dark or light palette with consistent contrast and surface
+    // steps. Surfaces are tinted with the active colour and placed at fixed
+    // relative luminance targets so elevation steps stay visible and
+    // text/links/borders keep strong contrast against every surface.
+    // `progress` (0..1) gently deepens the dark scheme or brightens the light
+    // scheme across the opaque lightness slider; the two branches meet at the
+    // midpoint without ever passing through low-contrast mid-grey surfaces.
+    let p = progress.clamp(0.0, 1.0);
+    let (bg, surface, raised, border, text, text_dim, accent, accent_hover, link, link_hover, link_visited, selection_bg, selection_fg, control_bg) = if !light {
+        let tone = mix(DARK_BASE, active, 0.55);
+        let bg = with_luminance(tone, 0.016 + 0.0025 * p);
+        let surface = with_luminance(tone, 0.033 + 0.0035 * p);
+        let control_bg = with_luminance(tone, 0.0425 + 0.0045 * p);
+        let raised = with_luminance(tone, 0.053 + 0.004 * p);
+        let border = with_luminance(mix(DARK_BASE, active, 0.85), 0.160 + 0.04 * p);
+        let accent_tone = mix(active, DARK_BASE, 0.15);
+        let accent = with_luminance(accent_tone, 0.060 + 0.006 * p);
+        let accent_hover = with_luminance(mix(accent_tone, WHITE, 0.15), 0.075 + 0.008 * p);
+        let selection_bg = with_luminance(accent_tone, 0.050 + 0.006 * p);
+        let selection_fg = pick_foreground(
+            DARK_SELECTION_FG,
+            LIGHT_SELECTION_FG,
+            &[selection_bg, accent],
+        );
+        let standard = [bg, surface, raised, control_bg];
+        let accents = [accent, selection_bg];
+        let grounds = [bg, surface, raised, control_bg, accent, selection_bg];
+        let mut text = ensure_contrast(mix(FRONT, active, 0.05), &standard, 10.0 - 0.5 * p, true);
+        text = ensure_contrast(text, &accents, 8.5, true);
+        let text_dim = ensure_contrast(mix(DIM, active, 0.12), &grounds, 4.8, true);
+        let link = ensure_contrast(mix(active, WHITE, 0.60), &grounds, 5.0, true);
+        let link_hover = ensure_contrast(mix(active, WHITE, 0.80), &grounds, 6.0, true);
+        let link_visited = ensure_contrast(
+            mix(mix(active, WHITE, 0.55), [196, 170, 232], 0.40),
+            &grounds,
+            5.0,
+            true,
+        );
+        (
+            bg,
+            surface,
+            raised,
+            border,
+            text,
+            text_dim,
+            accent,
+            accent_hover,
+            link,
+            link_hover,
+            link_visited,
+            selection_bg,
+            selection_fg,
+            control_bg,
+        )
+    } else {
+        let tone = mix(WHITE, active, 0.40);
+        let bg = with_luminance(tone, 0.48 + 0.04 * p);
+        let control_bg = with_luminance(tone, 0.546 + 0.045 * p);
+        let surface = with_luminance(tone, 0.62 + 0.05 * p);
+        let raised = with_luminance(tone, 0.79 + 0.07 * p);
+        let border = with_luminance(mix(WHITE, active, 0.55), 0.24 - 0.05 * p);
+        let accent_tone = mix(WHITE, active, 0.65);
+        let accent = with_luminance(accent_tone, 0.50 + 0.05 * p);
+        let accent_hover = with_luminance(mix(accent_tone, WHITE, 0.20), 0.54 + 0.05 * p);
+        let selection_bg = with_luminance(accent_tone, 0.48 + 0.04 * p);
+        let selection_fg = pick_foreground(
+            DARK_SELECTION_FG,
+            LIGHT_SELECTION_FG,
+            &[selection_bg, accent],
+        );
+        let grounds = [bg, surface, raised, control_bg, accent, selection_bg];
+        let text = ensure_contrast(mix([24, 26, 30], active, 0.04), &grounds, 10.0, false);
+        let text_dim = ensure_contrast(mix([72, 78, 88], active, 0.05), &grounds, 4.8, false);
+        let link_tone = mix(active, BLACK, 0.25);
+        let link = ensure_contrast(link_tone, &grounds, 5.0, false);
+        let link_hover = ensure_contrast(mix(link_tone, BLACK, 0.30), &grounds, 6.0, false);
+        let link_visited = ensure_contrast(
+            mix(link_tone, [126, 80, 150], 0.45),
+            &grounds,
+            5.0,
+            false,
+        );
+        (
+            bg,
+            surface,
+            raised,
+            border,
+            text,
+            text_dim,
+            accent,
+            accent_hover,
+            link,
+            link_hover,
+            link_visited,
+            selection_bg,
+            selection_fg,
+            control_bg,
+        )
     };
     PaletteColors {
         accent,
@@ -453,45 +766,184 @@ fn base_palette_colors(active: Rgb, inactive: Rgb, light: bool) -> PaletteColors
     }
 }
 
-fn pick_foreground(dark: Rgb, light: Rgb, grounds: &[Rgb]) -> Rgb {
-    let worst = |value: Rgb| {
-        grounds
-            .iter()
-            .map(|ground| contrast_ratio(value, *ground))
-            .fold(f64::INFINITY, f64::min)
+fn link_target_contrast(best: f64, kind: &str) -> f64 {
+    let desired = match kind {
+        "link" => 5.5,
+        "hover" => 6.5,
+        _ => 5.2,
     };
-    if worst(dark) >= worst(light) {
-        dark
-    } else {
-        light
+    if best >= desired {
+        return desired;
     }
+    if kind == "link" {
+        if best >= 4.65 {
+            return (best - 0.22).max(4.55);
+        }
+        if best >= 4.5 {
+            return 4.5;
+        }
+        return (best - 0.02).max(0.0);
+    }
+    if kind == "hover" {
+        if best >= 4.8 {
+            return (best - 0.05).max(4.7);
+        }
+        if best >= 4.55 {
+            return 4.55;
+        }
+        return (best - 0.01).max(0.0);
+    }
+    // visited
+    if best >= 4.7 {
+        return (best - 0.18).max(4.55);
+    }
+    if best >= 4.55 {
+        return 4.55;
+    }
+    (best - 0.03).max(0.0)
 }
 
-fn blend_palette(dark: &PaletteColors, light: &PaletteColors, amount: f64) -> PaletteColors {
-    let bg = mix(dark.bg, light.bg, amount);
-    let surface = mix(dark.surface, light.surface, amount);
-    let raised = mix(dark.raised, light.raised, amount);
-    let border = mix(dark.border, light.border, amount);
-    let accent = mix(dark.accent, light.accent, amount);
-    let accent_hover = mix(dark.accent_hover, light.accent_hover, amount);
-    let selection_bg = mix(dark.selection_bg, light.selection_bg, amount);
-    let control_bg = mix(dark.control_bg, light.control_bg, amount);
-    let grounds = [bg, surface, raised, control_bg];
-    PaletteColors {
-        accent,
-        accent_hover,
-        inactive: dark.inactive,
+// Coloured, readable link tone: dark navy when text is dark, light tint when light.
+fn link_color(kind: &str, active: Rgb, grounds: &[Rgb], fg_layers: &[Rgb; 5]) -> Rgb {
+    let (extreme, best) = best_extreme(grounds);
+    if best < 4.5 {
+        // Mid-tone ceiling below 4.5: take the highest-contrast extreme; the
+        // underline keeps links identifiable.
+        return extreme;
+    }
+    let target = link_target_contrast(best, kind);
+    let fg_dark = extreme == BLACK;
+    let lum;
+    let base;
+    if fg_dark {
+        base = if kind == "link" {
+            mix([0, 0, 110], active, 0.06)
+        } else if kind == "hover" {
+            mix([0, 24, 140], active, 0.08)
+        } else {
+            mix([52, 0, 108], active, 0.05)
+        };
+        let lmin = grounds
+            .iter()
+            .map(|g| relative_luminance(*g))
+            .fold(f64::INFINITY, f64::min);
+        lum = ((lmin + 0.05) / target.max(0.001) - 0.05)
+            .max(0.0004)
+            .min(0.5);
+    } else {
+        base = match kind {
+            "link" => fg_layers[2],
+            "hover" => fg_layers[3],
+            _ => fg_layers[4],
+        };
+        let lmax = grounds
+            .iter()
+            .map(|g| relative_luminance(*g))
+            .fold(f64::NEG_INFINITY, f64::max);
+        lum = (target * (lmax + 0.05) - 0.05).max(0.5).min(0.985);
+    }
+    with_luminance(base, lum)
+}
+
+fn palette_colors(active: Rgb, inactive: Rgb, level: i32) -> PaletteColors {
+    let amount = level as f64 / 100.0;
+    let (dark_layers, dark_fg) = old_base_layers(active, false);
+    let (light_layers, light_fg) = old_base_layers(active, true);
+    let layers = if level <= 0 {
+        dark_layers
+    } else if level >= 100 {
+        light_layers
+    } else {
+        [
+            mix(dark_layers[0], light_layers[0], amount),
+            mix(dark_layers[1], light_layers[1], amount),
+            mix(dark_layers[2], light_layers[2], amount),
+            mix(dark_layers[3], light_layers[3], amount),
+        ]
+    };
+
+    // Use the earlier contrast-tuned colours only as tinted hue/saturation
+    // carriers for buttons, selection and controls; their luminance is
+    // steered below so text/links stay readable on every ground.
+    let dark_fills = scheme_colors(active, inactive, false, 0.0);
+    let light_fills = scheme_colors(active, inactive, true, 1.0);
+    let (base_accent, base_selection, base_control) = if level <= 0 {
+        (
+            dark_fills.accent,
+            dark_fills.selection_bg,
+            dark_fills.control_bg,
+        )
+    } else if level >= 100 {
+        (
+            light_fills.accent,
+            light_fills.selection_bg,
+            light_fills.control_bg,
+        )
+    } else {
+        (
+            mix(dark_fills.accent, light_fills.accent, amount),
+            mix(dark_fills.selection_bg, light_fills.selection_bg, amount),
+            mix(dark_fills.control_bg, light_fills.control_bg, amount),
+        )
+    };
+
+    let bg = layers[0];
+    let surface = layers[1];
+    let raised = layers[2];
+    let surfaces = [bg, surface, raised];
+    let (fg_extreme, best_surface) = best_extreme(&surfaces);
+    let fg_dark = fg_extreme == BLACK;
+    let threshold = best_surface.min(10.0);
+    let bg_lum = relative_luminance(bg);
+
+    let control_bg = fill_color(base_control, bg_lum, fg_dark, threshold, 1.15);
+    let selection_bg = fill_color(base_selection, bg_lum, fg_dark, threshold, 1.30);
+    let accent = fill_color(base_accent, bg_lum, fg_dark, threshold, 1.45);
+    let accent_hover = hover_fill(accent, fg_dark, threshold);
+    let grounds = [
         bg,
         surface,
         raised,
-        border,
-        text: pick_foreground(dark.text, light.text, &grounds),
-        text_dim: pick_foreground(dark.text_dim, light.text_dim, &grounds),
-        link: pick_foreground(dark.link, light.link, &grounds),
-        link_hover: pick_foreground(dark.link_hover, light.link_hover, &grounds),
-        link_visited: pick_foreground(dark.link_visited, light.link_visited, &grounds),
+        control_bg,
+        accent,
         selection_bg,
-        selection_fg: pick_foreground(dark.selection_fg, light.selection_fg, &[selection_bg]),
+        accent_hover,
+    ];
+
+    let fg_layers = if level <= 0 {
+        dark_fg
+    } else if level >= 100 {
+        light_fg
+    } else {
+        [
+            mix(dark_fg[0], light_fg[0], amount),
+            mix(dark_fg[1], light_fg[1], amount),
+            mix(dark_fg[2], light_fg[2], amount),
+            mix(dark_fg[3], light_fg[3], amount),
+            mix(dark_fg[4], light_fg[4], amount),
+        ]
+    };
+    let text = ensure_best(fg_layers[0], &grounds, 10.0);
+    let text_dim = ensure_best(fg_layers[1], &grounds, 4.8);
+    let link = link_color("link", active, &grounds, &fg_layers);
+    let link_hover = link_color("hover", active, &grounds, &fg_layers);
+    let link_visited = link_color("visited", active, &grounds, &fg_layers);
+    let selection_fg = best_extreme(&grounds).0;
+    PaletteColors {
+        accent,
+        accent_hover,
+        inactive,
+        bg,
+        surface,
+        raised,
+        border: layers[3],
+        text,
+        text_dim,
+        link,
+        link_hover,
+        link_visited,
+        selection_bg,
+        selection_fg,
         control_bg,
     }
 }
@@ -500,15 +952,7 @@ fn build_palette(paths: &Paths) -> Palette {
     let (active, inactive) = read_theme_colors(paths);
     let mode = current_mode(paths);
     let level = read_lightness(paths);
-    let dark = base_palette_colors(active, inactive, false);
-    let light = base_palette_colors(active, inactive, true);
-    let colours = if level <= 0 {
-        dark
-    } else if level >= 100 {
-        light
-    } else {
-        blend_palette(&dark, &light, level as f64 / 100.0)
-    };
+    let colours = palette_colors(active, inactive, level);
     Palette {
         mode: if mode.is_empty() { "klass".to_string() } else { mode },
         light: relative_luminance(colours.bg) >= 0.18,
@@ -887,6 +1331,8 @@ fn main() {
 
     let mut last_glass = read_glass_enabled(&paths);
     let mut last_state = read_state(&paths);
+    let mut last_palette_fp = palette_fingerprint(&paths);
+    let mut last_state_fp = state_fingerprint(&paths);
 
     let palette = build_palette(&paths);
     if !send_message(&theme_message(&palette)) {
@@ -915,6 +1361,7 @@ fn main() {
                 Message::SetState(enabled) => {
                     write_state(&paths, enabled);
                     last_state = enabled;
+                    last_state_fp = state_fingerprint(&paths);
                     if !send_message(&format!(
                         "{{\"type\":\"ack\",\"enabled\":{}}}",
                         if enabled { "true" } else { "false" }
@@ -933,23 +1380,35 @@ fn main() {
             Err(RecvTimeoutError::Timeout) => {}
         }
 
-        let glass = read_glass_enabled(&paths);
-        if glass != last_glass {
-            last_glass = glass;
-            write_state(&paths, glass);
-        }
-        let state = read_state(&paths);
-        if state != last_state {
-            last_state = state;
-            if !send_message(&state_message(last_state, last_glass)) {
-                return;
+        // Poll file metadata instead of reparsing kwinrc/klass/theme maths on
+        // every tick; the palette and glass switch are only rebuilt when a
+        // relevant file actually changes.
+        let palette_fp = palette_fingerprint(&paths);
+        if palette_fp != last_palette_fp {
+            last_palette_fp = palette_fp;
+            let glass = read_glass_enabled(&paths);
+            if glass != last_glass {
+                last_glass = glass;
+                write_state(&paths, glass);
+                last_state_fp = state_fingerprint(&paths);
+            }
+            let palette = build_palette(&paths);
+            if palette != last_theme {
+                last_theme = palette;
+                if !send_message(&theme_message(&last_theme)) {
+                    return;
+                }
             }
         }
-        let palette = build_palette(&paths);
-        if palette != last_theme {
-            last_theme = palette;
-            if !send_message(&theme_message(&last_theme)) {
-                return;
+        let state_fp = state_fingerprint(&paths);
+        if state_fp != last_state_fp {
+            last_state_fp = state_fp;
+            let state = read_state(&paths);
+            if state != last_state {
+                last_state = state;
+                if !send_message(&state_message(last_state, last_glass)) {
+                    return;
+                }
             }
         }
     }

@@ -511,10 +511,84 @@ private:
 };
 
 //______________________________________________________________
+// Opaque surface colour for editor overlays inside Dolphin: the Glass'd palette stores
+// the Window/Base fill as near-transparent (35,35,35, alpha 1) and KWin supplies the tint.
+// An opaque overlay has to supply that tint itself, so mix the palette's accent
+// (Selection Highlight) into the base the way the Glass tint colours a dark window.
+static QColor dolphinTintedOpaque(const QColor &base, const QColor &accent)
+{
+    QColor solidBase = base;
+    solidBase.setAlpha(255);
+    QColor solidAccent = accent;
+    if (solidAccent.alpha() == 0) {
+        solidAccent = solidBase;
+    }
+    solidAccent.setAlpha(255);
+    QColor result = KColorUtils::mix(solidBase, solidAccent, 0.30);
+    result.setAlpha(255);
+    return result;
+}
+
+// Dolphin's inline rename editor is a KTextEdit overlay (KItemListRoleEditor) parented to
+// the item view. Its viewport paints QPalette::Base directly; under Glass'd that colour is
+// (35,35,35, alpha 1), so the editor was transparent and the item's original label showed
+// through/around the new name. Make the role editor's base/window colours solid and
+// theme-tinted in the Dolphin process only (the same palette roles stay translucent for the
+// Glass view behind).
+static void makeDolphinRoleEditorOpaque(QWidget *widget)
+{
+    if (!widget) {
+        return;
+    }
+    QWidget *editor = nullptr;
+    if (widget->inherits("KItemListRoleEditor")) {
+        editor = widget;
+    } else if (widget->parentWidget() && widget->parentWidget()->inherits("KItemListRoleEditor")) {
+        editor = widget->parentWidget();
+    }
+    if (!editor) {
+        return;
+    }
+
+    auto solidify = [](QWidget *target) {
+        if (!target) {
+            return false;
+        }
+        QPalette palette = target->palette();
+        bool changed = false;
+        for (QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            const QColor base = palette.color(group, QPalette::Base);
+            if (base.alpha() < 255) {
+                const QColor solid = dolphinTintedOpaque(base, palette.color(group, QPalette::Highlight));
+                palette.setColor(group, QPalette::Base, solid);
+                palette.setColor(group, QPalette::Window, solid);
+                changed = true;
+            }
+        }
+        if (changed) {
+            target->setPalette(palette);
+        }
+        return changed;
+    };
+
+    solidify(editor);
+    if (auto *area = qobject_cast<QAbstractScrollArea *>(editor)) {
+        if (QWidget *viewport = area->viewport()) {
+            solidify(viewport);
+        }
+    }
+}
+
 void Style::polish(QWidget *widget)
 {
     if (!widget)
         return;
+
+    if (_isDolphin && (widget->inherits("KItemListRoleEditor")
+                       || (widget->parentWidget() && widget->parentWidget()->inherits("KItemListRoleEditor")))) {
+        makeDolphinRoleEditorOpaque(widget);
+        addEventFilter(widget);
+    }
 
     // register widget to animations
     _animations->registerWidget(widget);
@@ -1876,6 +1950,14 @@ void Style::drawItemText(QPainter *painter,
 
 bool Style::eventFilter(QObject *object, QEvent *event)
 {
+    if (_isDolphin && event->type() == QEvent::PaletteChange && object->isWidgetType()) {
+        QWidget *widget = static_cast<QWidget *>(object);
+        if (widget->inherits("KItemListRoleEditor")
+            || (widget->parentWidget() && widget->parentWidget()->inherits("KItemListRoleEditor"))) {
+            makeDolphinRoleEditorOpaque(widget);
+        }
+    }
+
     // Klass's settings page asks for an alpha-capable window from creation, even while the
     // current palette is opaque. Then switching from an opaque theme to Glass only flips
     // WA_TranslucentBackground instead of destroying/recreating the settings window (which
@@ -2665,7 +2747,6 @@ void Style::loadConfiguration()
             }
             _translucentWidgets.insert(widget);
             addEventFilter(widget);
-            _blurHelper->registerWidget(widget, _isDolphin);
             if (QWindow *window = widget->windowHandle()) {
                 QSurfaceFormat format = window->requestedFormat();
                 if (format.alphaBufferSize() < 8) {
@@ -2681,12 +2762,49 @@ void Style::loadConfiguration()
                     }
                 }
             }
+            // Register the blur region after the alpha-capable platform window exists.
+            // Registering it before destroy()/create() attaches the request to the old
+            // opaque surface; the new surface then kept no client blur region for
+            // Dolphin's view/sidebar after an opaque -> Glass switch.
+            _blurHelper->registerWidget(widget, _isDolphin);
             widget->update();
         }
     }
 
     // update blurhelper
     _blurHelper->setTranslucentTitlebar(_helper->titleBarColor(true).alphaF() < 1.0 ? true : false);
+
+    // Palette-only updates (accent/scheme refresh) keep the same translucent windows, but
+    // the requested blur region can depend on palette alpha and opacity settings. Refresh it
+    // on the existing (alpha-capable) surface instead of leaving a stale region behind.
+    if (!_isKonsole) {
+        const auto translucent = _translucentWidgets;
+        for (QWidget *widget : translucent) {
+            if (widget && widget->isWindow()) {
+                _blurHelper->forceUpdate(widget);
+            }
+        }
+    }
+
+    // Windows created while opaque were polished with DolphinViewOpacity=100. Switching
+    // to Glass later, plus the palette/style changes around it, could drop the style's
+    // scroll-area event filter and leave KItemListContainer on its default opaque paint
+    // path (the glassd View colour has alpha 1, i.e. premultiplied black). Re-run the
+    // Dolphin scroll-area polish so the transparent main-view paint path is installed.
+    if (_isDolphin && !_isOpaque && StyleConfigData::dolphinViewOpacity() < 100) {
+        const auto topLevels = QApplication::topLevelWidgets();
+        for (QWidget *topLevel : topLevels) {
+            if (!topLevel) {
+                continue;
+            }
+            const auto areas = topLevel->findChildren<QAbstractScrollArea *>();
+            for (QAbstractScrollArea *area : areas) {
+                if (area && area->inherits("KItemListContainer")) {
+                    polishScrollArea(area);
+                }
+            }
+        }
+    }
 
     // reinitialize engines
     _animations->setupEngines();
@@ -4442,6 +4560,27 @@ bool Style::drawFrameLineEditPrimitive(const QStyleOption *option, QPainter *pai
 
     bool isVisible = false;
     const auto isControl = isQtQuickControl(option, widget);
+
+    // Keep the location/search bars translucent, but give other Dolphin line edits
+    // (dialogs and compact editors) a theme-tinted opaque background that covers what is
+    // below. Under a Glass'd scheme QPalette::Base has alpha 1 and the fill would otherwise
+    // be transparent.
+    if (_isDolphin && !isControl && widget && background.alpha() < 255) {
+        bool inBar = false;
+        for (const QWidget *ancestor = widget; ancestor; ancestor = ancestor->parentWidget()) {
+            if (ancestor->inherits("DolphinUrlNavigator") || ancestor->inherits("DolphinSearchBox")
+                || qobject_cast<const QToolBar *>(ancestor)) {
+                inBar = true;
+                break;
+            }
+            if (ancestor->isWindow()) {
+                break;
+            }
+        }
+        if (!inBar) {
+            background = dolphinTintedOpaque(background, palette.color(QPalette::Highlight));
+        }
+    }
 
     if (_isDolphin && !isControl && widget && widget->inherits("DolphinUrlNavigator") && StyleConfigData::disableDolphinUrlNavigatorBackground()) {
         // skip the navigator's background, outline, and shadow

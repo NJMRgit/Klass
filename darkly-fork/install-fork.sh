@@ -17,16 +17,21 @@ install -Dm644 kstyle/dorkly.themerc "$HOME/.local/share/kstyle/themes/dorkly.th
 install -Dm644 colors/glassd.colors "$HOME/.local/share/color-schemes/glassd.colors"
 install -Dm644 colors/glassd-opaque.colors "$HOME/.local/share/color-schemes/glassd-opaque.colors"
 if [ -d desktoptheme ]; then
-    theme_dir="$HOME/.local/share/plasma/desktoptheme/klass-opaque"
-    rm -rf "$theme_dir"
-    mkdir -p "$theme_dir"
-    cp -r desktoptheme/dialogs desktoptheme/widgets "$theme_dir/"
-    for variant in opaque solid translucent; do
-        [ -d "desktoptheme/$variant" ] && cp -r "desktoptheme/$variant" "$theme_dir/"
-    done
-    install -m 644 desktoptheme/plasmarc "$theme_dir/plasmarc"
-    version=$(cat VERSION 2>/dev/null || echo 1.0)
-    sed "s/@PROJECT_VERSION@/$version/g" desktoptheme/metadata.json.in > "$theme_dir/metadata.json"
+    theme_dir="$HOME/.local/share/plasma/desktoptheme/klass"
+    if [ -f ../tools/theme-desktoptheme.py ]; then
+        python3 ../tools/theme-desktoptheme.py --source-dir desktoptheme \
+            --install-dir "$theme_dir" --glass auto
+    else
+        rm -rf "$theme_dir"
+        mkdir -p "$theme_dir"
+        cp -r desktoptheme/dialogs desktoptheme/widgets "$theme_dir/"
+        for variant in opaque solid translucent; do
+            [ -d "desktoptheme/$variant" ] && cp -r "desktoptheme/$variant" "$theme_dir/"
+        done
+        install -m 644 desktoptheme/plasmarc "$theme_dir/plasmarc"
+        version=$(cat VERSION 2>/dev/null || echo 1.0)
+        sed "s/@PROJECT_VERSION@/$version/g" desktoptheme/metadata.json.in > "$theme_dir/metadata.json"
+    fi
 fi
 
 mkdir -p "$HOME/.config/environment.d" "$HOME/.config/plasma-workspace/env"

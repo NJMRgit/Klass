@@ -214,6 +214,13 @@ def blend_variants(dark, light, amount):
     return out
 
 
+def selection_ink(background):
+    """Pick the dark or light selection ink with the higher contrast."""
+    dark = (20, 22, 24)
+    light = (245, 245, 245)
+    return dark if contrast_ratio(dark, background) >= contrast_ratio(light, background) else light
+
+
 def generate_light(parser, out, active, inactive):
     for section in parser.sections():
         if not section.startswith("Colors:"):
@@ -221,7 +228,7 @@ def generate_light(parser, out, active, inactive):
         is_selection = section == "Colors:Selection"
         is_inactive = "Inactive" in section
         theme_colour = inactive if is_inactive else active
-        selection_text = (20, 22, 24) if luminance(theme_colour) > 0.55 else (245, 245, 245)
+        selection_text = selection_ink(theme_colour)
         tint_amount = LIGHT_BACKGROUND_TINTS.get(section, 0.26)
         for key, value in parser.items(section):
             parsed = parse_color(value)
@@ -363,14 +370,14 @@ def generate_dark(parser, out, active, inactive):
             else:
                 if is_selection and key in ("ForegroundNormal", "ForegroundInactive"):
                     if text is None:
-                        text = (20, 22, 24) if luminance(theme_colour) > 0.55 else (235, 235, 235)
+                        text = selection_ink(theme_colour)
                     out.set(section, key, fmt(text))
                 else:
                     out.set(section, key, fmt(opaque(parsed)))
 
         if is_selection:
             if text is None:
-                text = (20, 22, 24) if luminance(theme_colour) > 0.55 else (235, 235, 235)
+                text = selection_ink(theme_colour)
             out.set(section, "ForegroundNormal", fmt(text))
             out.set(section, "ForegroundActive", fmt(text))
             out.set(section, "ForegroundInactive", fmt(text))

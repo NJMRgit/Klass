@@ -5,8 +5,10 @@ that:
 
 - toggles Zen transparency on/off instantly from the toolbar button or a
   keyboard shortcut;
-- applies the active Klass colour palette to web pages, in glass or opaque
-  mode;
+- recolours web pages with a fast, built-in Klass page engine driven directly
+  by the active Klass palette;
+- pauses Zen Internet's page styling while Zen is opaque so the two do not
+  stack;
 - reads the live palette and follows the active Klass theme's **Glass** switch
   through a small native messaging bridge.
 
@@ -23,35 +25,53 @@ The toggle then uses an official WebExtension API setting that maps to a normal
 boolean pref (`ui.context_menus.after_mouseup` via
 `browserSettings.contextMenuShowEvent`). A small `userChrome.css` block watches
 that pref with `@media -moz-pref(...)` and paints `#main-window` opaque when it
-is set. Everything happens in-process:
-
-- the pref change restyles the browser chrome immediately;
-- the extension stores the state in `browser.storage.local`, and content
-  scripts update page CSS from `storage.onChanged`.
-
-No background settings tabs, accessibility automation, restarts, or file
-writes are needed for a toggle.
+is set.
 
 ## Web pages
 
-By default the content script only injects the Klass page theme while Zen is
-**opaque**. While Zen is transparent, pages are left alone (so Zen Internet,
-Transparent Zen, or the site's own styling keep working). An option
-("Also theme pages while transparent") enables the palette in transparent mode
-as well.
+Page colouring is handled by the extension's built-in Klass page engine. It
+uses the current Klass palette for backgrounds, text, links, borders, controls,
+selection and scrollbars. The palette is derived from the active Klass theme
+colours in `~/.config/kwinrc` (`OutlineColor` / `TintColor`) and refreshed
+whenever Klass switches modes.
 
-The opaque theme uses the current Klass palette for backgrounds, text, links,
-controls, selection, scrollbars, code blocks, etc. It follows the mode's 0–100
-opaque lightness slider: 0 is the dark palette, 100 the light palette and values
-between blend the surfaces continuously (foregrounds stay readable on the
-blended surfaces). YouTube gets a dedicated theme (it overrides its design
-tokens and shell surfaces while leaving the video player and thumbnails
-untouched) so its late-applied dark-mode rules do not override the Klass
-background, and YouTube's ambient "cinematics" backdrop canvas is hidden so it
-cannot darken the page once playback starts. The palette is derived from the
-active Klass theme colours in `~/.config/kwinrc` (`OutlineColor` / `TintColor`)
-and refreshed whenever Klass switches modes. If the native bridge is not
-available, the extension still works with a built-in fallback palette.
+The main background colour preserves Klass's original semantics: the old dark
+and light base surfaces are linearly blended by the opaque lightness level, so
+mid-level backgrounds keep the mid-tone tint that matches the rest of the
+desktop instead of brightening. Contrast is created on the elements themselves:
+buttons, selection, controls and hover fills are tinted and placed away from
+the main background, existing borders/outlines are strengthened, and text, dim
+text, links and selection foregrounds are checked against every actual ground
+(background, surfaces, controls, accent and selection), choosing black or white
+and the best achievable contrast on mid-tone backgrounds. Links use readable
+palette link tones (dark navy when body text is dark, light active-hue tints
+when body text is light) and are underlined as a non-colour cue; visited and
+hover states stay readable too.
+
+Site backgrounds (including plain CSS gradients and translucent tonal fills) are
+mapped into the palette's tinted surface band so large cards, sidebars and
+description panels do not remain near-black or near-white, including content
+inside open shadow roots. Detected cards/panels get the raised tinted surface
+and a visible inset ring when they have no border. Form controls and shaped
+buttons/pills/circular controls get the dedicated control fill and a visible
+border/ring while plain text buttons are left unboxed. Page body backgrounds
+use the main background colour directly.
+
+The engine is designed to be fast on large pages:
+
+- computed styles are batch-read before any inline styles are written;
+- only elements that actually need overrides are changed;
+- text colours are only written when an element overrides its parent colour;
+- media and video-player subtrees are skipped;
+- work is chunked so pages stay responsive, and a lightweight MutationObserver
+  handles elements added later.
+
+While Zen is **opaque**, the extension pauses Zen Internet's page styling so
+the two do not stack and the Klass engine themes every page. While Zen is
+**transparent**, Zen Internet keeps styling the pages it covers, and the Klass
+page engine styles all the other pages so they still match the active system
+theme. An option ("Also theme Zen Internet pages while transparent") makes the
+Klass engine take priority there too and pauses Zen Internet.
 
 ## Install
 
@@ -64,24 +84,26 @@ The installer:
 2. adds the extension's managed block to `chrome/userChrome.css`;
 3. adds required prefs to `user.js` (including side-loading prefs for the
    unsigned extension);
-4. builds the small Rust native-messaging host (`native/zen_klass_host.rs`, no crate
+4. adds the small external-message bridge script to the installed Zen Internet
+   XPI (keeping the original XPI in `~/.local/share/klass-zen/extension-backups/`
+   so `uninstall.sh` can restore it), and installs the
+   `klass-zen-extension-watch.path` systemd user path unit so the patch is
+   automatically reapplied when Zen Internet updates;
+5. builds the small Rust native-messaging host (`native/zen_klass_host.rs`, no crate
    dependencies, works offline) and installs it as `~/.local/lib/zen-klass/zen_klass_host`;
    if no Rust toolchain is available it falls back to the Python bridge `zen_klass_host.py`;
-5. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
+6. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
 
-Restart Zen after installation. On a profile that was running while the XPI was
-copied, Firefox may register the side-loaded extension on the first restart and
-start it on the next one; restart once more if the toolbar icon is not there
-yet. Then click the toolbar icon or press `Alt+Shift+T` to toggle transparency.
-Options (page palette, glass opacity, bridge status) are in the extension's
-options page.
+Restart Zen after installation. Then click the toolbar icon or press
+`Alt+Shift+T` to toggle transparency. Options (page engine toggle, transparent
+mode theming, bridge status) are in the extension's options page.
 
 ## Uninstall
 
     ./uninstall.sh
 
-Removes the extension, managed config blocks, and native host. Restart Zen
-afterwards.
+Removes the extension, managed config blocks, native host, watcher, and restores
+the original Zen Internet XPI from the backup directory. Restart Zen afterwards.
 
 ## Klass integration
 

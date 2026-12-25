@@ -37,6 +37,31 @@ FocusScope {
     // the screen's scale: KWin's blur works in device pixels
     readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
 
+    // The tile springs (Glider/Timed) are stepped by one driver per frame instead
+    // of one Connections per spring; effect.glideTick is emitted once per frame
+    // while a glide runs.
+    property var glideSteppers: []
+    function registerGlide(stepper) {
+        if (glideSteppers.indexOf(stepper) === -1) {
+            glideSteppers.push(stepper);
+        }
+    }
+    function unregisterGlide(stepper) {
+        const i = glideSteppers.indexOf(stepper);
+        if (i !== -1) {
+            glideSteppers.splice(i, 1);
+        }
+    }
+    function stepGlides() {
+        const list = glideSteppers;
+        for (let i = list.length - 1; i >= 0; i--) {
+            const stepper = list[i];
+            if (stepper && stepper.handle >= 0) {
+                stepper.stepGlide();
+            }
+        }
+    }
+
     // KWin effects (Glass, ShapeCorners) do their color math in the output's blending space (Rec.2020 / HDR white point
     // on an HDR output), while this QML scene is sRGB (KWin's ColorDescription::sRGB). The tile shader converts the
     // wallpaper and window into that space, applies the glass tint/color matrix there, and converts the result back, so
