@@ -1,76 +1,82 @@
 # Klass
 
-**Klass is a scrolling tiling window manager and complete desktop theme for KDE Plasma 6.**
+**Klass is an all-in-one theme engine and tiling tool for KDE Plasma 6**
 
-Windows live in columns on an endless horizontal strip. New windows join the strip without squashing the
-columns you already have open, and the column you are working in always stays in view. It is inspired by
+It brings niri style scrolling and overview to KDE, along with a way to make consistent glass and monochromatic themes.
+It is inspired by
 [niri](https://github.com/YaLTeR/niri) and grows out of [Kiri](https://github.com/SeniorMatt/kiri) and
 [Karousel](https://github.com/peterfajdiga/karousel).
 
-What makes Klass different is that the window manager and the look of your desktop are one thing. A theme mode
-can change the wallpaper, window tint, outlines, shadows, accent colour and an entire set of matching application
-themes together — either from the settings page or automatically on a schedule — and Glass mode can turn every
-translucent surface opaque and back again without restarting your apps.
 
-## A tour of Klass
+## Gallery
 
-### Windows that flow instead of fighting
+### Glass or opaque, light or dark
 
-- **Scrolling columns:** focus a column and the strip scrolls smoothly to keep it centred. Opening a window adds a
-  column instead of resizing everything around it.
-- **Multiple monitors, made simple:** each screen has its own desktop strip, and focus follows your work between them.
-- **Tabbed columns:** group windows into tabs when a column gets crowded.
-- **Floating windows and window rules:** keep dialogs and utility windows floating, or match windows by app, title or
-  other properties and give them their own behavior.
-- **Dynamic workspaces:** desktops can appear as you need them and tidy themselves away when empty.
-- **Drag to the edge to move on:** carry a window to the screen edge to move it to the next workspace.
+A Klass theme can render your entire desktop in **Glass** mode — translucent windows over a theme-tinted,
+blurred background — or in **opaque** mode with solid, theme-tinted surfaces. Opaque themes can be light or
+dark, and each mode carries its own wallpaper, accent, outlines and application colours.
 
-### An overview made for the layout
+<p align="center">
+  <img src="docs/screenshots/theme-glass-morning.webp" width="49%" alt="Glass theme with morning wallpaper">
+  <img src="docs/screenshots/theme-opaque-morning.webp" width="49%" alt="Opaque light theme with morning wallpaper">
+</p>
+<p align="center">
+  <img src="docs/screenshots/theme-glass-noon.webp" width="49%" alt="Glass theme with noon wallpaper">
+  <img src="docs/screenshots/theme-opaque-noon.webp" width="49%" alt="Opaque light theme with noon wallpaper">
+</p>
+<p align="center">
+  <img src="docs/screenshots/theme-glass-afternoon.webp" width="49%" alt="Glass theme with afternoon wallpaper">
+  <img src="docs/screenshots/theme-opaque-afternoon.webp" width="49%" alt="Opaque light theme with afternoon wallpaper">
+</p>
+<p align="center">
+  <img src="docs/screenshots/theme-glass-evening.webp" width="49%" alt="Glass theme with evening wallpaper">
+  <img src="docs/screenshots/theme-opaque-evening.webp" width="49%" alt="Opaque warm theme with evening wallpaper">
+</p>
+<p align="center">
+  <img src="docs/screenshots/theme-glass-night.webp" width="49%" alt="Glass theme with night wallpaper">
+  <img src="docs/screenshots/theme-opaque-night.webp" width="49%" alt="Opaque dark theme with night wallpaper">
+</p>
 
-- **Overview:** every workspace is zoomed out and stacked vertically, with windows where Klass placed them. You can
-  drag windows between workspaces or pull one out to float.
-- **Native gestures:** touchpad swipes scroll the view and switch workspaces, shipped through Klass's own KWin
-  effects rather than an external gesture daemon.
-- **Smooth motion:** movement, resizing, opening and closing use spring animations, with cross-fades when a window
-  changes size.
-- **Rounded corners, outlines and shadows:** drawn and animated with the window itself, with an accent-coloured
-  focus ring for the active window.
+### Theme settings
 
-### Themes that match the whole desktop
+Each mode has its own wallpaper and generated palette, Glass toggle, light/dark slider, outline and shadow
+settings, with a live preview while you edit. The appearance tab offers global presets for the included effects, while every theme has the ability override each option individually
 
-- **Modes with live previews:** Morning, Noon, Afternoon, Evening and Night are ready to use. Pick a wallpaper and
-  Klass can derive the palette from it, or choose your own colours. Add as many custom modes as you like.
-- **One-click appearance:** each mode can carry its own wallpaper, tint, outlines, shadows, Glass setting, opaque
-  light or dark surface colors, icon colouring and more.
-- **Flexible schedules:** switch by time of day, by sunrise and sunset, or at solar noon for your location.
-- **Glass mode:** translucent blurred windows, panels and menus with a theme-tinted glass effect. Turn Glass off
-  for a mode and the same palette becomes a solid, readable opaque theme.
-- **Light themes:** a mode can ask for a light opaque variant with dark text while keeping its accent colour.
-- **Advanced overrides only when you need them:** the Appearance page sets the defaults. A mode's Advanced panel
-  stores only the values you change from those defaults, so tweaking one mode does not silently fork the others.
+<p align="center">
+  <img src="docs/screenshots/settings-theme.webp" width="49%" alt="Theme appearance settings">
+  <img src="docs/screenshots/settings-glass.webp" width="49%" alt="Glass settings">
+</p>
 
-### Your whole desktop follows the theme
+### Scheduling
 
-Changing the active mode or the Glass switch updates far more than the window decoration:
+Modes can switch automatically at fixed times or follow the sun for your location — sunrise, sunset and solar
+noon anchors, with every other scheduled mode keeping its relative place between them.
 
-- KDE accent colour, selection and focus colours, and supported icon themes (including accent-coloured Papirus
-  folders and the generated **Klass Mono** monochrome icon family).
-- The **Klass** Plasma style, bundled **Dorkly** application style (a fork of Darkly) and **Glass'd** colour
-  scheme, with matching Glass and opaque variants.
-- GTK 3 and GTK 4 applications through a generated Klass theme.
-- **kitty** and **s2udio** terminal colours, tuned for readable contrast on both dark and mid-tone backgrounds.
-- **Zen Browser** page theming and live transparency, with the optional Klass Zen extension.
-- **Yapfast** and **Steam / Millennium** themes, including see-through Glass packages and opaque fallbacks.
-- Wallpaper switching, OpenRGB lighting profiles, and fastfetch terminal colours and logo.
-- A single **Restore** action returns your previous themes and settings.
+![Theme schedule settings](docs/screenshots/settings-schedule.webp)
 
-### A settings page that keeps up with it
+### Overview
 
-- Klass adds its own settings page to System Settings, with the same controls as KWin's script page plus the Theme,
-  Appearance, Glass and Rounded Corners panels.
-- Search across settings, browse by sidebar, and use reset buttons beside individual overrides.
-- The Theme page shows live previews of each mode and updates the running desktop as you apply it.
-- Available in English, German, Russian, Ukrainian and Simplified Chinese.
+
+<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-overview-poster.webp">
+  <source src="docs/screenshots/demo-overview.mp4" type="video/mp4">
+  <a href="docs/screenshots/demo-overview.mp4"><img src="docs/screenshots/demo-overview-poster.webp" alt="Klass overview demo"></a>
+</video>
+
+<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-overview-virtual-desktops-poster.webp">
+  <source src="docs/screenshots/demo-overview-virtual-desktops.mp4" type="video/mp4">
+  <a href="docs/screenshots/demo-overview-virtual-desktops.mp4"><img src="docs/screenshots/demo-overview-virtual-desktops-poster.webp" alt="Virtual desktops in the Klass overview"></a>
+</video>
+
+
+### Resizing and repositioning windows
+
+Windows live in resizable columns that move past each other while the strip scrolls to follow focus.
+
+<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-resize-reposition-poster.webp">
+  <source src="docs/screenshots/demo-resize-reposition.mp4" type="video/mp4">
+  <a href="docs/screenshots/demo-resize-reposition.mp4"><img src="docs/screenshots/demo-resize-reposition-poster.webp" alt="Resizing and repositioning Klass columns"></a>
+</video>
+
 
 ## Try it
 

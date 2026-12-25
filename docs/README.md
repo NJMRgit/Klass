@@ -1,7 +1,8 @@
 # Klass technical documentation
 
-This directory holds the deeper design notes that do not belong in the user-facing README. For an overview of
-each source tree, start with the README inside that folder:
+This directory holds the deeper design notes that do not belong in the user-facing README. Screenshots and short
+demo clips used by the root README live in [`screenshots/`](screenshots). For an overview of each source tree,
+start with the README inside that folder:
 
 - [`../effect-cpp/README.md`](../effect-cpp/README.md) — compiled KWin effects and settings page.
 - [`../src/README.md`](../src/README.md) — TypeScript tiling engine and tests.
