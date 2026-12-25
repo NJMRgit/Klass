@@ -1,106 +1,134 @@
 # Klass
 
-Klass is a scrolling tiling window manager for KDE Plasma 6 with an integrated theme and effects manager.
-It is forked from [Kiri](https://github.com/SeniorMatt/kiri), which is based on
-[Karousel](https://github.com/peterfajdiga/karousel), and is inspired by
-[niri](https://github.com/YaLTeR/niri). Windows are tiled in columns on an endless horizontal strip:
-opening a window keeps the other columns at their widths, and the focused column stays in view.
+**Klass is a scrolling tiling window manager and complete desktop theme for KDE Plasma 6.**
 
-Tiling and theming are tied together: Klass's theme modes, appearance settings and effects are edited in the
-same settings page and can switch the wallpaper, Glass tint, outlines, shadows and application style together,
-manually or on a schedule.
+Windows live in columns on an endless horizontal strip. New windows join the strip without squashing the
+columns you already have open, and the column you are working in always stays in view. It is inspired by
+[niri](https://github.com/YaLTeR/niri) and grows out of [Kiri](https://github.com/SeniorMatt/kiri) and
+[Karousel](https://github.com/peterfajdiga/karousel).
 
-## Features
+What makes Klass different is that the window manager and the look of your desktop are one thing. A theme mode
+can change the wallpaper, window tint, outlines, shadows, accent colour and an entire set of matching application
+themes together — either from the settings page or automatically on a schedule — and Glass mode can turn every
+translucent surface opaque and back again without restarting your apps.
 
-- Column-based scrolling tiling with multiple monitors, tabbed columns, drag-to-edge workspace snapping and
-  window rules.
-- Overview, native touchpad gestures, window animations, rounded corners/outlines, shadows and screenshot support
-  through the bundled KWin effects.
-- Integrated theme and effects management: Appearance settings for Glass blur and Rounded Corners outlines act
-  as the defaults for every mode. The Theme tab creates and manages wallpaper/colour modes with live previews,
-  per-mode Glass/Outlines/Shadows settings, an Advanced toggle that stores only settings changed from the
-  Appearance defaults (with a reset button beside each changed setting), custom modes and a flexible schedule
-  with time, sunrise, sunset and solar-noon anchors.
-- Bundled `tools/klass` theme-control script (installed as `klass`) with auto mode, wallpaper switching, OpenRGB
-  profiles (which can also update keyboard RGB profiles), and fastfetch logo/colour support.
-- Bundled Dorkly application style (a fork of [Darkly](https://github.com/Bali10050/Darkly)) and the Glass'd
-  (`glassd.colors`) colour scheme, which provide the translucent window surfaces needed for transparency to work
-  correctly. Each theme has its own Glass toggle: disabling Glass for a mode switches to a generated opaque,
-  theme-tinted `glassd-opaque` colour scheme, regenerates the unified Klass Plasma style in its opaque mode (the
-  same style also carries Glass/translucent and solid variants, with corners matched to Rounded Corners),
-  and applies opaque settings for Dolphin/Dorkly, kitty, Zen Browser (including Zen Internet page themes), Yapfast
-  (whose Glass'd and Klass themes carry their own 80% / 0% see-through settings) and Steam/Millennium (when the
-  Steam Linux Transparency plugin is installed), restored when Glass is enabled again. The active theme also drives
-  the KDE accent colour, supported icon packs (Breeze/Papirus variants, Papirus folder colouring and the generated accent-coloured Klass Mono theme derived from char-white/char-black with Breeze fallback), the generated
-  Klass GTK 3/4 theme, the kitty/s2udio terminal palette, and Zen/Yapfast page palettes with stronger surface
-  separation and contrast. Small QtQuick style overrides are installed alongside them so QML menus and dropdowns
-  get an opaque theme surface in Glass mode instead of showing the window content through them, while ordinary QML
-  windows and other popups stay translucent. A mode can also enable Light theme to generate its opaque colour
-  scheme, Yapfast theme, kitty background, Steam/Millennium theme and Zen palette with light surfaces and dark text
-  instead of the default dark palette.
-- Settings search, sidebar navigation and translations for German, Russian, Ukrainian and Simplified Chinese.
+## A tour of Klass
 
-## Install
+### Windows that flow instead of fighting
 
-Build the script and bundled effects with:
+- **Scrolling columns:** focus a column and the strip scrolls smoothly to keep it centred. Opening a window adds a
+  column instead of resizing everything around it.
+- **Multiple monitors, made simple:** each screen has its own desktop strip, and focus follows your work between them.
+- **Tabbed columns:** group windows into tabs when a column gets crowded.
+- **Floating windows and window rules:** keep dialogs and utility windows floating, or match windows by app, title or
+  other properties and give them their own behavior.
+- **Dynamic workspaces:** desktops can appear as you need them and tidy themselves away when empty.
+- **Drag to the edge to move on:** carry a window to the screen edge to move it to the next workspace.
 
-    make package
+### An overview made for the layout
 
-Then run the installer from the repository or the unpacked release:
+- **Overview:** every workspace is zoomed out and stacked vertically, with windows where Klass placed them. You can
+  drag windows between workspaces or pull one out to float.
+- **Native gestures:** touchpad swipes scroll the view and switch workspaces, shipped through Klass's own KWin
+  effects rather than an external gesture daemon.
+- **Smooth motion:** movement, resizing, opening and closing use spring animations, with cross-fades when a window
+  changes size.
+- **Rounded corners, outlines and shadows:** drawn and animated with the window itself, with an accent-coloured
+  focus ring for the active window.
 
-    ./install.sh
+### Themes that match the whole desktop
 
-`./install.sh` explains each change and asks before applying it. It also builds and installs the bundled
-Dorkly style, Glass'd colour schemes and unified Klass Plasma style when the Qt6/KF6 development packages are
-available. Interactive installs also offer the optional additions that STTM's installer provided: Pillow for wallpaper colour
-generation, OpenRGB RGB profiles, the We10X GTK theme, and Matugen for
-Material You colour generation. The effects are built against the installed KWin. `./uninstall.sh` removes Klass
-again.
+- **Modes with live previews:** Morning, Noon, Afternoon, Evening and Night are ready to use. Pick a wallpaper and
+  Klass can derive the palette from it, or choose your own colours. Add as many custom modes as you like.
+- **One-click appearance:** each mode can carry its own wallpaper, tint, outlines, shadows, Glass setting, opaque
+  light or dark surface colors, icon colouring and more.
+- **Flexible schedules:** switch by time of day, by sunrise and sunset, or at solar noon for your location.
+- **Glass mode:** translucent blurred windows, panels and menus with a theme-tinted glass effect. Turn Glass off
+  for a mode and the same palette becomes a solid, readable opaque theme.
+- **Light themes:** a mode can ask for a light opaque variant with dark text while keeping its accent colour.
+- **Advanced overrides only when you need them:** the Appearance page sets the defaults. A mode's Advanced panel
+  stores only the values you change from those defaults, so tweaking one mode does not silently fork the others.
 
-## Theme script
+### Your whole desktop follows the theme
 
-`tools/klass` is installed to `~/.local/bin/klass`. It stores mode values as variables in the script itself and
-applies the selected mode to KWin, the wallpaper, OpenRGB (including keyboard RGB profiles), fastfetch and the
-Glass/opaque application integration. Run `klass` for the available modes or `klass <mode>` to apply one.
+Changing the active mode or the Glass switch updates far more than the window decoration:
 
-### Steam / Millennium integration
+- KDE accent colour, selection and focus colours, and supported icon themes (including accent-coloured Papirus
+  folders and the generated **Klass Mono** monochrome icon family).
+- The **Klass** Plasma style, bundled **Dorkly** application style (a fork of Darkly) and **Glass'd** colour
+  scheme, with matching Glass and opaque variants.
+- GTK 3 and GTK 4 applications through a generated Klass theme.
+- **kitty** and **s2udio** terminal colours, tuned for readable contrast on both dark and mid-tone backgrounds.
+- **Zen Browser** page theming and live transparency, with the optional Klass Zen extension.
+- **Yapfast** and **Steam / Millennium** themes, including see-through Glass packages and opaque fallbacks.
+- Wallpaper switching, OpenRGB lighting profiles, and fastfetch terminal colours and logo.
+- A single **Restore** action returns your previous themes and settings.
 
-When the Steam Linux Transparency (STLT) plugin is installed, `theme-integrate.py` writes the live Steam theme
-state and CSS to `~/.local/state/klass/steam-theme.json` and `steam-theme.css`. The state records the running
-`steamuiBuild`, and the generated CSS header names it too, because Steam's hashed UI class names are specific to
-each UI build. Glass mode keeps STLT's transparent theme, while opaque mode supplies an opaque Klass-palette Steam
-theme that follows the mode's 0–100 lightness slider (dark to light). The STLT plugin backend/frontend picks the files up live, so switching
-Glass or changing the slider updates Steam windows without restarting Steam or editing Quick CSS. See
-[`tools/steam-theme.css`](tools/steam-theme.css) for the base theme and the
-[STLT repository](https://github.com/NJMRgit/STLT) for the plugin.
+### A settings page that keeps up with it
 
-## Extras
+- Klass adds its own settings page to System Settings, with the same controls as KWin's script page plus the Theme,
+  Appearance, Glass and Rounded Corners panels.
+- Search across settings, browse by sidebar, and use reset buttons beside individual overrides.
+- The Theme page shows live previews of each mode and updates the running desktop as you apply it.
+- Available in English, German, Russian, Ukrainian and Simplified Chinese.
 
-Optional pieces used with Klass live under [`extras/`](extras/README.md), each with its own README:
+## Try it
 
-- [`extras/zen/`](extras/zen/README.md) — the Klass Zen Browser extension and native messaging bridge
-  for live transparency toggling and Klass-tinted web pages.
-- [`extras/yapfast/`](extras/yapfast/README.md) — Yapfast build/install helpers and the Glass'd
-  theme helper used by Klass's Yapfast integration,
-  plus an optional local patch set.
+Klass installs per user and asks before changing anything. On a source checkout, build a release first:
+
+```sh
+make package
+```
+
+Then run the installer from the checkout or unpacked release:
+
+```sh
+./install.sh
+```
+
+From a git checkout, run `./tools/install.sh`. The installer builds the compiled effects against your installed
+KWin, installs the KWin script, Dorkly style, Glass'd colour schemes and Plasma style, and offers the optional
+extras (Pillow for wallpaper colours, OpenRGB profiles, the We10X GTK theme and Matugen). Run it again after a KWin
+update to rebuild the effects. `./uninstall.sh` reverses the installation.
+
+Nix users can use the supplied flake. See [`nix/`](nix) and the comments at the top of
+[`tools/install.sh`](tools/install.sh) for details.
+
+## Extras and optional companions
+
+Optional integrations live under [`extras/`](extras/README.md):
+
+- [Klass for Zen Browser](extras/zen/README.md) — live transparency control and page theming.
+- [Yapfast helpers](extras/yapfast/README.md) — build/install helpers and Glass'd theme integration.
+
+## Documentation for developers
+
+The root README is the tour. The implementation details live closer to the code:
+
+- [`docs/README.md`](docs/README.md) — index of technical notes and design constraints.
+- [`effect-cpp/README.md`](effect-cpp/README.md) — compiled KWin effects: decorations, motion, overview, swipe,
+  Glass, rounded corners and the settings page.
+- [`src/README.md`](src/README.md) — the TypeScript tiling engine, layout model, input handling, rules and tests.
+- [`package/README.md`](package/README.md) — the KWin script package, QML UI and generated configuration.
+- [`tools/README.md`](tools/README.md) — installer, theme-switching script, theme helpers, scheduling and tests.
+- [`darkly-fork/README.md`](darkly-fork/README.md) — Dorkly, Klass's fork of the Darkly application style.
+- [`extras/README.md`](extras/README.md) — browser and companion app integrations.
+
+Useful commands:
+
+```sh
+make build        # regenerate settings UI, translations and package files
+make theme-test   # isolated theme/palette/integration tests (no live desktop needed)
+make test         # full test suite (UI/effect tests and theme suites)
+make package      # build the release tarball and KDE Store .kwinscript
+```
 
 ## Credits
 
-Klass is forked from the original [Kiri](https://github.com/SeniorMatt/kiri) project by Senior Matthew, which in
-turn is a fork of [Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The bundled Dorkly
-style is a fork of the [Darkly](https://github.com/Bali10050/Darkly) theme by Bali10050.
-
-## Build and tests
-
-    make build        # regenerate settings UI, translations and package files
-    make test         # run UI/effect tests plus the theme suites
-    make theme-test   # run only the isolated theme tests (no desktop session needed)
-    make package      # build the release tarball
-
-The theme suites cover opaque palette updates, Glass <-> opaque switching and restore,
-KDE/GTK/kitty/Yapfast/Steam/Plasma output consistency, and the design constraints
-listed in [`docs/theme-constraints.md`](docs/theme-constraints.md). They run in
-temporary HOME/XDG directories and never touch the live desktop configuration.
+Klass is forked from [Kiri](https://github.com/SeniorMatt/kiri) by Senior Matthew, which in turn is based on
+[Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The scrolling tiling model and many
+interaction details are inspired by [niri](https://github.com/YaLTeR/niri) by Ivan Molodetskikh. The bundled Dorkly
+style is a fork of [Darkly](https://github.com/Bali10050/Darkly) by Bali10050.
 
 ## License
 
