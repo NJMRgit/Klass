@@ -56,26 +56,15 @@ noon anchors, with every other scheduled mode keeping its relative place between
 
 ### Overview
 
+https://github.com/user-attachments/assets/342bb514-54cb-48e0-abaf-cfb898287a96
 
-<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-overview-poster.webp">
-  <source src="docs/screenshots/demo-overview.mp4" type="video/mp4">
-  <a href="docs/screenshots/demo-overview.mp4"><img src="docs/screenshots/demo-overview-poster.webp" alt="Klass overview demo"></a>
-</video>
-
-<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-overview-virtual-desktops-poster.webp">
-  <source src="docs/screenshots/demo-overview-virtual-desktops.mp4" type="video/mp4">
-  <a href="docs/screenshots/demo-overview-virtual-desktops.mp4"><img src="docs/screenshots/demo-overview-virtual-desktops-poster.webp" alt="Virtual desktops in the Klass overview"></a>
-</video>
-
+https://github.com/user-attachments/assets/83d9cef7-8400-4344-859e-ecc1ecabc809
 
 ### Resizing and repositioning windows
 
 Windows live in resizable columns that move past each other while the strip scrolls to follow focus.
 
-<video controls loop muted playsinline preload="metadata" poster="docs/screenshots/demo-resize-reposition-poster.webp">
-  <source src="docs/screenshots/demo-resize-reposition.mp4" type="video/mp4">
-  <a href="docs/screenshots/demo-resize-reposition.mp4"><img src="docs/screenshots/demo-resize-reposition-poster.webp" alt="Resizing and repositioning Klass columns"></a>
-</video>
+https://github.com/user-attachments/assets/d067bc90-7f79-46bd-910b-8ae907eea584
 
 
 ## Try it
