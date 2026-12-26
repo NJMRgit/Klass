@@ -2608,6 +2608,8 @@ bool Effect::provides(Feature feature)
 
 int Effect::requestedEffectChainPosition() const
 {
+    // Before Rounded Corners (100): the veil shader has to run outside its cached
+    // window texture, or the focus blur only updates when a window paints.
     return 99;
 }
 

@@ -129,7 +129,11 @@ namespace ShapeCorners
         [[nodiscard]]
         int requestedEffectChainPosition() const override
         {
-            return 99;
+            // Must come after klass_decorations (99): the decorations effect applies the
+            // focus-blur veil with an offscreen shader of its own. If this effect wrapped it,
+            // the veil would be baked into this effect's cached window texture and only
+            // refresh when the window itself paints, leaving everything else unblurred.
+            return 100;
         }
 
         /**
