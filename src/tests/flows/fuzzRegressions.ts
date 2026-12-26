@@ -109,4 +109,89 @@
         workspaceMock.activeWindow = floating; // KWin's pick after the minimize
         Assert.assert(workspaceMock.activeWindow === floating && a.minimized, { message: "the minimized window is not activated again" });
     });
+
+    tests.register("Equalizing a fixed-width window as wide as the screen keeps finite frames", 1, () => {
+        const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+        const [a] = workspaceMock.createClients(1);
+        let width = 0;
+        world.do((cm, dm) => { width = dm.getCurrentDesktop()!.tilingArea.width; });
+        a.minSize = new MockQmlSize(width, 100);
+        a.maxSize = new MockQmlSize(width, 9999);
+        qtMock.fireShortcut("columns-width-equalize");
+        Assert.equal(a.getActualFrameGeometry().width, width);
+        Assert.assert(isFinite(a.getActualFrameGeometry().x));
+    });
+
+    tests.register("A window that changes desktops while held in the overview is tiled where it went", 1, () => {
+        const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+        const [a, b] = workspaceMock.createClients(2);
+        qtMock.fireShortcut("window-consume-or-expel-left");
+        world.do((cm) => { cm.overviewDragStart(b); });
+        b.desktops = [workspaceMock.desktops[1]];
+        world.do((cm) => {
+            cm.overviewDragEnd();
+            Assert.assert(cm.findTiledWindow(b)!.column.grid.desktop.kwinDesktop === workspaceMock.desktops[1]);
+        });
+        world.do((cm) => { Assert.assert(cm.findTiledWindow(a) !== null); });
+    });
+
+    tests.register("A window put on all desktops while held in the overview is not tiled", 1, () => {
+        const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+        const [, b] = workspaceMock.createClients(2);
+        qtMock.fireShortcut("window-consume-or-expel-left");
+        world.do((cm) => { cm.overviewDragStart(b); });
+        b.desktops = [];
+        world.do((cm) => {
+            cm.overviewDragEnd();
+            Assert.assert(cm.isFloating(b));
+        });
+    });
+
+    tests.register("A window on all desktops dropped as floating in the overview stays floating", 1, () => {
+        const { workspaceMock, world } = init(getDefaultConfig());
+        const [, b] = workspaceMock.createClients(2);
+        b.desktops = [];
+        world.do((cm) => {
+            cm.overviewDropFloating(b, workspaceMock.desktops[0], 40, 50);
+            Assert.assert(cm.isFloating(b));
+        });
+        Assert.equal(b.getActualFrameGeometry().x, 40);
+    });
+
+    tests.register("Frame changes while the user moves a window are not taken as a refused size", 1, () => {
+        const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+        const [a] = workspaceMock.createClientsWithWidths(400);
+        let wrapper!: ClientWrapper;
+        world.do((cm) => { wrapper = cm.findTiledWindow(a)!.client; });
+        qtMock.fireShortcut("window-toggle-floating"); // no layout answering the moves here
+        world.do((cm) => {
+            const client = wrapper;
+            const { x, y, height } = a.getActualFrameGeometry();
+            a.slowClient = true;
+            a.move = true;
+            client.place(x, y, 200, height);
+            a.moveByApp(x + 5, y);
+            a.moveByApp(x + 10, y);
+            a.move = false;
+            a.requestedGeometries.length = 0;
+            client.place(x, y, 200, height);
+        });
+        Assert.equal(a.requestedGeometries[0]?.width, 200);
+    });
+
+    tests.register("Closing an X11 dialog does not hold a slot for its parent", 1, () => {
+        const { workspaceMock, world } = init(getDefaultConfig());
+        const [a] = workspaceMock.createClients(1);
+        a.pid = 100;
+        a.resourceClass = "app";
+        const dialog = new MockKwinClient(new MockQmlRect(100, 100, 200, 150), a);
+        dialog.pid = 100;
+        dialog.resourceClass = "app";
+        workspaceMock.createWindows(dialog);
+        MockQmlTimer.deferIntervals.add(300); // keep the wait for a window that comes back
+        workspaceMock.removeWindow(dialog);
+        world.do((cm) => { Assert.assert(!cm.hasClosedSlot()); });
+        MockQmlTimer.deferIntervals.clear();
+        MockQmlTimer.flush();
+    });
 }

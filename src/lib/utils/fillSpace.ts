@@ -16,7 +16,8 @@ function fillSpace(availableSpace: number, items: { min: number, max: number }[]
         for (const range of ranges) {
             const rangeSize = range.end - range.start;
             const maxRequiredSpaceDelta = rangeSize * range.n;
-            if (requiredSpace + maxRequiredSpaceDelta >= availableSpace) {
+            // nothing can grow in a range of size zero (e.g. only fixed widths), which would divide by zero here
+            if (maxRequiredSpaceDelta > 0 && requiredSpace + maxRequiredSpaceDelta >= availableSpace) {
                 const positionInRange = (availableSpace - requiredSpace) / maxRequiredSpaceDelta;
                 return Math.floor(range.start + rangeSize * positionInRange);
             }

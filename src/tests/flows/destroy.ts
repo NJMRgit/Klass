@@ -133,3 +133,27 @@ tests.register("A window that was quick-tiled before Klass started joins the lay
         Assert.assert(clientManager.findTiledWindow(quick) !== null, { message: "the quick-tiled window is in the layout" });
     });
 });
+
+tests.register("A window whose teardown throws is still forgotten", 2, () => {
+    const config = getDefaultConfig();
+    const { workspaceMock, world } = init(config);
+    const [client0, client1] = workspaceMock.createClientsWithWidths(300, 300);
+
+    const proto = ClientWrapper.prototype as any;
+    const original = proto.destroy;
+    proto.destroy = function (...args: any[]) {
+        proto.destroy = original;
+        throw new Error("window already gone");
+    };
+    try {
+        workspaceMock.removeWindow(client1);
+    } catch (error) {
+        // the signal handler throws, KWin only logs it
+    } finally {
+        proto.destroy = original;
+    }
+    world.do((clientManager) => {
+        Assert.assert(!clientManager.hasClient(client1), { message: "no stale entry for a closed window" });
+        Assert.assert(clientManager.hasClient(client0));
+    });
+});

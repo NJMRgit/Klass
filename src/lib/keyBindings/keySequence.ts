@@ -29,8 +29,8 @@ const namedKeys: Record<string, number> = {
 };
 
 function parseKeySequence(keySequence: string): number|undefined {
-    // split on "+", but a trailing "+" is the plus key itself (e.g. "Meta++")
-    const parts = keySequence.endsWith("++") ?
+    // split on "+", but a trailing "+" is the plus key itself (e.g. "Meta++", or just "+")
+    const parts = keySequence === "+" ? ["+"] : keySequence.endsWith("++") ?
         [...keySequence.slice(0, -2).split("+"), "+"] :
         keySequence.split("+");
     const key = parts.pop()!;

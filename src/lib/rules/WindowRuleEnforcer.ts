@@ -99,7 +99,7 @@ const plainRuleKeys = [
     "tile", "width", "height", "fullscreen", "maximized", "maximizedToEdges", "focused", "workspace", "columnDisplay",
     "floatingPosition", "minWidth", "minHeight", "maxWidth", "maxHeight", "opacity",
 ] as const;
-const plainStyleKeys = ["cornerRadius", "drawBorderWithBackground", "babaIsFloat", "tiledState"] as const;
+const plainStyleKeys = ["cornerRadius", "fullscreenBackdropColor", "drawBorderWithBackground", "babaIsFloat", "tiledState"] as const;
 const mergedStyleKeys = ["focusRing", "border", "shadow", "tabIndicator"] as const;
 
 class WindowRuleEnforcer {
@@ -108,6 +108,7 @@ class WindowRuleEnforcer {
     private readonly dynamic: boolean;
     private readonly startup: boolean;
     private readonly text: boolean;
+    private readonly titleTile: boolean; // a tile rule that matches the title
 
     private readonly gapsInnerHorizontal: number;
     private readonly defaultWidth: ((tilingAreaWidth: number) => number) | null;
@@ -153,6 +154,7 @@ class WindowRuleEnforcer {
         this.dynamic = this.entries.some(entry => entry.matcher.isDynamic());
         this.startup = this.entries.some(entry => entry.matcher.usesAtStartup());
         this.text = this.entries.some(entry => entry.matcher.usesText());
+        this.titleTile = this.entries.some(entry => entry.rule.tile !== undefined && entry.rule.title !== undefined);
         this.followCaption = WindowRuleEnforcer.createFollowCaptionRegex(this.entries.map(entry => entry.rule));
     }
 
@@ -358,8 +360,9 @@ class WindowRuleEnforcer {
         const manager = new SignalManager();
         let lastShouldTile = enforcer.shouldTile(kwinClient);
         let lastRules = JSON.stringify(enforcer.resolve(kwinClient));
-        const onChanged = () => {
-            const ruleResult = follows ? enforcer.shouldTile(kwinClient) : lastShouldTile;
+        const onChanged = (classChanged = false) => {
+            // a new app id can match another tile rule, whatever the old one was (a window that names itself late)
+            const ruleResult = follows || classChanged || enforcer.titleTile ? enforcer.shouldTile(kwinClient) : lastShouldTile;
             if (ruleResult === lastShouldTile) {
                 const rules = JSON.stringify(enforcer.resolve(kwinClient));
                 if (enforcer.dynamic || rules !== lastRules) {
@@ -382,12 +385,12 @@ class WindowRuleEnforcer {
                 clientManager.refreshRules(kwinClient);
             });
         };
-        manager.connect(kwinClient.captionChanged, onChanged);
+        manager.connect(kwinClient.captionChanged, () => onChanged());
         if (kwinClient.windowClassChanged !== undefined) {
-            manager.connect(kwinClient.windowClassChanged, onChanged);
+            manager.connect(kwinClient.windowClassChanged, () => onChanged(true));
         }
         if (this.dynamic && kwinClient.demandsAttentionChanged !== undefined) {
-            manager.connect(kwinClient.demandsAttentionChanged, onChanged);
+            manager.connect(kwinClient.demandsAttentionChanged, () => onChanged());
         }
         return manager;
     }

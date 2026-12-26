@@ -438,3 +438,18 @@ tests.register("keepAbove that Klass set on a floating window ends when the scri
     Assert.assert(!floating.keepAbove);
     Assert.assert(!tiled.keepAbove);
 });
+
+tests.register("Resizing a floating window keeps to the max-width rule", 2, () => {
+    const config = getDefaultConfig();
+    config.windowRules = '[{ "appId": "capped", "tile": false, "maxWidth": 300 }]';
+    const { qtMock, workspaceMock } = init(config);
+    const capped = new MockKwinClient(new MockQmlRect(100, 100, 250, 200));
+    capped.resourceClass = "capped";
+    capped.minSize = new MockQmlSize(0, 0);
+    workspaceMock.createWindows(capped);
+    workspaceMock.activeWindow = capped;
+    for (let i = 0; i < 5; i++) {
+        qtMock.fireShortcut("column-width-increase");
+    }
+    Assert.equal(Math.round(capped.getFrameGeometryCopy().width), 300);
+});

@@ -59,6 +59,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | focus-window-in-column N | 1-based, clamps | scrolling.rs | done | `focus-window-in-column-{}` | nirActions |
 | focus-window-or-workspace-up/down | window, else workspace | layout/mod.rs | done | `focus-window-or-desktop-up/down` | nirActions |
 | focus-window-previous (scope, filter props) | go to the previously focused window (MRU) | niri.rs `focus_window_previous`; ui/mru.rs | done | `focus-window-previous` and the `scope`/`filter` variants `focus-window-previous-{workspace,output,app,workspace-app,output-app}` (ClientManager.findPreviousFocused); the import picks the variant | nirActions, niriSizeActions |
+| window marks (not in niri; scroll `trailmark`, sway marks) | bookmark windows and hop between them, across desktops | n/a | beyond niri | `window-toggle-mark`, `window-focus-next-mark`, `window-focus-previous-mark`, no default keys; a closed window drops off the list (ClientManager.toggleMark/findMark) | marks |
 | focus-window-or-monitor-up/down, focus-column-or-monitor-left/right | window/column, else monitor | layout/mod.rs | done | one output only: the import maps them to `focus-up/down`, `focus-left/right` (niri does exactly that when no output lies in that direction); other monitors do not exist for Klass (see focus-monitor) | NiriImport |
 | focus-floating, focus-tiling, switch-focus-between-floating-and-tiling | layer focus | layout/workspace.rs | done | `focus-floating`, `focus-tiling`, `window-switch-focus-floating-tiling` | floatingKeys, leaveUntiled |
 | focus-workspace-down/up, N, previous | | monitor.rs | done | `desktop-next/previous`, `desktop-{}`, `desktop-previous-used`; DesktopManager.ts, DynamicDesktops.ts `clampIndex` | keyBindings, dynamicDesktops |
@@ -105,6 +106,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | toggle-column-tabbed-display, set-column-display normal/tabbed | | scrolling.rs | done | `column-toggle-tabbed`, `column-display-normal/tabbed` | tabbed, nirActions |
 | center-column, center-window | centre the column (floating: centre the window) | scrolling.rs; workspace.rs | done | `grid-scroll-focused`; floating via windowRules | centerFocused, windowRules |
 | center-visible-columns | centre the group of visible columns | scrolling.rs | done | `column-center-visible` | centerFocused |
+| (extra, from scroll fit_size / hyprscroller fitsize) | fit visible columns to the screen keeping their ratios | - | extra | `columns-width-fit-visible-proportional` (same as `columns-width-equalize` when the ratios are equal) | - |
 | fullscreen-window (toggle) | | layout/mod.rs; scrolling.rs | done | `window-toggle-fullscreen` | fullScreenToggle |
 | set-window-fullscreen, unset-window-fullscreen | explicit, not toggling | binds.rs | done | `window-set-fullscreen`, `window-unset-fullscreen` (a windowed full-screen window becomes real on set; unset ends windowed full-screen too, like niri's `set_fullscreen`) | niriSizeActions, NiriImport |
 | toggle-windowed-fullscreen | app thinks full-screen, window keeps its tile | wiki Fullscreen-and-Maximize | done | `window-toggle-windowed-fullscreen` | windowedFullScreen |
@@ -167,7 +169,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | Touchpad 3-finger horizontal swipe: view scroll with rubber band, velocity projection, release spring | | scrolling.rs `view_offset_gesture_*`; input/swipe_tracker.rs | done | FX swipe/, common/NiriSwipe.h, utils/gestureScroll.ts, utils/niriSwipe.ts, verified against niri's own Rust (tools/swipe/) | gestureNiri, gestureScroll, units/utils/gestureScroll |
 | Touchpad 3-finger vertical swipe: workspace switch gesture | | monitor.rs `workspace_switch_gesture_*` | done | FX switch/ | gestureNiri |
 | Touchpad 4-finger vertical swipe: overview | | layout/mod.rs | done | FX overview/ | overview |
-| Touchscreen swipes (one finger scroll, long-press move, Mod+drag) | | input/touch_overview_grab.rs; wiki Gestures | missing | KWin passes touch to clients; touchscreen edge/3-4 finger gestures would use `registerTouchscreenSwipeShortcut` | - |
+| Touchscreen swipes (one finger scroll, long-press move, Mod+drag) | niri 26.04 has no touchscreen swipe gestures: only Mod+drag of a window and edge scroll while drag-and-dropping | input/touch_overview_grab.rs; wiki Gestures | partial | not niri, so off by default: `touchscreenGestures` lets the `gestureBinds` with 3 to 5 fingers work on a touchscreen too (the view follows the fingers 1:1, the vertical swipes switch desktops and open the overview). FX swipe/ (TouchFilter turns the touch points into the swipe events of a touchpad). Mod+drag of a window and one-finger scroll are not done | - |
 | Scroll factor / `scroll-factor` rule, `pinch-sensitivity` | | window_rule.rs | n/a | Plasma input / client side | - |
 
 ### 3.2 Interactive move and resize
@@ -223,6 +225,7 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 | Layer rules: place-within-backdrop; top/overlay layers stay above | | layer_rule.rs | n/a | Plasma panels and wallpaper are KWin-managed | - |
 | No cursor warp / focus follows mouse while the overview is up | | | done | | overview |
 | Pointer pushed against a screen edge scrolls to the neighbouring column | not in niri, optional (off) | | done | `edgeScroll`, `edgeScrollInner` (off: also edges between monitors), `edgeScrollDelay` (250 ms), `edgeScrollRepeat` (450 ms); EdgeScroll.ts (script only): outer left/right edges only (also the ones between monitors with `edgeScrollInner`), not while a button is held, in the overview or with a full-screen window focused | edgeScroll, edgeScrollInner |
+| Mouse focus leaves the view alone for a mostly visible window | not in niri, optional (0 = off) | | done | `followMinVisiblePercent`: when the pointer focuses a window at least this much visible, the view does not scroll | followMinVisible |
 
 ## 6. Input config (`input {}`)
 

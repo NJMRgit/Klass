@@ -591,59 +591,59 @@ msgstr "Огляд: за пальцями"
 msgid "Window: drag"
 msgstr "Вікно: перетягування"
 
-#: effect-cpp/config/ListEditorCommon.h:223
+#: effect-cpp/config/ListEditorCommon.h:229
 msgid "Mouse left"
 msgstr "Ліва кнопка миші"
 
-#: effect-cpp/config/ListEditorCommon.h:224
+#: effect-cpp/config/ListEditorCommon.h:230
 msgid "Mouse back"
 msgstr "Кнопка «Назад» миші"
 
-#: effect-cpp/config/ListEditorCommon.h:224
+#: effect-cpp/config/ListEditorCommon.h:230
 msgid "Mouse forward"
 msgstr "Кнопка «Вперед» миші"
 
-#: effect-cpp/config/ListEditorCommon.h:224
+#: effect-cpp/config/ListEditorCommon.h:230
 msgid "Mouse middle"
 msgstr "Середня кнопка миші"
 
-#: effect-cpp/config/ListEditorCommon.h:224
+#: effect-cpp/config/ListEditorCommon.h:230
 msgid "Mouse right"
 msgstr "Права кнопка миші"
 
-#: effect-cpp/config/ListEditorCommon.h:260
+#: effect-cpp/config/ListEditorCommon.h:266
 msgid "The setting as plain text. A line the editor does not understand is kept and shown with a warning."
 msgstr "Налаштування у вигляді звичайного тексту. Рядок, якого редактор не розуміє, зберігається і показується з попередженням."
 
-#: effect-cpp/config/ListEditorCommon.h:353
+#: effect-cpp/config/ListEditorCommon.h:359
 msgid "Not valid JSON: %1"
 msgstr "Некоректний JSON: %1"
 
-#: effect-cpp/config/ListEditorCommon.h:387
+#: effect-cpp/config/ListEditorCommon.h:393
 msgid "Edit as text"
 msgstr "Редагувати як текст"
 
-#: effect-cpp/config/ListEditorCommon.h:387
+#: effect-cpp/config/ListEditorCommon.h:393
 msgid "Edit visually"
 msgstr "Редагувати візуально"
 
-#: effect-cpp/config/ListEditorCommon.h:388
+#: effect-cpp/config/ListEditorCommon.h:394
 msgid "Go back to the visual editor"
 msgstr "Повернутися до візуального редактора"
 
-#: effect-cpp/config/ListEditorCommon.h:388
+#: effect-cpp/config/ListEditorCommon.h:394
 msgid "Show this setting as plain text: to read it, or to paste a whole list"
 msgstr "Показати це налаштування у вигляді звичайного тексту: щоб прочитати його або вставити весь список"
 
-#: effect-cpp/config/ListEditorCommon.h:599
+#: effect-cpp/config/ListEditorCommon.h:605
 msgid "No entries"
 msgstr "Немає записів"
 
-#: effect-cpp/config/ListEditorCommon.h:614
+#: effect-cpp/config/ListEditorCommon.h:620
 msgid "Reset to defaults"
 msgstr "Скинути до типових значень"
 
-#: effect-cpp/config/ListEditorCommon.h:793
+#: effect-cpp/config/ListEditorCommon.h:799
 msgid "Remove this line"
 msgstr "Вилучити цей рядок"
 
@@ -1325,9 +1325,9 @@ msgstr "Рамка фокуса"
 msgid "Border"
 msgstr "Межа"
 
-#: effect-cpp/config/WindowRulesEditor.h:151
-msgid "Clip to geometry"
-msgstr "Обрізати за межами"
+#: effect-cpp/config/WindowRulesEditor.h:150
+msgid "Full-screen backdrop color"
+msgstr "Колір тла на весь екран"
 
 #: effect-cpp/config/WindowRulesEditor.h:152
 msgid "Draw the border with a background"
@@ -1488,6 +1488,10 @@ msgstr "М’яка тінь під кожним вікном, як у niri"
 #: package/contents/ui/config.ui
 msgid "A strip next to a tabbed column showing its windows"
 msgstr "Смуга поруч зі стовпцем із вкладками, що показує його вікна"
+
+#: package/contents/ui/config.ui
+msgid "A strip of desktops at the right edge of the overview, shown while a window is dragged or when the pointer reaches the edge. Drop a window on a desktop there to send it to that desktop, or click one to scroll to it"
+msgstr "Смуга стільниць біля правого краю огляду, видима, поки перетягується вікно або коли вказівник доходить до краю. Відпустіть вікно на стільниці в ній, щоб перенести його туди, або клацніть стільницю, щоб прокрутити до неї"
 
 #: package/contents/ui/config.ui
 msgid "A thin strip beside the column, or a bar on top of it with a tab per window showing its icon and title: separate tiles in the tab indicator colors, or attached to the window like a browser's tabs, in the window's colors with the focus ring around bar and window. On the bar a click shows the window, a middle click closes it, the wheel switches tabs, and dragging a tab moves it along the bar or, dragged away, takes the window out of the column. The tab bar always sits inside the column, on top or on the left (Tab bar position), so position, length and placement below do not apply to it"
@@ -1976,6 +1980,10 @@ msgstr "Дрібний крок клавіш"
 #: package/contents/ui/config.ui
 msgid "First column"
 msgstr "Перший стовпець"
+
+#: package/contents/ui/config.ui
+msgid "Fit visible columns, keep proportions"
+msgstr "Вписати видимі колонки, зберігши пропорції"
 
 #: package/contents/ui/config.ui
 msgid "Fit visible: decrease"
@@ -2748,12 +2756,20 @@ msgid "Natural scrolling"
 msgstr "Природне прокручування"
 
 #: package/contents/ui/config.ui
+msgid "Never"
+msgstr "Ніколи"
+
+#: package/contents/ui/config.ui
 msgid "New columns are tabbed"
 msgstr "Нові стовпці з вкладками"
 
 #: package/contents/ui/config.ui
 msgid "New columns start in tabbed display (only the active window is visible)"
 msgstr "Нові стовпці створюються з вкладками (видно лише активне вікно)"
+
+#: package/contents/ui/config.ui
+msgid "Next marked window"
+msgstr "Наступне вікно з міткою"
 
 #: package/contents/ui/config.ui
 msgid "Next preset"
@@ -2776,6 +2792,10 @@ msgid "Not in niri. Pushing the pointer against the left or right edge of the sc
 msgstr "Не в niri. Коли вказівник упирається в лівий або правий край екрана, фокусується сусідня колонка, щоб вид прокручувався до вікон за межами екрана. Лише біля краю, за яким не продовжується інший монітор, не під час утримання кнопки, не в огляді й не при фокусі на повноекранному вікні; з параметром «Лише під час утримання» — лише поки утримується ця клавіша"
 
 #: package/contents/ui/config.ui
+msgid "Not in niri. When the mouse focuses a window that is at least this much visible, the view stays where it is instead of scrolling it fully into view. 0 always scrolls"
+msgstr "Немає в niri. Якщо миша фокусує вікно, видиме принаймні настільки, вигляд лишається на місці й не прокручується до повного показу вікна. 0 прокручує завжди"
+
+#: package/contents/ui/config.ui
 msgid "Not used: the overview snaps to the neighbouring desktop with the same animation as wheel scrolling"
 msgstr "Не використовується: огляд перемикається на сусідній робочий стіл із тією ж анімацією, що й під час прокручування колесом"
 
@@ -2790,6 +2810,10 @@ msgstr "Зсув X"
 #: package/contents/ui/config.ui
 msgid "Offset Y"
 msgstr "Зсув Y"
+
+#: package/contents/ui/config.ui
+msgid "On hover"
+msgstr "При наведенні"
 
 #: package/contents/ui/config.ui
 msgid "One class=width per line, like firefox=66.667%"
@@ -2880,6 +2904,14 @@ msgid "Paste your niri config.kdl; Klass applies it on top of the other tabs"
 msgstr "Вставте свій niri config.kdl; Klass застосовує його поверх інших вкладок"
 
 #: package/contents/ui/config.ui
+msgid "Pin to the left edge"
+msgstr "Закріпити біля лівого краю"
+
+#: package/contents/ui/config.ui
+msgid "Pin to the right edge"
+msgstr "Закріпити біля правого краю"
+
+#: package/contents/ui/config.ui
 msgid "Place it inside the column"
 msgstr "Помістити всередину стовпця"
 
@@ -2903,6 +2935,10 @@ msgstr "Наперед задані ширини"
 #, c++-format
 msgid "Preset {}"
 msgstr "Варіант {}"
+
+#: package/contents/ui/config.ui
+msgid "Previous marked window"
+msgstr "Попереднє вікно з міткою"
 
 #: package/contents/ui/config.ui
 msgid "Previous preset"
@@ -2943,6 +2979,10 @@ msgstr "Знову розгортати й розгортати на весь е
 #: package/contents/ui/config.ui
 msgid "Regular expression matched against the virtual desktop names. Only matching desktops are tiled"
 msgstr "Регулярний вираз, що зіставляється з назвами віртуальних стільниць. У плитках розміщуються лише відповідні стільниці"
+
+#: package/contents/ui/config.ui
+msgid "Remember column width per app"
+msgstr "Запам'ятовувати ширину стовпця для застосунку"
 
 #: package/contents/ui/config.ui
 msgid "Remove the current desktop"
@@ -3007,6 +3047,10 @@ msgstr "Прокручування над індикатором вкладок 
 #: package/contents/ui/config.ui
 msgid "Scroll only as needed (niri)"
 msgstr "Прокручувати лише за потреби (niri)"
+
+#: package/contents/ui/config.ui
+msgid "Scroll only if hidden"
+msgstr "Прокрутка, лише якщо приховано"
 
 #: package/contents/ui/config.ui
 msgid "Scroll speed at the very edge"
@@ -3087,6 +3131,14 @@ msgstr "Утримання фокуса"
 #: package/contents/ui/config.ui
 msgid "Shortcuts"
 msgstr "Скорочення"
+
+#: package/contents/ui/config.ui
+msgid "Show a desktop minimap at the right edge"
+msgstr "Показувати мінікарту стільниць біля правого краю"
+
+#: package/contents/ui/config.ui
+msgid "Show app icons on windows"
+msgstr "Показувати значки програм на вікнах"
 
 #: package/contents/ui/config.ui
 msgid "Show hotkey overlay"
@@ -3281,12 +3333,24 @@ msgid "Thank you to the people and projects that make Klass possible."
 msgstr "Дякуємо людям і проєктам, завдяки яким існує Klass."
 
 #: package/contents/ui/config.ui
+msgid "The app's icon at the bottom of every window in the overview"
+msgstr "Значок програми внизу кожного вікна в огляді"
+
+#: package/contents/ui/config.ui
 msgid "The color follows the accent color chosen in System Settings, keeping the transparency set below. A gradient below still wins"
 msgstr "Колір слідує за акцентним кольором із системних параметрів, зберігаючи прозорість, задану нижче. Градієнт нижче все одно важливіший"
 
 #: package/contents/ui/config.ui
+msgid "The gesture binds below also work with three or more fingers on a touchscreen: the view follows the fingers one to one. niri has no such swipes, so this is off by default; touches of three fingers then no longer reach the windows"
+msgstr "Прив'язки жестів нижче працюють і на сенсорному екрані трьома й більше пальцями: вигляд іде за пальцями один до одного. У niri таких свайпів немає, тому типово вимкнено; дотики трьома пальцями тоді не доходять до вікон"
+
+#: package/contents/ui/config.ui
 msgid "The names the \"Desktop: focus named N\" shortcuts go to, Nth name for N (a JSON list). The niri import fills it"
 msgstr "Назви, на які ведуть скорочення «Стільниця: перейти на іменовану N», N-та назва для N (JSON-список). Заповнюється під час імпорту з niri"
+
+#: package/contents/ui/config.ui
+msgid "The window's title at the bottom of every window in the overview: never, only on the window under the pointer, or on every window"
+msgstr "Заголовок вікна внизу кожного вікна в огляді: ніколи, лише на вікні під вказівником або на кожному вікні"
 
 #: package/contents/ui/config.ui
 msgid "Theme"
@@ -3375,6 +3439,10 @@ msgstr "Рухоме чи плиткове"
 #: package/contents/ui/config.ui
 msgid "Toggle full-screen"
 msgstr "Повноекранний режим ввімк. чи вимк."
+
+#: package/contents/ui/config.ui
+msgid "Toggle mark"
+msgstr "Увімкнути або зняти мітку"
 
 #: package/contents/ui/config.ui
 msgid "Toggle maximized"
@@ -3469,6 +3537,10 @@ msgid "Use the Plasma accent color"
 msgstr "Використовувати акцентний колір Plasma"
 
 #: package/contents/ui/config.ui
+msgid "Use the gestures on a touchscreen too"
+msgstr "Використовувати жести й на сенсорному екрані"
+
+#: package/contents/ui/config.ui
 msgid "Use this niri config"
 msgstr "Використовувати цю конфігурацію niri"
 
@@ -3507,6 +3579,10 @@ msgstr "Якщо вимкнено, вставлений текст зберіг�
 #: package/contents/ui/config.ui
 msgid "When off, the wallpaper stays still and only the windows slide while the desktops switch"
 msgstr "Якщо вимкнено, шпалери лишаються на місці й під час перемикання стільниць зсуваються лише вікна"
+
+#: package/contents/ui/config.ui
+msgid "When on, an app's column reopens at the width it was closed with, including a column expanded with Meta+F. A window rule's width or maximized setting takes precedence"
+msgstr "Якщо увімкнено, стовпець застосунку відкривається з тією самою шириною, з якою був закритий, зокрема розгорнутий за допомогою Meta+F. Значення width або maximized правила вікна мають пріоритет."
 
 #: package/contents/ui/config.ui
 msgid "Width"
@@ -3599,6 +3675,14 @@ msgstr "Вікно праворуч"
 #: package/contents/ui/config.ui
 msgid "Window rules like niri's window-rule"
 msgstr "Правила вікон, як window-rule в niri"
+
+#: package/contents/ui/config.ui
+msgid "Window state"
+msgstr "Стан вікна"
+
+#: package/contents/ui/config.ui
+msgid "Window titles"
+msgstr "Заголовки вікон"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -3971,578 +4055,602 @@ msgid "Focus: previous-used window of the same app on this screen"
 msgstr "Фокус: нещодавнє вікно цієї програми на цьому екрані"
 
 #: src/lib/keyBindings/definition.ts:205
+msgid "Window: toggle mark"
+msgstr "Вікно: увімкнути або зняти мітку"
+
+#: src/lib/keyBindings/definition.ts:210
+msgid "Focus: next marked window"
+msgstr "Фокус: наступне вікно з міткою"
+
+#: src/lib/keyBindings/definition.ts:215
+msgid "Focus: previous marked window"
+msgstr "Фокус: попереднє вікно з міткою"
+
+#: src/lib/keyBindings/definition.ts:220
 msgid "Focus: floating windows"
 msgstr "Фокус: рухомі вікна"
 
-#: src/lib/keyBindings/definition.ts:210
+#: src/lib/keyBindings/definition.ts:225
 msgid "Focus: tiled windows"
 msgstr "Фокус: плиткові вікна"
 
-#: src/lib/keyBindings/definition.ts:215
+#: src/lib/keyBindings/definition.ts:230
 msgid "Move: window left"
 msgstr "Переміщення: вікно ліворуч"
 
-#: src/lib/keyBindings/definition.ts:220
+#: src/lib/keyBindings/definition.ts:235
 msgid "Move: window right"
 msgstr "Переміщення: вікно праворуч"
 
-#: src/lib/keyBindings/definition.ts:225
+#: src/lib/keyBindings/definition.ts:240
 msgid "Move: consume or expel window left"
 msgstr "Переміщення: втягнути або винести вікно ліворуч"
 
-#: src/lib/keyBindings/definition.ts:231
+#: src/lib/keyBindings/definition.ts:246
 msgid "Move: consume or expel window right"
 msgstr "Переміщення: втягнути або винести вікно праворуч"
 
-#: src/lib/keyBindings/definition.ts:237
+#: src/lib/keyBindings/definition.ts:252
 msgid "Move: consume window into column"
 msgstr "Переміщення: втягнути вікно в стовпець"
 
-#: src/lib/keyBindings/definition.ts:243
+#: src/lib/keyBindings/definition.ts:258
 msgid "Move: expel window from column"
 msgstr "Переміщення: винести вікно зі стовпця"
 
-#: src/lib/keyBindings/definition.ts:249
+#: src/lib/keyBindings/definition.ts:264
 msgid "Move: window up"
 msgstr "Переміщення: вікно вгору"
 
-#: src/lib/keyBindings/definition.ts:255
+#: src/lib/keyBindings/definition.ts:270
 msgid "Move: window down"
 msgstr "Переміщення: вікно вниз"
 
-#: src/lib/keyBindings/definition.ts:261
+#: src/lib/keyBindings/definition.ts:276
 msgid "Move: window up, keep the focus in place"
 msgstr "Переміщення: вікно вгору, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:266
+#: src/lib/keyBindings/definition.ts:281
 msgid "Move: window down, keep the focus in place"
 msgstr "Переміщення: вікно вниз, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:271
+#: src/lib/keyBindings/definition.ts:286
 msgid "Move: window down or to desktop below"
 msgstr "Переміщення: вікно вниз або на стільницю нижче"
 
-#: src/lib/keyBindings/definition.ts:276
+#: src/lib/keyBindings/definition.ts:291
 msgid "Move: window up or to desktop above"
 msgstr "Переміщення: вікно вгору або на стільницю вище"
 
-#: src/lib/keyBindings/definition.ts:281
+#: src/lib/keyBindings/definition.ts:296
 msgid "Move: swap window left"
 msgstr "Переміщення: поміняти вікно з лівим"
 
-#: src/lib/keyBindings/definition.ts:286
+#: src/lib/keyBindings/definition.ts:301
 msgid "Move: swap window right"
 msgstr "Переміщення: поміняти вікно з правим"
 
-#: src/lib/keyBindings/definition.ts:291
+#: src/lib/keyBindings/definition.ts:306
 msgid "Move: swap window left, keep the focus in place"
 msgstr "Переміщення: поміняти вікно з лівим, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:296
+#: src/lib/keyBindings/definition.ts:311
 msgid "Move: swap window right, keep the focus in place"
 msgstr "Переміщення: поміняти вікно з правим, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:301
+#: src/lib/keyBindings/definition.ts:316
 msgid "Window: move to floating layer"
 msgstr "Вікно: зробити рухомим"
 
-#: src/lib/keyBindings/definition.ts:306
+#: src/lib/keyBindings/definition.ts:321
 msgid "Window: move to tiled layer"
 msgstr "Вікно: повернути в плитки"
 
-#: src/lib/keyBindings/definition.ts:311
+#: src/lib/keyBindings/definition.ts:326
 msgid "Column: display normal"
 msgstr "Стовпець: звичайний вигляд"
 
-#: src/lib/keyBindings/definition.ts:316
+#: src/lib/keyBindings/definition.ts:331
 msgid "Column: display tabbed"
 msgstr "Стовпець: вигляд вкладками"
 
-#: src/lib/keyBindings/definition.ts:321
+#: src/lib/keyBindings/definition.ts:336
 msgid "Scroll: center visible columns"
 msgstr "Прокручування: по центру видимих стовпців"
 
-#: src/lib/keyBindings/definition.ts:327
+#: src/lib/keyBindings/definition.ts:342
 msgid "Height: increase"
 msgstr "Висота: збільшити"
 
-#: src/lib/keyBindings/definition.ts:333
+#: src/lib/keyBindings/definition.ts:348
 msgid "Height: decrease"
 msgstr "Висота: зменшити"
 
-#: src/lib/keyBindings/definition.ts:339
+#: src/lib/keyBindings/definition.ts:354
 msgid "Desktop: go to last used"
 msgstr "Стільниця: до останньої використаної"
 
-#: src/lib/keyBindings/definition.ts:344
+#: src/lib/keyBindings/definition.ts:359
 msgid "Move: window to next position"
 msgstr "Переміщення: вікно на наступну позицію"
 
-#: src/lib/keyBindings/definition.ts:349
+#: src/lib/keyBindings/definition.ts:364
 msgid "Move: window to previous position"
 msgstr "Переміщення: вікно на попередню позицію"
 
-#: src/lib/keyBindings/definition.ts:354
+#: src/lib/keyBindings/definition.ts:369
 msgid "Move: window to start"
 msgstr "Переміщення: вікно на початок"
 
-#: src/lib/keyBindings/definition.ts:359
+#: src/lib/keyBindings/definition.ts:374
 msgid "Move: window to end"
 msgstr "Переміщення: вікно в кінець"
 
-#: src/lib/keyBindings/definition.ts:364
+#: src/lib/keyBindings/definition.ts:379
 msgid "Height: increase upwards"
 msgstr "Висота: збільшити вгору"
 
-#: src/lib/keyBindings/definition.ts:369
+#: src/lib/keyBindings/definition.ts:384
 msgid "Height: increase downwards"
 msgstr "Висота: збільшити вниз"
 
-#: src/lib/keyBindings/definition.ts:374
+#: src/lib/keyBindings/definition.ts:389
 msgid "Column: toggle tabbed"
 msgstr "Стовпець: вкладки ввімк. чи вимк."
 
-#: src/lib/keyBindings/definition.ts:380
+#: src/lib/keyBindings/definition.ts:395
+msgid "Column: pin to the left edge"
+msgstr "Стовпець: закріпити біля лівого краю"
+
+#: src/lib/keyBindings/definition.ts:400
+msgid "Column: pin to the right edge"
+msgstr "Стовпець: закріпити біля правого краю"
+
+#: src/lib/keyBindings/definition.ts:405
 msgid "Move: column left"
 msgstr "Переміщення: стовпець ліворуч"
 
-#: src/lib/keyBindings/definition.ts:386
+#: src/lib/keyBindings/definition.ts:411
 msgid "Move: column right"
 msgstr "Переміщення: стовпець праворуч"
 
-#: src/lib/keyBindings/definition.ts:392
+#: src/lib/keyBindings/definition.ts:417
 msgid "Move: column to start"
 msgstr "Переміщення: стовпець на початок"
 
-#: src/lib/keyBindings/definition.ts:398
+#: src/lib/keyBindings/definition.ts:423
 msgid "Move: column to end"
 msgstr "Переміщення: стовпець у кінець"
 
-#: src/lib/keyBindings/definition.ts:404
+#: src/lib/keyBindings/definition.ts:429
 msgid "Move: column left, keep the focus in place"
 msgstr "Переміщення: стовпець ліворуч, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:409
+#: src/lib/keyBindings/definition.ts:434
 msgid "Move: column right, keep the focus in place"
 msgstr "Переміщення: стовпець праворуч, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:414
+#: src/lib/keyBindings/definition.ts:439
 msgid "Move: column to start, keep the focus in place"
 msgstr "Переміщення: стовпець на початок, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:419
+#: src/lib/keyBindings/definition.ts:444
 msgid "Move: column to end, keep the focus in place"
 msgstr "Переміщення: стовпець у кінець, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:424
+#: src/lib/keyBindings/definition.ts:449
 msgid "Desktop: move column to next"
 msgstr "Стільниця: стовпець на наступну"
 
-#: src/lib/keyBindings/definition.ts:430
+#: src/lib/keyBindings/definition.ts:455
 msgid "Desktop: move column to previous"
 msgstr "Стільниця: стовпець на попередню"
 
-#: src/lib/keyBindings/definition.ts:436
+#: src/lib/keyBindings/definition.ts:461
 msgid "Desktop: move column to next, stay on this one"
 msgstr "Стільниця: стовпець на наступну, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:441
+#: src/lib/keyBindings/definition.ts:466
 msgid "Desktop: move column to previous, stay on this one"
 msgstr "Стільниця: стовпець на попередню, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:446
+#: src/lib/keyBindings/definition.ts:471
 msgid "Desktop: move window to next"
 msgstr "Стільниця: вікно на наступну"
 
-#: src/lib/keyBindings/definition.ts:452
+#: src/lib/keyBindings/definition.ts:477
 msgid "Desktop: move window to previous"
 msgstr "Стільниця: вікно на попередню"
 
-#: src/lib/keyBindings/definition.ts:458
+#: src/lib/keyBindings/definition.ts:483
 msgid "Desktop: move window to next, stay on this one"
 msgstr "Стільниця: вікно на наступну, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:463
+#: src/lib/keyBindings/definition.ts:488
 msgid "Desktop: move window to previous, stay on this one"
 msgstr "Стільниця: вікно на попередню, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:468
+#: src/lib/keyBindings/definition.ts:493
 msgid "Width: increase"
 msgstr "Ширина: збільшити"
 
-#: src/lib/keyBindings/definition.ts:474
+#: src/lib/keyBindings/definition.ts:499
 msgid "Width: decrease"
 msgstr "Ширина: зменшити"
 
-#: src/lib/keyBindings/definition.ts:480
+#: src/lib/keyBindings/definition.ts:505
 msgid "Width: increase to fit visible columns"
 msgstr "Ширина: збільшити, щоб стовпці вмістилися"
 
-#: src/lib/keyBindings/definition.ts:485
+#: src/lib/keyBindings/definition.ts:510
 msgid "Width: decrease to fit visible columns"
 msgstr "Ширина: зменшити, щоб стовпці вмістилися"
 
-#: src/lib/keyBindings/definition.ts:490
+#: src/lib/keyBindings/definition.ts:515
 msgid "Width: toggle maximized"
 msgstr "Ширина: розгорнути чи повернути"
 
-#: src/lib/keyBindings/definition.ts:496
+#: src/lib/keyBindings/definition.ts:521
 msgid "Window: tile to the left half"
 msgstr "Вікно: вкласти на ліву половину"
 
-#: src/lib/keyBindings/definition.ts:501
+#: src/lib/keyBindings/definition.ts:526
 msgid "Window: tile to the right half"
 msgstr "Вікно: вкласти на праву половину"
 
-#: src/lib/keyBindings/definition.ts:506
+#: src/lib/keyBindings/definition.ts:531
 msgid "Window: tile to the full width"
 msgstr "Вікно: вкласти на всю ширину"
 
-#: src/lib/keyBindings/definition.ts:511
+#: src/lib/keyBindings/definition.ts:536
 msgid "Window: untile"
 msgstr "Вікно: зняти з половини екрана"
 
-#: src/lib/keyBindings/definition.ts:516
+#: src/lib/keyBindings/definition.ts:541
 msgid "Window: toggle maximized to edges"
 msgstr "Вікно: розгорнути до країв чи повернути"
 
-#: src/lib/keyBindings/definition.ts:522
+#: src/lib/keyBindings/definition.ts:547
 msgid "Width: minimize"
 msgstr "Ширина: мінімальна"
 
-#: src/lib/keyBindings/definition.ts:527
+#: src/lib/keyBindings/definition.ts:552
 msgid "Width: next preset"
 msgstr "Ширина: наступна зі списку"
 
-#: src/lib/keyBindings/definition.ts:533
+#: src/lib/keyBindings/definition.ts:558
 msgid "Width: previous preset"
 msgstr "Ширина: попередня зі списку"
 
-#: src/lib/keyBindings/definition.ts:539
+#: src/lib/keyBindings/definition.ts:564
 msgid "Width: expand to available space"
 msgstr "Ширина: зайняти вільне місце"
 
-#: src/lib/keyBindings/definition.ts:545
+#: src/lib/keyBindings/definition.ts:570
 msgid "Height: next preset"
 msgstr "Висота: наступна зі списку"
 
-#: src/lib/keyBindings/definition.ts:551
+#: src/lib/keyBindings/definition.ts:576
 msgid "Height: previous preset"
 msgstr "Висота: попередня зі списку"
 
-#: src/lib/keyBindings/definition.ts:556
+#: src/lib/keyBindings/definition.ts:581
 msgid "Height: reset"
 msgstr "Висота: скинути"
 
-#: src/lib/keyBindings/definition.ts:562
+#: src/lib/keyBindings/definition.ts:587
 msgid "Width: equalize visible columns"
 msgstr "Ширина: зрівняти видимі стовпці"
 
-#: src/lib/keyBindings/definition.ts:567
+#: src/lib/keyBindings/definition.ts:592
+msgid "Width: fit visible columns, keep proportions"
+msgstr "Ширина: вмістити видимі стовпці, зберігши пропорції"
+
+#: src/lib/keyBindings/definition.ts:597
 msgid "Scroll: squeeze left column onto screen"
 msgstr "Прокручування: вмістити лівий стовпець на екрані"
 
-#: src/lib/keyBindings/definition.ts:572
+#: src/lib/keyBindings/definition.ts:602
 msgid "Scroll: squeeze right column onto screen"
 msgstr "Прокручування: вмістити правий стовпець на екрані"
 
-#: src/lib/keyBindings/definition.ts:577
+#: src/lib/keyBindings/definition.ts:607
 msgid "Scroll: center focused window"
 msgstr "Прокручування: по центру активного вікна"
 
-#: src/lib/keyBindings/definition.ts:583
+#: src/lib/keyBindings/definition.ts:613
 msgid "Scroll: one column left"
 msgstr "Прокручування: на стовпець ліворуч"
 
-#: src/lib/keyBindings/definition.ts:588
+#: src/lib/keyBindings/definition.ts:618
 msgid "Scroll: one column right"
 msgstr "Прокручування: на стовпець праворуч"
 
-#: src/lib/keyBindings/definition.ts:593
+#: src/lib/keyBindings/definition.ts:623
 msgid "Scroll: left"
 msgstr "Прокручування: ліворуч"
 
-#: src/lib/keyBindings/definition.ts:598
+#: src/lib/keyBindings/definition.ts:628
 msgid "Scroll: right"
 msgstr "Прокручування: праворуч"
 
-#: src/lib/keyBindings/definition.ts:603
+#: src/lib/keyBindings/definition.ts:633
 msgid "Scroll: to start"
 msgstr "Прокручування: на початок"
 
-#: src/lib/keyBindings/definition.ts:608
+#: src/lib/keyBindings/definition.ts:638
 msgid "Scroll: to end"
 msgstr "Прокручування: у кінець"
 
-#: src/lib/keyBindings/definition.ts:613
+#: src/lib/keyBindings/definition.ts:643
 msgid "Screen: gather all columns on this screen"
 msgstr "Екран: зібрати всі стовпці на цьому екрані"
 
-#: src/lib/keyBindings/definition.ts:618
+#: src/lib/keyBindings/definition.ts:648
 msgid "Screen: focus left"
 msgstr "Екран: фокус на екран ліворуч"
 
-#: src/lib/keyBindings/definition.ts:624
+#: src/lib/keyBindings/definition.ts:654
 msgid "Screen: move column left"
 msgstr "Екран: стовпець на екран ліворуч"
 
-#: src/lib/keyBindings/definition.ts:630
+#: src/lib/keyBindings/definition.ts:660
 msgid "Screen: move window left"
 msgstr "Екран: вікно на екран ліворуч"
 
-#: src/lib/keyBindings/definition.ts:638
+#: src/lib/keyBindings/definition.ts:668
 msgid "Screen: focus right"
 msgstr "Екран: фокус на екран праворуч"
 
-#: src/lib/keyBindings/definition.ts:644
+#: src/lib/keyBindings/definition.ts:674
 msgid "Screen: move column right"
 msgstr "Екран: стовпець на екран праворуч"
 
-#: src/lib/keyBindings/definition.ts:650
+#: src/lib/keyBindings/definition.ts:680
 msgid "Screen: move window right"
 msgstr "Екран: вікно на екран праворуч"
 
-#: src/lib/keyBindings/definition.ts:658
+#: src/lib/keyBindings/definition.ts:688
 msgid "Screen: focus up"
 msgstr "Екран: фокус на екран вище"
 
-#: src/lib/keyBindings/definition.ts:664
+#: src/lib/keyBindings/definition.ts:694
 msgid "Screen: move column up"
 msgstr "Екран: стовпець на екран вище"
 
-#: src/lib/keyBindings/definition.ts:670
+#: src/lib/keyBindings/definition.ts:700
 msgid "Screen: move window up"
 msgstr "Екран: вікно на екран вище"
 
-#: src/lib/keyBindings/definition.ts:678
+#: src/lib/keyBindings/definition.ts:708
 msgid "Screen: focus down"
 msgstr "Екран: фокус на екран нижче"
 
-#: src/lib/keyBindings/definition.ts:684
+#: src/lib/keyBindings/definition.ts:714
 msgid "Screen: move column down"
 msgstr "Екран: стовпець на екран нижче"
 
-#: src/lib/keyBindings/definition.ts:690
+#: src/lib/keyBindings/definition.ts:720
 msgid "Screen: move window down"
 msgstr "Екран: вікно на екран нижче"
 
-#: src/lib/keyBindings/definition.ts:698
+#: src/lib/keyBindings/definition.ts:728
 msgid "Screen: focus next"
 msgstr "Екран: фокус на наступний екран"
 
-#: src/lib/keyBindings/definition.ts:703
+#: src/lib/keyBindings/definition.ts:733
 msgid "Screen: move column next"
 msgstr "Екран: стовпець на наступний екран"
 
-#: src/lib/keyBindings/definition.ts:708
+#: src/lib/keyBindings/definition.ts:738
 msgid "Screen: move window next"
 msgstr "Екран: вікно на наступний екран"
 
-#: src/lib/keyBindings/definition.ts:716
+#: src/lib/keyBindings/definition.ts:746
 msgid "Screen: focus previous"
 msgstr "Екран: фокус на попередній екран"
 
-#: src/lib/keyBindings/definition.ts:721
+#: src/lib/keyBindings/definition.ts:751
 msgid "Screen: move column previous"
 msgstr "Екран: стовпець на попередній екран"
 
-#: src/lib/keyBindings/definition.ts:726
+#: src/lib/keyBindings/definition.ts:756
 msgid "Screen: move window previous"
 msgstr "Екран: вікно на попередній екран"
 
-#: src/lib/keyBindings/definition.ts:734
+#: src/lib/keyBindings/definition.ts:764
 msgid "Desktop: move this and later columns to next"
 msgstr "Стільниця: цей і наступні стовпці на наступну"
 
-#: src/lib/keyBindings/definition.ts:739
+#: src/lib/keyBindings/definition.ts:769
 msgid "Desktop: move this and later columns to previous"
 msgstr "Стільниця: цей і наступні стовпці на попередню"
 
-#: src/lib/keyBindings/definition.ts:744
+#: src/lib/keyBindings/definition.ts:774
 msgid "Desktop: go to next"
 msgstr "Стільниця: наступна"
 
-#: src/lib/keyBindings/definition.ts:750
+#: src/lib/keyBindings/definition.ts:780
 msgid "Desktop: go to previous"
 msgstr "Стільниця: попередня"
 
-#: src/lib/keyBindings/definition.ts:756
+#: src/lib/keyBindings/definition.ts:786
 msgid "Desktop: move down"
 msgstr "Стільниця: перемістити вниз"
 
-#: src/lib/keyBindings/definition.ts:762
+#: src/lib/keyBindings/definition.ts:792
 msgid "Desktop: move up"
 msgstr "Стільниця: перемістити вгору"
 
-#: src/lib/keyBindings/definition.ts:768
+#: src/lib/keyBindings/definition.ts:798
 msgid "Desktop: remove the current desktop"
 msgstr "Робочий стіл: видалити поточний робочий стіл"
 
-#: src/lib/keyBindings/definition.ts:773
+#: src/lib/keyBindings/definition.ts:803
 msgid "Move column to a new desktop below this one"
 msgstr "Стовпець на нову стільницю нижче цієї"
 
-#: src/lib/keyBindings/definition.ts:779
+#: src/lib/keyBindings/definition.ts:809
 msgid "Move column to a new desktop above this one"
 msgstr "Стовпець на нову стільницю вище цієї"
 
-#: src/lib/keyBindings/definition.ts:785
+#: src/lib/keyBindings/definition.ts:815
 msgid "Move window to a new desktop below this one"
 msgstr "Вікно на нову стільницю нижче цієї"
 
-#: src/lib/keyBindings/definition.ts:790
+#: src/lib/keyBindings/definition.ts:820
 msgid "Move window to a new desktop above this one"
 msgstr "Вікно на нову стільницю вище цієї"
 
-#: src/lib/keyBindings/definition.ts:795
+#: src/lib/keyBindings/definition.ts:825
 msgid "Desktop: move column to new below, stay on this one"
 msgstr "Стільниця: стовпець на нову нижче, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:800
+#: src/lib/keyBindings/definition.ts:830
 msgid "Desktop: move column to new above, stay on this one"
 msgstr "Стільниця: стовпець на нову вище, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:805
+#: src/lib/keyBindings/definition.ts:835
 msgid "Desktop: move window to new below, stay on this one"
 msgstr "Стільниця: вікно на нову нижче, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:810
+#: src/lib/keyBindings/definition.ts:840
 msgid "Desktop: move window to new above, stay on this one"
 msgstr "Стільниця: вікно на нову вище, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:815
+#: src/lib/keyBindings/definition.ts:845
 msgid "Remove the name of the current desktop (niri's unset-workspace-name)"
 msgstr "Прибрати назву поточної стільниці (unset-workspace-name у niri)"
 
-#: src/lib/keyBindings/definition.ts:820
+#: src/lib/keyBindings/definition.ts:850
 msgid "Window: close"
 msgstr "Вікно: закрити"
 
-#: src/lib/keyBindings/definition.ts:826
+#: src/lib/keyBindings/definition.ts:856
 msgid "Window: toggle rule opacity"
 msgstr "Вікно: прозорість за правилом ввімк. чи вимк."
 
-#: src/lib/keyBindings/definition.ts:835
+#: src/lib/keyBindings/definition.ts:865
 msgid "Window: toggle full-screen"
 msgstr "Вікно: повноекранний режим ввімк. чи вимк."
 
-#: src/lib/keyBindings/definition.ts:855
+#: src/lib/keyBindings/definition.ts:885
 msgid "Window: toggle windowed full-screen"
 msgstr "Вікно: віконний повноекранний режим ввімк. чи вимк."
 
-#: src/lib/keyBindings/definition.ts:861
+#: src/lib/keyBindings/definition.ts:891
 msgid "Window: set full-screen"
 msgstr "Вікно: увімкнути повноекранний режим"
 
-#: src/lib/keyBindings/definition.ts:866
+#: src/lib/keyBindings/definition.ts:896
 msgid "Window: unset full-screen (also windowed full-screen)"
 msgstr "Вікно: вимкнути повноекранний режим (і віконний)"
 
-#: src/lib/keyBindings/definition.ts:871
+#: src/lib/keyBindings/definition.ts:901
 msgid "Window: set windowed full-screen"
 msgstr "Вікно: увімкнути віконний повноекранний режим"
 
-#: src/lib/keyBindings/definition.ts:876
+#: src/lib/keyBindings/definition.ts:906
 msgid "Window: unset windowed full-screen"
 msgstr "Вікно: вимкнути віконний повноекранний режим"
 
-#: src/lib/keyBindings/definition.ts:881
+#: src/lib/keyBindings/definition.ts:911
 msgid "Window: set maximized to edges"
 msgstr "Вікно: розгорнути до країв"
 
-#: src/lib/keyBindings/definition.ts:886
+#: src/lib/keyBindings/definition.ts:916
 msgid "Window: unset maximized to edges"
 msgstr "Вікно: повернути з розгорнутого до країв"
 
-#: src/lib/keyBindings/definition.ts:891
+#: src/lib/keyBindings/definition.ts:921
 msgid "Overview: toggle"
 msgstr "Огляд: відкрити чи закрити"
 
-#: src/lib/keyBindings/definition.ts:897
+#: src/lib/keyBindings/definition.ts:927
 msgid "Klass: Toggle settings"
 msgstr "Klass: відкрити чи закрити налаштування"
 
-#: src/lib/keyBindings/definition.ts:903
+#: src/lib/keyBindings/definition.ts:933
 msgid "Klass: Show hotkey overlay"
 msgstr "Klass: показати список гарячих клавіш"
 
-#: src/lib/keyBindings/definition.ts:909
+#: src/lib/keyBindings/definition.ts:939
 msgid "Overview: open"
 msgstr "Огляд: відкрити"
 
-#: src/lib/keyBindings/definition.ts:914
+#: src/lib/keyBindings/definition.ts:944
 msgid "Overview: close"
 msgstr "Огляд: закрити"
 
-#: src/lib/keyBindings/definition.ts:991
+#: src/lib/keyBindings/definition.ts:1021
 msgid "Desktop: go to {}"
 msgstr "Стільниця: перейти на {}"
 
-#: src/lib/keyBindings/definition.ts:997
+#: src/lib/keyBindings/definition.ts:1027
 msgid "Focus: column {}"
 msgstr "Фокус: стовпець {}"
 
-#: src/lib/keyBindings/definition.ts:1002
+#: src/lib/keyBindings/definition.ts:1032
 msgid "Focus: window {} in column"
 msgstr "Фокус: вікно {} у стовпці"
 
-#: src/lib/keyBindings/definition.ts:1007
+#: src/lib/keyBindings/definition.ts:1037
 msgid "Move: window to column {}"
 msgstr "Переміщення: вікно в стовпець {}"
 
-#: src/lib/keyBindings/definition.ts:1012
+#: src/lib/keyBindings/definition.ts:1042
 msgid "Move: column to position {}"
 msgstr "Переміщення: стовпець на позицію {}"
 
-#: src/lib/keyBindings/definition.ts:1018
+#: src/lib/keyBindings/definition.ts:1048
 msgid "Desktop: move column to {}"
 msgstr "Стільниця: стовпець на {}"
 
-#: src/lib/keyBindings/definition.ts:1023
+#: src/lib/keyBindings/definition.ts:1053
 msgid "Desktop: move window to {}"
 msgstr "Стільниця: вікно на {}"
 
-#: src/lib/keyBindings/definition.ts:1028
+#: src/lib/keyBindings/definition.ts:1058
 msgid "Width: preset {} (the \"Widths to set\" list in Klass's Layout settings)"
 msgstr "Ширина: варіант {} (список «Ширини для встановлення» в налаштуваннях розкладки Klass)"
 
-#: src/lib/keyBindings/definition.ts:1038
+#: src/lib/keyBindings/definition.ts:1068
 msgid "Height: preset {} (the \"Heights to set\" list in Klass's Layout settings)"
 msgstr "Висота: варіант {} (список «Висоти для встановлення» в налаштуваннях розкладки Klass)"
 
-#: src/lib/keyBindings/definition.ts:1048
+#: src/lib/keyBindings/definition.ts:1078
 msgid "Move: column to position {}, keep the focus in place"
 msgstr "Переміщення: стовпець на позицію {}, фокус лишається"
 
-#: src/lib/keyBindings/definition.ts:1053
+#: src/lib/keyBindings/definition.ts:1083
 msgid "Desktop: move column to {}, stay on this one"
 msgstr "Стільниця: стовпець на {}, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:1058
+#: src/lib/keyBindings/definition.ts:1088
 msgid "Desktop: move window to {}, stay on this one"
 msgstr "Стільниця: вікно на {}, лишитися на цій"
 
-#: src/lib/keyBindings/definition.ts:1063
+#: src/lib/keyBindings/definition.ts:1093
 msgid "Desktop: move this and later columns to {}"
 msgstr "Стільниця: цей і наступні стовпці на {}"
 
-#: src/lib/keyBindings/definition.ts:1068
+#: src/lib/keyBindings/definition.ts:1098
 msgid "Move the current desktop to position {} (niri's move-workspace-to-index)"
 msgstr "Стільниця: перемістити поточну на позицію {} (move-workspace-to-index у niri)"
 
-#: src/lib/keyBindings/definition.ts:1073
+#: src/lib/keyBindings/definition.ts:1103
 msgid "Go to named desktop {} (niri's focus-workspace \"name\")"
 msgstr "Стільниця: перейти на іменовану {} (focus-workspace \"name\" у niri)"
 
-#: src/lib/keyBindings/definition.ts:1083
+#: src/lib/keyBindings/definition.ts:1113
 msgid "Move column to named desktop {} (niri's move-column-to-workspace \"name\")"
 msgstr "Стільниця: стовпець на іменовану {} (move-column-to-workspace \"name\" у niri)"
 
-#: src/lib/keyBindings/definition.ts:1093
+#: src/lib/keyBindings/definition.ts:1123
 msgid "Move window to named desktop {} (niri's move-window-to-workspace \"name\")"
 msgstr "Стільниця: вікно на іменовану {} (move-window-to-workspace \"name\" у niri)"
 
-#: src/lib/keyBindings/definition.ts:1103
+#: src/lib/keyBindings/definition.ts:1133
 msgid "Name this desktop with name {} (niri's set-workspace-name)"
 msgstr "Стільниця: дати цій назву {} (set-workspace-name у niri)"
 
@@ -4551,11 +4659,11 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "uk"
 
-#: tools/klass-mode:1084
+#: tools/klass-mode:1099
 msgid "Klass mode"
 msgstr "Режим Klass"
 
-#: tools/klass-mode:1120
+#: tools/klass-mode:1135
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 
@@ -4571,83 +4679,83 @@ msgstr "Оновити"
 msgid "Run: klass-update install"
 msgstr "Виконайте: klass-update install"
 
-#: tools/klass-update:551
+#: tools/klass-update:552
 msgid "%1. Log: %2"
 msgstr "%1. Журнал: %2"
 
-#: tools/klass-update:551
+#: tools/klass-update:552
 msgid "Klass update failed"
 msgstr "Не вдалося оновити Klass"
 
-#: tools/klass-update:575
+#: tools/klass-update:576
 msgid "Klass %1 needs install.sh"
 msgstr "Для Klass %1 потрібен install.sh"
 
-#: tools/klass-update:575
+#: tools/klass-update:576
 msgid "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr "Для Klass %1 потрібні пакунки або одноразове очищення з правами sudo. Виконайте: cd %2 && ./install.sh"
 
-#: tools/klass-update:582
+#: tools/klass-update:583
 msgid "Klass %1 is installed. Log out and in so KWin loads the new effects."
 msgstr "Klass %1 встановлено. Вийдіть із сеансу й увійдіть знову, щоб KWin завантажив нові ефекти."
 
-#: tools/klass-update:582
+#: tools/klass-update:583
 msgid "Klass updated"
 msgstr "Klass оновлено"
 
-#: tools/klass-update:600
+#: tools/klass-update:602
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "Для KWin %1 потрібні пакунки, що вимагають sudo. Виконайте: %2"
 
-#: tools/klass-update:600
+#: tools/klass-update:602
 msgid "Klass's effects need a rebuild"
 msgstr "Ефекти Klass потрібно перезібрати"
 
-#: tools/klass-update:605
+#: tools/klass-update:607
 msgid "Klass's effects were not rebuilt"
 msgstr "Не вдалося перезібрати ефекти Klass"
 
-#: tools/klass-update:605
+#: tools/klass-update:607
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "Не вдалося перезібрати під KWin %1. Журнал: %2"
 
-#: tools/klass-update:614
+#: tools/klass-update:616
 msgid "Klass's effects were rebuilt"
 msgstr "Ефекти Klass перезібрано"
 
-#: tools/klass-update:614
+#: tools/klass-update:616
 msgid "Klass's effects were rebuilt for KWin %1, log out and in"
 msgstr "Ефекти Klass перезібрано під KWin %1. Вийдіть із сеансу й увійдіть знову."
 
-#: tools/klass-update:629
+#: tools/klass-update:631
 msgid "Its script is gone, so Klass's effects, commands and updater are being removed too."
 msgstr "Його скрипта більше немає, тому ефекти, команди та засіб оновлення Klass теж видаляються."
 
-#: tools/klass-update:629
+#: tools/klass-update:631
 msgid "Klass was removed"
 msgstr "Klass видалено"
 
-#: tools/klass-update:636
+#: tools/klass-update:638
 msgid "Klass could not be removed completely"
 msgstr "Klass не вдалося видалити повністю"
 
-#: tools/klass-update:636
+#: tools/klass-update:638
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "Запустіть деінсталятор самі. Журнал: %1"
 
-#: tools/klass-update:640
+#: tools/klass-update:642
 msgid "Klass was removed completely"
 msgstr "Klass видалено повністю"
 
-#: tools/klass-update:640
+#: tools/klass-update:642
 msgid "Log out and in so KWin lets go of Klass's effects."
 msgstr "Вийдіть із сеансу й увійдіть знову, щоб KWin відпустив ефекти Klass."
 
-#: tools/klass-update:655
+#: tools/klass-update:657
 msgid "Klass %1 is out"
 msgstr "Вийшов Klass %1"
 
-#: tools/klass-update:655
+#: tools/klass-update:657
 msgid "You have Klass %1. Update now?"
 msgstr "У вас Klass %1. Оновити зараз?"
 

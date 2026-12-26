@@ -992,3 +992,26 @@ tests.register("Overview: new-desktop drops reject the wrong window kind", 2, ()
     Assert.equal(workspaceMock.desktops.length, count);
     Assert.equalArrays(a.desktops, [workspaceMock.desktops[0]]);
 });
+
+tests.register("Overview: a window that closes while it is held is not put back", 1, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock, world } = init(config);
+    const [a, b, c] = workspaceMock.createClientsWithWidths(200, 200, 200);
+    const desktop0 = workspaceMock.desktops[0];
+    qtMock.fireShortcut("overview");
+    overviewPoll(world, [{ t: "drop", w: String(b.internalId), d: desktop0.id, c: 0, i: 1 }]);
+    overviewPoll(world, [{ t: "dragstart", w: String(b.internalId) }]);
+    workspaceMock.removeWindow(b);
+    // the end of the drag and the next one must not bring the closed window back
+    overviewPoll(world, [{ t: "dragend" }]);
+    overviewPoll(world, [{ t: "dragstart", w: String(a.internalId) }, { t: "dragend" }]);
+    world.do(clientManager => {
+        Assert.assert(!clientManager.hasClient(b), { message: "the closed window is gone" });
+        Assert.assert(clientManager.findTiledWindow(b) === null, { message: "and in no column" });
+    });
+    world.do((cm, dm) => {
+        const clients = dm.getCurrentDesktop()!.grid.getColumns().flatMap(column => column.getWindows().map(w => w.client.kwinClient));
+        Assert.assert(!clients.includes(b), { message: "the closed window is not in a column" });
+        Assert.equal(clients.length, 2);
+    });
+});

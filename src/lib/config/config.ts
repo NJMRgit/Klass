@@ -39,6 +39,7 @@ interface Config {
     focusFollowsMouseModifier: string;
     focusFollowsMouseMaxScroll: number;
     focusFollowsMouseShortcutDelay: number;
+    followMinVisiblePercent: number;
     edgeScroll: boolean;
     edgeScrollInner: boolean;
     edgeScrollDelay: number;
@@ -111,6 +112,7 @@ interface Config {
     motionEnhancements: boolean;
     tiledKeepBelow: boolean;
     floatingKeepAbove: boolean;
+    rememberColumnWidth: boolean;
     cornerRadius: number;
     focusRingEnabled: boolean;
     focusRingWidth: number;

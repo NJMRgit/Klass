@@ -12,6 +12,8 @@ class Grid {
     private viewRestore: { column: Column, offset: number } | null = null;
     private focusMemo: { from: Column, scrollX: number, time: number } | null = null;
     private width: number;
+    // one column held at the left or right edge while the rest scrolls; it stays first or last in the list
+    private pinned: { column: Column, end: boolean } | null = null;
     private userResized = false;
     private userResize: boolean; // is any part of the grid being resized by the user
     private readonly userResizeFinishedDelayer: Delayer;
@@ -49,7 +51,7 @@ class Grid {
 
     private getNaturalLeft(column: Column) {
         const left = this.columns.getPrev(column);
-        return left === null ? 0 : left.getRight() + left.getOverflow()[1] + this.config.gapsInnerHorizontal;
+        return left === null || this.isStartPin(left) ? 0 : left.getRight() + left.getOverflow()[1] + this.config.gapsInnerHorizontal;
     }
 
     public onColumnSizingLeftNormal(column: Column, scrollX: number) {
@@ -98,6 +100,13 @@ class Grid {
             return;
         }
         this.viewRestore = null;
+        if (this.pinned !== null && column === this.pinned.column) {
+            this.pinned = null;
+        }
+        leftColumn = this.keepOffPin(leftColumn);
+        if (column === leftColumn) {
+            return;
+        }
         const movedLeft = leftColumn === null ? true : column.isToTheRightOf(leftColumn);
         const firstMovedColumn = movedLeft ? column : this.getRightColumn(column);
         this.columns.move(column, leftColumn);
@@ -107,6 +116,13 @@ class Grid {
     }
 
     public moveColumnLeft(column: Column) {
+        if (this.pinned !== null) {
+            if (column === this.pinned.column) {
+                this.pinned = null;
+            } else if (this.isStartPin(this.columns.getPrev(column))) {
+                return;
+            }
+        }
         this.viewRestore = null;
         this.columns.moveBack(column);
         this.columnsSetX(column);
@@ -119,11 +135,84 @@ class Grid {
         if (rightColumn === null) {
             return;
         }
+        if (this.pinned !== null) {
+            if (column === this.pinned.column) {
+                this.pinned = null;
+            } else if (rightColumn === this.pinned.column && this.pinned.end) {
+                return;
+            }
+        }
         this.moveColumnLeft(rightColumn);
     }
 
+    // the scrolling part: a pinned column is not counted
     public getWidth() {
         return this.width;
+    }
+
+    private isStartPin(column: Column|null) {
+        return column !== null && this.pinned !== null && !this.pinned.end && this.pinned.column === column;
+    }
+
+    public isPinned(column: Column) {
+        return this.pinned !== null && this.pinned.column === column;
+    }
+
+    public getPinnedColumn() {
+        return this.pinned === null ? null : this.pinned.column;
+    }
+
+    // how much of the desktop's width the pinned column takes on the left and on the right
+    public getPinInset(): [number, number] {
+        if (this.pinned === null) {
+            return [0, 0];
+        }
+        const taken = this.pinned.column.getWidth() + this.config.gapsInnerHorizontal;
+        return this.pinned.end ? [0, taken] : [taken, 0];
+    }
+
+    // a column that is put beside the pinned one must not end up outside it
+    private keepOffPin(leftColumn: Column|null) {
+        if (this.pinned === null) {
+            return leftColumn;
+        }
+        if (this.pinned.end && leftColumn === this.pinned.column) {
+            return this.columns.getPrev(leftColumn);
+        }
+        if (!this.pinned.end && leftColumn === null) {
+            return this.pinned.column;
+        }
+        return leftColumn;
+    }
+
+    // Pins the column to the left or right edge, or lets it go when it is pinned there already.
+    public togglePin(column: Column, end: boolean) {
+        if (!this.hasColumn(column)) {
+            return;
+        }
+        if (this.pinned !== null && this.pinned.column === column && this.pinned.end === end) {
+            this.pinned = null;
+        } else {
+            if (this.columns.length() < 2) {
+                return;
+            }
+            this.pinned = null;
+            if (end ? this.columns.getLast() !== column : this.columns.getFirst() !== column) {
+                this.columns.move(column, end ? this.columns.getLast() : null);
+            }
+            this.pinned = { column: column, end: end };
+        }
+        this.viewRestore = null;
+        this.columnsSetX(this.columns.getFirst());
+        this.desktop.onLayoutChanged();
+        this.desktop.autoAdjustScroll();
+    }
+
+    public onPinnedWidthChanged() {
+        if (this.pinned === null) {
+            return;
+        }
+        this.columnsSetX(this.columns.getFirst());
     }
 
     public isUserResizing() {
@@ -152,6 +241,22 @@ class Grid {
 
     public getLastColumn() {
         return this.columns.getLast();
+    }
+
+    // first and last column of the scrolling part, the pinned one left out
+    public getFirstScrollingColumn() {
+        const first = this.columns.getFirst();
+        return this.isStartPin(first) ? this.columns.getNext(first!) : first;
+    }
+
+    public getLastScrollingColumn() {
+        const last = this.columns.getLast();
+        return last !== null && this.pinned !== null && this.pinned.end && this.pinned.column === last ? this.columns.getPrev(last) : last;
+    }
+
+    public getScrollingColumns() {
+        const pin = this.getPinnedColumn();
+        return this.getColumns().filter(c => c !== pin);
     }
 
     public getColumnAtIndex(i: number) {
@@ -189,16 +294,27 @@ class Grid {
     }
 
     private columnsSetX(firstMovedColumn: Column|null) {
-        const lastUnmovedColumn = firstMovedColumn === null ? this.columns.getLast() : this.columns.getPrev(firstMovedColumn);
+        const pin = this.pinned === null ? null : this.pinned.column;
+        let lastUnmovedColumn = firstMovedColumn === null ? this.columns.getLast() : this.columns.getPrev(firstMovedColumn);
+        if (lastUnmovedColumn !== null && lastUnmovedColumn === pin) {
+            lastUnmovedColumn = this.isStartPin(pin) ? null : this.columns.getPrev(pin);
+        }
         let x = lastUnmovedColumn === null ? 0 : lastUnmovedColumn.getRight() + lastUnmovedColumn.getOverflow()[1] + this.config.gapsInnerHorizontal;
         if (firstMovedColumn !== null) {
             for (const column of this.columns.iteratorFrom(firstMovedColumn)) {
+                if (column === pin) {
+                    continue;
+                }
                 const [overflowLeft, overflowRight] = column.getOverflow();
                 column.gridX = x + overflowLeft;
                 x = column.getRight() + overflowRight + this.config.gapsInnerHorizontal;
             }
         }
         this.width = x - this.config.gapsInnerHorizontal;
+        if (this.pinned !== null) {
+            const gap = this.config.gapsInnerHorizontal;
+            this.pinned.column.gridX = this.pinned.end ? this.width + gap : -(this.pinned.column.getWidth() + gap);
+        }
     }
 
     public getLeftmostVisibleColumn(visibleRange: Range) {
@@ -246,8 +362,15 @@ class Grid {
     }
 
     public arrange(x: number, visibleRange: Range) {
+        const area = this.desktop.tilingArea;
+        const gap = this.config.gapsInnerHorizontal;
         for (const column of this.columns.iterator()) {
-            column.arrange(x + column.gridX, visibleRange, this.userResize);
+            if (this.pinned !== null && column === this.pinned.column) {
+                // fixed at its edge, whatever the scroll is
+                column.arrange(this.pinned.end ? area.x + area.width + gap : area.x - gap - column.getWidth(), visibleRange, this.userResize);
+            } else {
+                column.arrange(x + column.gridX, visibleRange, this.userResize);
+            }
         }
 
         const focusedWindow = this.getLastFocusedWindow();
@@ -267,7 +390,11 @@ class Grid {
             return;
         }
         const index = columns.indexOf(active);
-        const frontToBack = [active, ...columns.slice(0, index), ...columns.slice(index + 1)];
+        let frontToBack = [active, ...columns.slice(0, index), ...columns.slice(index + 1)];
+        if (this.pinned !== null && active !== this.pinned.column) {
+            // scrolled columns slide under the pinned one
+            frontToBack = [this.pinned.column, ...frontToBack.filter(column => column !== this.pinned!.column)];
+        }
         const wanted: KwinClient[] = [];
         for (const column of frontToBack.reverse()) {
             for (const window of column.zOrder()) {
@@ -308,6 +435,7 @@ class Grid {
     }
 
     public onColumnAdded(column: Column, leftColumn: Column|null) {
+        leftColumn = this.keepOffPin(leftColumn);
         if (leftColumn === null) {
             this.columns.insertStart(column);
         } else {
@@ -357,7 +485,14 @@ class Grid {
             this.returnTo = null;
         }
 
+        if (this.pinned !== null && this.pinned.column === column) {
+            this.pinned = null;
+        }
         this.columns.remove(column);
+        // a pin needs something to scroll beside it
+        if (this.pinned !== null && this.columns.length() < 2) {
+            this.pinned = null;
+        }
         this.columnsSetX(this.lonelinessChanges() ? this.columns.getFirst() : rightColumn);
 
         this.desktop.onLayoutChanged();

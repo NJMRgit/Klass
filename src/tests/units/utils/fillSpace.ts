@@ -244,3 +244,22 @@ tests.register("fillSpace", 1, () => {
         );
     }
 });
+
+tests.register("fitProportional", 1, () => {
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    const keep = fitProportional(900, [{ width: 100, min: 50, max: 2000 }, { width: 200, min: 50, max: 2000 }]);
+    Assert.equalArrays(keep, [300, 600]);
+    const clamped = fitProportional(900, [{ width: 100, min: 50, max: 200 }, { width: 200, min: 50, max: 2000 }]);
+    Assert.equalArrays(clamped, [200, 700]);
+    const thirds = fitProportional(1000, [{ width: 1, min: 1, max: 999 }, { width: 1, min: 1, max: 999 }, { width: 1, min: 1, max: 999 }]);
+    Assert.equal(sum(thirds), 1000);
+    // two min limits only fit together once the big one is pinned: ratios 1:1:1 on 300, mins 200/10/10
+    const order = fitProportional(300, [{ width: 1, min: 200, max: 2000 }, { width: 1, min: 10, max: 2000 }, { width: 1, min: 10, max: 2000 }]);
+    Assert.equalArrays(order, [200, 50, 50]);
+    // a max that frees space for the others
+    Assert.equalArrays(fitProportional(900, [{ width: 1, min: 1, max: 100 }, { width: 1, min: 1, max: 2000 }, { width: 1, min: 1, max: 2000 }]), [100, 400, 400]);
+    // mins bigger than the space: everyone gets their min
+    Assert.equalArrays(fitProportional(100, [{ width: 1, min: 80, max: 500 }, { width: 1, min: 80, max: 500 }]), [80, 80]);
+    Assert.equalArrays(fitProportional(777, [{ width: 5, min: 1, max: 5000 }]), [777]);
+    Assert.equalArrays(fitProportional(500, []), []);
+});

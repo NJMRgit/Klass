@@ -5,6 +5,8 @@
 #include <QRegularExpression>
 #include <utility>
 #include "MotionEffect.h"
+#include "KlassPark.h"
+#include "KlassFullScreen.h"
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
@@ -13,6 +15,7 @@
 #include <scene/surfaceitem.h>
 #include <scene/windowitem.h>
 #include <effect/effectwindow.h>
+#include <window.h>
 
 #include <QDynamicPropertyChangeEvent>
 #include <QDateTime>
@@ -332,10 +335,14 @@ bool Effect::animatable(KWin::EffectWindow *w) const
     if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline()) {
         return false;
     }
+    // a full-screen window (a game) is never animated or redirected, so it stays on the direct scanout path
+    if (KlassFullScreen::active(w)) {
+        return false;
+    }
     if (w->caption().startsWith(QLatin1String("klass-ring-"))) {
         return false;
     }
-    if (w->isOnScreenDisplay() || w->isNotification() || w->isCriticalNotification()) {
+    if (w->isOnScreenDisplay() || w->isNotification() || w->isCriticalNotification() || w->window()->isInternal()) {
         return false;
     }
     const QString windowClass = w->windowClass();
@@ -608,7 +615,7 @@ QPointF Effect::moveOffset(const WindowState &s, double t) const
     const double tau = (t - s.moveStart) * s.moveSpeed;
     const QPointF k = s.axisMove ? QPointF(s.moveAxisX.value(tau), s.moveAxisY.value(tau))
                                     : QPointF(s.moveAnim.value(tau), s.moveAnim.value(tau));
-    return QPointF(s.moveFrom.x() * k.x(), s.moveFrom.y() * k.y()) - QPointF(0, s.parkLift);
+    return QPointF(s.moveFrom.x() * k.x(), s.moveFrom.y() * k.y()) - QPointF(s.parkShiftX, s.parkLift);
 }
 
 QSizeF Effect::paintedSize(const WindowState &s, const KWin::RectF &frame, double t) const
@@ -751,11 +758,17 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     const bool lifted = s.moving && s.parkLift > 0;
     const bool parkMove = old.size() == frame.size() && (parked(frame) ? !parked(old) || lifted : parked(old));
     s.parkLift = 0;
+    s.parkShiftX = 0;
     if (parkMove) {
+        // the script also moves a parked window sideways (KlassPark.h): the slide goes to and comes from its place in the
+        // strip. A lifted one is painted there already (offset has the old move taken off).
         if (parked(frame)) {
+            s.parkShiftX = KlassPark::parkShift(frame).x();
+            newOffset.rx() += s.parkShiftX;
             s.parkLift = -newOffset.y();
             newOffset.setY(0);
         } else if (!lifted) {
+            newOffset.rx() -= KlassPark::parkShift(old).x();
             newOffset.setY(0);
         }
     }
@@ -822,6 +835,7 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
         s.moveGesture = false;
         s.axisMove = false;
         s.parkLift = 0;
+        s.parkShiftX = 0;
     }
 
     const double change = std::max(std::fabs(frame.width() - visualSize.width()), std::fabs(frame.height() - visualSize.height()));
@@ -900,8 +914,10 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
         }
     }
     if (!m_windows.isEmpty()) {
-        for (const WindowState &s : std::as_const(m_windows)) {
-            if (s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) {
+        for (auto it = m_windows.constBegin(); it != m_windows.constEnd(); ++it) {
+            const WindowState &s = it.value();
+            // a window that is full screen now is painted as it is (see paintWindow), whatever it was doing before
+            if ((s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) && !(s.closeStart < 0 && KlassFullScreen::active(it.key()))) {
                 data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
                 break;
             }
@@ -913,6 +929,10 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL)
 {
     const auto it = m_windows.constFind(w);
+    if (KlassFullScreen::active(w) && (it == m_windows.constEnd() || it->closeStart < 0)) {
+        KWin::effects->prePaintWindow(view, w, data KLASS_PT_ARG);
+        return;
+    }
     if (inFamily(w)) {
         data.setTransformed();
         data.setTranslucent();
@@ -929,6 +949,15 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
 {
     auto it = m_windows.find(w);
     if (it == m_windows.end()) {
+        return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    }
+    if (KlassFullScreen::active(w) && it->closeStart < 0) {
+        // went full screen in the middle of an animation: drop it, the window is painted as it is
+        if (it->moving || it->resizing || it->openStart >= 0 || it->openHold) {
+            stopWindow(w, *it);
+            it->openStart = -1;
+            it->openHold = false;
+        }
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
     const WindowState &s = *it;

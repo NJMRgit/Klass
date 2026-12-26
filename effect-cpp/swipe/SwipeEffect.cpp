@@ -2,10 +2,12 @@
     Klass touchpad swipe. License: GPL-3.0-or-later.
 */
 #include "SwipeEffect.h"
+#include "KlassPark.h"
 
 #include "input.h"
 #include "input_event.h"
 #include "pointer_input.h"
+#include "touch_input.h"
 #include "../common/NiriSwipe.h"
 #include "../common/TouchpadConfig.h"
 #include "../common/PointerGrab.h"
@@ -55,6 +57,16 @@ static double paintedX(const EffectWindow *w)
     const QVariant offset = w->data(ParkedOffsetRole);
     return w->frameGeometry().x() + (offset.isValid() ? offset.toPointF().x() : 0.0);
 }
+// The script moves a column it parks below the screens sideways too, to keep it below its own output (KlassPark.h). Where
+// the window is in the strip is what the view scrolls and what the layout moves; where it is painted from stays its frame.
+static double frameStripX(const EffectWindow *w)
+{
+    return w->frameGeometry().x() - KlassPark::parkShift(w->frameGeometry()).x();
+}
+static double stripX(const EffectWindow *w)
+{
+    return paintedX(w) - KlassPark::parkShift(w->frameGeometry()).x();
+}
 // the release has to arrive from the script within this, or the picture is dropped
 static constexpr double HeldTimeout = 0.5;
 // a swipe is painted from the lock with what the last begin said; when the script's own begin has not come within this,
@@ -95,6 +107,42 @@ public:
     bool pointerButton(PointerButtonEvent *event) override
     {
         return m_effect->consumesPointerButton(event);
+    }
+
+private:
+    SwipeEffect *m_effect;
+};
+
+// Touchscreen: KWin has no swipe events for it, only the touch points. Three or more fingers that land together and then
+// move are turned into the same swipe events a touchpad gives (the travel of their centre in pixels), so the script, the
+// overview and the desktop switch need to know nothing about it. Off by default (niri has no such gesture).
+class SwipeEffect::TouchFilter : public InputEventFilter
+{
+public:
+    explicit TouchFilter(SwipeEffect *effect)
+        : InputEventFilter(InputFilterOrder::TabBox)
+        , m_effect(effect)
+    {
+    }
+    bool touchDown(TouchDownEvent *event) override
+    {
+        return m_effect->touchDown(event->id, event->pos, event->time);
+    }
+    bool touchMotion(TouchMotionEvent *event) override
+    {
+        return m_effect->touchMotion(event->id, event->pos, event->time);
+    }
+    bool touchUp(TouchUpEvent *event) override
+    {
+        return m_effect->touchUp(event->id, event->time);
+    }
+    bool touchCancel() override
+    {
+        return m_effect->touchCancel(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()));
+    }
+    bool touchFrame() override
+    {
+        return m_effect->m_touch == Touch::Swiping || m_effect->m_touch == Touch::Drained;
     }
 
 private:
@@ -383,35 +431,18 @@ SwipeEffect::SwipeEffect()
     input()->installInputEventFilter(m_filter.get());
     m_gestureFilter = std::make_unique<GestureFilter>(this);
     input()->installInputEventFilter(m_gestureFilter.get());
-    // m_g0 is keyed by window pointer and lockVisual() calls scrolls() on its keys: a deleted window must go
-    // a closed window is still painted (its close animation) where the swipe had put it: it stays in m_g0 as long as it
-    // lives, and is dropped when it is gone (pruneGhosts)
+    m_touchFilter = std::make_unique<TouchFilter>(this);
+    input()->installInputEventFilter(m_touchFilter.get());
+    // m_g0 is keyed by window pointer and scrolls() reads the window behind each key: a deleted window must go at once, a
+    // dangling key would be dereferenced by the next begin call, before any frame prunes it. A closed window that is still
+    // painted (its close animation) is not deleted yet and stays in m_g0 until it is
     connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
         m_tile.offsets.remove(w);
         m_catch.remove(w);
         m_glide.remove(w);
         m_seen.remove(w);
-        if (m_g0.contains(w) && m_visual != Visual::Off) {
-            m_ghosts.insert(w, QPointer<EffectWindow>(w));
-        } else {
-            m_g0.remove(w);
-        }
+        m_g0.remove(w);
     });
-}
-
-void SwipeEffect::pruneGhosts()
-{
-    for (auto it = m_ghosts.begin(); it != m_ghosts.end();) {
-        if (it.value().isNull()) {
-            m_g0.remove(it.key());
-            m_catch.remove(it.key());
-            m_glide.remove(it.key());
-            m_seen.remove(it.key());
-            it = m_ghosts.erase(it);
-        } else {
-            ++it;
-        }
-    }
 }
 
 // a cubic Hermite from where the window is painted, at the speed it moves, to where the layout wants it at rest: a new
@@ -459,12 +490,12 @@ void SwipeEffect::checkRelayout()
     const double finalShift = m_sEnd - (m_springTo - m_springFrom);
     for (auto it = m_seen.begin(); it != m_seen.end(); ++it) {
         EffectWindow *w = it.key();
-        const double x = w->frameGeometry().x();
+        const double x = frameStripX(w);
         if (std::abs(x - it.value()) < 0.01) {
             continue;
         }
         it.value() = x;
-        if (!m_g0.contains(w) || m_ghosts.contains(w) || !scrolls(w)) {
+        if (!m_g0.contains(w) || !scrolls(w)) {
             continue;
         }
         const double wanted = x - (m_g0.value(w) + finalShift);
@@ -493,6 +524,10 @@ SwipeEffect::~SwipeEffect()
     input()->uninstallInputEventSpy(this);
     input()->uninstallInputEventFilter(m_filter.get());
     input()->uninstallInputEventFilter(m_gestureFilter.get());
+    input()->uninstallInputEventFilter(m_touchFilter.get());
+    if (m_touch == Touch::Swiping) {
+        touchSwipe(3, QPointF(), std::chrono::microseconds(0)); // do not leave the strip or overview mid-gesture
+    }
     KlassDBus::unregisterObject(QStringLiteral("/KlassSwipe"), this);
 }
 
@@ -546,9 +581,10 @@ void SwipeEffect::swipeGestureBegin(PointerSwipeGestureBeginEvent *event)
     m_queue.clear();
     m_ended = false;
     m_pointerSwipe = false;
+    m_touchGesture = m_touchSending;
     m_cumulative = QPointF();
     const TouchpadConfig config = TouchpadConfig::read();
-    m_natural = config.natural;
+    m_natural = m_touchGesture || config.natural;
     m_mods = currentMods();
     if (m_heldButton != Qt::NoButton) {
         m_heldUsed = true;
@@ -1616,6 +1652,9 @@ void SwipeEffect::stashPrevious()
 
 bool SwipeEffect::natural()
 {
+    if (m_touchGesture) {
+        return true;
+    }
     return TouchpadConfig::read().natural;
 }
 
@@ -1653,7 +1692,6 @@ void SwipeEffect::lockVisual()
 {
     m_d0 = 0.0;
     double s0 = 0.0;
-    pruneGhosts();
     // where every window is painted now, relative to its frame (a picture still held or settling)
     QHash<EffectWindow *, double> painted;
     if (m_visual != Visual::Off && m_visual != Visual::Fade && m_began) {
@@ -1661,8 +1699,8 @@ void SwipeEffect::lockVisual()
         for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
             const double offset = windowOffset(it.key());
             painted.insert(it.key(), offset);
-            if (!found && scrolls(it.key()) && !m_ghosts.contains(it.key())) {
-                s0 = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(it.key()) : 0.0) - paintedX(it.key());
+            if (!found && scrolls(it.key())) {
+                s0 = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(it.key()) : 0.0) - stripX(it.key());
                 found = true;
             }
         }
@@ -1671,9 +1709,8 @@ void SwipeEffect::lockVisual()
     m_catch.clear();
     m_glide.clear();
     m_seen.clear();
-    m_ghosts.clear();
     for (EffectWindow *w : effects->stackingOrder()) {
-        m_g0.insert(w, paintedX(w));
+        m_g0.insert(w, stripX(w));
     }
     m_s0 = s0;
     m_x0Valid = false;
@@ -1708,7 +1745,6 @@ void SwipeEffect::stopVisual()
     m_catch.clear();
     m_glide.clear();
     m_seen.clear();
-    m_ghosts.clear();
     m_began = false;
     effects->setProperty("klassSwipeVisual", false);
     effects->addRepaintFull();
@@ -1802,7 +1838,8 @@ double SwipeEffect::parkLift(EffectWindow *w) const
         return 0.0;
     }
     const auto screens = effects->virtualScreenGeometry();
-    return w->frameGeometry().top() >= screens.y() + screens.height() ? m_park : 0.0;
+    // (and the rows the sideways move of a parked window put it further down by)
+    return w->frameGeometry().top() >= screens.y() + screens.height() ? m_park + KlassPark::parkShift(w->frameGeometry()).y() : 0.0;
 }
 
 bool SwipeEffect::command(const QString &json)
@@ -1889,7 +1926,7 @@ bool SwipeEffect::command(const QString &json)
         m_glide.clear();
         m_seen.clear();
         for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
-            m_seen.insert(it.key(), it.key()->frameGeometry().x());
+            m_seen.insert(it.key(), frameStripX(it.key()));
         }
         m_since = m_frameTime = nowSeconds();
         m_visual = Visual::Settle;
@@ -1907,7 +1944,7 @@ void SwipeEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
 {
     m_frameTime = nowSeconds();
     const bool idle = m_visual == Visual::Off && m_drag.state == DragVis::State::Off && !tileActive()
-        && m_glide.isEmpty() && m_ghosts.isEmpty() && m_bridgeSince <= 0.0 && m_catchSince >= 0.0;
+        && m_glide.isEmpty() && m_bridgeSince <= 0.0 && m_catchSince >= 0.0;
     if (idle) {
         effects->prePaintScreen(data KLASS_PT_ARG);
         return;
@@ -1935,7 +1972,6 @@ void SwipeEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
             effects->addRepaintFull();
         }
     }
-    pruneGhosts();
     for (auto it = m_glide.begin(); it != m_glide.end(); ++it) {
         if (it->since < 0.0) {
             it->since = m_frameTime;
@@ -2307,6 +2343,176 @@ QString SwipeEffect::debugLive()
     out[QStringLiteral("kind")] = m_live.preview == Preview::Close ? QStringLiteral("close") : m_live.preview == Preview::Tile ? QStringLiteral("tile") : m_live.preview == Preview::Slide ? QStringLiteral("slide") : m_live.preview == Preview::Lift ? QStringLiteral("lift") : QStringLiteral("none");
     out[QStringLiteral("decision")] = m_dbgDecision;
     return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+
+} // namespace KWin
+
+namespace KWin
+{
+
+QPointF SwipeEffect::touchCentroid() const
+{
+    QPointF sum;
+    for (const QPointF &p : m_touchPoints) {
+        sum += p;
+    }
+    return m_touchPoints.isEmpty() ? sum : sum / m_touchPoints.size();
+}
+
+// a finger count some bind of ours would take, with the modifiers held now
+bool SwipeEffect::fingersBound(int fingers)
+{
+    const QList<KlassGestures::Bind> &binds = NiriAnim::gestures().binds;
+    m_mods = currentMods();
+    return KlassGestures::hasKind(binds, fingers, KlassGestures::Kind::ViewScroll)
+        || KlassGestures::hasKind(binds, fingers, KlassGestures::Kind::Overview)
+        || KlassGestures::hasKind(binds, fingers, KlassGestures::Kind::DesktopSwitch)
+        || KlassGestures::hasKind(binds, fingers, KlassGestures::Kind::WindowDrag)
+        || KlassGestures::hasDiscrete(binds, fingers, m_mods);
+}
+
+// kind: 0 begin, 1 update, 2 end, 3 cancel; the same events libinput's swipe gives, through KWin's own chain
+void SwipeEffect::touchSwipe(int kind, const QPointF &delta, std::chrono::microseconds time, int fingers)
+{
+    switch (kind) {
+    case 0: {
+        PointerSwipeGestureBeginEvent begin{.fingerCount = fingers, .time = time};
+        input()->processSpies(&InputEventSpy::swipeGestureBegin, &begin);
+        input()->processFilters(&InputEventFilter::swipeGestureBegin, &begin);
+        break;
+    }
+    case 1: {
+        PointerSwipeGestureUpdateEvent update{.delta = delta, .time = time};
+        input()->processSpies(&InputEventSpy::swipeGestureUpdate, &update);
+        input()->processFilters(&InputEventFilter::swipeGestureUpdate, &update);
+        break;
+    }
+    case 2: {
+        PointerSwipeGestureEndEvent end{.time = time};
+        input()->processSpies(&InputEventSpy::swipeGestureEnd, &end);
+        input()->processFilters(&InputEventFilter::swipeGestureEnd, &end);
+        break;
+    }
+    default: {
+        PointerSwipeGestureCancelEvent cancel{.time = time};
+        input()->processSpies(&InputEventSpy::swipeGestureCancelled, &cancel);
+        input()->processFilters(&InputEventFilter::swipeGestureCancelled, &cancel);
+        break;
+    }
+    }
+}
+
+bool SwipeEffect::touchDown(qint32 id, const QPointF &pos, std::chrono::microseconds time)
+{
+    if (m_touch == Touch::Swiping || m_touch == Touch::Drained) {
+        m_touchPoints.insert(id, pos); // a late finger belongs to the gesture: nobody else gets it
+        return true;
+    }
+    if (!m_touchPoints.isEmpty() && time - m_touchLastDown > std::chrono::seconds(10)) {
+        m_touchPoints.clear(); // an up that another filter ate left a ghost behind
+        m_touchDownPos.clear();
+    }
+    if (m_touchPoints.isEmpty()) {
+        m_touchDownPos.clear();
+        m_touchAllowed = true; // fingers have to land together: one that comes late is a pinch or a tap for the window
+    } else if (time - m_touchLastDown > std::chrono::milliseconds(400)) {
+        m_touchAllowed = false;
+    }
+    m_touchLastDown = time;
+    m_touchPoints.insert(id, pos);
+    m_touchDownPos.insert(id, pos);
+    m_touch = Touch::Counting;
+    return false;
+}
+
+bool SwipeEffect::touchMotion(qint32 id, const QPointF &pos, std::chrono::microseconds time)
+{
+    if (!m_touchPoints.contains(id)) {
+        return false;
+    }
+    if (m_touch == Touch::Counting) {
+        m_touchPoints[id] = pos;
+        const int fingers = m_touchPoints.size();
+        if (!m_touchAllowed || fingers < 3 || fingers > 5) {
+            return false;
+        }
+        if (!PointerGrab::touchscreenGestures() || !fingersBound(fingers)) {
+            m_touchAllowed = false;
+            return false;
+        }
+        // a few mm of travel first: a tap, a rest or jitter stays with the window
+        QPointF down;
+        for (const QPointF &p : std::as_const(m_touchDownPos)) {
+            down += p;
+        }
+        down /= std::max<qsizetype>(1, m_touchDownPos.size());
+        const QPointF away = touchCentroid() - down;
+        if (std::hypot(away.x(), away.y()) < 24.0) {
+            return false;
+        }
+        // the windows that got the first fingers are told they ended; nothing after this reaches them
+        if (input()->touch()) {
+            m_touchCancelling = true;
+            input()->touch()->cancel();
+            m_touchCancelling = false;
+        }
+        m_touch = Touch::Swiping;
+        m_touchLast = touchCentroid();
+        QMetaObject::invokeMethod(this, [this, time, fingers] {
+            m_touchSending = true;
+            touchSwipe(0, QPointF(), time, fingers);
+            m_touchSending = false;
+        }, Qt::QueuedConnection);
+        return true;
+    }
+    if (m_touch == Touch::Swiping) {
+        m_touchPoints[id] = pos;
+        const QPointF centre = touchCentroid();
+        const QPointF delta = centre - m_touchLast;
+        m_touchLast = centre;
+        if (!delta.isNull()) {
+            QMetaObject::invokeMethod(this, [this, delta, time] { touchSwipe(1, delta, time); }, Qt::QueuedConnection);
+        }
+        return true;
+    }
+    m_touchPoints[id] = pos;
+    return m_touch == Touch::Drained;
+}
+
+bool SwipeEffect::touchUp(qint32 id, std::chrono::microseconds time)
+{
+    m_touchPoints.remove(id);
+    if (m_touch == Touch::Swiping) {
+        // the first finger up ends the swipe (libinput does the same when the count changes); the rest is eaten
+        QMetaObject::invokeMethod(this, [this, time] { touchSwipe(2, QPointF(), time); }, Qt::QueuedConnection);
+        m_touch = m_touchPoints.isEmpty() ? Touch::Idle : Touch::Drained;
+        return true;
+    }
+    if (m_touch == Touch::Drained) {
+        if (m_touchPoints.isEmpty()) {
+            m_touch = Touch::Idle;
+        }
+        return true;
+    }
+    if (m_touchPoints.isEmpty()) {
+        m_touch = Touch::Idle;
+    }
+    return false;
+}
+
+bool SwipeEffect::touchCancel(std::chrono::microseconds time)
+{
+    if (m_touchCancelling) {
+        return false; // our own cancel for the windows: the fingers stay ours
+    }
+    const bool swiping = m_touch == Touch::Swiping;
+    if (swiping) {
+        QMetaObject::invokeMethod(this, [this, time] { touchSwipe(3, QPointF(), time); }, Qt::QueuedConnection);
+    }
+    m_touchPoints.clear();
+    m_touchDownPos.clear();
+    m_touch = Touch::Idle;
+    return swiping;
 }
 
 } // namespace KWin

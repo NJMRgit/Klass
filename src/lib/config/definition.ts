@@ -59,6 +59,11 @@ const defaultWindowRules = `[
         "tile": false
     },
     {
+        "class": "(org\\\\.chromium\\\\.Chromium|com\\\\.google\\\\.Chrome|com\\\\.brave\\\\.Browser|chromium|chromium-browser|[Gg]oogle-chrome|brave-browser|vivaldi-stable|microsoft-edge|opera)",
+        "caption": "Picture in picture",
+        "tile": false
+    },
+    {
         "class": "jetbrains-.*",
         "caption": "splash",
         "tile": false
@@ -166,6 +171,11 @@ const configDef = [
         default: 450,
     },
     {
+        name: "followMinVisiblePercent", // not in niri: pointer focus leaves the view alone when this much of the window is visible; 0 = always scroll
+        type: "UInt",
+        default: 0,
+    },
+    {
         name: "edgeScroll", // not in niri: the pointer pushed against the left or right screen edge focuses the neighbouring column
         type: "Bool",
         default: false,
@@ -239,6 +249,22 @@ const configDef = [
         name: "overviewDesktopCornerRadius",
         type: "UInt",
         default: 0,
+    },
+    {
+        name: "overviewWindowIcons",
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "overviewWindowTitles",
+        type: "Enum",
+        default: "off",
+        choices: ["off", "hover", "always"],
+    },
+    {
+        name: "overviewMinimap",
+        type: "Bool",
+        default: false,
     },
     {
         name: "overviewShadowEnabled",
@@ -523,6 +549,13 @@ const configDef = [
         default: true,
     },
     {
+        // the compiled effect reads it (kwinrc [Script-klass]): the gestureBinds with three or more fingers also work on a
+        // touchscreen. Off by default: niri has no such swipes, and a touch that lands with three fingers is the app's
+        name: "touchscreenGestures",
+        type: "Bool",
+        default: false,
+    },
+    {
         // the wheel and mouse button binds of the compiled effect, one per line (";" works too, older configs have it):
         // "Meta+WheelScrollDown=desktop-next@150", each "<modifiers>+<trigger>=<Klass action>[@<cooldown ms>]" like
         // niri's binds (the default is niri's default wheel binds); a mouse button among the modifiers of a wheel trigger,
@@ -692,6 +725,11 @@ const configDef = [
     },
     {
         name: "noLayering",
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "rememberColumnWidth",
         type: "Bool",
         default: false,
     },

@@ -16,6 +16,10 @@ tests.register("WindowRuleEnforcer", 1, () => {
         { tiledByDefault: true, resourceClass: "firefox", caption: "Picture-in-Picture", shouldTile: false },
         { tiledByDefault: true, resourceClass: "org.mozilla.firefox", caption: "Picture-in-Picture", shouldTile: false },
         { tiledByDefault: true, resourceClass: "firefox", caption: "Mozilla Firefox", shouldTile: true },
+        { tiledByDefault: true, resourceClass: "google-chrome", caption: "Picture in picture", shouldTile: false },
+        { tiledByDefault: true, resourceClass: "chromium", caption: "Picture in picture", shouldTile: false },
+        { tiledByDefault: true, resourceClass: "com.google.Chrome", caption: "Picture in picture", shouldTile: false },
+        { tiledByDefault: true, resourceClass: "google-chrome", caption: "New Tab - Google Chrome", shouldTile: true },
     ];
 
     const enforcer = new WindowRuleEnforcer(JSON.parse(defaultWindowRules), false);

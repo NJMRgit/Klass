@@ -76,6 +76,7 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(bool targetSrgb READ targetSrgb NOTIFY targetSpaceChanged)
     // overviewDesktopCornerRadius: the desktops' corners, in pixels of the normal view (0: square)
     Q_PROPERTY(qreal desktopCornerRadius READ desktopCornerRadius NOTIFY optionsChanged)
+    Q_PROPERTY(bool minimap READ minimap NOTIFY optionsChanged)
     Q_PROPERTY(qreal shadowSoftness READ shadowSoftness NOTIFY optionsChanged)
     Q_PROPERTY(qreal shadowSpread READ shadowSpread NOTIFY optionsChanged)
     Q_PROPERTY(qreal shadowOffsetX READ shadowOffsetX NOTIFY optionsChanged)
@@ -100,6 +101,9 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(QColor hintColor READ hintColor NOTIFY optionsChanged)
     Q_PROPERTY(bool insertHintEnabled READ insertHintEnabled NOTIFY optionsChanged)
     Q_PROPERTY(bool metaHeld READ metaHeld NOTIFY metaHeldChanged)
+    Q_PROPERTY(bool windowIcons READ windowIcons NOTIFY optionsChanged)
+    // "off", "hover" or "always"
+    Q_PROPERTY(QString windowTitles READ windowTitles NOTIFY optionsChanged)
     Q_PROPERTY(bool closing READ isClosing NOTIFY closingChanged)
     // true while the scene is running (opening, open, the closing animation, or held for the hand-over); false once closed
     Q_PROPERTY(bool running READ isRunning NOTIFY activeChanged)
@@ -116,6 +120,10 @@ class OverviewEffect : public QuickSceneEffect
     Q_PROPERTY(bool leftHeld READ leftHeld NOTIFY leftHeldChanged)
     Q_PROPERTY(bool debugDrag READ debugDrag CONSTANT)
     Q_PROPERTY(QString searchText MEMBER m_searchText WRITE setSearchText NOTIFY searchTextChanged)
+    // the primary output (System Settings > Display): only its scene shows the search field and KRunner's results
+    Q_PROPERTY(QString mainScreen READ mainScreen NOTIFY mainScreenChanged)
+    // the main screen's scene lists KRunner's results: the arrows and Enter are for them, on whatever screen the keys arrive
+    Q_PROPERTY(bool searchResults MEMBER m_searchResults NOTIFY searchResultsChanged)
 
 public:
     OverviewEffect();
@@ -144,6 +152,7 @@ public:
     int colorRevision() const { return m_colorRevision; }
     bool targetSrgb() const { return m_targetSrgb; }
     qreal desktopCornerRadius() const { return m_desktopCornerRadius; }
+    bool minimap() const { return m_minimap; }
     // How the normal view draws one window: {blur: a blur effect blurs what is behind it, contentBlur: the blur uses
     // Glass's content blur settings (the client asked for blur) rather than the decoration settings, round: it has
     // rounded corners (not full screen or maximized), outline: the rounded-corners effect draws an outline, shape:
@@ -203,10 +212,13 @@ public:
     QColor hintColor() const { return m_hintColor; }
     bool insertHintEnabled() const { return m_insertHintEnabled; }
     bool metaHeld() const { return m_metaHeld; }
+    bool windowIcons() const { return m_windowIcons; }
+    QString windowTitles() const { return m_windowTitles; }
     bool isClosing() const { return !m_open; }
     bool isExpanded() const { return m_open || m_gesture; }
     QVariantMap startRects() const { return m_startRects; }
     void setSearchText(const QString &text);
+    QString mainScreen() const;
     bool seatDrag() const { return m_seatDrag; }
     QVariantMap drag() const { return m_drag; }
 
@@ -339,6 +351,11 @@ Q_SIGNALS:
     void closingChanged();
     void startRectsChanged();
     void searchTextChanged();
+    void mainScreenChanged();
+    void searchResultsChanged();
+    // KWin gives the keys to the scene of the active screen; it hands those for the results to the main screen's scene
+    void searchMove(bool down);
+    void searchRun(int modifiers);
     void optionsChanged();
     void blurChanged();
     // a window's frame or shadow changed: its tile's crop needs another look
@@ -413,6 +430,7 @@ private:
     int m_backdropBlurRadius = 48;
     qreal m_cornerRadius = 0;
     qreal m_desktopCornerRadius = 0;
+    bool m_minimap = false;
     BlurMatch m_blur;
     struct ShapeOutline
     {
@@ -467,6 +485,8 @@ private:
     QColor m_hintColor = QColor(127, 200, 255, 128);
     bool m_insertHintEnabled = true;
     bool m_metaHeld = false;
+    bool m_windowIcons = false;
+    QString m_windowTitles = QStringLiteral("off");
     // niri's hot-corners: top-left, top-right, bottom-left, bottom-right
     bool m_corners[4] = {true, false, false, false};
     bool m_cornersOn = true; // the global hot-corners are not off
@@ -541,6 +561,7 @@ private:
     QVariantMap m_layoutScrolls;
     bool m_hasLayoutObject = false;
     QString m_searchText;
+    bool m_searchResults = false;
     QStringList m_events;
 
     bool m_open = false;

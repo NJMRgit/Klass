@@ -587,3 +587,22 @@ tests.register("A tiledState rule goes to the effect, and the setting is sent to
     Assert.equal(windowDecorations.get(String(foot.internalId))!.tiledState, true);
     Assert.equal(windowDecorations.get(String(plain.internalId)), undefined);
 });
+
+tests.register("A window that changes its class after it opened follows the rule of the new class", 3, () => {
+    const config = getDefaultConfig();
+    config.windowRules = '[{ "class": "floaty", "tile": false }, { "appId": "^pip$", "tile": false }]';
+    const { workspaceMock, world } = init(config);
+    const client = createClassClient("");
+    const other = createClassClient("");
+    workspaceMock.createWindows(client, other);
+    world.do(clientManager => Assert.tiledClient(clientManager, client));
+    client.resourceClass = "floaty";
+    client.windowClassChanged.fire();
+    world.do(clientManager => Assert.notTiledClient(clientManager, client));
+    client.resourceClass = "app";
+    client.windowClassChanged.fire();
+    world.do(clientManager => Assert.tiledClient(clientManager, client));
+    other.resourceClass = "pip";
+    other.windowClassChanged.fire();
+    world.do(clientManager => Assert.notTiledClient(clientManager, other));
+});

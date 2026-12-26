@@ -258,6 +258,21 @@ namespace ClientState {
             });
 
             const externalFrameGeometryChangedRateLimiter = new RateLimiter(4, Tiled.maxExternalFrameGeometryChangedIntervalMs);
+            // separate budget for putting the window back, and a pause after it runs out, so that a window
+            // KWin keeps moving (on-screen keyboard) is left to the delayer instead of being fought over
+            const putBackRateLimiter = new RateLimiter(4, Tiled.maxExternalFrameGeometryChangedIntervalMs);
+            let putBackPausedUntil = 0;
+            const canPutBack = () => {
+                const now = Date.now();
+                if (now < putBackPausedUntil) {
+                    return false;
+                }
+                if (putBackRateLimiter.acquire()) {
+                    return true;
+                }
+                putBackPausedUntil = now + 5 * Tiled.maxExternalFrameGeometryChangedIntervalMs;
+                return false;
+            };
             manager.connect(kwinClient.frameGeometryChanged, (oldGeometry: QmlRect) => {
                 // on Wayland, this fires after `tileChanged`
                 if (kwinClient.tile !== null) {
@@ -341,7 +356,13 @@ namespace ClientState {
                     // column, and klass_swipe paints it from where it is, so it jumped when a swipe settled
                     const moved = client.getMovedByKwinFrom(newGeometry, oldGeometry);
                     if (moved !== null && moved.onlyMoved && isOnShownDesktop(kwinClient)) {
-                        client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                        // KWin moves the window by itself too (e.g. for the on-screen keyboard): putting it back at once
+                        // would start a loop, so past the limit the relayout is left to the delayer
+                        if (canPutBack()) {
+                            client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                        } else {
+                            relayoutDelayer.run();
+                        }
                     }
                 } else if (
                     !window.column.grid.isUserResizing() &&
@@ -361,7 +382,14 @@ namespace ClientState {
                     if (moved !== null) {
                         // the position is not Klass's: put the window back
                         if (isOnShownDesktop(kwinClient)) {
-                            client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                            // limited, or KWin and Klass (e.g. with the on-screen keyboard) move the window back and
+                            // forth without end and freeze the compositor
+                            if (canPutBack()) {
+                                client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
+                            } else {
+                                relayoutDelayer.run();
+                                return;
+                            }
                         } else {
                             window.column.grid.desktop.onLayoutChanged();
                             return;
@@ -398,7 +426,8 @@ namespace ClientState {
                 world.do((clientManager, desktopManager) => {
                     // some clients only turn out to be untileable after exiting full-screen mode
                     if (!Clients.canTileEver(kwinClient) || clientManager.tiledOnlyWhileFullScreen(kwinClient)) {
-                        clientManager.floatClient(client);
+                        // a game that is not resizable is tiled again the next time it goes full-screen
+                        clientManager.floatClient(client, false, Clients.isFixedSize(kwinClient));
                         return;
                     }
 
@@ -583,7 +612,22 @@ namespace ClientState {
                 client.setMaximize(true, true);
             } else if (client.scriptStopping && defaultState.frame !== null && !client.kwinClient.fullScreen && client.getMaximizedMode() !== MaximizedMode.Maximized) {
                 const frame = defaultState.frame;
-                client.place(frame.x, frame.y, frame.width, frame.height);
+                // the window was moved to another output while tiled: its old place is on the first output, it stays on this one
+                const area = Tiled.ownArea(client);
+                const centerX = frame.x + frame.width / 2;
+                const centerY = frame.y + frame.height / 2;
+                if (centerX >= area.x && centerX <= rectRight(area) && centerY >= area.y && centerY <= rectBottom(area)) {
+                    client.place(frame.x, frame.y, frame.width, frame.height);
+                } else {
+                    const width = Math.min(frame.width, area.width);
+                    const height = Math.min(frame.height, area.height);
+                    client.place(
+                        Math.min(Math.max(frame.x, area.x), rectRight(area) - width),
+                        Math.min(Math.max(frame.y, area.y), rectBottom(area) - height),
+                        width,
+                        height,
+                    );
+                }
             } else if (!client.keepTitlebarHidden) {
                 client.ensureVisible(screenSize);
             }

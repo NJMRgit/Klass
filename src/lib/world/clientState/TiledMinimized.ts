@@ -2,7 +2,7 @@ namespace ClientState {
     export class TiledMinimized implements State {
         private readonly signalManager: SignalManager;
 
-        constructor(world: World, client: ClientWrapper, slot: { grid: Grid, placement: Tiled.Placement } | null = null, maximized: MaximizedMode | null = null) {
+        constructor(world: World, client: ClientWrapper, slot: { grid: Grid, placement: Tiled.Placement } | null = null, maximized: MaximizedMode | null = null, public readonly savedWidth: SavedColumnWidth | null = null) {
             this.signalManager = TiledMinimized.initSignalManager(world, client, slot, maximized);
         }
 

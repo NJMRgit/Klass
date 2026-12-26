@@ -282,6 +282,20 @@ class Actions {
         }
     };
 
+    public readonly windowToggleMark = (cm: ClientManager, dm: DesktopManager) => {
+        if (Workspace.activeWindow !== null) {
+            cm.toggleMark(Workspace.activeWindow);
+        }
+    };
+
+    public readonly focusMark = (forward: boolean, cm: ClientManager, dm: DesktopManager) => {
+        const marked = cm.findMark(forward);
+        if (marked !== null) {
+            KlassFocus.mark(marked);
+            activateWindow(marked, "actions");
+        }
+    };
+
     public readonly focusFloating = (cm: ClientManager, dm: DesktopManager) => {
         const floating = cm.findLastFocusedFloating();
         if (floating !== null) {
@@ -477,6 +491,14 @@ class Actions {
 
     public readonly columnToggleTabbed = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
         column.toggleTabbed();
+    };
+
+    public readonly columnTogglePinStart = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        grid.togglePin(column, false);
+    };
+
+    public readonly columnTogglePinEnd = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
+        grid.togglePin(column, true);
     };
 
     public readonly columnWidthIncrease = (cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
@@ -752,6 +774,14 @@ class Actions {
     };
 
     public readonly columnsWidthEqualize = (cm: ClientManager, dm: DesktopManager) => {
+        this.fitVisibleColumns(dm, false);
+    };
+
+    public readonly columnsWidthFitVisibleProportional = (cm: ClientManager, dm: DesktopManager) => {
+        this.fitVisibleColumns(dm, true);
+    };
+
+    private fitVisibleColumns(dm: DesktopManager, proportional: boolean) {
         const desktop = dm.getCurrentDesktop();
         if (desktop === undefined) {
             return;
@@ -764,17 +794,22 @@ class Actions {
 
         const availableSpace = desktop.tilingArea.width;
         const gapsWidth = desktop.grid.config.gapsInnerHorizontal * (visibleColumns.length-1);
-        const widths = fillSpace(
-            availableSpace - gapsWidth,
-            visibleColumns.map(column => ({ min: column.getMinWidth(), max: column.getMaxWidth() })),
-        );
+        const widths = proportional ?
+            fitProportional(
+                availableSpace - gapsWidth,
+                visibleColumns.map(column => ({ width: column.getWidth(), min: column.getMinWidth(), max: column.getMaxWidth() })),
+            ) :
+            fillSpace(
+                availableSpace - gapsWidth,
+                visibleColumns.map(column => ({ min: column.getMinWidth(), max: column.getMaxWidth() })),
+            );
         visibleColumns.forEach((column, index) => column.setWidth(widths[index], true));
 
         desktop.scrollCenterRange(Range.fromRanges(
             visibleColumns[0],
             visibleColumns[visibleColumns.length - 1],
         ));
-    };
+    }
 
     public readonly columnsSqueezeLeft = (cm: ClientManager, dm: DesktopManager, window: Window, focusedColumn: Column, grid: Grid) => {
         const visibleRange = grid.desktop.getCurrentVisibleRange();
@@ -1065,7 +1100,7 @@ class Actions {
     };
 
     public readonly windowMoveToColumn = (columnIndex: number, cm: ClientManager, dm: DesktopManager, window: Window, column: Column, grid: Grid) => {
-        const targetColumn = grid.getColumnAtIndex(columnIndex);
+        const targetColumn = grid.getColumnAtIndex(columnIndex) ?? grid.getLastColumn();
         if (targetColumn === null) {
             return;
         }

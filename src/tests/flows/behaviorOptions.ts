@@ -313,3 +313,42 @@ tests.register("Always center a single column wins over forced programmatic scro
         Assert.centered(config, tilingArea, client, { message: message + " tile up/down" });
     }
 });
+
+tests.register("Reload settings that fail to apply leaves one world", 2, () => {
+    const config = getDefaultConfig();
+    const { workspaceMock, world } = init(config);
+    const settings: any = { ...config };
+    KWin = { __brand: "KWin", readConfig: (key: string, defaultValue: any) => settings[key] ?? defaultValue };
+    const klass = new Klass(config, world);
+    const [client0] = workspaceMock.createClientsWithWidths(200);
+    const handlers = workspaceMock.windowAdded.handlerCount;
+
+    const proto = Klass.prototype as any;
+    const original = proto.makeEdgeScroll;
+    settings.gapsInnerHorizontal = 20;
+
+    // the new world is built, then the rest of the settings fail
+    proto.makeEdgeScroll = () => { throw new Error("boom"); };
+    try {
+        Assert.equal(klass.reloadConfig(), true);
+    } finally {
+        proto.makeEdgeScroll = original;
+    }
+    Assert.equal(workspaceMock.windowAdded.handlerCount, handlers, { message: "the failed world is gone" });
+
+    // the world constructor itself fails
+    const realRestore = (World.prototype as any).addExistingClients;
+    (World.prototype as any).addExistingClients = () => { throw new Error("boom"); };
+    settings.gapsInnerHorizontal = 30;
+    try {
+        klass.reloadConfig();
+    } catch (error) {
+        // the old settings need a world: building it here fails too, that is fine
+    } finally {
+        (World.prototype as any).addExistingClients = realRestore;
+    }
+    Assert.assert(workspaceMock.windowAdded.handlerCount <= handlers, { message: "no handlers left behind" });
+
+    const [client1] = workspaceMock.createClientsWithWidths(200);
+    Assert.assert(client0.getActualFrameGeometry().width > 0 && client1.getActualFrameGeometry().width > 0);
+});

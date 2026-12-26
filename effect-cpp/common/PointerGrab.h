@@ -33,7 +33,7 @@ inline Qt::KeyboardModifier modifier()
     return Qt::MetaModifier;
 }
 
-// niri checks the binds first: a MouseMiddle bind (klass's `pointerBinds` setting) for exactly the modifiers held wins over
+// niri checks the binds first: a MouseMiddle bind (Klass's `pointerBinds` setting) for exactly the modifiers held wins over
 // the drag, as KWin matches pointer shortcuts on the exact modifiers (Meta+Shift+MouseMiddle leaves Meta+middle to the drag)
 inline bool middleIsBound(const QString &binds, Qt::KeyboardModifiers held)
 {
@@ -77,12 +77,21 @@ inline bool middleIsBound(Qt::KeyboardModifiers held)
     return middleIsBound(config->group(QStringLiteral("Script-klass")).readEntry("pointerBinds", QString()), held);
 }
 
-// klass's `middleDragScroll` setting (kwinrc [Script-klass], default on): off gives Mod+middle back to Plasma's window actions
+// Klass's `middleDragScroll` setting (kwinrc [Script-klass], default on): off gives Mod+middle back to Plasma's window actions
 inline bool enabled()
 {
     auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
     return config->group(QStringLiteral("Script-klass")).readEntry("middleDragScroll", true);
+}
+
+// Klass's `touchscreenGestures` setting (kwinrc [Script-klass], default off: niri has no touchscreen swipes of its own):
+// the touchpad gesture binds (3 or 4 fingers) also work on a touchscreen
+inline bool touchscreenGestures()
+{
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    return config->group(QStringLiteral("Script-klass")).readEntry("touchscreenGestures", false);
 }
 
 // the name of what Plasma does on Mod+middle click ([MouseBindings] CommandAll2)

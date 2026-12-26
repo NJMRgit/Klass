@@ -53,6 +53,7 @@ struct WindowState
     double moveSpeed = 1.0;       // the clock rate of the move now running (the effect's, or the gestures' when a gesture caused it)
     bool moveGesture = false;     // the move runs on the gestures' clock: the animations-off switch does not touch it
     double parkLift = 0; // a column sliding out of view into the parking place is painted this much higher until the slide ends
+    double parkShiftX = 0; // and this much further right: the script also parks it sideways, below its own output (KlassPark.h)
 
     // resize: the painted size goes from sizeFrom to the real size with spring(0 -> 1)
     QSizeF sizeFrom;

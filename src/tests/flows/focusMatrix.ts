@@ -381,7 +381,7 @@
         "window-consume-or-expel-left", "window-consume-or-expel-right", "window-consume-into-column", "window-expel-from-column",
         "column-toggle-tabbed", "column-display-tabbed", "column-display-normal", "column-center-visible",
         "column-width-increase", "column-width-decrease", "column-width-fit-increase", "cycle-preset-widths", "cycle-preset-widths-reverse",
-        "column-width-expand", "columns-width-equalize", "columns-squeeze-left", "columns-squeeze-right",
+        "column-width-expand", "columns-width-equalize", "columns-width-fit-visible-proportional", "columns-squeeze-left", "columns-squeeze-right",
         "window-height-increase", "window-height-reset", "window-height-cycle-presets",
     ]) {
         register(`key ${key} twice`, ctx => {

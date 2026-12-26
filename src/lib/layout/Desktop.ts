@@ -24,9 +24,12 @@ class Desktop {
     private marginBottom = NaN;
     private marginLeft = NaN;
     private marginRight = NaN;
+    private pinInset = "0,0";
     private lastOutputCount = -1;
     private lastPublishedShown: boolean | null = null;
     private parkTop: number | null = null;
+    private parkUnit = 0;
+    private parkRow = 0;
     public clientArea: QmlRect;
     public fullScreenArea: QmlRect;
     public tilingArea: QmlRect;
@@ -53,7 +56,7 @@ class Desktop {
         this.marginBottom = config.marginBottom;
         this.marginLeft = config.marginLeft;
         this.marginRight = config.marginRight;
-        this.tilingArea = Desktop.getTilingArea(this.clientArea, kwinDesktop, pinManager, config);
+        this.tilingArea = Desktop.getTilingArea(this.clientArea, kwinDesktop, pinManager, config, [0, 0]);
     }
 
     public get profile(): LayoutProfile {
@@ -81,7 +84,10 @@ class Desktop {
     private updateArea() {
         const newClientArea = Desktop.getClientArea(this.getScreen(), this.kwinDesktop);
         const config = this.config;
-        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins
+        this.grid.onPinnedWidthChanged();
+        const inset = this.grid.getPinInset();
+        const insetKey = inset.join();
+        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && insetKey === this.pinInset
             && config.marginTop === this.marginTop && config.marginBottom === this.marginBottom
             && config.marginLeft === this.marginLeft && config.marginRight === this.marginRight) {
             return;
@@ -90,9 +96,10 @@ class Desktop {
         this.marginBottom = config.marginBottom;
         this.marginLeft = config.marginLeft;
         this.marginRight = config.marginRight;
+        this.pinInset = insetKey;
         this.clientArea = newClientArea;
         this.fullScreenArea = Desktop.getFullScreenArea(this.getScreen(), this.kwinDesktop);
-        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, config);
+        this.tilingArea = Desktop.getTilingArea(newClientArea, this.kwinDesktop, this.pinManager, config, inset);
         this.dirty = true;
         this.dirtyScroll = true;
         this.dirtyPins = false;
@@ -108,16 +115,22 @@ class Desktop {
         return Workspace.clientArea(ClientAreaOption.FullScreenArea, screen, kwinDesktop);
     }
 
-    private static getTilingArea(clientArea: QmlRect, kwinDesktop: KwinDesktop, pinManager: PinManager, config: Desktop.Config) {
+    private static getTilingArea(clientArea: QmlRect, kwinDesktop: KwinDesktop, pinManager: PinManager, config: Desktop.Config, inset: [number, number]) {
         const availableSpace = pinManager.getAvailableSpace(kwinDesktop, clientArea);
         const top = availableSpace.top + config.marginTop;
         const bottom = availableSpace.bottom - config.marginBottom;
-        const left = availableSpace.left + config.marginLeft;
-        const right = availableSpace.right - config.marginRight;
+        let left = availableSpace.left + config.marginLeft;
+        let right = availableSpace.right - config.marginRight;
+        // a pinned column as wide as the screen (or a screen that shrank under it) must not leave the others without a strip
+        const taken = Math.min(inset[0] + inset[1], Math.max(0, Math.floor((right - left) * 2 / 3)));
+        const share = inset[0] + inset[1] > 0 ? taken / (inset[0] + inset[1]) : 0;
+        left += Math.floor(inset[0] * share);
+        right -= Math.floor(inset[1] * share);
         return Qt.rect(
             left,
             top,
-            right - left,
+            // a wide pinned column must not leave the rest a negative width
+            Math.max(right - left, 1),
             bottom - top,
         );
     }
@@ -246,6 +259,11 @@ class Desktop {
     }
 
     public scrollToColumn(column: Column, force: boolean, previous: Column|null = null) {
+        if (this.grid.isPinned(column)) {
+            // nothing to scroll to, but the view must still fit the narrower area
+            this.setScroll(this.scrollX, false);
+            return;
+        }
         if (force || this.dirtyScroll || this.config.scroller.alwaysScroll === true || !Range.contains(this.getCurrentVisibleRange(), column)) {
             this.config.scroller.scrollToColumn(this, column, previous);
         }
@@ -364,7 +382,7 @@ class Desktop {
         this.gestureRight = projected >= 0;
 
         const marginLeft = this.config.marginLeft;
-        const columns = this.grid.getColumns();
+        const columns = this.grid.getScrollingColumns();
         const result = NiriSnap.choose({
             columns: columns.map(c => ({ x: c.getLeft(), width: c.getWidth() })),
             viewWidth: this.getWorkingWidth(),
@@ -460,11 +478,31 @@ class Desktop {
         return this.parkTop === null ? null : this.parkTop - this.fullScreenArea.y;
     }
 
+    // How far a parked window of this width, whose place in the strip is x, is moved from that place. A parked window that
+    // kept its x would sit below a neighbouring output, and KWin and Plasma's task manager take a window that is on no
+    // screen for one of the nearest: the column showed up in the neighbour's task manager. So it is moved sideways by
+    // whole steps (the narrowest output's width) until its centre is below its own output. The effects have to paint it
+    // from its place in the strip, and a message could arrive after the geometry, so the number of steps is in the
+    // geometry itself: every step count has its own row below the screens (parkShift in the effects' KlassPark.h undoes it).
+    public getParkShift(x: number, width: number): [number, number] {
+        const park = this.getParkOffset();
+        if (park === null) {
+            return [0, 0];
+        }
+        const steps = this.parkUnit > 0 ? Math.floor((x + width / 2 - this.fullScreenArea.x) / this.parkUnit) : 0;
+        const row = steps >= 0 ? 2 * steps : -2 * steps - 1;
+        return [-steps * this.parkUnit, park + row * this.parkRow];
+    }
+
     private updateParking() {
-        const parkTop = this.getOutputCount() > 1 ?
-            rectBottom(Workspace.clientArea(ClientAreaOption.FullArea, this.getScreen(), this.kwinDesktop)) : null;
-        if (parkTop !== this.parkTop) {
+        const all = this.getOutputCount() > 1 ? Workspace.clientArea(ClientAreaOption.FullArea, this.getScreen(), this.kwinDesktop) : null;
+        const parkTop = all !== null ? rectBottom(all) : null;
+        const parkRow = all !== null ? Math.round(all.height) : 0;
+        const parkUnit = all !== null ? Math.round(Math.min(...Workspace.screens.map(screen => Desktop.getFullScreenArea(screen, this.kwinDesktop).width))) : 0;
+        if (parkTop !== this.parkTop || parkRow !== this.parkRow || parkUnit !== this.parkUnit) {
             this.parkTop = parkTop;
+            this.parkRow = parkRow;
+            this.parkUnit = parkUnit;
             this.dirty = true;
         }
     }

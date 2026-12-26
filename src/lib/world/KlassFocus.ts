@@ -20,6 +20,21 @@ namespace KlassFocus {
         return target === kwinClient && Date.now() - time <= validMs;
     }
 
+    // a pointer focus that must not scroll the view (the window is mostly visible already)
+    let keepView: KwinClient|null = null;
+    let keepViewTime = 0;
+
+    export function holdView(kwinClient: KwinClient) {
+        keepView = kwinClient;
+        keepViewTime = Date.now();
+    }
+
+    export function takeHoldView(kwinClient: KwinClient) {
+        const result = keepView === kwinClient && Date.now() - keepViewTime <= validMs;
+        keepView = null;
+        return result;
+    }
+
     export function take(kwinClient: KwinClient) {
         const result = target === kwinClient && Date.now() - time <= validMs && !quiet;
         if (target === kwinClient) {

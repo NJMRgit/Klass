@@ -47,6 +47,7 @@ const WARPING_SHORTCUTS = new Set([
     "desktop-previous",
     "focus-window-previous-workspace", "focus-window-previous-output", "focus-window-previous-app",
     "focus-window-previous-workspace-app", "focus-window-previous-output-app",
+    "window-focus-next-mark", "window-focus-previous-mark",
     "column-move-left-no-focus", "column-move-right-no-focus", "column-move-start-no-focus", "column-move-end-no-focus",
     "window-move-up-no-focus", "window-move-down-no-focus", "window-swap-left-no-focus", "window-swap-right-no-focus",
     "column-move-to-next-desktop-no-focus", "column-move-to-previous-desktop-no-focus",
@@ -115,9 +116,9 @@ const POINTER_SHORTCUT_ACTION = "pointer-shortcut";
 // holding a key repeats its action like in niri, except close, overview and the toggles
 const NO_REPEAT = new Set([
     "window-close", "overview", "window-toggle-floating", "window-toggle-fullscreen", "window-toggle-windowed-fullscreen", "window-move-to-floating",
-    "window-move-to-tiling", "window-tile-left", "window-tile-right", "window-tile-up", "window-tile-down", "column-toggle-tabbed", "column-display-normal", "column-display-tabbed",
+    "window-move-to-tiling", "window-tile-left", "window-tile-right", "window-tile-up", "window-tile-down", "column-toggle-tabbed", "column-display-normal", "column-display-tabbed", "column-toggle-pin-start", "column-toggle-pin-end",
     "column-width-maximize", "column-width-expand", "window-maximize-to-edges", "window-switch-focus-floating-tiling",
-    "desktop-previous-used", "screen-switch", "overview-open", "overview-close", "show-hotkey-overlay",
+    "desktop-previous-used", "screen-switch", "overview-open", "overview-close", "show-hotkey-overlay", "window-toggle-mark",
 ]);
 
 const GAINED_DEFAULT_KEYS = new Set([

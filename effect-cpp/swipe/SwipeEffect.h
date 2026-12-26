@@ -260,9 +260,7 @@ private:
     double glideValue(EffectWindow *w) const;
     double glideVelocity(EffectWindow *w) const;
     bool glidesActive() const;
-    void pruneGhosts();
     QHash<EffectWindow *, Glide> m_glide;
-    QHash<EffectWindow *, QPointer<EffectWindow>> m_ghosts; // closed windows that are still painted by an effect
     double m_springTo = 0;
     bool m_settlingFlag = false;
     void lockVisual();
@@ -315,6 +313,26 @@ private:
     bool m_consume = false;  // the middle button's press went to the drag, so its release does too
     class PointerFilter;
     std::unique_ptr<PointerFilter> m_filter;
+    // touchscreen: three or more fingers that land together and move become a swipe, fed to the same pipeline as a touchpad's
+    class TouchFilter;
+    std::unique_ptr<TouchFilter> m_touchFilter;
+    bool touchDown(qint32 id, const QPointF &pos, std::chrono::microseconds time);
+    bool touchMotion(qint32 id, const QPointF &pos, std::chrono::microseconds time);
+    bool touchUp(qint32 id, std::chrono::microseconds time);
+    bool touchCancel(std::chrono::microseconds time);
+    bool fingersBound(int fingers);
+    void touchSwipe(int kind, const QPointF &delta, std::chrono::microseconds time, int fingers = 0);
+    QPointF touchCentroid() const;
+    enum class Touch { Idle, Counting, Swiping, Drained };
+    Touch m_touch = Touch::Idle;
+    QHash<qint32, QPointF> m_touchPoints;
+    QHash<qint32, QPointF> m_touchDownPos;
+    bool m_touchCancelling = false; // our own touch cancel is running
+    bool m_touchSending = false;    // the swipe begin we send is running
+    QPointF m_touchLast;
+    std::chrono::microseconds m_touchLastDown{0};
+    bool m_touchAllowed = false;
+    bool m_touchGesture = false; // the swipe that is running (or ran last) came from the touchscreen
 
     Phase m_phase = Phase::Idle;
     int m_fingers = 3;

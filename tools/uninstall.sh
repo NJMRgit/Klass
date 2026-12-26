@@ -83,7 +83,9 @@ d() { kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete; }
 # delete a whole [group] from an ini file
 delete_group() {
     [ -f "$1" ] || return 0
-    awk -v g="[$2]" '/^\[/ { skip = ($0 == g) } !skip' "$1" >"$1.klass-tmp" && mv "$1.klass-tmp" "$1"
+    # written back into the same file, not moved over it: a symlinked config (stow, home-manager) stays a symlink and keeps its mode
+    awk -v g="[$2]" '/^\[/ { skip = ($0 == g) } !skip' "$1" >"$1.klass-tmp" && cat "$1.klass-tmp" >"$1"
+    rm -f "$1.klass-tmp"
 }
 
 # KWin keeps loaded effects until the next login, and changes it can't be told about wait for one too

@@ -2866,7 +2866,7 @@ void ThemePanel::load()
     }
     rebuildAppearanceModeButtons();
 
-    // Preselect the mode klass is currently running.
+    // Preselect the mode Klass is currently running.
     const QString scheduleFile = QDir::homePath() + QStringLiteral("/.klass-schedule");
     QString active;
     QFile f(scheduleFile);
@@ -2883,7 +2883,7 @@ void ThemePanel::load()
     }
     if (active.isEmpty() || m_modeCombo->findData(active) < 0) {
         int activeIndex = -1;
-        // The schedule is loaded below; if it resolves a mode, use it, otherwise use klass's hours.
+        // The schedule is loaded below; if it resolves a mode, use it, otherwise use Klass's hours.
         const QString scheduleConfig = scheduleConfigPath();
         if (QFile::exists(scheduleConfig)) {
             // resolvedSchedule uses the schedule widgets/spin boxes; defer the fallback to the
@@ -3035,7 +3035,7 @@ void ThemePanel::save()
     if (mode.isEmpty()) {
         return;
     }
-    // Persist the schedule and keep klass's legacy hour variables in sync for time entries.
+    // Persist the schedule and keep Klass's legacy hour variables in sync for time entries.
     for (ScheduleEntry &entry : m_schedule) {
         if (entry.modeBox) {
             entry.mode = entry.modeBox->currentData().toString().toUpper();
@@ -4113,7 +4113,7 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
         m_explicitShadowEnabledMode.clear();
     }
     m_appliedMode.clear();
-    // klass has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
+    // Klass has written [Effect-blurplus]/[Round-Corners] and reloaded the external effects;
     // tell Klass's own effects to pick up the same palette now rather than at next login.
     ReconfigureEffects::send();
     if (m_applyQueued) {
@@ -4246,7 +4246,7 @@ void ThemePanel::searchLocation()
     params.addQueryItem(QStringLiteral("accept-language"), QLocale::system().name());
     url.setQuery(params);
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Klass/1.5"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Klass/1.6"));
     request.setTransferTimeout(10000);
     m_locationReply = m_network->get(request);
     m_locationSearchButton->setEnabled(false);

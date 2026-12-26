@@ -4,6 +4,7 @@
 */
 
 #include "DecorationsEffect.h"
+#include "KlassFullScreen.h"
 
 #include <core/output.h>
 #include <scene/scene.h>
@@ -1215,6 +1216,7 @@ Effect::Effect()
         m_windowOutputs.remove(w->internalId());
         m_overhangShaped.remove(w->internalId());
         m_windowOpacities.remove(w->internalId());
+        m_lastRing.remove(w->internalId());
         m_parkPainted.remove(w->internalId());
         m_textureView.remove(w->internalId());
         m_viewDrawsWindow.remove(w->internalId());
@@ -2694,7 +2696,10 @@ bool Effect::decoratable(KWin::EffectWindow *w) const
     if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->decoratableKnown) {
         return cached->decoratable;
     }
-    const bool value = isActive() && !w->isSpecialWindow() && !isPlasmaShell(w) && !isPhantom(w) && !klassInvisible(w)
+    if (!isActive() || w->isSpecialWindow() || w->window()->isInternal() || isPlasmaShell(w) || isPhantom(w) || klassInvisible(w)) {
+        return false;
+    }
+    const bool value = isActive() && !w->isSpecialWindow() && !w->window()->isInternal() && !isPlasmaShell(w) && !isPhantom(w) && !klassInvisible(w)
         && (w->isNormalWindow() || w->isDialog()) && !w->caption().startsWith(QLatin1String("klass-ring-"));
     FrameWindowState &state = m_frameState[w];
     state.decoratable = value;
@@ -2708,7 +2713,9 @@ bool Effect::decorated(KWin::EffectWindow *w) const
     if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->decoratedKnown) {
         return cached->decorated;
     }
-    const bool value = decoratable(w) && expandedProgress(w) < 1.0;
+    // a full-screen window (a game) has no ring, shadow, rounding or redirect at once, without the fade: it has to reach the
+    // display untouched. Not part of decoratable(), so that going full screen does not change the window's tiled state
+    const bool value = decoratable(w) && expandedProgress(w) < 1.0 && !KlassFullScreen::active(w);
     FrameWindowState &state = m_frameState[w];
     state.decorated = value;
     state.decoratedKnown = true;
@@ -2854,8 +2861,29 @@ void Effect::repaintAround(KWin::EffectWindow *w)
     repaintPainted(w);
 }
 
+// a full-screen window (a game) that Klass is not moving or fading: it goes through every hook as it is, so the compositor can scan it out directly
+bool Effect::untouched(KWin::EffectWindow *w) const
+{
+    const QUuid id = w->internalId();
+    return KlassFullScreen::active(w) && !m_park.contains(id) && !m_visualPositions.contains(id) && !m_releasing.contains(id) && !m_alpha.contains(id)
+        && !m_windowOpacities.contains(id);
+}
+
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL)
 {
+    if (untouched(w)) {
+        // keeps the expanded state current, so the ring and shadow fade back in when the window leaves full screen
+        expandedProgress(w);
+        unredirect(w);
+        if (m_forcedBlur.remove(w->internalId())) {
+            w->setData(KWin::WindowForceBlurRole, QVariant());
+        }
+        if (w->data(ParkedOffsetRole).isValid()) {
+            w->setData(ParkedOffsetRole, QVariant());
+        }
+        KWin::effects->prePaintWindow(view, w, data KLASS_PT_ARG);
+        return;
+    }
     if (radiusFor(w) > 0 || (decorated(w) && lookOf(w).shadow.on)) {
         data.setTranslucent();
     }
@@ -3046,6 +3074,9 @@ bool Effect::veilActive(const KWin::EffectWindow *w) const
 // The offsets are applied here, not in drawWindow, so that blur effects (which blur in drawWindow) see where the window is painted
 KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
+    if (untouched(w)) {
+        return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    }
     if (const auto parkIt = m_park.constFind(w->internalId()); parkIt != m_park.constEnd()) {
         const QPointF at = parkedPosition(w, *parkIt);
         data.setXTranslation(data.xTranslation() + at.x() - w->frameGeometry().x());
@@ -3096,6 +3127,9 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
 
 KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
+    if (untouched(w) && !w->data(CaptureRole).toBool()) {
+        return KWin::effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    }
     // the drag fade (window, ring and shadow) here rather than in paintWindow: KWin's blur runs before this effect, so the
     // faded window keeps its blur behind it, like in the overview
     if (!m_alpha.isEmpty() && w == m_painting) {

@@ -16,7 +16,7 @@
         "Name[ru]": "Klass: переключение рабочих столов",
         "Name[uk]": "Klass: перемикання стільниць",
         "Name[de]": "Klass-Arbeitsflächenwechsel",
-        "Version": "1.5",
+        "Version": "1.6",
         "Website": "https://github.com/NJMRgit/klass"
     }
 }

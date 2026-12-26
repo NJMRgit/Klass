@@ -287,8 +287,9 @@
         Assert.assert(Math.abs(moved.width - size.width) < 1 && Math.abs(moved.height - size.height) < 1, { message: "same size" });
     });
 
-    // The left strip is on desktop 2 with three columns; the third is out of view, parked, and its frame is over the right
-    // output, so KWin says that window is on the right output. The right output shows desktop 1 with a window of its own.
+    // The left strip is on desktop 2 with three columns; the third is out of view and parked. Its place in the strip is
+    // over the right output, but it is parked below its own (Desktop.getParkShift), so KWin says that window is on the left
+    // output. The right output shows desktop 1 with a window of its own.
     function setupParkedNeighbour(outputs: boolean) {
         const config = getDefaultConfig();
         const result = init(config);
@@ -312,11 +313,11 @@
         return strip.find(client => client.getActualFrameGeometry().y >= 600) ?? strip[2];
     }
 
-    tests.register("Per-screen desktops: activating a parked window over the neighbour does not switch the neighbour", 3, () => {
+    tests.register("Per-screen desktops: activating a parked window next to the neighbour does not switch the neighbour", 3, () => {
         const { workspaceMock, strip, other, d1, d2 } = setupParkedNeighbour(true);
         const parked = parkedOf(strip);
         Assert.assert(parked.getActualFrameGeometry().y >= 600, { message: "the third column is parked" });
-        Assert.equal(parked.output.name, "DP-2", { message: "KWin puts it on the right output" });
+        Assert.equal(parked.output.name, "DP-1", { message: "KWin puts it on its own output, not on the neighbour" });
         Assert.equalArrays(shown(workspaceMock), [d2, d1]);
         workspaceMock.activeWindow = parked; // the task manager
         Assert.equalArrays(shown(workspaceMock), [d2, d1], { message: "the right output stays on desktop 1" });

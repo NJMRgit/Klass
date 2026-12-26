@@ -3,10 +3,12 @@
 */
 #include <chrono>
 #include "OverviewEffect.h"
+#include "KlassFullScreen.h"
 
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
 #include "window.h"
+#include "workspace.h"
 
 #include "core/output.h"
 #include "scene/item.h"
@@ -890,6 +892,7 @@ OverviewEffect::OverviewEffect()
         watchColor(output);
     }
     connect(effects, &EffectsHandler::screenAdded, this, watchColor);
+    connect(workspace(), &Workspace::outputOrderChanged, this, &OverviewEffect::mainScreenChanged);
     m_clock.start();
     KlassDBus::registerObject(QStringLiteral("/KlassOverview"), this);
     setSource(QUrl(QStringLiteral("qrc:/klass/overview/qml/Main.qml")));
@@ -1102,6 +1105,7 @@ void OverviewEffect::loadHotCorner()
     m_backdropBlur = style("overviewBackdropBlur", false).toBool();
     m_backdropBlurRadius = std::clamp(style("overviewBackdropBlurRadius", 48).toInt(), 0, 64);
     m_desktopCornerRadius = std::max(0, style("overviewDesktopCornerRadius", 0).toInt());
+    m_minimap = style("overviewMinimap", false).toBool();
     m_shadowOn = style("overviewShadowEnabled", true).toBool();
     m_shadowSoftness = style("overviewShadowSoftness", 40.0).toDouble();
     m_shadowSpread = style("overviewShadowSpread", 10.0).toDouble();
@@ -1146,6 +1150,8 @@ void OverviewEffect::loadHotCorner()
         m_hintColor = KlassColor::accent();
         m_hintColor.setAlpha(alpha);
     }
+    m_windowIcons = style("overviewWindowIcons", false).toBool();
+    m_windowTitles = style("overviewWindowTitles", QStringLiteral("off")).toString();
     qCInfo(KLASS_OVERVIEW) << "overview ring" << m_ringOn << m_ringWidth << m_ringColor.name();
     m_dnd = {
         {QStringLiteral("viewWidth"), klass.readEntry("dndEdgeViewScrollTriggerWidth", 30.0)},
@@ -1483,6 +1489,12 @@ void OverviewEffect::setDrag(const QVariantMap &drag)
 void OverviewEffect::setDropTarget(const QVariantMap &target)
 {
     m_dropTarget = target;
+}
+
+QString OverviewEffect::mainScreen() const
+{
+    const auto outputs = workspace()->outputOrder();
+    return outputs.isEmpty() ? QString() : outputs.first()->name();
 }
 
 void OverviewEffect::setSearchText(const QString &text)
@@ -2061,6 +2073,8 @@ bool OverviewEffect::acquire()
         return false;
     }
     syncThemeIfChanged();
+    // a touch drag that was cut off by the last closing (no end phase ever came) must not block this one
+    m_touch = false;
     if (m_zoom != m_zoomConfig) {
         m_zoom = m_zoomConfig;
         Q_EMIT optionsChanged();
@@ -2163,7 +2177,8 @@ QString OverviewEffect::warm(const QString &layout)
             return QStringLiteral("done");
         }
     }
-    if (isRunning() || effects->isScreenLocked() || effects->hasActiveFullScreenEffect()) {
+    // (and not under a full-screen game: building the scene would cost it frames)
+    if (isRunning() || effects->isScreenLocked() || effects->hasActiveFullScreenEffect() || KlassFullScreen::active(effects->activeWindow())) {
         // something else is on screen: the compositor must not stall now, so try again later
         if (m_warmRetries++ < 5) {
             QTimer::singleShot(10000, this, [this, layout]() {

@@ -539,7 +539,11 @@ esac
 
 # two switches at once (the shortcut pressed twice quickly) would mix their steps: the second waits for the first
 if [ "$cmd" != status ] && command -v flock >/dev/null 2>&1; then
-    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock" && flock -w 20 9 || true
+    # an unwritable lock file must not abort the switch (a failed exec redirection ends a non-interactive shell)
+    if (exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock") 2>/dev/null; then
+        exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock"
+        flock -w 20 9 || true
+    fi
 fi
 
 QDBUS=
@@ -788,6 +792,10 @@ apply_settings() {
         # KWin's "mouse precedence": after a close it focuses the window under the still pointer, even with click to
         # focus (activateNextWindow); niri gives the focus back to the window that had it before
         keep_user_value nextFocusPrefersMouse Windows NextFocusPrefersMouse false
+    else
+        # the option was turned off while in Klass mode: Klass's click to focus from before must not stay in kwinrc
+        give_back focusPolicy Windows FocusPolicy
+        give_back nextFocusPrefersMouse Windows NextFocusPrefersMouse
     fi
     keep_user_value rollOver Windows RollOverDesktops false
     # niri moves windows only where the pointer puts them: no snapping to screen edges, other windows or the screen
@@ -1069,11 +1077,18 @@ go_klass() {
         loaded=$(loaded_effects) || loaded=
         if $from_plasma || ! script_alive; then
             unload_script
-            if start_script; then started=true; else reconfigure; fi
+            if start_script; then started=true
+            else
+                # a script KWin still lists makes the load fail: remove it and try once more before leaving it to KWin
+                unload_script
+                if start_script; then started=true; else reconfigure; fi
+            fi
         elif $settings_changed; then
             reconfigure # a script that runs already does not set them again
         fi
     elif start_script; then
+        started=true
+    elif script_loaded && unload_script && start_script; then
         started=true
     else
         reconfigure # KWin loads the script itself (Plugins klassEnabled)

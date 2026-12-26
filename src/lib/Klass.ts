@@ -16,7 +16,7 @@ function loadConfig(): Config {
 function decorationsConfig(config: Config) {
     const out: Record<string, any> = {};
     for (const [name, value] of Object.entries(resolveTabIndicator(config))) {
-        if (/^(cornerRadius|tiledState|focusRing|focusFollowsMouse|border|shadow|insertHint|tabIndicator|fullscreenBackdropColor|backgroundColor|pointerBinds|overview(Zoom|Backdrop|Shadow|Desktop))/.test(name)) {
+        if (/^(cornerRadius|tiledState|focusRing|focusFollowsMouse|border|shadow|insertHint|tabIndicator|fullscreenBackdropColor|backgroundColor|pointerBinds|overview(Zoom|Backdrop|Shadow|Desktop|Window|Minimap))/.test(name)) {
             out[name] = value;
         }
     }
@@ -726,7 +726,7 @@ class Klass {
 
     private setFocusFollowsMouse(config: Config) {
         this.focusFollowsMouse?.destroy();
-        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.focusFollowsMouseShortcutDelay) : null;
+        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.followMinVisiblePercent, config.focusFollowsMouseShortcutDelay) : null;
         this.world.focusFollowsMouse = this.focusFollowsMouse;
     }
 
@@ -785,8 +785,10 @@ class Klass {
             KeyBindings.resetToDefaultKeys(removed);
         }
         this.world.destroy(true);
+        let built: World | null = null;
         try {
-            this.world = new World(config, keyBindings, layout);
+            built = new World(config, keyBindings, layout);
+            this.world = built;
             this.config = config;
             this.configJson = configJson;
             this.setFocusFollowsMouse(config);
@@ -795,6 +797,11 @@ class Klass {
             setRingConfig(config);
         } catch (error: any) {
             log("failed to apply the new settings, going back to the old ones:", error, error.stack);
+            if (built !== null) {
+                // it is running (its signals are connected): stop it before the old settings get a new world
+                keyBindings = built.releaseKeyBindings();
+                built.destroy(true);
+            }
             this.world = new World(this.config, keyBindings, layout);
             this.world.focusFollowsMouse = this.focusFollowsMouse;
         }
@@ -834,11 +841,40 @@ class Klass {
                 namedDesktops: Array.isArray(data.namedDesktops) ? data.namedDesktops.filter((id: unknown) => typeof id === "string") : [],
                 previousDesktop: typeof data.previousDesktop === "string" ? data.previousDesktop : undefined,
                 ownFrames: Array.isArray(data.ownFrames) ? data.ownFrames.filter((f: any) => f !== null && typeof f.id === "string" && Array.isArray(f.own) && Array.isArray(f.tile) && typeof f.at === "number") : [],
+                rememberedColumns: Klass.parseRememberedColumns(data.rememberedColumns),
             };
         } catch (error: any) {
             log("the saved state is not valid:", error);
             return null;
         }
+    }
+
+    private static parseRememberedColumns(data: unknown): Record<string, SavedColumnWidth> {
+        const columns: Record<string, SavedColumnWidth> = Object.create(null);
+        if (data === null || typeof data !== "object" || Array.isArray(data)) {
+            return columns;
+        }
+        for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+            if (key === "" || value === null || typeof value !== "object") {
+                continue;
+            }
+            const saved = value as any;
+            if (typeof saved.width !== "number" || !isFinite(saved.width) || saved.width <= 0 ||
+                typeof saved.areaWidth !== "number" || !isFinite(saved.areaWidth) || saved.areaWidth <= 0 ||
+                typeof saved.gap !== "number" || !isFinite(saved.gap) || saved.gap < 0) {
+                continue;
+            }
+            columns[key] = {
+                width: saved.width,
+                fixed: saved.fixed === true,
+                setByUser: saved.setByUser === true,
+                areaWidth: saved.areaWidth,
+                gap: saved.gap,
+                beforeMaximize: typeof saved.beforeMaximize === "number" && isFinite(saved.beforeMaximize) && saved.beforeMaximize > 0 ? saved.beforeMaximize : undefined,
+                presetIndex: typeof saved.presetIndex === "number" && Number.isInteger(saved.presetIndex) && saved.presetIndex >= 0 ? saved.presetIndex : undefined,
+            };
+        }
+        return columns;
     }
 
     public destroy() {

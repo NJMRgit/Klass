@@ -10,3 +10,9 @@ tests.register("Config: absurd numbers are clamped, non-numbers fall back to the
     Assert.equal(sanitizeConfigNumber("String", "x", ""), "x");
     Assert.equal(sanitizeConfigNumber("Bool", true, false), true);
 });
+
+tests.register("Config: touchscreen gestures are opt-in (niri has none)", 1, () => {
+    const def = configDef.find(entry => entry.name === "touchscreenGestures");
+    Assert.equal(def !== undefined, true);
+    Assert.equal(def!.default, false);
+});

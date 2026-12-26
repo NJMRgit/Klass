@@ -49,6 +49,11 @@ settings, with a live preview while you edit. The appearance tab offers global p
   <img src="docs/screenshots/settings-glass.webp" width="49%" alt="Glass settings">
 </p>
 
+One column can be pinned to the left or right edge (the `column-toggle-pin-start` and `column-toggle-pin-end` actions, no
+default keys): the others scroll past it, and moving or closing the pinned column lets it go.
+
+Multiple monitors are fully supported: each monitor scrolls its own columns.
+
 ### Scheduling
 
 Modes can switch automatically at fixed times or follow the sun for your location — sunrise, sunset and solar
@@ -70,6 +75,8 @@ https://github.com/user-attachments/assets/d067bc90-7f79-46bd-910b-8ae907eea584
 
 
 ## Try it
+
+Needs Plasma 6.6 or newer for everything; an older KWin gets the script only, without the compiled effects.
 
 Klass installs per user and asks before changing anything. On a source checkout, build a release first:
 
