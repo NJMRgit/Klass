@@ -394,6 +394,12 @@ static bool popupGrowCandidate(const KWin::EffectWindow *w)
 // backing is clipped to the window frame by KWin, so its opening spring must not scale past 100% like a context menu.
 static bool popupLayerPlane(const KWin::EffectWindow *w)
 {
+    // Only Plasma's own layer-shell planes (panel/widget flyouts). Other layer-shell clients such as KRunner are
+    // normal windows with their own placement and animation; they must not inherit the pointer-anchored popup grow.
+    const QString windowClass = w->windowClass();
+    if (!windowClass.startsWith(QLatin1String("plasmashell")) && !windowClass.startsWith(QLatin1String("org.kde.plasmashell"))) {
+        return false;
+    }
     return layerShellWindow(w) && !w->isFullScreen() && !coversScreen(w);
 }
 
