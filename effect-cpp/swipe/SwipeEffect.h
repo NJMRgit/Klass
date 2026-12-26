@@ -141,7 +141,7 @@ private:
     void liveStart(const KlassGestures::Bind &bind);
     void liveUpdate(double p, std::chrono::microseconds time);
     void liveEnd(bool cancelled, std::chrono::microseconds time);
-    double liveVelocity() const; // progress per second
+    double liveVelocity(std::chrono::microseconds releaseTime) const; // progress per second at release
     static double closeVisual(double p, double *slope = nullptr);
     QObject *motion() const;
     // the visual previews: the tile zone (the window leans toward it), a slide (focus and column-move: the view or the
