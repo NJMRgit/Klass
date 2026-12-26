@@ -519,6 +519,31 @@ def _sync_mono_icon_theme(config_path, notify=True):
     return changed
 
 
+def notify_palette_changed():
+    """Broadcast the palette change KDE apps listen to (plasma-apply-colorscheme emits the same signal).
+
+    Writing kdeglobals only sends KConfig's ConfigChanged; several running Qt/KDE apps keep their old QPalette
+    (notably selected-item highlight/text and checked-button icons) until /KGlobalSettings notifyChange arrives.
+    After repairing the accent-blended roles we must repeat it, or the app shows the broken intermediate palette
+    until it is restarted.
+    """
+    commands = (
+        ["dbus-send", "--session", "--type=signal",
+         "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0"],
+        ["gdbus", "emit", "--session", "--object-path", "/KGlobalSettings",
+         "--signal", "org.kde.KGlobalSettings.notifyChange", "0", "0"],
+    )
+    for cmd in commands:
+        if not shutil.which(cmd[0]):
+            continue
+        try:
+            subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+            return True
+        except Exception:
+            pass
+    return False
+
+
 def repair_klass_accent_alphas(kde_config=None, notify=True, sync_icons=True):
     """Repair KDE's accent-blender alpha bug in the active translucent scheme.
 
@@ -649,6 +674,8 @@ def repair_klass_accent_alphas(kde_config=None, notify=True, sync_icons=True):
 
     for section, key, old_value, new_value in repairs:
         kconfig_write(config_path, section, key, new_value, notify=notify)
+    if repairs and notify:
+        notify_palette_changed()
     return repairs
 
 
