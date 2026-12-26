@@ -80,7 +80,7 @@ EFFECT_ONLY = {
     "overviewMinimap",
     "overviewShadowEnabled", "overviewShadowSoftness", "overviewShadowSpread", "overviewShadowOffsetX", "overviewShadowOffsetY", "overviewShadowColor",
     "motionEnhancements", "krunnerBlur", "krunnerBlurPolkit", "krunnerBlurChildPopups", "krunnerBlurRadius", "krunnerBlurSigma",
-    "krunnerBlurDesaturation", "krunnerBlurBrightness",
+    "krunnerBlurDesaturation", "krunnerBlurBrightness", "krunnerBlurTint",
 }
 # a dynamic property on the widgets (and labels) of such a row
 EFFECT_ONLY_MARK = '<property name="klassEffectOnly" stdset="0"><bool>true</bool></property>'
@@ -209,6 +209,7 @@ FIELDS = [
     F("krunnerBlurSigma", "Appearance", "Focus blur", "Blur strength", "Gaussian blur sigma at full strength; 0 turns blur off while keeping desaturation and dimming", suffix="px", lo=0, hi=16, step=0.1),
     F("krunnerBlurDesaturation", "Appearance", "Focus blur", "Desaturation", "Desaturation at full strength, from 0 (none) to 0.8 (80%)", lo=0, hi=0.8, step=0.05, suffix=""),
     F("krunnerBlurBrightness", "Appearance", "Focus blur", "Brightness drop", "Brightness reduction at full strength, from 0 (none) to 0.5 (50%)", lo=0, hi=0.5, step=0.01, suffix=""),
+    F("krunnerBlurTint", "Appearance", "Focus blur", "", "Tint the desaturated areas of the veil with the theme's dominant colour: the more an area is desaturated, the more it takes on the tint", label_text="Tint with theme colour"),
 
     # Gestures & Overview
     F("gestureBinds", "Gestures & Overview", "Touchpad", "Gesture binds", "Touchpad gesture binds", lines=6, above=True, fixed=True, placeholder="3+SwipeHorizontal=view-scroll"),

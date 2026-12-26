@@ -490,6 +490,8 @@ private:
     double m_veilDesaturation = 0.50;
     double m_veilBrightness = 0.03;
     double m_veilBlur = 2.0;
+    bool m_veilTint = false;
+    QColor m_veilTintColor;
     struct VeilAnim
     {
         double from = 0.0;

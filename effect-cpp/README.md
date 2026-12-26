@@ -39,7 +39,9 @@ them, and `klass_decorations` owns its own corner/ring drawing for Klass-managed
   blur to polkit authentication prompts (`krunnerBlurPolkit=true`) and to transient child dialogs and popup windows
   such as menus, dropdowns and tooltips (`krunnerBlurChildPopups=true`). Direct scanout is blocked while the blur is
   visible or fading. The effect fades in/out over 160 ms when the anchor opens/closes. `krunnerBlurRadius`,
-  `krunnerBlurSigma`, `krunnerBlurDesaturation` and `krunnerBlurBrightness` tune it; `KLASS_NO_KRUNNER_BLUR=1` disables
+  `krunnerBlurSigma`, `krunnerBlurDesaturation`, `krunnerBlurBrightness` and `krunnerBlurTint` (tints the
+  desaturated areas with the theme's dominant colour in proportion to their desaturation) tune it;
+  `KLASS_NO_KRUNNER_BLUR=1` disables
   it for one run.
 - `glass/`: Klass's original `blur.kcfg` defaults are preserved and opaque application backgrounds keep Klass's
   saturated active-colour tint. The shared design tokens live in `tools/theme-tokens.py`; theme switches merge the

@@ -154,6 +154,7 @@ interface Config {
     krunnerBlurSigma: number;
     krunnerBlurDesaturation: number;
     krunnerBlurBrightness: number;
+    krunnerBlurTint: boolean;
     floatClasses: string;
     tileClasses: string;
     columnWidthRules: string;

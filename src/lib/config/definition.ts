@@ -939,6 +939,11 @@ const configDef = [
         default: 0.03,
     },
     {
+        name: "krunnerBlurTint", // tint the desaturated veil areas with the theme's dominant colour
+        type: "Bool",
+        default: false,
+    },
+    {
         name: "floatClasses",
         type: "String",
         default: "",

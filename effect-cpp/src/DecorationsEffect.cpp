@@ -585,6 +585,8 @@ void Effect::warmShaders()
     uni(m_cornerShader.get(), "veilBlurPx", 0.0f);
     uni(m_cornerShader.get(), "veilDesat", 0.0f);
     uni(m_cornerShader.get(), "veilBright", 0.0f);
+    uni(m_cornerShader.get(), "veilTint", 0.0f);
+    uni(m_cornerShader.get(), "veilTintColor", QVector3D(0, 0, 0));
     texture->render(QSizeF(64, 64));
     KWin::ShaderManager::instance()->popShader();
     KWin::ShaderManager::instance()->pushShader(m_ringShader.get());
@@ -1794,6 +1796,30 @@ void Effect::loadSettings()
         m_veilDesaturation = std::clamp(klass.readEntry("krunnerBlurDesaturation", 0.50), 0.0, 0.8);
         m_veilBrightness = std::clamp(klass.readEntry("krunnerBlurBrightness", 0.03), 0.0, 0.5);
         m_veilBlur = std::clamp(klass.readEntry("krunnerBlurSigma", 2.0), 0.0, 16.0);
+        m_veilTint = veilAllowed && klass.readEntry("krunnerBlurTint", false);
+        m_veilTintColor = QColor();
+        if (m_veilTint) {
+            // The theme's dominant colour: the active outline colour written by the theme
+            // (same RGB as Glass's TintColor), falling back to the Plasma accent.
+            QString text = shape.readEntry("OutlineColor", QString());
+            const QStringList rgb = text.split(QLatin1Char(','));
+            if (rgb.size() >= 3) {
+                bool okR = false, okG = false, okB = false;
+                const int r = rgb[0].trimmed().toInt(&okR);
+                const int g = rgb[1].trimmed().toInt(&okG);
+                const int b = rgb[2].trimmed().toInt(&okB);
+                if (okR && okG && okB) {
+                    m_veilTintColor = QColor(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255));
+                }
+            }
+            if (!m_veilTintColor.isValid()) {
+                m_veilTintColor = QColor();
+                KlassColor::parse(text, m_veilTintColor);
+            }
+            if (!m_veilTintColor.isValid()) {
+                m_veilTintColor = KlassColor::accent();
+            }
+        }
         if (!m_veilEnabled) {
             m_veilTarget = false;
             m_veilAnim = VeilAnim{};
@@ -3179,6 +3205,9 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
                 uni(m_cornerShader.get(), "veilBlurPx", float(m_veilBlur * scale * mix));
                 uni(m_cornerShader.get(), "veilDesat", float(m_veilDesaturation * mix));
                 uni(m_cornerShader.get(), "veilBright", float(m_veilBrightness * mix));
+                const bool tint = m_veilTint && m_veilTintColor.isValid();
+                uni(m_cornerShader.get(), "veilTint", tint ? 1.0f : 0.0f);
+                uni(m_cornerShader.get(), "veilTintColor", tint ? QVector3D(float(m_veilTintColor.redF()), float(m_veilTintColor.greenF()), float(m_veilTintColor.blueF())) : QVector3D(0, 0, 0));
             } else {
                 uni(m_cornerShader.get(), "veilActiveRect", QVector4D(0, 0, 0, 0));
                 uni(m_cornerShader.get(), "veilWindowOrigin", QVector2D(0, 0));
@@ -3186,6 +3215,8 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
                 uni(m_cornerShader.get(), "veilBlurPx", 0.0f);
                 uni(m_cornerShader.get(), "veilDesat", 0.0f);
                 uni(m_cornerShader.get(), "veilBright", 0.0f);
+                uni(m_cornerShader.get(), "veilTint", 0.0f);
+                uni(m_cornerShader.get(), "veilTintColor", QVector3D(0, 0, 0));
             }
         }
         const bool attached = attachedBarOf(w) > 0;

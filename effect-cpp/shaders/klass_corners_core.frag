@@ -39,6 +39,8 @@ uniform float veilRadius;         // radial falloff radius in device pixels (0 =
 uniform float veilBlurPx;         // max blur sigma (device pixels) at and beyond veilRadius
 uniform float veilDesat;          // max desaturation at and beyond veilRadius (0..1)
 uniform float veilBright;         // max brightness drop at and beyond veilRadius (0..1)
+uniform float veilTint;           // 1: tint the desaturated areas with veilTintColor
+uniform vec3 veilTintColor;       // theme dominant colour (sRGB 0..1)
 
 #ifdef HAS_POSITION0
 bool yInverted = true;
@@ -151,7 +153,18 @@ void main(void)
     tex = adjustSaturation(tex);
     if (veilOn) {
         float Y = dot(tex.rgb, primaryBrightness);
-        tex.rgb = mix(vec3(Y), tex.rgb, clamp(1.0 - veilDesat * veil, 0.0, 1.0));
+        float desat = clamp(veilDesat * veil, 0.0, 1.0);
+        tex.rgb = mix(vec3(Y), tex.rgb, clamp(1.0 - desat, 0.0, 1.0));
+        if (veilTint > 0.0 && desat > 0.0) {
+            // Tint as much as the area is desaturated, keeping the pixel's luminance and detail.
+            // The tint is converted to the output colour space and normalised to luma 1, so
+            // only its hue and saturation colourise the desaturated pixels.
+            vec3 tint = max(sourceEncodingToNitsInDestinationColorspace(vec4(veilTintColor, 1.0)).rgb, vec3(0.0));
+            float tintY = max(dot(tint, primaryBrightness), 1e-4);
+            vec3 tintHue = tint / tintY;
+            float amount = clamp(desat * veilTint, 0.0, 1.0);
+            tex.rgb = mix(tex.rgb, vec3(Y) * tintHue, amount);
+        }
         tex.rgb *= clamp(1.0 - veilBright * veil, 0.0, 1.0);
     }
     tex *= modulation;

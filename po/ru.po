@@ -3413,6 +3413,14 @@ msgid "Time between further steps while the pointer stays at the edge"
 msgstr "Время между последующими шагами, пока указатель остаётся у края"
 
 #: package/contents/ui/config.ui
+msgid "Tint the desaturated areas of the veil with the theme's dominant colour: the more an area is desaturated, the more it takes on the tint"
+msgstr "Окрашивать обесцвеченные области эффекта вуали доминирующим цветом темы: чем сильнее область обесцвечена, тем больше она окрашивается"
+
+#: package/contents/ui/config.ui
+msgid "Tint with theme colour"
+msgstr "Окрашивать цветом темы"
+
+#: package/contents/ui/config.ui
 msgid "Title of the shown window on the tab bar. Empty uses Plasma's text color"
 msgstr "Заголовок показанного окна на панели вкладок. Пусто — цвет текста Plasma"
 

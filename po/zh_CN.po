@@ -3408,6 +3408,14 @@ msgid "Time between further steps while the pointer stays at the edge"
 msgstr "指针停留在边缘时后续步进之间的时间"
 
 #: package/contents/ui/config.ui
+msgid "Tint the desaturated areas of the veil with the theme's dominant colour: the more an area is desaturated, the more it takes on the tint"
+msgstr "使用主题的主色调为遮罩中降低饱和度的区域着色: 降低饱和度越多，着色越明显"
+
+#: package/contents/ui/config.ui
+msgid "Tint with theme colour"
+msgstr "使用主题颜色着色"
+
+#: package/contents/ui/config.ui
 msgid "Title of the shown window on the tab bar. Empty uses Plasma's text color"
 msgstr "标签栏上显示的窗口标题。留空则使用 Plasma 的文本颜色"
 

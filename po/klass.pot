@@ -3394,6 +3394,14 @@ msgid "Time between further steps while the pointer stays at the edge"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Tint the desaturated areas of the veil with the theme's dominant colour: the more an area is desaturated, the more it takes on the tint"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Tint with theme colour"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Title of the shown window on the tab bar. Empty uses Plasma's text color"
 msgstr ""
 
