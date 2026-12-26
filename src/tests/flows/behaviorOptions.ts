@@ -284,3 +284,32 @@ tests.register("Overview blurred wallpaper option", 3, () => {
     Assert.equal(defaults("overviewBackdropBlurRadius"), 48);
     Assert.equal(defaults("overviewBackdropColor"), "#262626");
 });
+
+tests.register("Always center a single column wins over forced programmatic scrolls", 5, () => {
+    for (const scroller of ["lazy", "centered", "onOverflow", "grouped"]) {
+        const config = getDefaultConfig();
+        config.centerGridWhenFits = false;
+        config.alwaysCenterSingleColumn = true;
+        config.scrollingLazy = scroller === "lazy";
+        config.scrollingCentered = scroller === "centered";
+        config.scrollingOnOverflow = scroller === "onOverflow";
+        config.scrollingGrouped = scroller === "grouped";
+        const { qtMock, workspaceMock, world } = init(config);
+        const [client] = workspaceMock.createClientsWithWidths(300);
+        const desktop = (world as any).desktopManager.getCurrentDesktop() as Desktop;
+        const message = scroller;
+        Assert.centered(config, tilingArea, client, { message: message + " initial" });
+        // restores and programmatic edge placement used to call setScroll(..., true) and leave it off-center
+        desktop.setScroll(0, true);
+        Assert.centered(config, tilingArea, client, { message: message + " forced scroll" });
+        qtMock.fireShortcut("window-tile-left");
+        Assert.centered(config, tilingArea, client, { message: message + " tile left" });
+        qtMock.fireShortcut("window-tile-right");
+        Assert.centered(config, tilingArea, client, { message: message + " tile right" });
+        qtMock.fireShortcut("column-width-maximize");
+        Assert.centered(config, tilingArea, client, { message: message + " maximize column" });
+        qtMock.fireShortcut("window-tile-up");
+        qtMock.fireShortcut("window-tile-down");
+        Assert.centered(config, tilingArea, client, { message: message + " tile up/down" });
+    }
+});

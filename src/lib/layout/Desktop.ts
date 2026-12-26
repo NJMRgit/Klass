@@ -279,7 +279,10 @@ class Desktop {
 
     public setScroll(x: number, force: boolean) {
         const oldScrollX = this.scrollX;
-        this.scrollX = force ? x : this.clampScrollX(x);
+        const lone = this.config.alwaysCenterSingleColumn && this.grid.getFirstColumn() !== null && this.grid.getFirstColumn() === this.grid.getLastColumn();
+        // always-center-single-column also wins over programmatic forced scrolls (restores, tile left/right, maximize-column
+        // and the like); only a gesture in progress may pull the lone column away, and its settle puts it back
+        this.scrollX = force && !(lone && !this.isGestureScrolling()) ? x : this.clampScrollX(x);
         if (this.scrollX !== oldScrollX) {
             this.onLayoutChanged();
         }

@@ -843,7 +843,12 @@ FocusScope {
                     root.deskShiftPre = false;
                     if (deskShiftG.value >= 0.999) {
                         root.deskShiftActive = false;
+                        deskShiftTimer.stop();
                         deskShiftG.jump(0);
+                    } else {
+                        // the timer may have fired before the layout arrived; make sure the shift ends
+                        deskShiftTimer.interval = Math.max(120, root.effect.workspaceDuration() + 80);
+                        deskShiftTimer.restart();
                     }
                 } else {
                     root.startDeskShift(removedIndex, false);
@@ -1208,6 +1213,7 @@ FocusScope {
         onTriggered: {
             // if the removal layout has not arrived yet, keep the finished offset until reload() hands over
             if (root.deskShiftPre && root.deskSlideOutId !== "") {
+                deskShiftTimer.restart();
                 return;
             }
             root.deskShiftActive = false;
@@ -1421,7 +1427,10 @@ FocusScope {
             root.deskDragTargetX = 0;
             deskDragG.jump(0);
             root.startDeskSlideOut(id, offset);
-            if (i >= 0) {
+            // Removing a desktop above the current one makes the effect animate the current index down too; the rows
+            // below the removed one keep their screen places then, so they must not start sliding up before the layout
+            // arrives. The reload() hand over starts the compensating shift together with the current-index spring.
+            if (i >= 0 && i >= root.lay.current) {
                 root.startDeskShift(i, true);
             }
         } else {
@@ -1536,7 +1545,7 @@ FocusScope {
         return Qt.point(p.x - g.x, p.y - g.y);
     }
     function pressOn(tile) {
-        if (dragCancelled || dragWid !== "" || !mine || effect.closing || deskPressId !== "" || deskDragId !== "" || deskMinimizeId !== "" || deskShiftActive || newDeskRevealing) {
+        if (dragCancelled || dragWid !== "" || !mine || effect.closing || deskPressId !== "" || deskDragId !== "" || deskMinimizeId !== "" || newDeskRevealing) {
             return;
         }
         const p = pointerHere();
@@ -1568,7 +1577,8 @@ FocusScope {
     }
     function startDrag() {
         const tile = pressTile;
-        if (!tile) {
+        // a press during a desktop shift is a click (or waits for the shift to end); it must not turn into a drag
+        if (!tile || deskShiftActive || deskMinimizeId !== "" || newDeskRevealing) {
             return;
         }
         const p = pointerHere();
@@ -1586,7 +1596,7 @@ FocusScope {
     }
     onWsIndexChanged: {
         updateHint();
-        if (pressWid !== "" && dragWid === "") {
+        if (pressWid !== "" && dragWid === "" && !deskShiftActive) {
             dlog("desktop switch while pressed");
             startDrag();
         }
