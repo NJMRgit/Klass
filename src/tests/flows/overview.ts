@@ -85,7 +85,7 @@ tests.register("Overview: removing a focused empty desktop hands over below, els
     Assert.equal(workspaceMock.currentDesktop, d0);
 });
 
-tests.register("Overview: empty desktops are marked and can be removed", 3, () => {
+tests.register("Overview: empty desktops are marked and can be removed", 4, () => {
     const config = getDefaultConfig();
     const { qtMock, workspaceMock, world } = init(config);
     overviewCalls.length = 0;
@@ -97,6 +97,7 @@ tests.register("Overview: empty desktops are marked and can be removed", 3, () =
     let layout = overviewLastLayout();
     Assert.equal(layout.desktops[0].empty, false, { message: "a desktop with a window is not empty" });
     Assert.equal(layout.desktops[1].empty, true, { message: "the empty desktop is marked" });
+    Assert.equal(layout.desktops[1].persistent, false, { message: "an unnamed desktop is not persistent" });
 
     // a non-empty desktop is not removed
     overviewPoll(world, [{ t: "remove", d: desktop0.id }]);
@@ -110,6 +111,23 @@ tests.register("Overview: empty desktops are marked and can be removed", 3, () =
     Assert.equal(layout.desktops.length, 1);
     Assert.equal(layout.desktops[0].id, desktop0.id);
     Assert.equal(a.desktops[0], desktop0);
+});
+
+tests.register("Overview: named desktops are persistent and cannot be removed", 4, () => {
+    const config = getDefaultConfig();
+    config.dynamicDesktops = true;
+    config.namedDesktops = JSON.stringify(["web"]);
+    const { qtMock, workspaceMock, world } = init(config);
+    const named = workspaceMock.desktops.find(desktop => desktop.name === "web");
+    Assert.assert(named !== undefined, { message: "the named desktop exists" });
+    qtMock.fireShortcut("overview");
+    const layout = overviewLastLayout();
+    Assert.equal(layout.desktops.find((desktop: any) => desktop.id === named!.id).persistent, true, { message: "a named desktop is persistent" });
+    overviewPoll(world, [{ t: "remove", d: named!.id }]);
+    Assert.assert(workspaceMock.desktops.includes(named!), { message: "the overview does not remove a named desktop" });
+    workspaceMock.currentDesktop = named!;
+    qtMock.fireShortcut("desktop-remove");
+    Assert.assert(workspaceMock.desktops.includes(named!), { message: "the shortcut does not remove a named desktop" });
 });
 
 tests.register("Overview: drop a window onto another desktop", 1, () => {

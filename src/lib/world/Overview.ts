@@ -101,9 +101,10 @@ class Overview {
                 current = index;
             }
             const empty = this.world.dynamicDesktops.hasNoWindows(kwinDesktop);
+            const persistent = this.world.dynamicDesktops.isPersistent(kwinDesktop);
             const desktop = this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, output.name);
             if (desktop === undefined) {
-                desktops.push({ id: kwinDesktop.id, scroll: 0, gapH: 0, gapV: 0, area: [0, 0, 0, 0], cols: [], floats: [], empty: empty });
+                desktops.push({ id: kwinDesktop.id, scroll: 0, gapH: 0, gapV: 0, area: [0, 0, 0, 0], cols: [], floats: [], empty: empty, persistent: persistent });
                 return;
             }
             const full = desktop.fullScreenArea;
@@ -150,6 +151,7 @@ class Overview {
                 cols: cols,
                 floats: floats,
                 empty: empty,
+                persistent: persistent,
             });
         });
         return { screen: screen, current: current, active: activeId, desktops: desktops };
@@ -264,7 +266,8 @@ class Overview {
         }
         case "remove": {
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
-            if (kwinDesktop === undefined || !this.world.dynamicDesktops.hasNoWindows(kwinDesktop)) {
+            if (kwinDesktop === undefined || !this.world.dynamicDesktops.hasNoWindows(kwinDesktop) ||
+                this.world.dynamicDesktops.isPersistent(kwinDesktop)) {
                 return false;
             }
             this.world.do(() => this.world.dynamicDesktops.removeDesktop(kwinDesktop));

@@ -1299,7 +1299,7 @@ FocusScope {
             root.clearDeskSlideOut();
         }
         const d = root.lay.desktops.find(item => item.id === id);
-        if (d === undefined || d.empty !== true || root.lay.desktops.length <= 1) {
+        if (d === undefined || d.empty !== true || d.persistent === true || root.lay.desktops.length <= 1) {
             return;
         }
         root.deskMinimizeId = id;
@@ -1319,6 +1319,7 @@ FocusScope {
     property real deskPressX: 0
     property bool deskPressMeta: false
     property string deskDragId: ""
+    property bool deskDragPersistent: false
     property bool deskDragAnimate: false
     property real deskDragTargetX: 0
     Glider { id: deskDragG; target: root.deskDragTargetX; live: root.deskDragAnimate }
@@ -1358,7 +1359,7 @@ FocusScope {
             const p = travel > 0.001 ? Math.max(0, Math.min(1, (root.deskSlideOutReleaseOffset - deskSlideOutG.value) / travel)) : 1;
             glow = Math.max(glow, 1 - p);
         }
-        if (root.deskDragId !== "") {
+        if (root.deskDragId !== "" && !root.deskDragPersistent) {
             const travel = Math.max(0, -deskDragG.value);
             const t = Math.min(1, travel / (root.x0 + root.wsW * 0.4));
             glow = Math.max(glow, t * 0.7);
@@ -1379,6 +1380,14 @@ FocusScope {
         return 0;
     }
     function startDeskSlideOut(id, offset) {
+        const target = root.lay.desktops.find(item => item.id === id);
+        if (target !== undefined && target.persistent === true) {
+            root.deskDragAnimate = true;
+            root.deskDragTargetX = 0;
+            deskDragTimer.interval = Math.max(160, root.effect.moveDuration());
+            deskDragTimer.restart();
+            return;
+        }
         if (root.deskSlideOutId !== "") {
             // finish the earlier removal at once if another starts before its layout arrived
             deskSlideOutTimer.stop();
@@ -1411,21 +1420,25 @@ FocusScope {
             deskShiftG.jump(0);
         }
     }
-    function desktopDragOffset(dx) {
-        if (dx <= 0) {
+    function desktopDragOffset(dx, persistent) {
+        if (!persistent && dx <= 0) {
             return Math.max(dx, -(root.x0 + root.wsW + 40));
         }
-        // dragged right: a bit of spring resistance, settling back when let go
+        // dragged the other way (or any way on a persistent desktop): rubber-band resistance, settling back when let go
         const limit = root.wsW * 0.08;
         const pull = dx * 0.35;
-        return pull / (1 + pull / limit);
+        return pull / (1 + Math.abs(pull) / limit);
     }
     function pressDesktop(ws, x, y, meta) {
         if (!root.mine || root.dragWid !== "" || root.pressWid !== "" || root.deskDragId !== "" || root.deskPressId !== "") {
             return;
         }
         const d = root.lay.desktops[ws.index];
-        if (d === undefined || d.empty !== true || root.lay.desktops.length <= 1 || d.id === root.deskSlideOutId) {
+        if (d === undefined || d.id === root.deskSlideOutId) {
+            return;
+        }
+        const persistent = d.persistent === true;
+        if (!persistent && (d.empty !== true || root.lay.desktops.length <= 1)) {
             return;
         }
         root.deskPressId = d.id;
@@ -1447,13 +1460,15 @@ FocusScope {
                 root.deskPressId = "";
                 return;
             }
+            const d = root.lay.desktops.find(item => item.id === root.deskPressId);
+            root.deskDragPersistent = d !== undefined && d.persistent === true;
             root.deskDragId = root.deskPressId;
             root.deskDragAnimate = false;
             root.deskDragTargetX = 0;
             deskDragG.jump(0);
-            root.deskDragTargetX = root.desktopDragOffset(dx);
+            root.deskDragTargetX = root.desktopDragOffset(dx, root.deskDragPersistent);
         } else {
-            root.deskDragTargetX = root.desktopDragOffset(dx);
+            root.deskDragTargetX = root.desktopDragOffset(dx, root.deskDragPersistent);
         }
     }
     function releaseDesktop() {
@@ -1463,10 +1478,11 @@ FocusScope {
             return;
         }
         const id = root.deskDragId;
+        const persistent = root.deskDragPersistent;
         const offset = deskDragG.value;
         const left = root.x0 + offset;
         const fraction = Math.max(0, Math.min(1, -left / root.wsW));
-        if (fraction >= 0.4) {
+        if (fraction >= 0.4 && !persistent) {
             const i = root.lay.desktops.findIndex(d => d.id === id);
             // hand the row over to the independent slide-out animation and free the drag state for the next desktop
             root.deskDragId = "";
@@ -1492,6 +1508,7 @@ FocusScope {
         deskPressId = "";
         deskPressMeta = false;
         deskDragId = "";
+        deskDragPersistent = false;
         deskDragAnimate = false;
         deskDragTargetX = 0;
         deskDragG.jump(0);
@@ -2207,7 +2224,7 @@ FocusScope {
                 Item {
                     id: removeButton
                     readonly property var desk: root.lay.desktops[ws.index]
-                    readonly property bool canRemove: root.lay.desktops.length > 1 && desk !== undefined && desk.empty === true
+                    readonly property bool canRemove: root.lay.desktops.length > 1 && desk !== undefined && desk.empty === true && desk.persistent !== true
                     readonly property real margin: Math.max(6, Math.round(root.height * 0.008 * root.zm))
                     readonly property real btnSize: Math.min(34, Math.max(24, Math.round(root.height * 0.04)))
                     readonly property real bx: ws.width - btnSize - margin

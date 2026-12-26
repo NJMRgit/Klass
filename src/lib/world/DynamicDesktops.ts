@@ -73,16 +73,21 @@ class DynamicDesktops {
         return !this.named.has(kwinDesktop.id) && !this.hasWindows(kwinDesktop);
     }
 
-    // a desktop with no windows, whatever its name (the overview offers to remove these)
+    // a desktop with no windows, whatever its name (the overview offers to remove these unless they are persistent)
     public hasNoWindows(kwinDesktop: KwinDesktop) {
         return !this.hasWindows(kwinDesktop);
     }
 
-    // removes an existing desktop; the last one stays, KWin refuses to remove it too. A desktop with windows is
-    // evacuated by KWin to the neighbouring one, like KWin's own Remove Desktop action.
+    // desktops that are meant to persist: named ones always do
+    public isPersistent(kwinDesktop: KwinDesktop) {
+        return this.isNamed(kwinDesktop);
+    }
+
+    // removes an existing desktop; the last one stays, KWin refuses to remove it too. Persistent desktops stay. A desktop
+    // with windows is evacuated by KWin to the neighbouring one, like KWin's own Remove Desktop action.
     public removeDesktop(kwinDesktop: KwinDesktop) {
         const desktops = Workspace.desktops;
-        if (desktops.length <= 1 || !desktops.includes(kwinDesktop)) {
+        if (desktops.length <= 1 || !desktops.includes(kwinDesktop) || this.isPersistent(kwinDesktop)) {
             return false;
         }
         this.named.delete(kwinDesktop.id);
