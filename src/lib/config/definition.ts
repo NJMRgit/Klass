@@ -610,6 +610,11 @@ const configDef = [
         default: 1.0,
     },
     {
+        name: "motionEnhancements", // keep configured springs, add gentle distance timing and per-axis arcs
+        type: "Bool",
+        default: false,
+    },
+    {
         name: "animWindowOpen",
         type: "String",
         default: "ease-out-expo 150",
@@ -859,6 +864,41 @@ const configDef = [
         name: "backgroundColor",
         type: "String",
         default: "",
+    },
+    {
+        name: "krunnerBlur", // focus blur while KRunner is active
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "krunnerBlurPolkit", // focus blur around polkit authentication prompts
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "krunnerBlurChildPopups", // focus blur around transient child windows and popup surfaces
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "krunnerBlurRadius", // falloff radius in px
+        type: "Double",
+        default: 900.0,
+    },
+    {
+        name: "krunnerBlurSigma", // maximum Gaussian blur sigma in px
+        type: "Double",
+        default: 2.0,
+    },
+    {
+        name: "krunnerBlurDesaturation", // maximum desaturation (0..0.8)
+        type: "Double",
+        default: 0.5,
+    },
+    {
+        name: "krunnerBlurBrightness", // maximum brightness drop (0..0.5)
+        type: "Double",
+        default: 0.03,
     },
     {
         name: "floatClasses",

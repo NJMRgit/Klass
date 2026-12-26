@@ -17,25 +17,26 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#: EffectPanels.cpp:185 effect-cpp/config/EffectPanels.cpp:184
+#: EffectPanels.cpp:194 effect-cpp/config/EffectPanels.cpp:193
 msgid "Reset to the Appearance default"
 msgstr "Сбросить к стандартным значениям Оформления"
 
-#: JsonEditCommon.h:428 JsonEditCommon.h:611
-#: effect-cpp/config/JsonEditCommon.h:396
+#: JsonEditCommon.h:462 JsonEditCommon.h:667
+#: effect-cpp/config/JsonEditCommon.h:429
 msgid "Remove"
 msgstr "Удалить"
 
-#: KlassConfig.cpp:949 ThemePanel.cpp:827 effect-cpp/config/KlassConfig.cpp:634
+#: KlassConfig.cpp:1188 ThemePanel.cpp:1191
+#: effect-cpp/config/KlassConfig.cpp:723
 msgid "Search settings by name, description or key"
 msgstr "Поиск настроек по названию, описанию или ключу"
 
-#: KlassConfig.cpp:959 ThemePanel.cpp:1025
-#: effect-cpp/config/EffectPanels.cpp:328 effect-cpp/config/ThemePanel.cpp:1140
+#: KlassConfig.cpp:1205 ThemePanel.cpp:1391
+#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1519
 msgid "Glass"
 msgstr "Стекло"
 
-#: KlassConfig.cpp:1045 effect-cpp/config/KlassConfig.cpp:892
+#: KlassConfig.cpp:1264 effect-cpp/config/KlassConfig.cpp:1121
 msgid "Error loading the settings page: %1"
 msgstr "Не удалось загрузить страницу настроек: %1"
 
@@ -43,222 +44,236 @@ msgstr "Не удалось загрузить страницу настроек
 msgid "This row could not be written as a valid line (%1), so Klass ignores it."
 msgstr "Эту строку не удалось записать как правильную строку (%1), поэтому Klass её пропускает."
 
-#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:551
+#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:973
 msgid " ms"
 msgstr " мс"
 
-#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:843
+#: SettingsSearch.cpp:68 effect-cpp/config/KlassConfig.cpp:935
 msgid "No settings match"
 msgstr "Нет подходящих настроек"
 
-#: SimpleRuleEditors.h:254 effect-cpp/config/SimpleRuleEditors.h:100
+#: SimpleRuleEditors.h:320 effect-cpp/config/SimpleRuleEditors.h:112
 msgid "Window class or regular expression"
 msgstr "Класс окна или регулярное выражение"
 
-#: ThemePanel.cpp:425 ThemePanel.cpp:445 effect-cpp/config/ThemePanel.cpp:413
+#: ThemePanel.cpp:597 ThemePanel.cpp:611 ThemePanel.cpp:641
+#: effect-cpp/config/ThemePanel.cpp:568
 msgid "No Wallpaper Selected"
 msgstr "Обои не выбраны"
 
-#: ThemePanel.cpp:575 effect-cpp/config/ThemePanel.cpp:510
+#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:782
 msgid "Click to edit this mode"
 msgstr "Нажмите, чтобы изменить этот режим"
 
-#: ThemePanel.cpp:852 effect-cpp/config/ThemePanel.cpp:851
+#: ThemePanel.cpp:1216 effect-cpp/config/ThemePanel.cpp:1215
 msgid "Edit modes"
 msgstr "Редактировать режимы"
 
-#: ThemePanel.cpp:879 ThemePanel.cpp:1391 effect-cpp/config/ThemePanel.cpp:835
+#: ThemePanel.cpp:1243 ThemePanel.cpp:1757
+#: effect-cpp/config/ThemePanel.cpp:1199
 msgid "Mode"
 msgstr "Режим"
 
-#: ThemePanel.cpp:957 effect-cpp/config/ThemePanel.cpp:956
+#: ThemePanel.cpp:1323 effect-cpp/config/ThemePanel.cpp:1322
 msgid "Pick accent colour…"
 msgstr "Выбрать цвет акцента…"
 
-#: ThemePanel.cpp:997 effect-cpp/config/ThemePanel.cpp:969
+#: ThemePanel.cpp:1363 effect-cpp/config/ThemePanel.cpp:1335
 msgid "Vibrant"
 msgstr "Яркий"
 
-#: ThemePanel.cpp:998 effect-cpp/config/ThemePanel.cpp:986
+#: ThemePanel.cpp:1364 effect-cpp/config/ThemePanel.cpp:1352
 msgid "Smart"
 msgstr "Умный"
 
-#: ThemePanel.cpp:1001 effect-cpp/config/ThemePanel.cpp:967
+#: ThemePanel.cpp:1367 effect-cpp/config/ThemePanel.cpp:1333
 msgid "Dominant"
 msgstr "Доминирующий"
 
-#: ThemePanel.cpp:1029 ThemePanel.cpp:1176
-#: effect-cpp/config/KlassConfig.cpp:960
+#: ThemePanel.cpp:1400 ThemePanel.cpp:1548
+#: effect-cpp/config/KlassConfig.cpp:1206
 msgid "Outlines"
 msgstr "Контуры"
 
-#: ThemePanel.cpp:1051 ThemePanel.cpp:2719
-#: effect-cpp/config/ThemePanel.cpp:1050
+#: ThemePanel.cpp:1422 ThemePanel.cpp:3451
+#: effect-cpp/config/ThemePanel.cpp:1421
 msgid "Pick a colour"
 msgstr "Выбрать цвет"
 
-#: ThemePanel.cpp:1084 effect-cpp/config/KlassConfig.cpp:655
+#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1350
+msgid "Dark"
+msgstr "Тёмный"
+
+#: ThemePanel.cpp:1445 effect-cpp/config/ThemePanel.cpp:1351
+msgid "Light"
+msgstr "Светлый"
+
+#: ThemePanel.cpp:1446 effect-cpp/config/ThemePanel.cpp:1399
+msgid "Light theme"
+msgstr "Светлая тема"
+
+#: ThemePanel.cpp:1462 effect-cpp/config/KlassConfig.cpp:744
 msgid "General"
 msgstr "Общие"
 
-#: ThemePanel.cpp:1226 ThemePanel.cpp:1254
-#: effect-cpp/config/ThemePanel.cpp:1225 effect-cpp/config/ThemePanel.cpp:1255
+#: ThemePanel.cpp:1592 ThemePanel.cpp:1620
+#: effect-cpp/config/ThemePanel.cpp:1591 effect-cpp/config/ThemePanel.cpp:1621
 msgid "Reset to the default"
 msgstr "Сбросить к значению по умолчанию"
 
-#: ThemePanel.cpp:1286 effect-cpp/config/ThemePanel.cpp:1030
+#: ThemePanel.cpp:1652 effect-cpp/config/ThemePanel.cpp:1401
 msgid "Shadows"
 msgstr "Тени"
 
-#: ThemePanel.cpp:1393 effect-cpp/config/ThemePanel.cpp:1306
+#: ThemePanel.cpp:1759 effect-cpp/config/ThemePanel.cpp:1672
 msgid "Schedule"
 msgstr "Расписание"
 
-#: ThemePanel.cpp:2088 effect-cpp/config/ThemePanel.cpp:2087
+#: ThemePanel.cpp:2563 effect-cpp/config/ThemePanel.cpp:2562
 msgid "Add a new mode"
 msgstr "Добавить новый режим"
 
-#: ThemePanel.cpp:2698 effect-cpp/config/ThemePanel.cpp:2691
-msgid "Could not read colours from the wallpaper."
-msgstr "Не удалось прочитать цвета из обоев."
+#: ThemePanel.cpp:3212 effect-cpp/config/ThemePanel.cpp:1305
+msgid "Generate"
+msgstr "Создать"
 
-#: ThemePanel.cpp:3335 effect-cpp/config/ThemePanel.cpp:1579
+#: ThemePanel.cpp:4296 effect-cpp/config/ThemePanel.cpp:1953
 msgid "Location set: %1"
 msgstr "Местоположение задано: %1"
 
-#: ThemePanel.cpp:3472 effect-cpp/config/ThemePanel.cpp:3471
+#: ThemePanel.cpp:4448 effect-cpp/config/ThemePanel.cpp:4447
 msgid "Remove time"
 msgstr "Удалить время"
 
-#: WindowRulesEditor.h:82 effect-cpp/config/WindowRulesEditor.h:70
+#: WindowRulesEditor.h:103 effect-cpp/config/WindowRulesEditor.h:87
 msgid "Enabled"
 msgstr "Включено"
 
-#: WindowRulesEditor.h:239 effect-cpp/config/WindowRulesEditor.h:168
+#: WindowRulesEditor.h:260 effect-cpp/config/WindowRulesEditor.h:189
 msgid "Add match"
 msgstr "Добавить условие"
 
-#: WindowRulesEditor.h:309 effect-cpp/config/OverridesEditor.h:70
+#: WindowRulesEditor.h:327 effect-cpp/config/OverridesEditor.h:70
 msgid "nothing set"
 msgstr "ничего не задано"
 
-#: WindowRulesEditor.h:332 effect-cpp/config/SimpleRuleEditors.h:164
+#: WindowRulesEditor.h:352 effect-cpp/config/SimpleRuleEditors.h:226
 msgid "Add rule"
 msgstr "Добавить правило"
 
-#: effect-cpp/config/AnimationEditor.h:170
+#: effect-cpp/config/AnimationEditor.h:348
 msgid "Click to play the animation again"
 msgstr "Нажмите, чтобы воспроизвести анимацию ещё раз"
 
-#: effect-cpp/config/AnimationEditor.h:273
+#: effect-cpp/config/AnimationEditor.h:755
 msgid "No animation: it ends at once"
 msgstr "Без анимации: завершается сразу"
 
-#: effect-cpp/config/AnimationEditor.h:296
+#: effect-cpp/config/AnimationEditor.h:778
 msgid "%1 ms"
 msgstr "%1 мс"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Custom curve"
 msgstr "Своя кривая"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (cubic)"
 msgstr "Замедление (кубич.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (expo)"
 msgstr "Замедление (экспон.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (quad)"
 msgstr "Замедление (квадр.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Linear"
 msgstr "Линейная"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Off"
 msgstr "Выкл."
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Spring"
 msgstr "Пружина"
 
-#: effect-cpp/config/AnimationEditor.h:536
+#: effect-cpp/config/AnimationEditor.h:958
 msgid "Bounciness"
 msgstr "Упругость"
 
-#: effect-cpp/config/AnimationEditor.h:540
+#: effect-cpp/config/AnimationEditor.h:962
 msgid "The damping ratio: 1 is no bounce at all, lower values bounce more"
 msgstr "Коэффициент затухания: 1 — без отскока, чем меньше, тем сильнее отскок"
 
-#: effect-cpp/config/AnimationEditor.h:541
+#: effect-cpp/config/AnimationEditor.h:963
 msgid "Stiffness"
 msgstr "Жёсткость"
 
-#: effect-cpp/config/AnimationEditor.h:546
+#: effect-cpp/config/AnimationEditor.h:968
 msgid "How fast the spring pulls: higher is quicker"
 msgstr "Насколько сильно пружина тянет: чем больше, тем быстрее"
 
-#: effect-cpp/config/AnimationEditor.h:547
+#: effect-cpp/config/AnimationEditor.h:969
 msgid "Duration"
 msgstr "Длительность"
 
-#: effect-cpp/config/AnimationEditor.h:578
+#: effect-cpp/config/AnimationEditor.h:1000
 msgid "This is not an animation in niri's format, so the default is used. Edit it here (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) or use Reset."
 msgstr "Это не анимация в формате niri, поэтому используется значение по умолчанию. Измените её здесь (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) или нажмите «Сбросить»."
 
-#: effect-cpp/config/EffectPanels.cpp:276
+#: effect-cpp/config/EffectPanels.cpp:285
 msgid "Enable the Glass effect"
 msgstr "Включить эффект стекла"
 
-#: effect-cpp/config/EffectPanels.cpp:321
+#: effect-cpp/config/EffectPanels.cpp:330
 msgid "<p>Specify one window class per line.</p><p>Use <code>$blank</code> to match empty window classes.<br/>Use <code>$$</code> for literal dollar sign.</p>"
 msgstr "<p>Укажите по одному классу окна в строке.</p><p>Используйте <code>$blank</code> для пустых классов окон.<br/>Используйте <code>$$</code> для обозначения знака доллара.</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:333
+#: effect-cpp/config/EffectPanels.cpp:342
 msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
 msgstr "<p>Размытие, преломление и тонирование стекла (патченный эффект стекла).</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:633
+#: effect-cpp/config/EffectPanels.cpp:642
 msgid "Enable the Rounded Corners effect"
 msgstr "Включить эффект закруглённых углов"
 
-#: effect-cpp/config/EffectPanels.cpp:684
+#: effect-cpp/config/EffectPanels.cpp:693
 msgid "Urgent window outline"
 msgstr "Контур срочного окна"
 
-#: effect-cpp/config/EffectPanels.cpp:686
+#: effect-cpp/config/EffectPanels.cpp:695
 msgid "Use the urgent colour for windows that demand attention"
 msgstr "Использовать цвет срочности для окон, требующих внимания"
 
-#: effect-cpp/config/EffectPanels.cpp:705
+#: effect-cpp/config/EffectPanels.cpp:714
 msgid "Urgent colour"
 msgstr "Цвет срочности"
 
-#: effect-cpp/config/EffectPanels.cpp:706
+#: effect-cpp/config/EffectPanels.cpp:715
 msgid "Urgent transparency"
 msgstr "Прозрачность срочности"
 
-#: effect-cpp/config/EffectPanels.cpp:708
+#: effect-cpp/config/EffectPanels.cpp:717
 msgid "Second colour"
 msgstr "Второй цвет"
 
-#: effect-cpp/config/EffectPanels.cpp:709
+#: effect-cpp/config/EffectPanels.cpp:718
 msgid "Gradient angle"
 msgstr "Угол градиента"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Caption"
 msgstr "Заголовок"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Class 1"
 msgstr "Класс 1"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Class 2"
 msgstr "Класс 2"
 
@@ -354,59 +369,59 @@ msgstr "Действие следует за пальцами; если отпу
 msgid "On release: the action runs when you let go past the threshold. At the threshold: it runs as soon as the travel passes it. Every: it runs again for every this many units of travel."
 msgstr "При отпускании: действие выполняется, когда вы отпускаете палец за порогом. По порогу: выполняется, как только ход пройдёт порог. Каждые: выполняется снова через каждые столько единиц хода."
 
-#: effect-cpp/config/JsonEditCommon.h:365
+#: effect-cpp/config/JsonEditCommon.h:398
 msgid "(everything is set)"
 msgstr "(всё задано)"
 
-#: effect-cpp/config/JsonEditCommon.h:391
+#: effect-cpp/config/JsonEditCommon.h:424
 msgid "kept: %1 = %2"
 msgstr "сохранено: %1 = %2"
 
-#: effect-cpp/config/JsonEditCommon.h:393
+#: effect-cpp/config/JsonEditCommon.h:426
 msgid "Klass does not edit this value here; it stays as it is"
 msgstr "Klass не изменяет это значение здесь; оно остаётся как есть"
 
-#: effect-cpp/config/JsonEditCommon.h:476
+#: effect-cpp/config/JsonEditCommon.h:511
 msgid "no"
 msgstr "нет"
 
-#: effect-cpp/config/JsonEditCommon.h:476
+#: effect-cpp/config/JsonEditCommon.h:511
 msgid "yes"
 msgstr "да"
 
-#: effect-cpp/config/JsonEditCommon.h:521
+#: effect-cpp/config/JsonEditCommon.h:568
 msgid "Pick a color"
 msgstr "Выберите цвет"
 
-#: effect-cpp/config/JsonEditCommon.h:566
+#: effect-cpp/config/JsonEditCommon.h:622
 msgid "Add"
 msgstr "Добавить"
 
-#: effect-cpp/config/JsonEditCommon.h:601
+#: effect-cpp/config/JsonEditCommon.h:657
 msgid "Show or hide the details"
 msgstr "Показать или скрыть подробности"
 
-#: effect-cpp/config/JsonEditCommon.h:610
+#: effect-cpp/config/JsonEditCommon.h:666
 msgid "Duplicate"
 msgstr "Дублировать"
 
-#: effect-cpp/config/JsonEditCommon.h:683
+#: effect-cpp/config/JsonEditCommon.h:743
 msgid "The saved text is not valid here, so it cannot be shown as cards. It is kept as it is, shown below. Starting over clears it."
 msgstr "Сохранённый текст здесь недопустим, поэтому его нельзя показать карточками. Он сохраняется как есть и показан ниже. «Начать заново» очистит его."
 
-#: effect-cpp/config/JsonEditCommon.h:691
+#: effect-cpp/config/JsonEditCommon.h:751
 msgid "Start over (clears it)"
 msgstr "Начать заново (очистит)"
 
-#: effect-cpp/config/JsonEditCommon.h:745
+#: effect-cpp/config/JsonEditCommon.h:822
 msgid "kept: "
 msgstr "сохранено: "
 
-#: effect-cpp/config/KlassConfig.cpp:868
+#: effect-cpp/config/KlassConfig.cpp:1097
 msgid "Could not locate the Klass package"
 msgstr "Не удалось найти пакет Klass"
 
-#: effect-cpp/config/KlassConfig.cpp:875
+#: effect-cpp/config/KlassConfig.cpp:1104
 msgid ""
 "Could not read %1\n"
 "\n"
@@ -418,67 +433,67 @@ msgstr ""
 "Так бывает, когда Klass установлен из исходного кода, а не из выпуска.\n"
 "Установите klass_<версия>.tar.gz с https://github.com/NJMRgit/klass/releases с помощью ./install.sh."
 
-#: effect-cpp/config/KlassConfig.cpp:1544
+#: effect-cpp/config/KlassConfig.cpp:1802
 msgid "No shortcut matches"
 msgstr "Нет подходящих сочетаний"
 
-#: effect-cpp/config/KlassConfig.cpp:1546
+#: effect-cpp/config/KlassConfig.cpp:1804
 msgid "%1 more matches, type more to narrow them down"
 msgstr "Ещё совпадений: %1, уточните запрос"
 
-#: effect-cpp/config/KlassConfig.cpp:1729
+#: effect-cpp/config/KlassConfig.cpp:1987
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "Программы с сочетанием клавиш в системных параметрах. В списке горячих клавиш те из них, у которых есть Meta, показаны как «Запустить <имя>»; отметьте или снимите отметку, чтобы это изменить."
 
-#: effect-cpp/config/KlassConfig.cpp:1734
+#: effect-cpp/config/KlassConfig.cpp:1992
 msgid "Program"
 msgstr "Программа"
 
-#: effect-cpp/config/KlassConfig.cpp:1759
+#: effect-cpp/config/KlassConfig.cpp:2017
 msgid "Programs"
 msgstr "Программы"
 
-#: effect-cpp/config/KlassConfig.cpp:1829
+#: effect-cpp/config/KlassConfig.cpp:2094
 msgid "Windows of these classes are never tiled."
 msgstr "Окна этих классов никогда не размещаются в мозаике."
 
-#: effect-cpp/config/KlassConfig.cpp:1832
+#: effect-cpp/config/KlassConfig.cpp:2099
 msgid "Windows of these classes are always tiled."
 msgstr "Окна этих классов всегда размещаются в мозаике."
 
-#: effect-cpp/config/KlassConfig.cpp:1836
+#: effect-cpp/config/KlassConfig.cpp:2105
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "Рабочие столы, которые существуют всегда, сверху, в этом порядке."
 
-#: effect-cpp/config/KlassConfig.cpp:1839
+#: effect-cpp/config/KlassConfig.cpp:2110
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "Первое имя — то, на которое переходит «Рабочий стол: перейти на именованный 1», второе — для 2 и так далее."
 
-#: effect-cpp/config/KlassConfig.cpp:1919
+#: effect-cpp/config/KlassConfig.cpp:2213
 msgid "Import niri config..."
 msgstr "Импорт конфигурации niri…"
 
-#: effect-cpp/config/KlassConfig.cpp:1920
+#: effect-cpp/config/KlassConfig.cpp:2214
 msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
 msgstr "Один раз преобразует config.kdl из niri в настройки, сочетания клавиш и правила окон этого окна. Ничего не сохраняется, пока вы не нажмёте «Применить». Всё, что Klass не использует, будет перечислено после."
 
-#: effect-cpp/config/KlassConfig.cpp:1955
+#: effect-cpp/config/KlassConfig.cpp:2249
 msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
 msgstr "Преобразователь niri2klass не найден. Его устанавливает install.sh из Klass (как ~/.local/bin/niri2klass); запустите ./install.sh из выпуска ещё раз или скопируйте tools/niri2klass.py в ~/.local/bin/niri2klass."
 
-#: effect-cpp/config/KlassConfig.cpp:1963
+#: effect-cpp/config/KlassConfig.cpp:2257
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "Импортировать конфигурацию, вставленную в поле ниже (Да), или выбрать файл (Нет)?"
 
-#: effect-cpp/config/KlassConfig.cpp:1972
+#: effect-cpp/config/KlassConfig.cpp:2266
 msgid "Choose a niri config"
 msgstr "Выберите конфигурацию niri"
 
-#: effect-cpp/config/KlassConfig.cpp:1973
+#: effect-cpp/config/KlassConfig.cpp:2267
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "Конфигурация niri (*.kdl);;Все файлы (*)"
 
-#: effect-cpp/config/KlassConfig.cpp:1981
+#: effect-cpp/config/KlassConfig.cpp:2275
 msgid ""
 "niri2klass failed:\n"
 "%1"
@@ -486,15 +501,15 @@ msgstr ""
 "Ошибка niri2klass:\n"
 "%1"
 
-#: effect-cpp/config/KlassConfig.cpp:1987
+#: effect-cpp/config/KlassConfig.cpp:2281
 msgid "niri2klass printed something unexpected (%1)."
 msgstr "niri2klass вернул что-то неожиданное (%1)."
 
-#: effect-cpp/config/KlassConfig.cpp:2064
+#: effect-cpp/config/KlassConfig.cpp:2358
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "В этом окне заполнено настроек: %1, клавиш сочетаний: %2 (из них уже имели это значение: %3). Нажмите «Применить», чтобы сохранить."
 
-#: effect-cpp/config/KlassConfig.cpp:2067
+#: effect-cpp/config/KlassConfig.cpp:2361
 msgid ""
 "\n"
 "\n"
@@ -504,7 +519,7 @@ msgstr ""
 "\n"
 "Программы, запускаемые привязками (%1), не импортированы. Чтобы сделать из них сочетания клавиш Plasma, выполните: niri2klass --apply <ваш config.kdl>"
 
-#: effect-cpp/config/KlassConfig.cpp:2069
+#: effect-cpp/config/KlassConfig.cpp:2363
 msgid ""
 "\n"
 "\n"
@@ -514,7 +529,7 @@ msgstr ""
 "\n"
 "Пропущено: %1 (Klass они не нужны), подробности ниже."
 
-#: effect-cpp/config/KlassConfig.cpp:2070
+#: effect-cpp/config/KlassConfig.cpp:2364
 msgid ""
 "\n"
 "\n"
@@ -524,39 +539,39 @@ msgstr ""
 "\n"
 "Параметр «Использовать эту конфигурацию niri» был выключен, поэтому вставленный текст больше не переопределяет ваши настройки."
 
-#: effect-cpp/config/KlassConfig.cpp:2074
+#: effect-cpp/config/KlassConfig.cpp:2368
 msgid "%1: no setting on this page"
 msgstr "%1: на этой странице нет такой настройки"
 
-#: effect-cpp/config/KlassConfig.cpp:2098
+#: effect-cpp/config/KlassConfig.cpp:2392
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false только для номеров до %1"
 
-#: effect-cpp/config/KlassConfig.cpp:2102
+#: effect-cpp/config/KlassConfig.cpp:2396
 msgid "more than %1 different sizes"
 msgstr "больше %1 разных размеров"
 
-#: effect-cpp/config/KlassConfig.cpp:2232
+#: effect-cpp/config/KlassConfig.cpp:2526
 msgid "The key System Settings has for this action"
 msgstr "Клавиша для этого действия в системных параметрах"
 
-#: effect-cpp/config/KlassConfig.cpp:2342
+#: effect-cpp/config/KlassConfig.cpp:2637
 msgid "%1 is also %2"
 msgstr "%1 также используется для «%2»"
 
-#: effect-cpp/config/KlassConfig.cpp:2358
+#: effect-cpp/config/KlassConfig.cpp:2653
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "Эту клавишу используют оба действия; она достанется только одному. Измените одно из них в «Системные параметры» > «Сочетания клавиш»."
 
-#: effect-cpp/config/KlassConfig.cpp:2450
+#: effect-cpp/config/KlassConfig.cpp:2721
 msgid "Reset page"
 msgstr "Сбросить страницу"
 
-#: effect-cpp/config/KlassConfig.cpp:2451
+#: effect-cpp/config/KlassConfig.cpp:2722
 msgid "Reset every setting on this page to its default"
 msgstr "Сбросить все настройки на этой странице к значениям по умолчанию"
 
-#: effect-cpp/config/KlassConfig.cpp:2481
+#: effect-cpp/config/KlassConfig.cpp:2852
 msgid "Reset to default"
 msgstr "Сбросить к значению по умолчанию"
 
@@ -620,15 +635,15 @@ msgstr "Вернуться к визуальному редактору"
 msgid "Show this setting as plain text: to read it, or to paste a whole list"
 msgstr "Показать эту настройку в виде обычного текста: чтобы прочитать её или вставить весь список"
 
-#: effect-cpp/config/ListEditorCommon.h:598
+#: effect-cpp/config/ListEditorCommon.h:599
 msgid "No entries"
 msgstr "Нет записей"
 
-#: effect-cpp/config/ListEditorCommon.h:613
+#: effect-cpp/config/ListEditorCommon.h:614
 msgid "Reset to defaults"
 msgstr "Сбросить к значениям по умолчанию"
 
-#: effect-cpp/config/ListEditorCommon.h:784
+#: effect-cpp/config/ListEditorCommon.h:793
 msgid "Remove this line"
 msgstr "Удалить эту строку"
 
@@ -788,606 +803,597 @@ msgstr "Привязка срабатывает не чаще одного ра�
 msgid "Remove this bind"
 msgstr "Удалить эту привязку"
 
-#: effect-cpp/config/SimpleRuleEditors.h:42
+#: effect-cpp/config/SimpleRuleEditors.h:50
 msgid "Add class"
 msgstr "Добавить класс"
 
-#: effect-cpp/config/SimpleRuleEditors.h:87
+#: effect-cpp/config/SimpleRuleEditors.h:90
 msgid "This class is listed above already."
 msgstr "Этот класс уже есть в списке выше."
 
-#: effect-cpp/config/SimpleRuleEditors.h:117
+#: effect-cpp/config/SimpleRuleEditors.h:121
 msgid "Pick a window to fill in its class"
 msgstr "Выберите окно, чтобы подставить его класс"
 
-#: effect-cpp/config/SimpleRuleEditors.h:102
+#: effect-cpp/config/SimpleRuleEditors.h:124
 msgid "Remove this class"
 msgstr "Удалить этот класс"
 
-#: effect-cpp/config/SimpleRuleEditors.h:164
+#: effect-cpp/config/SimpleRuleEditors.h:226
 msgid "Each row sets the width of the columns of one window class."
 msgstr "Каждая строка задаёт ширину столбцов окон одного класса."
 
-#: effect-cpp/config/SimpleRuleEditors.h:219
+#: effect-cpp/config/SimpleRuleEditors.h:273
 msgid "This class has a rule above already."
 msgstr "Для этого класса уже есть правило выше."
 
-#: effect-cpp/config/SimpleRuleEditors.h:249
+#: effect-cpp/config/SimpleRuleEditors.h:315
 msgid "This line is not a rule of the form class=width with a width in % or px, so it does nothing. Edit it here or remove it; it is kept as it is."
 msgstr "Эта строка не является правилом вида класс=ширина с шириной в % или px, поэтому ничего не делает. Исправьте её или удалите; она сохраняется как есть."
 
-#: effect-cpp/config/SimpleRuleEditors.h:260
+#: effect-cpp/config/SimpleRuleEditors.h:326
 msgid "Remove this rule"
 msgstr "Удалить это правило"
 
-#: effect-cpp/config/SimpleRuleEditors.h:335
+#: effect-cpp/config/SimpleRuleEditors.h:401
 msgid "Add name"
 msgstr "Добавить имя"
 
-#: effect-cpp/config/SimpleRuleEditors.h:406
+#: effect-cpp/config/SimpleRuleEditors.h:465
 msgid "This name is listed above already, so this one is ignored."
 msgstr "Это имя уже есть в списке выше, поэтому это игнорируется."
 
-#: effect-cpp/config/SimpleRuleEditors.h:422
+#: effect-cpp/config/SimpleRuleEditors.h:498
 msgid "Name"
 msgstr "Имя"
 
-#: effect-cpp/config/SimpleRuleEditors.h:438
+#: effect-cpp/config/SimpleRuleEditors.h:514
 msgid "Remove this name"
 msgstr "Удалить это имя"
 
-#: effect-cpp/config/ThemePanel.cpp:575
+#: effect-cpp/config/ThemePanel.cpp:891
 msgid "Click the red cross to remove this mode"
 msgstr "Нажмите на красный крестик, чтобы удалить этот режим"
 
-#: effect-cpp/config/ThemePanel.cpp:842
+#: effect-cpp/config/ThemePanel.cpp:1206
 msgid "Auto"
 msgstr "Авто"
 
-#: effect-cpp/config/ThemePanel.cpp:856
+#: effect-cpp/config/ThemePanel.cpp:1220
 msgid "Set up schedule…"
 msgstr "Настроить расписание…"
 
-#: effect-cpp/config/ThemePanel.cpp:935
+#: effect-cpp/config/ThemePanel.cpp:1299
 msgid "Select wallpaper"
 msgstr "Выбрать обои"
 
-#: effect-cpp/config/ThemePanel.cpp:941
-msgid "Generate"
-msgstr "Создать"
-
-#: effect-cpp/config/ThemePanel.cpp:963
+#: effect-cpp/config/ThemePanel.cpp:1329
 msgid "Colour method"
 msgstr "Метод цветов"
 
-#: effect-cpp/config/ThemePanel.cpp:966
+#: effect-cpp/config/ThemePanel.cpp:1332
 msgid "Method used when generating colours from the wallpaper"
 msgstr "Метод создания цветов из обоев"
 
-#: effect-cpp/config/ThemePanel.cpp:968
+#: effect-cpp/config/ThemePanel.cpp:1334
 msgid "Average"
 msgstr "Средний"
 
-#: effect-cpp/config/ThemePanel.cpp:970
+#: effect-cpp/config/ThemePanel.cpp:1336
 msgid "Muted"
 msgstr "Приглушённый"
 
-#: effect-cpp/config/ThemePanel.cpp:971
+#: effect-cpp/config/ThemePanel.cpp:1337
 msgid "Matugen"
 msgstr "Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:984
-msgid "Dark"
-msgstr "Тёмный"
-
-#: effect-cpp/config/ThemePanel.cpp:985
-msgid "Light"
-msgstr "Светлый"
-
-#: effect-cpp/config/ThemePanel.cpp:989
+#: effect-cpp/config/ThemePanel.cpp:1355
 msgid "Tonal Spot"
 msgstr "Тональный акцент"
 
-#: effect-cpp/config/ThemePanel.cpp:990
+#: effect-cpp/config/ThemePanel.cpp:1356
 msgid "Content"
 msgstr "Содержимое"
 
-#: effect-cpp/config/ThemePanel.cpp:991
+#: effect-cpp/config/ThemePanel.cpp:1357
 msgid "Expressive"
 msgstr "Выразительная"
 
-#: effect-cpp/config/ThemePanel.cpp:992
+#: effect-cpp/config/ThemePanel.cpp:1358
 msgid "Fidelity"
 msgstr "Точная"
 
-#: effect-cpp/config/ThemePanel.cpp:993
+#: effect-cpp/config/ThemePanel.cpp:1359
 msgid "Fruit Salad"
 msgstr "Фруктовый салат"
 
-#: effect-cpp/config/ThemePanel.cpp:994
+#: effect-cpp/config/ThemePanel.cpp:1360
 msgid "Monochrome"
 msgstr "Монохромная"
 
-#: effect-cpp/config/ThemePanel.cpp:995
+#: effect-cpp/config/ThemePanel.cpp:1361
 msgid "Neutral"
 msgstr "Нейтральная"
 
-#: effect-cpp/config/ThemePanel.cpp:996
+#: effect-cpp/config/ThemePanel.cpp:1362
 msgid "Rainbow"
 msgstr "Радужная"
 
-#: effect-cpp/config/ThemePanel.cpp:1002
+#: effect-cpp/config/ThemePanel.cpp:1368
 msgid "Saturation"
 msgstr "Насыщенность"
 
-#: effect-cpp/config/ThemePanel.cpp:1003
+#: effect-cpp/config/ThemePanel.cpp:1369
 msgid "Lightness"
 msgstr "Светлота"
 
-#: effect-cpp/config/ThemePanel.cpp:1004
+#: effect-cpp/config/ThemePanel.cpp:1370
 msgid "Darkness"
 msgstr "Тёмность"
 
-#: effect-cpp/config/ThemePanel.cpp:1005
+#: effect-cpp/config/ThemePanel.cpp:1371
 msgid "Less saturation"
 msgstr "Меньшая насыщенность"
 
-#: effect-cpp/config/ThemePanel.cpp:1006
+#: effect-cpp/config/ThemePanel.cpp:1372
 msgid "Value"
 msgstr "Значение"
 
-#: effect-cpp/config/ThemePanel.cpp:1013
+#: effect-cpp/config/ThemePanel.cpp:1379
 msgid "Matugen mode"
 msgstr "Режим Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1014
+#: effect-cpp/config/ThemePanel.cpp:1380
 msgid "Matugen scheme"
 msgstr "Схема Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1015
+#: effect-cpp/config/ThemePanel.cpp:1381
 msgid "Matugen source"
 msgstr "Источник Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1016
+#: effect-cpp/config/ThemePanel.cpp:1382
 msgid "Matugen contrast"
 msgstr "Контраст Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1026
-msgid "Light theme"
-msgstr "Светлая тема"
-
-#: effect-cpp/config/ThemePanel.cpp:1028
+#: effect-cpp/config/ThemePanel.cpp:1398
 msgid "Generate a light opaque colour scheme and app theme when Glass is off"
 msgstr "Создаёт светлую непрозрачную цветовую схему и тему приложений, когда «Стекло» отключено"
 
-#: effect-cpp/config/ThemePanel.cpp:1039
+#: effect-cpp/config/ThemePanel.cpp:1410
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "Применить оттенок Glass этого режима и включить эффект Glass"
 
-#: effect-cpp/config/ThemePanel.cpp:1040
+#: effect-cpp/config/ThemePanel.cpp:1411
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "Применить цвета контура этого режима и включить эффект контуров"
 
-#: effect-cpp/config/ThemePanel.cpp:1041
+#: effect-cpp/config/ThemePanel.cpp:1412
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "Применить цвета и параметры теней этого режима к теням окон Klass"
 
-#: effect-cpp/config/ThemePanel.cpp:1042
+#: effect-cpp/config/ThemePanel.cpp:1413
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "Показать все параметры эффектов Glass, контуров и теней"
 
-#: effect-cpp/config/ThemePanel.cpp:1100
+#: effect-cpp/config/ThemePanel.cpp:1478
 msgid "Fastfetch logo"
 msgstr "Логотип Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1101
+#: effect-cpp/config/ThemePanel.cpp:1479
 msgid "Fastfetch colour"
 msgstr "Цвет Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1102
+#: effect-cpp/config/ThemePanel.cpp:1480
 msgid "OpenRGB profile"
 msgstr "Профиль OpenRGB"
 
-#: effect-cpp/config/ThemePanel.cpp:1201
+#: effect-cpp/config/ThemePanel.cpp:1567
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "Геометрия теней и глобальные параметры применяются к теням окон Klass. Цвета теней для каждого режима находятся на вкладке «Общие»."
 
-#: effect-cpp/config/ThemePanel.cpp:1270
+#: effect-cpp/config/ThemePanel.cpp:1636
 msgid "Draw shadows behind windows"
 msgstr "Рисовать тени за окнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1272
+#: effect-cpp/config/ThemePanel.cpp:1638
 msgid "Show shadows under tiled windows"
 msgstr "Показывать тени под плиточными окнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1309
+#: effect-cpp/config/ThemePanel.cpp:1675
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "Режимы переключаются в заданное время. Привязки рассвета, заката и полудня следуют за солнцем для указанного ниже местоположения; остальные запланированные режимы сохраняют относительное положение между ними."
 
-#: effect-cpp/config/ThemePanel.cpp:1327
+#: effect-cpp/config/ThemePanel.cpp:1693
 msgid "Search for a city or place…"
 msgstr "Найти город или место…"
 
-#: effect-cpp/config/ThemePanel.cpp:1329
+#: effect-cpp/config/ThemePanel.cpp:1695
 msgid "Search"
 msgstr "Найти"
 
-#: effect-cpp/config/ThemePanel.cpp:1333
+#: effect-cpp/config/ThemePanel.cpp:1699
 msgid "Search location"
 msgstr "Поиск местоположения"
 
-#: effect-cpp/config/ThemePanel.cpp:1343
+#: effect-cpp/config/ThemePanel.cpp:1709
 msgid "Latitude"
 msgstr "Широта"
 
-#: effect-cpp/config/ThemePanel.cpp:1344
+#: effect-cpp/config/ThemePanel.cpp:1710
 msgid "Longitude"
 msgstr "Долгота"
 
-#: effect-cpp/config/ThemePanel.cpp:1350
+#: effect-cpp/config/ThemePanel.cpp:1716
 msgid "Sun times"
 msgstr "Время солнца"
 
-#: effect-cpp/config/ThemePanel.cpp:1359
+#: effect-cpp/config/ThemePanel.cpp:1725
 msgid "Add time"
 msgstr "Добавить время"
 
-#: effect-cpp/config/ThemePanel.cpp:1555
+#: effect-cpp/config/ThemePanel.cpp:1930
 msgid "Choose wallpaper"
 msgstr "Выбрать обои"
 
-#: effect-cpp/config/ThemePanel.cpp:2582
+#: effect-cpp/config/ThemePanel.cpp:3270
 msgid "Choose a wallpaper first."
 msgstr "Сначала выберите обои."
 
-#: effect-cpp/config/ThemePanel.cpp:2590
+#: effect-cpp/config/ThemePanel.cpp:3288
+msgid "Could not read colours from the wallpaper."
+msgstr "Не удалось прочитать цвета из обоев."
+
+#: effect-cpp/config/ThemePanel.cpp:3296
 msgid "Matugen is not installed."
 msgstr "Matugen не установлен."
 
-#: effect-cpp/config/ThemePanel.cpp:2685
+#: effect-cpp/config/ThemePanel.cpp:3414
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Вспомогательная программа Klass для цветов обоев отсутствует (klass/theme-palette.py)."
 
-#: effect-cpp/config/ThemePanel.cpp:2706
+#: effect-cpp/config/ThemePanel.cpp:3438
 msgid "Accent colour"
 msgstr "Цвет акцента"
 
-#: effect-cpp/config/ThemePanel.cpp:2738
+#: effect-cpp/config/ThemePanel.cpp:3469
 msgid "Mode name:"
 msgstr "Название режима:"
 
-#: effect-cpp/config/ThemePanel.cpp:2738
+#: effect-cpp/config/ThemePanel.cpp:3469
 msgid "New mode"
 msgstr "Новый режим"
 
-#: effect-cpp/config/ThemePanel.cpp:2871
+#: effect-cpp/config/ThemePanel.cpp:3610
 msgid ""
 "The theme schedule is on. This manual theme change will only last until the settings are closed.\n"
 "\n"
 "To disable this warning, enable \"Disable manual theme warning\" in Advanced > Theme."
-msgstr "Расписание тем включено. Эта ручная смена темы будет действовать только до закрытия настроек.\n\nЧтобы отключить это предупреждение, включите «Отключить предупреждение о ручной смене темы» в разделе Дополнительно > Тема."
+msgstr ""
+"Расписание тем включено. Эта ручная смена темы будет действовать только до закрытия настроек.\n"
+"\n"
+"Чтобы отключить это предупреждение, включите «Отключить предупреждение о ручной смене темы» в разделе Дополнительно > Тема."
 
-#: effect-cpp/config/ThemePanel.cpp:2880
+#: effect-cpp/config/ThemePanel.cpp:3625
 msgid "The current theme script could not be found."
 msgstr "Не удалось найти текущий скрипт темы."
 
-#: effect-cpp/config/ThemePanel.cpp:2956
+#: effect-cpp/config/ThemePanel.cpp:3836
 msgid "Schedule Off"
 msgstr "Расписание выкл."
 
-#: effect-cpp/config/ThemePanel.cpp:2957
+#: effect-cpp/config/ThemePanel.cpp:3837
 msgid "Schedule On"
 msgstr "Расписание вкл."
 
-#: effect-cpp/config/ThemePanel.cpp:2966
+#: effect-cpp/config/ThemePanel.cpp:3846
 msgid "Automatic mode is off"
 msgstr "Автоматический режим выключен"
 
-#: effect-cpp/config/ThemePanel.cpp:2966
+#: effect-cpp/config/ThemePanel.cpp:3846
 msgid "Automatic mode is on"
 msgstr "Автоматический режим включён"
 
-#: effect-cpp/config/ThemePanel.cpp:3071
+#: effect-cpp/config/ThemePanel.cpp:3994
 msgid "Install a schedule that switches modes automatically?"
 msgstr "Установить расписание, автоматически переключающее режимы?"
 
-#: effect-cpp/config/ThemePanel.cpp:3129
+#: effect-cpp/config/ThemePanel.cpp:4052
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "Для автоматического режима нужен lingering, чтобы таймер работал после выхода из системы. Включить?"
 
-#: effect-cpp/config/ThemePanel.cpp:3138
+#: effect-cpp/config/ThemePanel.cpp:4063
 msgid "Theme schedule installed."
 msgstr "Расписание темы установлено."
 
-#: effect-cpp/config/ThemePanel.cpp:3160
+#: effect-cpp/config/ThemePanel.cpp:4087
 msgid "Theme schedule installed via cron."
 msgstr "Расписание темы установлено через cron."
 
-#: effect-cpp/config/ThemePanel.cpp:3162
+#: effect-cpp/config/ThemePanel.cpp:4089
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "Не найдено пользовательской сессии systemd или crontab; расписание не установлено."
 
-#: effect-cpp/config/ThemePanel.cpp:3292
+#: effect-cpp/config/ThemePanel.cpp:4253
 msgid "Searching…"
 msgstr "Поиск…"
 
-#: effect-cpp/config/ThemePanel.cpp:3303
+#: effect-cpp/config/ThemePanel.cpp:4264
 msgid "Location search failed: %1"
 msgstr "Не удалось найти местоположение: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:3339
+#: effect-cpp/config/ThemePanel.cpp:4300
 msgid "No locations found"
 msgstr "Места не найдены"
 
-#: effect-cpp/config/ThemePanel.cpp:3458
+#: effect-cpp/config/ThemePanel.cpp:4434
 msgid "At time"
 msgstr "В указанное время"
 
-#: effect-cpp/config/ThemePanel.cpp:3459
+#: effect-cpp/config/ThemePanel.cpp:4435
 msgid "Sunrise"
 msgstr "Рассвет"
 
-#: effect-cpp/config/ThemePanel.cpp:3460
+#: effect-cpp/config/ThemePanel.cpp:4436
 msgid "Sunset"
 msgstr "Закат"
 
-#: effect-cpp/config/ThemePanel.cpp:3461
+#: effect-cpp/config/ThemePanel.cpp:4437
 msgid "Solar noon"
 msgstr "Солнечный полдень"
 
-#: effect-cpp/config/ThemePanel.cpp:3640
+#: effect-cpp/config/ThemePanel.cpp:4616
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "Рассвет %1 · Солнечный полдень %2 · Закат %3"
 
-#: effect-cpp/config/ThemePanel.cpp:3648
+#: effect-cpp/config/ThemePanel.cpp:4624
 msgid "Effective: %1"
 msgstr "Действует: %1"
 
-#: effect-cpp/config/WindowRulesEditor.h:18
+#: effect-cpp/config/WindowRulesEditor.h:21
 msgid "Regular expression for the whole window class"
 msgstr "Регулярное выражение для всего класса окна"
 
-#: effect-cpp/config/WindowRulesEditor.h:18
+#: effect-cpp/config/WindowRulesEditor.h:21
 msgid "Window class (regex)"
 msgstr "Класс окна (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:19
+#: effect-cpp/config/WindowRulesEditor.h:22
 msgid "Klass's own regex for the whole caption"
 msgstr "Собственное регулярное выражение Klass для всего заголовка"
 
-#: effect-cpp/config/WindowRulesEditor.h:19
+#: effect-cpp/config/WindowRulesEditor.h:22
 msgid "Window title, whole (regex)"
 msgstr "Заголовок окна целиком (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:20
+#: effect-cpp/config/WindowRulesEditor.h:23
 msgid "App id (regex)"
 msgstr "App id (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:20
+#: effect-cpp/config/WindowRulesEditor.h:23
 msgid "niri's app-id: a regex that matches anywhere"
 msgstr "app-id из niri: регулярное выражение, совпадающее в любом месте"
 
-#: effect-cpp/config/WindowRulesEditor.h:21
+#: effect-cpp/config/WindowRulesEditor.h:24
 msgid "Title (regex)"
 msgstr "Заголовок (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:21
+#: effect-cpp/config/WindowRulesEditor.h:24
 msgid "niri's title: a regex that matches anywhere"
 msgstr "title из niri: регулярное выражение, совпадающее в любом месте"
 
-#: effect-cpp/config/WindowRulesEditor.h:22
+#: effect-cpp/config/WindowRulesEditor.h:25
 msgid "Is floating"
 msgstr "Плавающее"
 
-#: effect-cpp/config/WindowRulesEditor.h:23
+#: effect-cpp/config/WindowRulesEditor.h:26
 msgid "Is active"
 msgstr "Активное"
 
-#: effect-cpp/config/WindowRulesEditor.h:23
+#: effect-cpp/config/WindowRulesEditor.h:26
 msgid "The window of its column or desktop that is on top"
 msgstr "Окно своего столбца или рабочего стола, которое находится сверху"
 
-#: effect-cpp/config/WindowRulesEditor.h:24
+#: effect-cpp/config/WindowRulesEditor.h:27
 msgid "Is focused"
 msgstr "В фокусе"
 
-#: effect-cpp/config/WindowRulesEditor.h:25
+#: effect-cpp/config/WindowRulesEditor.h:28
 msgid "Is active in its column"
 msgstr "Активное в столбце"
 
-#: effect-cpp/config/WindowRulesEditor.h:26
+#: effect-cpp/config/WindowRulesEditor.h:29
 msgid "Is urgent (wants attention)"
 msgstr "Срочное (требует внимания)"
 
-#: effect-cpp/config/WindowRulesEditor.h:27
+#: effect-cpp/config/WindowRulesEditor.h:30
 msgid "Is a screen cast target"
 msgstr "Цель трансляции экрана"
 
-#: effect-cpp/config/WindowRulesEditor.h:28
+#: effect-cpp/config/WindowRulesEditor.h:31
 msgid "Only within the first 60 seconds after Klass starts"
 msgstr "Только в первые 60 секунд после запуска Klass"
 
-#: effect-cpp/config/WindowRulesEditor.h:28
+#: effect-cpp/config/WindowRulesEditor.h:31
 msgid "Opened at startup"
 msgstr "Открыто при запуске"
 
-#: effect-cpp/config/WindowRulesEditor.h:61
+#: effect-cpp/config/WindowRulesEditor.h:77
 msgid "A gradient as in the Appearance tab"
 msgstr "Градиент, как на вкладке «Оформление»"
 
-#: effect-cpp/config/WindowRulesEditor.h:72
+#: effect-cpp/config/WindowRulesEditor.h:89
 msgid "Use the accent color"
 msgstr "Использовать акцентный цвет"
 
-#: effect-cpp/config/WindowRulesEditor.h:87
+#: effect-cpp/config/WindowRulesEditor.h:108
 msgid "Draw behind the window"
 msgstr "Рисовать под окном"
 
-#: effect-cpp/config/WindowRulesEditor.h:99
+#: effect-cpp/config/WindowRulesEditor.h:122
 msgid "Distance from the corner or edge; a share of the screen below 1 as niri"
 msgstr "Расстояние от угла или края; доля экрана, если меньше 1, как в niri"
 
-#: effect-cpp/config/WindowRulesEditor.h:99
+#: effect-cpp/config/WindowRulesEditor.h:122
 msgid "X"
 msgstr "X"
 
-#: effect-cpp/config/WindowRulesEditor.h:100
+#: effect-cpp/config/WindowRulesEditor.h:123
 msgid "Y"
 msgstr "Y"
 
-#: effect-cpp/config/WindowRulesEditor.h:101
+#: effect-cpp/config/WindowRulesEditor.h:124
 msgid "Relative to"
 msgstr "Относительно"
 
-#: effect-cpp/config/WindowRulesEditor.h:105
+#: effect-cpp/config/WindowRulesEditor.h:128
 msgid "Tile it (no = open floating)"
 msgstr "Размещать в мозаике (нет = открывать плавающим)"
 
-#: effect-cpp/config/WindowRulesEditor.h:105
+#: effect-cpp/config/WindowRulesEditor.h:128
 msgid "false: the window opens floating"
 msgstr "false: окно открывается плавающим"
 
-#: effect-cpp/config/WindowRulesEditor.h:108
+#: effect-cpp/config/WindowRulesEditor.h:131
 msgid "A share (50%), pixels (800px), a fraction (1/3) or fixed"
 msgstr "Доля (50%), пиксели (800px), дробь (1/3) или фиксированная"
 
-#: effect-cpp/config/WindowRulesEditor.h:109
+#: effect-cpp/config/WindowRulesEditor.h:132
 msgid "Like the width"
 msgstr "Как ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:110
+#: effect-cpp/config/WindowRulesEditor.h:133
 msgid "Open full-screen"
 msgstr "Открывать на весь экран"
 
-#: effect-cpp/config/WindowRulesEditor.h:111
+#: effect-cpp/config/WindowRulesEditor.h:134
 msgid "Open maximized (column)"
 msgstr "Открывать распахнутым (столбец)"
 
-#: effect-cpp/config/WindowRulesEditor.h:112
+#: effect-cpp/config/WindowRulesEditor.h:135
 msgid "Open maximized to the edges"
 msgstr "Открывать распахнутым до краёв"
 
-#: effect-cpp/config/WindowRulesEditor.h:113
+#: effect-cpp/config/WindowRulesEditor.h:136
 msgid "Take the focus when opened"
 msgstr "Получать фокус при открытии"
 
-#: effect-cpp/config/WindowRulesEditor.h:114
+#: effect-cpp/config/WindowRulesEditor.h:137
 msgid "A virtual desktop name"
 msgstr "Имя виртуального рабочего стола"
 
-#: effect-cpp/config/WindowRulesEditor.h:114
+#: effect-cpp/config/WindowRulesEditor.h:137
 msgid "Open on desktop (name)"
 msgstr "Открывать на рабочем столе (имя)"
 
-#: effect-cpp/config/WindowRulesEditor.h:115
+#: effect-cpp/config/WindowRulesEditor.h:138
 msgid "Column display"
 msgstr "Вид столбца"
 
-#: effect-cpp/config/WindowRulesEditor.h:116
+#: effect-cpp/config/WindowRulesEditor.h:139
 msgid "Floating position"
 msgstr "Положение плавающего окна"
 
-#: effect-cpp/config/WindowRulesEditor.h:116
+#: effect-cpp/config/WindowRulesEditor.h:139
 msgid "niri's default-floating-position"
 msgstr "default-floating-position из niri"
 
-#: effect-cpp/config/WindowRulesEditor.h:118
+#: effect-cpp/config/WindowRulesEditor.h:141
 msgid "Minimum width"
 msgstr "Минимальная ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:119
+#: effect-cpp/config/WindowRulesEditor.h:142
 msgid "Minimum height"
 msgstr "Минимальная высота"
 
-#: effect-cpp/config/WindowRulesEditor.h:120
+#: effect-cpp/config/WindowRulesEditor.h:143
 msgid "Maximum width"
 msgstr "Максимальная ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:121
+#: effect-cpp/config/WindowRulesEditor.h:144
 msgid "Maximum height"
 msgstr "Максимальная высота"
 
-#: effect-cpp/config/WindowRulesEditor.h:122
+#: effect-cpp/config/WindowRulesEditor.h:145
 msgid "Opacity (0 to 1)"
 msgstr "Непрозрачность (от 0 до 1)"
 
-#: effect-cpp/config/WindowRulesEditor.h:123
+#: effect-cpp/config/WindowRulesEditor.h:146
 msgid "Focus ring"
 msgstr "Рамка фокуса"
 
-#: effect-cpp/config/WindowRulesEditor.h:124
+#: effect-cpp/config/WindowRulesEditor.h:147
 msgid "Border"
 msgstr "Граница"
 
-#: effect-cpp/config/WindowRulesEditor.h:128
+#: effect-cpp/config/WindowRulesEditor.h:151
 msgid "Clip to geometry"
 msgstr "Обрезать по границам"
 
-#: effect-cpp/config/WindowRulesEditor.h:129
+#: effect-cpp/config/WindowRulesEditor.h:152
 msgid "Draw the border with a background"
 msgstr "Рисовать границу с фоном"
 
-#: effect-cpp/config/WindowRulesEditor.h:130
+#: effect-cpp/config/WindowRulesEditor.h:153
 msgid "false: the border and focus ring are outlines only; true: a solid rectangle under the window"
 msgstr "false: граница и рамка фокуса — только контуры; true: сплошной прямоугольник под окном"
 
-#: effect-cpp/config/WindowRulesEditor.h:131
+#: effect-cpp/config/WindowRulesEditor.h:154
 msgid "Bob up and down (baba is float)"
 msgstr "Покачивать вверх и вниз (baba is float)"
 
-#: effect-cpp/config/WindowRulesEditor.h:132
+#: effect-cpp/config/WindowRulesEditor.h:155
 msgid "Tell the window it is tiled"
 msgstr "Сообщать окну, что оно в мозаике"
 
-#: effect-cpp/config/WindowRulesEditor.h:132
+#: effect-cpp/config/WindowRulesEditor.h:155
 msgid "false lets the window keep its own rounded corners and shadow"
 msgstr "false: окно сохраняет собственные скруглённые углы и тень"
 
-#: effect-cpp/config/WindowRulesEditor.h:167
+#: effect-cpp/config/WindowRulesEditor.h:188
 msgid "Matches (all of them must hold; none = every window)"
 msgstr "Условия (должны выполняться все; без условий — любое окно)"
 
-#: effect-cpp/config/WindowRulesEditor.h:172
+#: effect-cpp/config/WindowRulesEditor.h:193
 msgid "Except (a window that fits any of these is skipped)"
 msgstr "Исключения (окно, подходящее под любое из них, пропускается)"
 
-#: effect-cpp/config/WindowRulesEditor.h:177
+#: effect-cpp/config/WindowRulesEditor.h:198
 msgid "Add exception"
 msgstr "Добавить исключение"
 
-#: effect-cpp/config/WindowRulesEditor.h:192
+#: effect-cpp/config/WindowRulesEditor.h:213
 msgid "Properties"
 msgstr "Свойства"
 
-#: effect-cpp/config/WindowRulesEditor.h:193
+#: effect-cpp/config/WindowRulesEditor.h:214
 msgid "Add property"
 msgstr "Добавить свойство"
 
-#: effect-cpp/config/WindowRulesEditor.h:230
+#: effect-cpp/config/WindowRulesEditor.h:251
 msgid "An exception"
 msgstr "Исключение"
 
-#: effect-cpp/config/WindowRulesEditor.h:233
+#: effect-cpp/config/WindowRulesEditor.h:254
 msgid "Remove this exception"
 msgstr "Удалить это исключение"
 
-#: effect-cpp/config/WindowRulesEditor.h:287
+#: effect-cpp/config/WindowRulesEditor.h:304
 msgid "except %1"
 msgstr "кроме %1"
 
-#: effect-cpp/config/WindowRulesEditor.h:299
+#: effect-cpp/config/WindowRulesEditor.h:317
 msgid "float"
 msgstr "плавающее"
 
-#: effect-cpp/config/WindowRulesEditor.h:299
+#: effect-cpp/config/WindowRulesEditor.h:317
 msgid "tile"
 msgstr "в мозаике"
 
-#: effect-cpp/config/WindowRulesEditor.h:308
+#: effect-cpp/config/WindowRulesEditor.h:326
 msgid "every window"
 msgstr "любое окно"
 
-#: effect-cpp/config/WindowRulesEditor.h:330
+#: effect-cpp/config/WindowRulesEditor.h:350
 msgid "Each card is a rule like niri's window-rule: what it matches and what it sets. The last rule that sets a property wins."
 msgstr "Каждая карточка — правило вроде window-rule из niri: какие окна оно выбирает и что задаёт. Побеждает последнее правило, задающее свойство."
 
@@ -1508,6 +1514,14 @@ msgid "After a Klass keyboard shortcut, keep the focus on the window it focused 
 msgstr "После горячей клавиши Klass фокус остаётся на окне, которое она сфокусировала или переместила, в течение указанного времени, вместо того чтобы focus-follows-mouse перехватил его, когда указатель находится над другим окном"
 
 #: package/contents/ui/config.ui
+msgid "Also around child popups"
+msgstr "Также вокруг дочерних всплывающих окон"
+
+#: package/contents/ui/config.ui
+msgid "Also around polkit prompts"
+msgstr "Также вокруг запросов polkit"
+
+#: package/contents/ui/config.ui
 msgid "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)"
 msgstr "Также на краю рядом с другим монитором, с той же задержкой: при быстром движении указатель просто переходит. Нужен барьер краёв KWin (Параметры системы > Края экрана)"
 
@@ -1518,6 +1532,14 @@ msgstr "Также на границах между экранами"
 #: package/contents/ui/config.ui
 msgid "Also draw the shadow under the window itself, for see-through windows"
 msgstr "Рисовать тень и под самим окном, для прозрачных окон"
+
+#: package/contents/ui/config.ui
+msgid "Also show the focus blur around transient child windows and popup menus, dropdowns and tooltips"
+msgstr "Показывать размытие фокуса также вокруг временных дочерних окон, всплывающих меню, раскрывающихся списков и подсказок"
+
+#: package/contents/ui/config.ui
+msgid "Also show the focus blur while a polkit authentication prompt is active"
+msgstr "Показывать размытие фокуса также при активном запросе аутентификации polkit"
 
 #: package/contents/ui/config.ui
 msgid "Alt"
@@ -1584,6 +1606,14 @@ msgid "Blur radius of the shadow"
 msgstr "Радиус размытия тени"
 
 #: package/contents/ui/config.ui
+msgid "Blur strength"
+msgstr "Сила размытия"
+
+#: package/contents/ui/config.ui
+msgid "Blur, desaturate and dim the rest of the screen around KRunner while it is open, fading in and out as it opens and closes. Needs the compiled Klass effects"
+msgstr "Размывать, обесцвечивать и затемнять остальную часть экрана вокруг KRunner, пока он открыт; плавно появляется и исчезает при открытии и закрытии. Требуются скомпилированные эффекты Klass"
+
+#: package/contents/ui/config.ui
 msgid "Blurred wallpaper behind the desktops (instead of the plain backdrop color)"
 msgstr "Размытые обои позади рабочих столов (вместо обычного цвета фона)"
 
@@ -1602,6 +1632,14 @@ msgstr "Нижний левый угол"
 #: package/contents/ui/config.ui
 msgid "Bottom-right corner"
 msgstr "Нижний правый угол"
+
+#: package/contents/ui/config.ui
+msgid "Brightness drop"
+msgstr "Снижение яркости"
+
+#: package/contents/ui/config.ui
+msgid "Brightness reduction at full strength, from 0 (none) to 0.5 (50%)"
+msgstr "Снижение яркости при полной силе, от 0 (нет) до 0.5 (50%)"
 
 #: package/contents/ui/config.ui
 msgid "Center all columns when they fit"
@@ -1776,6 +1814,14 @@ msgid "Delay before the gap closes"
 msgstr "Задержка перед закрытием промежутка"
 
 #: package/contents/ui/config.ui
+msgid "Desaturation"
+msgstr "Обесцвечивание"
+
+#: package/contents/ui/config.ui
+msgid "Desaturation at full strength, from 0 (none) to 0.8 (80%)"
+msgstr "Обесцвечивание при полной силе, от 0 (нет) до 0.8 (80%)"
+
+#: package/contents/ui/config.ui
 msgid "Desktop"
 msgstr "Рабочий стол"
 
@@ -1818,6 +1864,10 @@ msgstr "Вид вкладками"
 #: package/contents/ui/config.ui
 msgid "Distance between the column and the indicator"
 msgstr "Расстояние между столбцом и индикатором"
+
+#: package/contents/ui/config.ui
+msgid "Distance from the active window where the blur, desaturation and dimming reach full strength"
+msgstr "Расстояние от активного окна, на котором размытие, обесцвечивание и затемнение достигают полной силы"
 
 #: package/contents/ui/config.ui
 msgid "Distance moved by the scroll left/right keys"
@@ -1888,6 +1938,10 @@ msgid "Enabled theme tab"
 msgstr "Включить вкладку «Тема»"
 
 #: package/contents/ui/config.ui
+msgid "Enhanced motion (distance timing and arcs)"
+msgstr "Расширенное движение (временная зависимость от расстояния и дуги)"
+
+#: package/contents/ui/config.ui
 msgid "Equalize visible columns"
 msgstr "Выровнять видимые столбцы"
 
@@ -1910,6 +1964,10 @@ msgstr "Плавно показывать и скрывать оверлеи п�
 #: package/contents/ui/config.ui
 msgid "Fade overlays without scaling"
 msgstr "Плавно показывать и скрывать оверлеи без масштабирования"
+
+#: package/contents/ui/config.ui
+msgid "Falloff radius"
+msgstr "Радиус спада"
 
 #: package/contents/ui/config.ui
 msgid "Fine key step"
@@ -1946,6 +2004,10 @@ msgstr "Фокус"
 #: package/contents/ui/config.ui
 msgid "Focus && Mouse"
 msgstr "Фокус и мышь"
+
+#: package/contents/ui/config.ui
+msgid "Focus blur"
+msgstr "Размытие фокуса"
 
 #: package/contents/ui/config.ui
 msgid "Focus down"
@@ -2018,6 +2080,10 @@ msgstr "Собрать все столбцы здесь"
 #: package/contents/ui/config.ui
 msgid "Gather all columns on this screen"
 msgstr "Собрать все столбцы на этом экране"
+
+#: package/contents/ui/config.ui
+msgid "Gaussian blur sigma at full strength; 0 turns blur off while keeping desaturation and dimming"
+msgstr "Сигма гауссова размытия при полной силе; 0 отключает размытие, сохраняя обесцвечивание и затемнение"
 
 #: package/contents/ui/config.ui
 msgid "Gesture binds"
@@ -2254,6 +2320,10 @@ msgid "JSON rules"
 msgstr "Правила в JSON"
 
 #: package/contents/ui/config.ui
+msgid "KRunner focus blur"
+msgstr "Размытие фокуса вокруг KRunner"
+
+#: package/contents/ui/config.ui
 msgid "Keep above"
 msgstr "Поверх остальных"
 
@@ -2272,6 +2342,10 @@ msgstr "Оставлять полноэкранные окна в сетке"
 #: package/contents/ui/config.ui
 msgid "Keep maximized windows in the grid"
 msgstr "Оставлять распахнутые окна в сетке"
+
+#: package/contents/ui/config.ui
+msgid "Keep the configured springs and layer gentle distance based timing and per axis arcs on window movement and resizing; gesture releases also use the 25% / one second flick rule. Needs the compiled Klass effects"
+msgstr "Сохранять настроенные пружины и добавлять мягкую временную зависимость от расстояния и дуги по осям при перемещении и изменении размера окон; завершение жестов также использует правило 25% / взмаха за одну секунду. Требуются скомпилированные эффекты Klass"
 
 #: package/contents/ui/config.ui
 msgid "Keep the focused column in the middle of the screen (niri: always)"
@@ -3657,17 +3731,17 @@ msgid "window's own width"
 msgstr "собственная ширина окна"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1198
+#: package/contents/ui/main.qml:1312
 msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
 msgstr "Регулярное выражение в параметре «Рабочие столы с мозаикой» некорректно. Проверьте настройки Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1209
+#: package/contents/ui/main.qml:1323
 msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
 msgstr "JSON в параметре «Правила окон» некорректен. Проверьте настройки Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1220
+#: package/contents/ui/main.qml:1334
 msgid "Your preset widths are malformed, please review your Klass configuration"
 msgstr "Заданные ширины столбцов некорректны. Проверьте настройки Klass."
 
@@ -4477,11 +4551,11 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "ru"
 
-#: tools/klass-mode:1081
+#: tools/klass-mode:1084
 msgid "Klass mode"
 msgstr "Режим Klass"
 
-#: tools/klass-mode:1117
+#: tools/klass-mode:1120
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 

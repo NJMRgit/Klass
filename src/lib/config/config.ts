@@ -108,6 +108,7 @@ interface Config {
     animHorizontalViewMovement: string;
     animWorkspaceSwitch: string;
     animOverviewOpenClose: string;
+    motionEnhancements: boolean;
     tiledKeepBelow: boolean;
     floatingKeepAbove: boolean;
     cornerRadius: number;
@@ -144,6 +145,13 @@ interface Config {
     insertHintGradient: string;
     fullscreenBackdropColor: string;
     backgroundColor: string;
+    krunnerBlur: boolean;
+    krunnerBlurPolkit: boolean;
+    krunnerBlurChildPopups: boolean;
+    krunnerBlurRadius: number;
+    krunnerBlurSigma: number;
+    krunnerBlurDesaturation: number;
+    krunnerBlurBrightness: number;
     floatClasses: string;
     tileClasses: string;
     columnWidthRules: string;

@@ -17,25 +17,26 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#: EffectPanels.cpp:185 effect-cpp/config/EffectPanels.cpp:184
+#: EffectPanels.cpp:194 effect-cpp/config/EffectPanels.cpp:193
 msgid "Reset to the Appearance default"
 msgstr "Скинути до типових значень Вигляду"
 
-#: JsonEditCommon.h:428 JsonEditCommon.h:611
-#: effect-cpp/config/JsonEditCommon.h:396
+#: JsonEditCommon.h:462 JsonEditCommon.h:667
+#: effect-cpp/config/JsonEditCommon.h:429
 msgid "Remove"
 msgstr "Вилучити"
 
-#: KlassConfig.cpp:949 ThemePanel.cpp:827 effect-cpp/config/KlassConfig.cpp:634
+#: KlassConfig.cpp:1188 ThemePanel.cpp:1191
+#: effect-cpp/config/KlassConfig.cpp:723
 msgid "Search settings by name, description or key"
 msgstr "Пошук налаштувань за назвою, описом або ключем"
 
-#: KlassConfig.cpp:959 ThemePanel.cpp:1025
-#: effect-cpp/config/EffectPanels.cpp:328 effect-cpp/config/ThemePanel.cpp:1140
+#: KlassConfig.cpp:1205 ThemePanel.cpp:1391
+#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1519
 msgid "Glass"
 msgstr "Скло"
 
-#: KlassConfig.cpp:1045 effect-cpp/config/KlassConfig.cpp:892
+#: KlassConfig.cpp:1264 effect-cpp/config/KlassConfig.cpp:1121
 msgid "Error loading the settings page: %1"
 msgstr "Не вдалося завантажити сторінку налаштувань: %1"
 
@@ -43,222 +44,236 @@ msgstr "Не вдалося завантажити сторінку налашт
 msgid "This row could not be written as a valid line (%1), so Klass ignores it."
 msgstr "Цей рядок не вдалося записати як правильний рядок (%1), тому Klass його пропускає."
 
-#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:551
+#: PointerBindEditor.h:400 effect-cpp/config/AnimationEditor.h:973
 msgid " ms"
 msgstr " мс"
 
-#: SettingsSearch.cpp:45 effect-cpp/config/KlassConfig.cpp:843
+#: SettingsSearch.cpp:68 effect-cpp/config/KlassConfig.cpp:935
 msgid "No settings match"
 msgstr "Немає відповідних налаштувань"
 
-#: SimpleRuleEditors.h:254 effect-cpp/config/SimpleRuleEditors.h:100
+#: SimpleRuleEditors.h:320 effect-cpp/config/SimpleRuleEditors.h:112
 msgid "Window class or regular expression"
 msgstr "Клас вікна або регулярний вираз"
 
-#: ThemePanel.cpp:425 ThemePanel.cpp:445 effect-cpp/config/ThemePanel.cpp:413
+#: ThemePanel.cpp:597 ThemePanel.cpp:611 ThemePanel.cpp:641
+#: effect-cpp/config/ThemePanel.cpp:568
 msgid "No Wallpaper Selected"
 msgstr "Обої не вибрано"
 
-#: ThemePanel.cpp:575 effect-cpp/config/ThemePanel.cpp:510
+#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:782
 msgid "Click to edit this mode"
 msgstr "Натисніть, щоб змінити цей режим"
 
-#: ThemePanel.cpp:852 effect-cpp/config/ThemePanel.cpp:851
+#: ThemePanel.cpp:1216 effect-cpp/config/ThemePanel.cpp:1215
 msgid "Edit modes"
 msgstr "Редагувати режими"
 
-#: ThemePanel.cpp:879 ThemePanel.cpp:1391 effect-cpp/config/ThemePanel.cpp:835
+#: ThemePanel.cpp:1243 ThemePanel.cpp:1757
+#: effect-cpp/config/ThemePanel.cpp:1199
 msgid "Mode"
 msgstr "Режим"
 
-#: ThemePanel.cpp:957 effect-cpp/config/ThemePanel.cpp:956
+#: ThemePanel.cpp:1323 effect-cpp/config/ThemePanel.cpp:1322
 msgid "Pick accent colour…"
 msgstr "Вибрати колір акценту…"
 
-#: ThemePanel.cpp:997 effect-cpp/config/ThemePanel.cpp:969
+#: ThemePanel.cpp:1363 effect-cpp/config/ThemePanel.cpp:1335
 msgid "Vibrant"
 msgstr "Яскравий"
 
-#: ThemePanel.cpp:998 effect-cpp/config/ThemePanel.cpp:986
+#: ThemePanel.cpp:1364 effect-cpp/config/ThemePanel.cpp:1352
 msgid "Smart"
 msgstr "Розумний"
 
-#: ThemePanel.cpp:1001 effect-cpp/config/ThemePanel.cpp:967
+#: ThemePanel.cpp:1367 effect-cpp/config/ThemePanel.cpp:1333
 msgid "Dominant"
 msgstr "Домінантний"
 
-#: ThemePanel.cpp:1029 ThemePanel.cpp:1176
-#: effect-cpp/config/KlassConfig.cpp:960
+#: ThemePanel.cpp:1400 ThemePanel.cpp:1548
+#: effect-cpp/config/KlassConfig.cpp:1206
 msgid "Outlines"
 msgstr "Контури"
 
-#: ThemePanel.cpp:1051 ThemePanel.cpp:2719
-#: effect-cpp/config/ThemePanel.cpp:1050
+#: ThemePanel.cpp:1422 ThemePanel.cpp:3451
+#: effect-cpp/config/ThemePanel.cpp:1421
 msgid "Pick a colour"
 msgstr "Вибрати колір"
 
-#: ThemePanel.cpp:1084 effect-cpp/config/KlassConfig.cpp:655
+#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1350
+msgid "Dark"
+msgstr "Темний"
+
+#: ThemePanel.cpp:1445 effect-cpp/config/ThemePanel.cpp:1351
+msgid "Light"
+msgstr "Світлий"
+
+#: ThemePanel.cpp:1446 effect-cpp/config/ThemePanel.cpp:1399
+msgid "Light theme"
+msgstr "Світла тема"
+
+#: ThemePanel.cpp:1462 effect-cpp/config/KlassConfig.cpp:744
 msgid "General"
 msgstr "Загальні"
 
-#: ThemePanel.cpp:1226 ThemePanel.cpp:1254
-#: effect-cpp/config/ThemePanel.cpp:1225 effect-cpp/config/ThemePanel.cpp:1255
+#: ThemePanel.cpp:1592 ThemePanel.cpp:1620
+#: effect-cpp/config/ThemePanel.cpp:1591 effect-cpp/config/ThemePanel.cpp:1621
 msgid "Reset to the default"
 msgstr "Скинути до типового значення"
 
-#: ThemePanel.cpp:1286 effect-cpp/config/ThemePanel.cpp:1030
+#: ThemePanel.cpp:1652 effect-cpp/config/ThemePanel.cpp:1401
 msgid "Shadows"
 msgstr "Тіні"
 
-#: ThemePanel.cpp:1393 effect-cpp/config/ThemePanel.cpp:1306
+#: ThemePanel.cpp:1759 effect-cpp/config/ThemePanel.cpp:1672
 msgid "Schedule"
 msgstr "Розклад"
 
-#: ThemePanel.cpp:2088 effect-cpp/config/ThemePanel.cpp:2087
+#: ThemePanel.cpp:2563 effect-cpp/config/ThemePanel.cpp:2562
 msgid "Add a new mode"
 msgstr "Додати новий режим"
 
-#: ThemePanel.cpp:2698 effect-cpp/config/ThemePanel.cpp:2691
-msgid "Could not read colours from the wallpaper."
-msgstr "Не вдалося прочитати кольори з обоїв."
+#: ThemePanel.cpp:3212 effect-cpp/config/ThemePanel.cpp:1305
+msgid "Generate"
+msgstr "Створити"
 
-#: ThemePanel.cpp:3335 effect-cpp/config/ThemePanel.cpp:1579
+#: ThemePanel.cpp:4296 effect-cpp/config/ThemePanel.cpp:1953
 msgid "Location set: %1"
 msgstr "Місцеположення встановлено: %1"
 
-#: ThemePanel.cpp:3472 effect-cpp/config/ThemePanel.cpp:3471
+#: ThemePanel.cpp:4448 effect-cpp/config/ThemePanel.cpp:4447
 msgid "Remove time"
 msgstr "Видалити час"
 
-#: WindowRulesEditor.h:82 effect-cpp/config/WindowRulesEditor.h:70
+#: WindowRulesEditor.h:103 effect-cpp/config/WindowRulesEditor.h:87
 msgid "Enabled"
 msgstr "Увімкнено"
 
-#: WindowRulesEditor.h:239 effect-cpp/config/WindowRulesEditor.h:168
+#: WindowRulesEditor.h:260 effect-cpp/config/WindowRulesEditor.h:189
 msgid "Add match"
 msgstr "Додати умову"
 
-#: WindowRulesEditor.h:309 effect-cpp/config/OverridesEditor.h:70
+#: WindowRulesEditor.h:327 effect-cpp/config/OverridesEditor.h:70
 msgid "nothing set"
 msgstr "нічого не задано"
 
-#: WindowRulesEditor.h:332 effect-cpp/config/SimpleRuleEditors.h:164
+#: WindowRulesEditor.h:352 effect-cpp/config/SimpleRuleEditors.h:226
 msgid "Add rule"
 msgstr "Додати правило"
 
-#: effect-cpp/config/AnimationEditor.h:170
+#: effect-cpp/config/AnimationEditor.h:348
 msgid "Click to play the animation again"
 msgstr "Натисніть, щоб відтворити анімацію ще раз"
 
-#: effect-cpp/config/AnimationEditor.h:273
+#: effect-cpp/config/AnimationEditor.h:755
 msgid "No animation: it ends at once"
 msgstr "Без анімації: завершується одразу"
 
-#: effect-cpp/config/AnimationEditor.h:296
+#: effect-cpp/config/AnimationEditor.h:778
 msgid "%1 ms"
 msgstr "%1 мс"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Custom curve"
 msgstr "Власна крива"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (cubic)"
 msgstr "Уповільнення (кубіч.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (expo)"
 msgstr "Уповільнення (експон.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Ease out (quad)"
 msgstr "Уповільнення (квадр.)"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Linear"
 msgstr "Лінійна"
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Off"
 msgstr "Вимк."
 
-#: effect-cpp/config/AnimationEditor.h:531
+#: effect-cpp/config/AnimationEditor.h:953
 msgid "Spring"
 msgstr "Пружина"
 
-#: effect-cpp/config/AnimationEditor.h:536
+#: effect-cpp/config/AnimationEditor.h:958
 msgid "Bounciness"
 msgstr "Пружність"
 
-#: effect-cpp/config/AnimationEditor.h:540
+#: effect-cpp/config/AnimationEditor.h:962
 msgid "The damping ratio: 1 is no bounce at all, lower values bounce more"
 msgstr "Коефіцієнт згасання: 1 — без відскоку, чим менше, тим сильніший відскок"
 
-#: effect-cpp/config/AnimationEditor.h:541
+#: effect-cpp/config/AnimationEditor.h:963
 msgid "Stiffness"
 msgstr "Жорсткість"
 
-#: effect-cpp/config/AnimationEditor.h:546
+#: effect-cpp/config/AnimationEditor.h:968
 msgid "How fast the spring pulls: higher is quicker"
 msgstr "Наскільки сильно пружина тягне: чим більше, тим швидше"
 
-#: effect-cpp/config/AnimationEditor.h:547
+#: effect-cpp/config/AnimationEditor.h:969
 msgid "Duration"
 msgstr "Тривалість"
 
-#: effect-cpp/config/AnimationEditor.h:578
+#: effect-cpp/config/AnimationEditor.h:1000
 msgid "This is not an animation in niri's format, so the default is used. Edit it here (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) or use Reset."
 msgstr "Це не анімація у форматі niri, тому використовується типове значення. Змініть її тут (off, spring 1 800 0.0001, ease-out-expo 150, cubic-bezier 200 0.25 0.1 0.25 1) або натисніть «Скинути»."
 
-#: effect-cpp/config/EffectPanels.cpp:276
+#: effect-cpp/config/EffectPanels.cpp:285
 msgid "Enable the Glass effect"
 msgstr "Увімкнути ефект скла"
 
-#: effect-cpp/config/EffectPanels.cpp:321
+#: effect-cpp/config/EffectPanels.cpp:330
 msgid "<p>Specify one window class per line.</p><p>Use <code>$blank</code> to match empty window classes.<br/>Use <code>$$</code> for literal dollar sign.</p>"
 msgstr "<p>Укажіть по одному класу вікна в рядку.</p><p>Використовуйте <code>$blank</code> для порожніх класів вікон.<br/>Використовуйте <code>$$</code> для позначення знака долара.</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:333
+#: effect-cpp/config/EffectPanels.cpp:342
 msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
 msgstr "<p>Розмиття, заломлення та тонування скла (патчений ефект скла).</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:633
+#: effect-cpp/config/EffectPanels.cpp:642
 msgid "Enable the Rounded Corners effect"
 msgstr "Увімкнути ефект заокруглених кутів"
 
-#: effect-cpp/config/EffectPanels.cpp:684
+#: effect-cpp/config/EffectPanels.cpp:693
 msgid "Urgent window outline"
 msgstr "Контур термінового вікна"
 
-#: effect-cpp/config/EffectPanels.cpp:686
+#: effect-cpp/config/EffectPanels.cpp:695
 msgid "Use the urgent colour for windows that demand attention"
 msgstr "Використовувати колір терміновості для вікон, що потребують уваги"
 
-#: effect-cpp/config/EffectPanels.cpp:705
+#: effect-cpp/config/EffectPanels.cpp:714
 msgid "Urgent colour"
 msgstr "Колір терміновості"
 
-#: effect-cpp/config/EffectPanels.cpp:706
+#: effect-cpp/config/EffectPanels.cpp:715
 msgid "Urgent transparency"
 msgstr "Прозорість терміновості"
 
-#: effect-cpp/config/EffectPanels.cpp:708
+#: effect-cpp/config/EffectPanels.cpp:717
 msgid "Second colour"
 msgstr "Другий колір"
 
-#: effect-cpp/config/EffectPanels.cpp:709
+#: effect-cpp/config/EffectPanels.cpp:718
 msgid "Gradient angle"
 msgstr "Кут градієнта"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Caption"
 msgstr "Заголовок"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Class 1"
 msgstr "Клас 1"
 
-#: effect-cpp/config/EffectPanels.cpp:1273
+#: effect-cpp/config/EffectPanels.cpp:1272
 msgid "Class 2"
 msgstr "Клас 2"
 
@@ -354,59 +369,59 @@ msgstr "Дія слідує за пальцями; якщо відпустити
 msgid "On release: the action runs when you let go past the threshold. At the threshold: it runs as soon as the travel passes it. Every: it runs again for every this many units of travel."
 msgstr "Після відпускання: дія виконується, коли ви відпускаєте пальці за порогом. За порогом: виконується, щойно хід минає поріг. Кожні: виконується знову через кожні стільки одиниць ходу."
 
-#: effect-cpp/config/JsonEditCommon.h:365
+#: effect-cpp/config/JsonEditCommon.h:398
 msgid "(everything is set)"
 msgstr "(усе задано)"
 
-#: effect-cpp/config/JsonEditCommon.h:391
+#: effect-cpp/config/JsonEditCommon.h:424
 msgid "kept: %1 = %2"
 msgstr "збережено: %1 = %2"
 
-#: effect-cpp/config/JsonEditCommon.h:393
+#: effect-cpp/config/JsonEditCommon.h:426
 msgid "Klass does not edit this value here; it stays as it is"
 msgstr "Klass не змінює це значення тут; воно лишається як є"
 
-#: effect-cpp/config/JsonEditCommon.h:476
+#: effect-cpp/config/JsonEditCommon.h:511
 msgid "no"
 msgstr "ні"
 
-#: effect-cpp/config/JsonEditCommon.h:476
+#: effect-cpp/config/JsonEditCommon.h:511
 msgid "yes"
 msgstr "так"
 
-#: effect-cpp/config/JsonEditCommon.h:521
+#: effect-cpp/config/JsonEditCommon.h:568
 msgid "Pick a color"
 msgstr "Виберіть колір"
 
-#: effect-cpp/config/JsonEditCommon.h:566
+#: effect-cpp/config/JsonEditCommon.h:622
 msgid "Add"
 msgstr "Додати"
 
-#: effect-cpp/config/JsonEditCommon.h:601
+#: effect-cpp/config/JsonEditCommon.h:657
 msgid "Show or hide the details"
 msgstr "Показати або сховати подробиці"
 
-#: effect-cpp/config/JsonEditCommon.h:610
+#: effect-cpp/config/JsonEditCommon.h:666
 msgid "Duplicate"
 msgstr "Дублювати"
 
-#: effect-cpp/config/JsonEditCommon.h:683
+#: effect-cpp/config/JsonEditCommon.h:743
 msgid "The saved text is not valid here, so it cannot be shown as cards. It is kept as it is, shown below. Starting over clears it."
 msgstr "Збережений текст тут недійсний, тому його не можна показати картками. Він зберігається як є й показаний нижче. «Почати заново» очистить його."
 
-#: effect-cpp/config/JsonEditCommon.h:691
+#: effect-cpp/config/JsonEditCommon.h:751
 msgid "Start over (clears it)"
 msgstr "Почати заново (очистить)"
 
-#: effect-cpp/config/JsonEditCommon.h:745
+#: effect-cpp/config/JsonEditCommon.h:822
 msgid "kept: "
 msgstr "збережено: "
 
-#: effect-cpp/config/KlassConfig.cpp:868
+#: effect-cpp/config/KlassConfig.cpp:1097
 msgid "Could not locate the Klass package"
 msgstr "Не вдалося знайти пакунок Klass"
 
-#: effect-cpp/config/KlassConfig.cpp:875
+#: effect-cpp/config/KlassConfig.cpp:1104
 msgid ""
 "Could not read %1\n"
 "\n"
@@ -418,67 +433,67 @@ msgstr ""
 "Так буває, коли Klass встановлено з початкового коду, а не з випуску.\n"
 "Встановіть klass_<версія>.tar.gz з https://github.com/NJMRgit/klass/releases за допомогою ./install.sh."
 
-#: effect-cpp/config/KlassConfig.cpp:1544
+#: effect-cpp/config/KlassConfig.cpp:1802
 msgid "No shortcut matches"
 msgstr "Немає відповідних скорочень"
 
-#: effect-cpp/config/KlassConfig.cpp:1546
+#: effect-cpp/config/KlassConfig.cpp:1804
 msgid "%1 more matches, type more to narrow them down"
 msgstr "Ще збігів: %1, уточніть запит"
 
-#: effect-cpp/config/KlassConfig.cpp:1729
+#: effect-cpp/config/KlassConfig.cpp:1987
 msgid "Programs with a shortcut in System Settings. The hotkey overlay lists the ones with a Meta key as \"Spawn <name>\"; tick or untick one to change that."
 msgstr "Програми зі скороченням у системних параметрах. У списку гарячих клавіш ті з них, що мають Meta, показано як «Запустити <назва>»; позначте або зніміть позначку, щоб це змінити."
 
-#: effect-cpp/config/KlassConfig.cpp:1734
+#: effect-cpp/config/KlassConfig.cpp:1992
 msgid "Program"
 msgstr "Програма"
 
-#: effect-cpp/config/KlassConfig.cpp:1759
+#: effect-cpp/config/KlassConfig.cpp:2017
 msgid "Programs"
 msgstr "Програми"
 
-#: effect-cpp/config/KlassConfig.cpp:1829
+#: effect-cpp/config/KlassConfig.cpp:2094
 msgid "Windows of these classes are never tiled."
 msgstr "Вікна цих класів ніколи не розміщуються в плитках."
 
-#: effect-cpp/config/KlassConfig.cpp:1832
+#: effect-cpp/config/KlassConfig.cpp:2099
 msgid "Windows of these classes are always tiled."
 msgstr "Вікна цих класів завжди розміщуються в плитках."
 
-#: effect-cpp/config/KlassConfig.cpp:1836
+#: effect-cpp/config/KlassConfig.cpp:2105
 msgid "Desktops that always exist, at the top, in this order."
 msgstr "Стільниці, що існують завжди, угорі, у цьому порядку."
 
-#: effect-cpp/config/KlassConfig.cpp:1839
+#: effect-cpp/config/KlassConfig.cpp:2110
 msgid "The first name is what \"Desktop: focus named 1\" goes to, the second is for 2, and so on."
 msgstr "Перша назва — та, на яку переходить «Стільниця: перейти на іменовану 1», друга — для 2 і так далі."
 
-#: effect-cpp/config/KlassConfig.cpp:1919
+#: effect-cpp/config/KlassConfig.cpp:2213
 msgid "Import niri config..."
 msgstr "Імпорт конфігурації niri…"
 
-#: effect-cpp/config/KlassConfig.cpp:1920
+#: effect-cpp/config/KlassConfig.cpp:2214
 msgid "Convert a niri config.kdl into this dialog's settings, shortcuts and window rules, once. Nothing is saved until you press Apply. Things Klass has no use for are listed afterwards."
 msgstr "Один раз перетворює config.kdl з niri на налаштування, скорочення та правила вікон цього вікна. Нічого не зберігається, доки ви не натиснете «Застосувати». Усе, що Klass не використовує, буде перелічено після."
 
-#: effect-cpp/config/KlassConfig.cpp:1955
+#: effect-cpp/config/KlassConfig.cpp:2249
 msgid "The converter niri2klass was not found. It is installed by Klass's install.sh (as ~/.local/bin/niri2klass); run ./install.sh again from the release, or copy tools/niri2klass.py to ~/.local/bin/niri2klass."
 msgstr "Перетворювач niri2klass не знайдено. Його встановлює install.sh з Klass (як ~/.local/bin/niri2klass); запустіть ./install.sh з випуску ще раз або скопіюйте tools/niri2klass.py до ~/.local/bin/niri2klass."
 
-#: effect-cpp/config/KlassConfig.cpp:1963
+#: effect-cpp/config/KlassConfig.cpp:2257
 msgid "Import the config pasted in the box below (Yes), or choose a file (No)?"
 msgstr "Імпортувати конфігурацію, вставлену в поле нижче (Так), чи вибрати файл (Ні)?"
 
-#: effect-cpp/config/KlassConfig.cpp:1972
+#: effect-cpp/config/KlassConfig.cpp:2266
 msgid "Choose a niri config"
 msgstr "Виберіть конфігурацію niri"
 
-#: effect-cpp/config/KlassConfig.cpp:1973
+#: effect-cpp/config/KlassConfig.cpp:2267
 msgid "niri config (*.kdl);;All files (*)"
 msgstr "Конфігурація niri (*.kdl);;Усі файли (*)"
 
-#: effect-cpp/config/KlassConfig.cpp:1981
+#: effect-cpp/config/KlassConfig.cpp:2275
 msgid ""
 "niri2klass failed:\n"
 "%1"
@@ -486,15 +501,15 @@ msgstr ""
 "Помилка niri2klass:\n"
 "%1"
 
-#: effect-cpp/config/KlassConfig.cpp:1987
+#: effect-cpp/config/KlassConfig.cpp:2281
 msgid "niri2klass printed something unexpected (%1)."
 msgstr "niri2klass повернув щось несподіване (%1)."
 
-#: effect-cpp/config/KlassConfig.cpp:2064
+#: effect-cpp/config/KlassConfig.cpp:2358
 msgid "Filled in %1 settings and %2 shortcut keys in this dialog (%3 of them already had that value). Press Apply to save them."
 msgstr "У цьому вікні заповнено налаштувань: %1, клавіш скорочень: %2 (з них уже мали це значення: %3). Натисніть «Застосувати», щоб зберегти."
 
-#: effect-cpp/config/KlassConfig.cpp:2067
+#: effect-cpp/config/KlassConfig.cpp:2361
 msgid ""
 "\n"
 "\n"
@@ -504,7 +519,7 @@ msgstr ""
 "\n"
 "Програми, що запускаються прив’язками (%1), не імпортовано. Щоб зробити з них скорочення Plasma, виконайте: niri2klass --apply <ваш config.kdl>"
 
-#: effect-cpp/config/KlassConfig.cpp:2069
+#: effect-cpp/config/KlassConfig.cpp:2363
 msgid ""
 "\n"
 "\n"
@@ -514,7 +529,7 @@ msgstr ""
 "\n"
 "Пропущено: %1 (Klass вони не потрібні), подробиці нижче."
 
-#: effect-cpp/config/KlassConfig.cpp:2070
+#: effect-cpp/config/KlassConfig.cpp:2364
 msgid ""
 "\n"
 "\n"
@@ -524,39 +539,39 @@ msgstr ""
 "\n"
 "Параметр «Використовувати цю конфігурацію niri» було вимкнено, тому вставлений текст більше не перевизначає ваші налаштування."
 
-#: effect-cpp/config/KlassConfig.cpp:2074
+#: effect-cpp/config/KlassConfig.cpp:2368
 msgid "%1: no setting on this page"
 msgstr "%1: на цій сторінці немає такого налаштування"
 
-#: effect-cpp/config/KlassConfig.cpp:2098
+#: effect-cpp/config/KlassConfig.cpp:2392
 msgid "focus=false only for numbers up to %1"
 msgstr "focus=false лише для номерів до %1"
 
-#: effect-cpp/config/KlassConfig.cpp:2102
+#: effect-cpp/config/KlassConfig.cpp:2396
 msgid "more than %1 different sizes"
 msgstr "понад %1 різних розмірів"
 
-#: effect-cpp/config/KlassConfig.cpp:2232
+#: effect-cpp/config/KlassConfig.cpp:2526
 msgid "The key System Settings has for this action"
 msgstr "Клавіша для цієї дії в системних параметрах"
 
-#: effect-cpp/config/KlassConfig.cpp:2342
+#: effect-cpp/config/KlassConfig.cpp:2637
 msgid "%1 is also %2"
 msgstr "%1 також використовується для «%2»"
 
-#: effect-cpp/config/KlassConfig.cpp:2358
+#: effect-cpp/config/KlassConfig.cpp:2653
 msgid "Both actions use this key; only one of them gets it. Change one of them in System Settings > Shortcuts."
 msgstr "Цю клавішу використовують обидві дії; вона дістанеться лише одній. Змініть одну з них у «Системні параметри» > «Скорочення»."
 
-#: effect-cpp/config/KlassConfig.cpp:2450
+#: effect-cpp/config/KlassConfig.cpp:2721
 msgid "Reset page"
 msgstr "Скинути сторінку"
 
-#: effect-cpp/config/KlassConfig.cpp:2451
+#: effect-cpp/config/KlassConfig.cpp:2722
 msgid "Reset every setting on this page to its default"
 msgstr "Скинути всі налаштування на цій сторінці до типових значень"
 
-#: effect-cpp/config/KlassConfig.cpp:2481
+#: effect-cpp/config/KlassConfig.cpp:2852
 msgid "Reset to default"
 msgstr "Скинути до типового значення"
 
@@ -620,15 +635,15 @@ msgstr "Повернутися до візуального редактора"
 msgid "Show this setting as plain text: to read it, or to paste a whole list"
 msgstr "Показати це налаштування у вигляді звичайного тексту: щоб прочитати його або вставити весь список"
 
-#: effect-cpp/config/ListEditorCommon.h:598
+#: effect-cpp/config/ListEditorCommon.h:599
 msgid "No entries"
 msgstr "Немає записів"
 
-#: effect-cpp/config/ListEditorCommon.h:613
+#: effect-cpp/config/ListEditorCommon.h:614
 msgid "Reset to defaults"
 msgstr "Скинути до типових значень"
 
-#: effect-cpp/config/ListEditorCommon.h:784
+#: effect-cpp/config/ListEditorCommon.h:793
 msgid "Remove this line"
 msgstr "Вилучити цей рядок"
 
@@ -788,606 +803,597 @@ msgstr "Прив’язка спрацьовує не частіше одног�
 msgid "Remove this bind"
 msgstr "Вилучити цю прив’язку"
 
-#: effect-cpp/config/SimpleRuleEditors.h:42
+#: effect-cpp/config/SimpleRuleEditors.h:50
 msgid "Add class"
 msgstr "Додати клас"
 
-#: effect-cpp/config/SimpleRuleEditors.h:87
+#: effect-cpp/config/SimpleRuleEditors.h:90
 msgid "This class is listed above already."
 msgstr "Цей клас уже є у списку вище."
 
-#: effect-cpp/config/SimpleRuleEditors.h:117
+#: effect-cpp/config/SimpleRuleEditors.h:121
 msgid "Pick a window to fill in its class"
 msgstr "Виберіть вікно, щоб заповнити його клас"
 
-#: effect-cpp/config/SimpleRuleEditors.h:102
+#: effect-cpp/config/SimpleRuleEditors.h:124
 msgid "Remove this class"
 msgstr "Вилучити цей клас"
 
-#: effect-cpp/config/SimpleRuleEditors.h:164
+#: effect-cpp/config/SimpleRuleEditors.h:226
 msgid "Each row sets the width of the columns of one window class."
 msgstr "Кожен рядок задає ширину стовпців вікон одного класу."
 
-#: effect-cpp/config/SimpleRuleEditors.h:219
+#: effect-cpp/config/SimpleRuleEditors.h:273
 msgid "This class has a rule above already."
 msgstr "Для цього класу вже є правило вище."
 
-#: effect-cpp/config/SimpleRuleEditors.h:249
+#: effect-cpp/config/SimpleRuleEditors.h:315
 msgid "This line is not a rule of the form class=width with a width in % or px, so it does nothing. Edit it here or remove it; it is kept as it is."
 msgstr "Цей рядок не є правилом виду клас=ширина зі шириною у % або px, тому нічого не робить. Виправте його або вилучіть; він зберігається як є."
 
-#: effect-cpp/config/SimpleRuleEditors.h:260
+#: effect-cpp/config/SimpleRuleEditors.h:326
 msgid "Remove this rule"
 msgstr "Вилучити це правило"
 
-#: effect-cpp/config/SimpleRuleEditors.h:335
+#: effect-cpp/config/SimpleRuleEditors.h:401
 msgid "Add name"
 msgstr "Додати назву"
 
-#: effect-cpp/config/SimpleRuleEditors.h:406
+#: effect-cpp/config/SimpleRuleEditors.h:465
 msgid "This name is listed above already, so this one is ignored."
 msgstr "Ця назва вже є у списку вище, тому цю буде проігноровано."
 
-#: effect-cpp/config/SimpleRuleEditors.h:422
+#: effect-cpp/config/SimpleRuleEditors.h:498
 msgid "Name"
 msgstr "Назва"
 
-#: effect-cpp/config/SimpleRuleEditors.h:438
+#: effect-cpp/config/SimpleRuleEditors.h:514
 msgid "Remove this name"
 msgstr "Вилучити цю назву"
 
-#: effect-cpp/config/ThemePanel.cpp:575
+#: effect-cpp/config/ThemePanel.cpp:891
 msgid "Click the red cross to remove this mode"
 msgstr "Натисніть червоний хрестик, щоб видалити цей режим"
 
-#: effect-cpp/config/ThemePanel.cpp:842
+#: effect-cpp/config/ThemePanel.cpp:1206
 msgid "Auto"
 msgstr "Авто"
 
-#: effect-cpp/config/ThemePanel.cpp:856
+#: effect-cpp/config/ThemePanel.cpp:1220
 msgid "Set up schedule…"
 msgstr "Налаштувати розклад…"
 
-#: effect-cpp/config/ThemePanel.cpp:935
+#: effect-cpp/config/ThemePanel.cpp:1299
 msgid "Select wallpaper"
 msgstr "Вибрати шпалери"
 
-#: effect-cpp/config/ThemePanel.cpp:941
-msgid "Generate"
-msgstr "Створити"
-
-#: effect-cpp/config/ThemePanel.cpp:963
+#: effect-cpp/config/ThemePanel.cpp:1329
 msgid "Colour method"
 msgstr "Метод кольорів"
 
-#: effect-cpp/config/ThemePanel.cpp:966
+#: effect-cpp/config/ThemePanel.cpp:1332
 msgid "Method used when generating colours from the wallpaper"
 msgstr "Метод створення кольорів зі шпалер"
 
-#: effect-cpp/config/ThemePanel.cpp:968
+#: effect-cpp/config/ThemePanel.cpp:1334
 msgid "Average"
 msgstr "Середній"
 
-#: effect-cpp/config/ThemePanel.cpp:970
+#: effect-cpp/config/ThemePanel.cpp:1336
 msgid "Muted"
 msgstr "Приглушений"
 
-#: effect-cpp/config/ThemePanel.cpp:971
+#: effect-cpp/config/ThemePanel.cpp:1337
 msgid "Matugen"
 msgstr "Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:984
-msgid "Dark"
-msgstr "Темний"
-
-#: effect-cpp/config/ThemePanel.cpp:985
-msgid "Light"
-msgstr "Світлий"
-
-#: effect-cpp/config/ThemePanel.cpp:989
+#: effect-cpp/config/ThemePanel.cpp:1355
 msgid "Tonal Spot"
 msgstr "Тональний акцент"
 
-#: effect-cpp/config/ThemePanel.cpp:990
+#: effect-cpp/config/ThemePanel.cpp:1356
 msgid "Content"
 msgstr "Вміст"
 
-#: effect-cpp/config/ThemePanel.cpp:991
+#: effect-cpp/config/ThemePanel.cpp:1357
 msgid "Expressive"
 msgstr "Виразна"
 
-#: effect-cpp/config/ThemePanel.cpp:992
+#: effect-cpp/config/ThemePanel.cpp:1358
 msgid "Fidelity"
 msgstr "Точна"
 
-#: effect-cpp/config/ThemePanel.cpp:993
+#: effect-cpp/config/ThemePanel.cpp:1359
 msgid "Fruit Salad"
 msgstr "Фруктовий салат"
 
-#: effect-cpp/config/ThemePanel.cpp:994
+#: effect-cpp/config/ThemePanel.cpp:1360
 msgid "Monochrome"
 msgstr "Монохромна"
 
-#: effect-cpp/config/ThemePanel.cpp:995
+#: effect-cpp/config/ThemePanel.cpp:1361
 msgid "Neutral"
 msgstr "Нейтральна"
 
-#: effect-cpp/config/ThemePanel.cpp:996
+#: effect-cpp/config/ThemePanel.cpp:1362
 msgid "Rainbow"
 msgstr "Веселкова"
 
-#: effect-cpp/config/ThemePanel.cpp:1002
+#: effect-cpp/config/ThemePanel.cpp:1368
 msgid "Saturation"
 msgstr "Насиченість"
 
-#: effect-cpp/config/ThemePanel.cpp:1003
+#: effect-cpp/config/ThemePanel.cpp:1369
 msgid "Lightness"
 msgstr "Світлість"
 
-#: effect-cpp/config/ThemePanel.cpp:1004
+#: effect-cpp/config/ThemePanel.cpp:1370
 msgid "Darkness"
 msgstr "Темність"
 
-#: effect-cpp/config/ThemePanel.cpp:1005
+#: effect-cpp/config/ThemePanel.cpp:1371
 msgid "Less saturation"
 msgstr "Менша насиченість"
 
-#: effect-cpp/config/ThemePanel.cpp:1006
+#: effect-cpp/config/ThemePanel.cpp:1372
 msgid "Value"
 msgstr "Значення"
 
-#: effect-cpp/config/ThemePanel.cpp:1013
+#: effect-cpp/config/ThemePanel.cpp:1379
 msgid "Matugen mode"
 msgstr "Режим Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1014
+#: effect-cpp/config/ThemePanel.cpp:1380
 msgid "Matugen scheme"
 msgstr "Схема Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1015
+#: effect-cpp/config/ThemePanel.cpp:1381
 msgid "Matugen source"
 msgstr "Джерело Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1016
+#: effect-cpp/config/ThemePanel.cpp:1382
 msgid "Matugen contrast"
 msgstr "Контраст Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1026
-msgid "Light theme"
-msgstr "Світла тема"
-
-#: effect-cpp/config/ThemePanel.cpp:1028
+#: effect-cpp/config/ThemePanel.cpp:1398
 msgid "Generate a light opaque colour scheme and app theme when Glass is off"
 msgstr "Створює світлу непрозору кольорову схему та тему застосунків, коли «Скло» вимкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:1039
+#: effect-cpp/config/ThemePanel.cpp:1410
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "Застосувати відтінок Glass цього режиму та ввімкнути ефект Glass"
 
-#: effect-cpp/config/ThemePanel.cpp:1040
+#: effect-cpp/config/ThemePanel.cpp:1411
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "Застосувати кольори контуру цього режиму та ввімкнути ефект контурів"
 
-#: effect-cpp/config/ThemePanel.cpp:1041
+#: effect-cpp/config/ThemePanel.cpp:1412
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "Застосувати кольори й параметри тіней цього режиму до тіней вікон Klass"
 
-#: effect-cpp/config/ThemePanel.cpp:1042
+#: effect-cpp/config/ThemePanel.cpp:1413
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "Показати всі параметри ефектів Glass, контурів і тіней"
 
-#: effect-cpp/config/ThemePanel.cpp:1100
+#: effect-cpp/config/ThemePanel.cpp:1478
 msgid "Fastfetch logo"
 msgstr "Логотип Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1101
+#: effect-cpp/config/ThemePanel.cpp:1479
 msgid "Fastfetch colour"
 msgstr "Колір Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1102
+#: effect-cpp/config/ThemePanel.cpp:1480
 msgid "OpenRGB profile"
 msgstr "Профіль OpenRGB"
 
-#: effect-cpp/config/ThemePanel.cpp:1201
+#: effect-cpp/config/ThemePanel.cpp:1567
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "Геометрія тіней і глобальні параметри застосовуються до тіней вікон Klass. Кольори тіней для кожного режиму — на вкладці «Загальні»."
 
-#: effect-cpp/config/ThemePanel.cpp:1270
+#: effect-cpp/config/ThemePanel.cpp:1636
 msgid "Draw shadows behind windows"
 msgstr "Малювати тіні за вікнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1272
+#: effect-cpp/config/ThemePanel.cpp:1638
 msgid "Show shadows under tiled windows"
 msgstr "Показувати тіні під плитковими вікнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1309
+#: effect-cpp/config/ThemePanel.cpp:1675
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "Режими перемикаються у заданий час. Прив’язки сходу, заходу та полудня слідують за сонцем для вказаного нижче місця; інші заплановані режими зберігають відносне положення між ними."
 
-#: effect-cpp/config/ThemePanel.cpp:1327
+#: effect-cpp/config/ThemePanel.cpp:1693
 msgid "Search for a city or place…"
 msgstr "Знайти місто або місце…"
 
-#: effect-cpp/config/ThemePanel.cpp:1329
+#: effect-cpp/config/ThemePanel.cpp:1695
 msgid "Search"
 msgstr "Знайти"
 
-#: effect-cpp/config/ThemePanel.cpp:1333
+#: effect-cpp/config/ThemePanel.cpp:1699
 msgid "Search location"
 msgstr "Пошук місцеположення"
 
-#: effect-cpp/config/ThemePanel.cpp:1343
+#: effect-cpp/config/ThemePanel.cpp:1709
 msgid "Latitude"
 msgstr "Широта"
 
-#: effect-cpp/config/ThemePanel.cpp:1344
+#: effect-cpp/config/ThemePanel.cpp:1710
 msgid "Longitude"
 msgstr "Довгота"
 
-#: effect-cpp/config/ThemePanel.cpp:1350
+#: effect-cpp/config/ThemePanel.cpp:1716
 msgid "Sun times"
 msgstr "Час сонця"
 
-#: effect-cpp/config/ThemePanel.cpp:1359
+#: effect-cpp/config/ThemePanel.cpp:1725
 msgid "Add time"
 msgstr "Додати час"
 
-#: effect-cpp/config/ThemePanel.cpp:1555
+#: effect-cpp/config/ThemePanel.cpp:1930
 msgid "Choose wallpaper"
 msgstr "Вибрати обої"
 
-#: effect-cpp/config/ThemePanel.cpp:2582
+#: effect-cpp/config/ThemePanel.cpp:3270
 msgid "Choose a wallpaper first."
 msgstr "Спочатку виберіть обої."
 
-#: effect-cpp/config/ThemePanel.cpp:2590
+#: effect-cpp/config/ThemePanel.cpp:3288
+msgid "Could not read colours from the wallpaper."
+msgstr "Не вдалося прочитати кольори з обоїв."
+
+#: effect-cpp/config/ThemePanel.cpp:3296
 msgid "Matugen is not installed."
 msgstr "Matugen не встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:2685
+#: effect-cpp/config/ThemePanel.cpp:3414
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Допоміжна програма Klass для кольорів обоїв відсутня (klass/theme-palette.py)."
 
-#: effect-cpp/config/ThemePanel.cpp:2706
+#: effect-cpp/config/ThemePanel.cpp:3438
 msgid "Accent colour"
 msgstr "Колір акценту"
 
-#: effect-cpp/config/ThemePanel.cpp:2738
+#: effect-cpp/config/ThemePanel.cpp:3469
 msgid "Mode name:"
 msgstr "Назва режиму:"
 
-#: effect-cpp/config/ThemePanel.cpp:2738
+#: effect-cpp/config/ThemePanel.cpp:3469
 msgid "New mode"
 msgstr "Новий режим"
 
-#: effect-cpp/config/ThemePanel.cpp:2871
+#: effect-cpp/config/ThemePanel.cpp:3610
 msgid ""
 "The theme schedule is on. This manual theme change will only last until the settings are closed.\n"
 "\n"
 "To disable this warning, enable \"Disable manual theme warning\" in Advanced > Theme."
-msgstr "Розклад тем увімкнено. Ця ручна зміна теми діятиме лише до закриття налаштувань.\n\nЩоб вимкнути це попередження, увімкніть «Вимкнути попередження про ручну зміну теми» у розділі Додатково > Тема."
+msgstr ""
+"Розклад тем увімкнено. Ця ручна зміна теми діятиме лише до закриття налаштувань.\n"
+"\n"
+"Щоб вимкнути це попередження, увімкніть «Вимкнути попередження про ручну зміну теми» у розділі Додатково > Тема."
 
-#: effect-cpp/config/ThemePanel.cpp:2880
+#: effect-cpp/config/ThemePanel.cpp:3625
 msgid "The current theme script could not be found."
 msgstr "Не вдалося знайти поточний скрипт теми."
 
-#: effect-cpp/config/ThemePanel.cpp:2956
+#: effect-cpp/config/ThemePanel.cpp:3836
 msgid "Schedule Off"
 msgstr "Розклад вимк."
 
-#: effect-cpp/config/ThemePanel.cpp:2957
+#: effect-cpp/config/ThemePanel.cpp:3837
 msgid "Schedule On"
 msgstr "Розклад увімк."
 
-#: effect-cpp/config/ThemePanel.cpp:2966
+#: effect-cpp/config/ThemePanel.cpp:3846
 msgid "Automatic mode is off"
 msgstr "Автоматичний режим вимкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:2966
+#: effect-cpp/config/ThemePanel.cpp:3846
 msgid "Automatic mode is on"
 msgstr "Автоматичний режим увімкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:3071
+#: effect-cpp/config/ThemePanel.cpp:3994
 msgid "Install a schedule that switches modes automatically?"
 msgstr "Встановити розклад, який автоматично перемикає режими?"
 
-#: effect-cpp/config/ThemePanel.cpp:3129
+#: effect-cpp/config/ThemePanel.cpp:4052
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "Для автоматичного режиму потрібен lingering, щоб таймер працював після виходу з системи. Увімкнути?"
 
-#: effect-cpp/config/ThemePanel.cpp:3138
+#: effect-cpp/config/ThemePanel.cpp:4063
 msgid "Theme schedule installed."
 msgstr "Розклад теми встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:3160
+#: effect-cpp/config/ThemePanel.cpp:4087
 msgid "Theme schedule installed via cron."
 msgstr "Розклад теми встановлено через cron."
 
-#: effect-cpp/config/ThemePanel.cpp:3162
+#: effect-cpp/config/ThemePanel.cpp:4089
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "Не знайдено сеансу користувача systemd або crontab; розклад не встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:3292
+#: effect-cpp/config/ThemePanel.cpp:4253
 msgid "Searching…"
 msgstr "Пошук…"
 
-#: effect-cpp/config/ThemePanel.cpp:3303
+#: effect-cpp/config/ThemePanel.cpp:4264
 msgid "Location search failed: %1"
 msgstr "Не вдалося знайти місцеположення: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:3339
+#: effect-cpp/config/ThemePanel.cpp:4300
 msgid "No locations found"
 msgstr "Місць не знайдено"
 
-#: effect-cpp/config/ThemePanel.cpp:3458
+#: effect-cpp/config/ThemePanel.cpp:4434
 msgid "At time"
 msgstr "У заданий час"
 
-#: effect-cpp/config/ThemePanel.cpp:3459
+#: effect-cpp/config/ThemePanel.cpp:4435
 msgid "Sunrise"
 msgstr "Схід"
 
-#: effect-cpp/config/ThemePanel.cpp:3460
+#: effect-cpp/config/ThemePanel.cpp:4436
 msgid "Sunset"
 msgstr "Захід"
 
-#: effect-cpp/config/ThemePanel.cpp:3461
+#: effect-cpp/config/ThemePanel.cpp:4437
 msgid "Solar noon"
 msgstr "Сонячний полудень"
 
-#: effect-cpp/config/ThemePanel.cpp:3640
+#: effect-cpp/config/ThemePanel.cpp:4616
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "Схід %1 · Сонячний полудень %2 · Захід %3"
 
-#: effect-cpp/config/ThemePanel.cpp:3648
+#: effect-cpp/config/ThemePanel.cpp:4624
 msgid "Effective: %1"
 msgstr "Діє: %1"
 
-#: effect-cpp/config/WindowRulesEditor.h:18
+#: effect-cpp/config/WindowRulesEditor.h:21
 msgid "Regular expression for the whole window class"
 msgstr "Регулярний вираз для всього класу вікна"
 
-#: effect-cpp/config/WindowRulesEditor.h:18
+#: effect-cpp/config/WindowRulesEditor.h:21
 msgid "Window class (regex)"
 msgstr "Клас вікна (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:19
+#: effect-cpp/config/WindowRulesEditor.h:22
 msgid "Klass's own regex for the whole caption"
 msgstr "Власний регулярний вираз Klass для всього заголовка"
 
-#: effect-cpp/config/WindowRulesEditor.h:19
+#: effect-cpp/config/WindowRulesEditor.h:22
 msgid "Window title, whole (regex)"
 msgstr "Заголовок вікна повністю (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:20
+#: effect-cpp/config/WindowRulesEditor.h:23
 msgid "App id (regex)"
 msgstr "App id (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:20
+#: effect-cpp/config/WindowRulesEditor.h:23
 msgid "niri's app-id: a regex that matches anywhere"
 msgstr "app-id з niri: регулярний вираз, що збігається в будь-якому місці"
 
-#: effect-cpp/config/WindowRulesEditor.h:21
+#: effect-cpp/config/WindowRulesEditor.h:24
 msgid "Title (regex)"
 msgstr "Заголовок (regex)"
 
-#: effect-cpp/config/WindowRulesEditor.h:21
+#: effect-cpp/config/WindowRulesEditor.h:24
 msgid "niri's title: a regex that matches anywhere"
 msgstr "title з niri: регулярний вираз, що збігається в будь-якому місці"
 
-#: effect-cpp/config/WindowRulesEditor.h:22
+#: effect-cpp/config/WindowRulesEditor.h:25
 msgid "Is floating"
 msgstr "Рухоме"
 
-#: effect-cpp/config/WindowRulesEditor.h:23
+#: effect-cpp/config/WindowRulesEditor.h:26
 msgid "Is active"
 msgstr "Активне"
 
-#: effect-cpp/config/WindowRulesEditor.h:23
+#: effect-cpp/config/WindowRulesEditor.h:26
 msgid "The window of its column or desktop that is on top"
 msgstr "Вікно свого стовпця або стільниці, що лежить зверху"
 
-#: effect-cpp/config/WindowRulesEditor.h:24
+#: effect-cpp/config/WindowRulesEditor.h:27
 msgid "Is focused"
 msgstr "У фокусі"
 
-#: effect-cpp/config/WindowRulesEditor.h:25
+#: effect-cpp/config/WindowRulesEditor.h:28
 msgid "Is active in its column"
 msgstr "Активне в стовпці"
 
-#: effect-cpp/config/WindowRulesEditor.h:26
+#: effect-cpp/config/WindowRulesEditor.h:29
 msgid "Is urgent (wants attention)"
 msgstr "Термінове (потребує уваги)"
 
-#: effect-cpp/config/WindowRulesEditor.h:27
+#: effect-cpp/config/WindowRulesEditor.h:30
 msgid "Is a screen cast target"
 msgstr "Ціль трансляції екрана"
 
-#: effect-cpp/config/WindowRulesEditor.h:28
+#: effect-cpp/config/WindowRulesEditor.h:31
 msgid "Only within the first 60 seconds after Klass starts"
 msgstr "Лише в перші 60 секунд після запуску Klass"
 
-#: effect-cpp/config/WindowRulesEditor.h:28
+#: effect-cpp/config/WindowRulesEditor.h:31
 msgid "Opened at startup"
 msgstr "Відкрито під час запуску"
 
-#: effect-cpp/config/WindowRulesEditor.h:61
+#: effect-cpp/config/WindowRulesEditor.h:77
 msgid "A gradient as in the Appearance tab"
 msgstr "Градієнт, як на вкладці «Вигляд»"
 
-#: effect-cpp/config/WindowRulesEditor.h:72
+#: effect-cpp/config/WindowRulesEditor.h:89
 msgid "Use the accent color"
 msgstr "Використовувати акцентний колір"
 
-#: effect-cpp/config/WindowRulesEditor.h:87
+#: effect-cpp/config/WindowRulesEditor.h:108
 msgid "Draw behind the window"
 msgstr "Малювати під вікном"
 
-#: effect-cpp/config/WindowRulesEditor.h:99
+#: effect-cpp/config/WindowRulesEditor.h:122
 msgid "Distance from the corner or edge; a share of the screen below 1 as niri"
 msgstr "Відстань від кута або краю; частка екрана, якщо менше за 1, як у niri"
 
-#: effect-cpp/config/WindowRulesEditor.h:99
+#: effect-cpp/config/WindowRulesEditor.h:122
 msgid "X"
 msgstr "X"
 
-#: effect-cpp/config/WindowRulesEditor.h:100
+#: effect-cpp/config/WindowRulesEditor.h:123
 msgid "Y"
 msgstr "Y"
 
-#: effect-cpp/config/WindowRulesEditor.h:101
+#: effect-cpp/config/WindowRulesEditor.h:124
 msgid "Relative to"
 msgstr "Відносно"
 
-#: effect-cpp/config/WindowRulesEditor.h:105
+#: effect-cpp/config/WindowRulesEditor.h:128
 msgid "Tile it (no = open floating)"
 msgstr "Розміщувати в плитках (ні = відкривати рухомим)"
 
-#: effect-cpp/config/WindowRulesEditor.h:105
+#: effect-cpp/config/WindowRulesEditor.h:128
 msgid "false: the window opens floating"
 msgstr "false: вікно відкривається рухомим"
 
-#: effect-cpp/config/WindowRulesEditor.h:108
+#: effect-cpp/config/WindowRulesEditor.h:131
 msgid "A share (50%), pixels (800px), a fraction (1/3) or fixed"
 msgstr "Частка (50%), пікселі (800px), дріб (1/3) або фіксована"
 
-#: effect-cpp/config/WindowRulesEditor.h:109
+#: effect-cpp/config/WindowRulesEditor.h:132
 msgid "Like the width"
 msgstr "Як ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:110
+#: effect-cpp/config/WindowRulesEditor.h:133
 msgid "Open full-screen"
 msgstr "Відкривати на весь екран"
 
-#: effect-cpp/config/WindowRulesEditor.h:111
+#: effect-cpp/config/WindowRulesEditor.h:134
 msgid "Open maximized (column)"
 msgstr "Відкривати розгорнутим (стовпець)"
 
-#: effect-cpp/config/WindowRulesEditor.h:112
+#: effect-cpp/config/WindowRulesEditor.h:135
 msgid "Open maximized to the edges"
 msgstr "Відкривати розгорнутим до країв"
 
-#: effect-cpp/config/WindowRulesEditor.h:113
+#: effect-cpp/config/WindowRulesEditor.h:136
 msgid "Take the focus when opened"
 msgstr "Отримувати фокус під час відкриття"
 
-#: effect-cpp/config/WindowRulesEditor.h:114
+#: effect-cpp/config/WindowRulesEditor.h:137
 msgid "A virtual desktop name"
 msgstr "Назва віртуальної стільниці"
 
-#: effect-cpp/config/WindowRulesEditor.h:114
+#: effect-cpp/config/WindowRulesEditor.h:137
 msgid "Open on desktop (name)"
 msgstr "Відкривати на стільниці (назва)"
 
-#: effect-cpp/config/WindowRulesEditor.h:115
+#: effect-cpp/config/WindowRulesEditor.h:138
 msgid "Column display"
 msgstr "Вигляд стовпця"
 
-#: effect-cpp/config/WindowRulesEditor.h:116
+#: effect-cpp/config/WindowRulesEditor.h:139
 msgid "Floating position"
 msgstr "Положення рухомого вікна"
 
-#: effect-cpp/config/WindowRulesEditor.h:116
+#: effect-cpp/config/WindowRulesEditor.h:139
 msgid "niri's default-floating-position"
 msgstr "default-floating-position з niri"
 
-#: effect-cpp/config/WindowRulesEditor.h:118
+#: effect-cpp/config/WindowRulesEditor.h:141
 msgid "Minimum width"
 msgstr "Мінімальна ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:119
+#: effect-cpp/config/WindowRulesEditor.h:142
 msgid "Minimum height"
 msgstr "Мінімальна висота"
 
-#: effect-cpp/config/WindowRulesEditor.h:120
+#: effect-cpp/config/WindowRulesEditor.h:143
 msgid "Maximum width"
 msgstr "Максимальна ширина"
 
-#: effect-cpp/config/WindowRulesEditor.h:121
+#: effect-cpp/config/WindowRulesEditor.h:144
 msgid "Maximum height"
 msgstr "Максимальна висота"
 
-#: effect-cpp/config/WindowRulesEditor.h:122
+#: effect-cpp/config/WindowRulesEditor.h:145
 msgid "Opacity (0 to 1)"
 msgstr "Непрозорість (від 0 до 1)"
 
-#: effect-cpp/config/WindowRulesEditor.h:123
+#: effect-cpp/config/WindowRulesEditor.h:146
 msgid "Focus ring"
 msgstr "Рамка фокуса"
 
-#: effect-cpp/config/WindowRulesEditor.h:124
+#: effect-cpp/config/WindowRulesEditor.h:147
 msgid "Border"
 msgstr "Межа"
 
-#: effect-cpp/config/WindowRulesEditor.h:128
+#: effect-cpp/config/WindowRulesEditor.h:151
 msgid "Clip to geometry"
 msgstr "Обрізати за межами"
 
-#: effect-cpp/config/WindowRulesEditor.h:129
+#: effect-cpp/config/WindowRulesEditor.h:152
 msgid "Draw the border with a background"
 msgstr "Малювати межу з тлом"
 
-#: effect-cpp/config/WindowRulesEditor.h:130
+#: effect-cpp/config/WindowRulesEditor.h:153
 msgid "false: the border and focus ring are outlines only; true: a solid rectangle under the window"
 msgstr "false: межа й рамка фокуса — лише контури; true: суцільний прямокутник під вікном"
 
-#: effect-cpp/config/WindowRulesEditor.h:131
+#: effect-cpp/config/WindowRulesEditor.h:154
 msgid "Bob up and down (baba is float)"
 msgstr "Погойдувати вгору й вниз (baba is float)"
 
-#: effect-cpp/config/WindowRulesEditor.h:132
+#: effect-cpp/config/WindowRulesEditor.h:155
 msgid "Tell the window it is tiled"
 msgstr "Повідомляти вікну, що воно в плитках"
 
-#: effect-cpp/config/WindowRulesEditor.h:132
+#: effect-cpp/config/WindowRulesEditor.h:155
 msgid "false lets the window keep its own rounded corners and shadow"
 msgstr "false: вікно зберігає власні заокруглені кути й тінь"
 
-#: effect-cpp/config/WindowRulesEditor.h:167
+#: effect-cpp/config/WindowRulesEditor.h:188
 msgid "Matches (all of them must hold; none = every window)"
 msgstr "Умови (мають виконуватися всі; без умов — будь-яке вікно)"
 
-#: effect-cpp/config/WindowRulesEditor.h:172
+#: effect-cpp/config/WindowRulesEditor.h:193
 msgid "Except (a window that fits any of these is skipped)"
 msgstr "Винятки (вікно, що підпадає під будь-який із них, пропускається)"
 
-#: effect-cpp/config/WindowRulesEditor.h:177
+#: effect-cpp/config/WindowRulesEditor.h:198
 msgid "Add exception"
 msgstr "Додати виняток"
 
-#: effect-cpp/config/WindowRulesEditor.h:192
+#: effect-cpp/config/WindowRulesEditor.h:213
 msgid "Properties"
 msgstr "Властивості"
 
-#: effect-cpp/config/WindowRulesEditor.h:193
+#: effect-cpp/config/WindowRulesEditor.h:214
 msgid "Add property"
 msgstr "Додати властивість"
 
-#: effect-cpp/config/WindowRulesEditor.h:230
+#: effect-cpp/config/WindowRulesEditor.h:251
 msgid "An exception"
 msgstr "Виняток"
 
-#: effect-cpp/config/WindowRulesEditor.h:233
+#: effect-cpp/config/WindowRulesEditor.h:254
 msgid "Remove this exception"
 msgstr "Вилучити цей виняток"
 
-#: effect-cpp/config/WindowRulesEditor.h:287
+#: effect-cpp/config/WindowRulesEditor.h:304
 msgid "except %1"
 msgstr "крім %1"
 
-#: effect-cpp/config/WindowRulesEditor.h:299
+#: effect-cpp/config/WindowRulesEditor.h:317
 msgid "float"
 msgstr "рухоме"
 
-#: effect-cpp/config/WindowRulesEditor.h:299
+#: effect-cpp/config/WindowRulesEditor.h:317
 msgid "tile"
 msgstr "у плитках"
 
-#: effect-cpp/config/WindowRulesEditor.h:308
+#: effect-cpp/config/WindowRulesEditor.h:326
 msgid "every window"
 msgstr "будь-яке вікно"
 
-#: effect-cpp/config/WindowRulesEditor.h:330
+#: effect-cpp/config/WindowRulesEditor.h:350
 msgid "Each card is a rule like niri's window-rule: what it matches and what it sets. The last rule that sets a property wins."
 msgstr "Кожна картка — правило на кшталт window-rule з niri: які вікна воно вибирає і що задає. Перемагає останнє правило, що задає властивість."
 
@@ -1508,6 +1514,14 @@ msgid "After a Klass keyboard shortcut, keep the focus on the window it focused 
 msgstr "Після сполучення клавіш Klass фокус залишається на вікні, яке воно сфокусувало або перемістило, протягом указаного часу, замість того щоб focus-follows-mouse перехопив його, коли вказівник перебуває над іншим вікном"
 
 #: package/contents/ui/config.ui
+msgid "Also around child popups"
+msgstr "Також навколо дочірніх спливаючих вікон"
+
+#: package/contents/ui/config.ui
+msgid "Also around polkit prompts"
+msgstr "Також навколо запитів polkit"
+
+#: package/contents/ui/config.ui
 msgid "Also at an edge next to another monitor, after the same delay: moving across quickly still just crosses. Needs KWin's edge barrier (System Settings > Screen Edges)"
 msgstr "Також на краю поруч з іншим монітором, з тією ж затримкою: при швидкому русі вказівник просто переходить. Потрібен бар'єр країв KWin (Системні параметри > Краї екрана)"
 
@@ -1518,6 +1532,14 @@ msgstr "Також на межах між екранами"
 #: package/contents/ui/config.ui
 msgid "Also draw the shadow under the window itself, for see-through windows"
 msgstr "Малювати тінь і під самим вікном, для прозорих вікон"
+
+#: package/contents/ui/config.ui
+msgid "Also show the focus blur around transient child windows and popup menus, dropdowns and tooltips"
+msgstr "Показувати розмиття фокуса також навколо тимчасових дочірніх вікон, спливаючих меню, розкривних списків і підказок"
+
+#: package/contents/ui/config.ui
+msgid "Also show the focus blur while a polkit authentication prompt is active"
+msgstr "Показувати розмиття фокуса також під час активного запиту автентифікації polkit"
 
 #: package/contents/ui/config.ui
 msgid "Alt"
@@ -1584,6 +1606,14 @@ msgid "Blur radius of the shadow"
 msgstr "Радіус розмиття тіні"
 
 #: package/contents/ui/config.ui
+msgid "Blur strength"
+msgstr "Сила розмиття"
+
+#: package/contents/ui/config.ui
+msgid "Blur, desaturate and dim the rest of the screen around KRunner while it is open, fading in and out as it opens and closes. Needs the compiled Klass effects"
+msgstr "Розмивати, знебарвлювати й затемнювати решту екрана навколо KRunner, поки він відкритий; плавно з’являється й зникає під час відкриття та закриття. Потрібні скомпільовані ефекти Klass"
+
+#: package/contents/ui/config.ui
 msgid "Blurred wallpaper behind the desktops (instead of the plain backdrop color)"
 msgstr "Розмиті шпалери за стільницями (замість звичайного кольору тла)"
 
@@ -1602,6 +1632,14 @@ msgstr "Лівий нижній кут"
 #: package/contents/ui/config.ui
 msgid "Bottom-right corner"
 msgstr "Правий нижній кут"
+
+#: package/contents/ui/config.ui
+msgid "Brightness drop"
+msgstr "Зменшення яскравості"
+
+#: package/contents/ui/config.ui
+msgid "Brightness reduction at full strength, from 0 (none) to 0.5 (50%)"
+msgstr "Зменшення яскравості на повній силі, від 0 (немає) до 0.5 (50%)"
 
 #: package/contents/ui/config.ui
 msgid "Center all columns when they fit"
@@ -1776,6 +1814,14 @@ msgid "Delay before the gap closes"
 msgstr "Затримка перед закриттям проміжку"
 
 #: package/contents/ui/config.ui
+msgid "Desaturation"
+msgstr "Знебарвлення"
+
+#: package/contents/ui/config.ui
+msgid "Desaturation at full strength, from 0 (none) to 0.8 (80%)"
+msgstr "Знебарвлення на повній силі, від 0 (немає) до 0.8 (80%)"
+
+#: package/contents/ui/config.ui
 msgid "Desktop"
 msgstr "Стільниця"
 
@@ -1818,6 +1864,10 @@ msgstr "Вигляд вкладками"
 #: package/contents/ui/config.ui
 msgid "Distance between the column and the indicator"
 msgstr "Відстань між стовпцем та індикатором"
+
+#: package/contents/ui/config.ui
+msgid "Distance from the active window where the blur, desaturation and dimming reach full strength"
+msgstr "Відстань від активного вікна, на якій розмиття, знебарвлення й затемнення досягають повної сили"
 
 #: package/contents/ui/config.ui
 msgid "Distance moved by the scroll left/right keys"
@@ -1888,6 +1938,10 @@ msgid "Enabled theme tab"
 msgstr "Увімкнути вкладку «Тема»"
 
 #: package/contents/ui/config.ui
+msgid "Enhanced motion (distance timing and arcs)"
+msgstr "Розширений рух (часова залежність від відстані та дуги)"
+
+#: package/contents/ui/config.ui
 msgid "Equalize visible columns"
 msgstr "Зрівняти видимі стовпці"
 
@@ -1910,6 +1964,10 @@ msgstr "Плавно показувати й приховувати оверле
 #: package/contents/ui/config.ui
 msgid "Fade overlays without scaling"
 msgstr "Плавно показувати й приховувати оверлеї без масштабування"
+
+#: package/contents/ui/config.ui
+msgid "Falloff radius"
+msgstr "Радіус спадання"
 
 #: package/contents/ui/config.ui
 msgid "Fine key step"
@@ -1946,6 +2004,10 @@ msgstr "Фокус"
 #: package/contents/ui/config.ui
 msgid "Focus && Mouse"
 msgstr "Фокус і миша"
+
+#: package/contents/ui/config.ui
+msgid "Focus blur"
+msgstr "Розмиття фокуса"
 
 #: package/contents/ui/config.ui
 msgid "Focus down"
@@ -2018,6 +2080,10 @@ msgstr "Зібрати всі стовпці тут"
 #: package/contents/ui/config.ui
 msgid "Gather all columns on this screen"
 msgstr "Зібрати всі стовпці на цьому екрані"
+
+#: package/contents/ui/config.ui
+msgid "Gaussian blur sigma at full strength; 0 turns blur off while keeping desaturation and dimming"
+msgstr "Сигма гаусового розмиття на повній силі; 0 вимикає розмиття, зберігаючи знебарвлення й затемнення"
 
 #: package/contents/ui/config.ui
 msgid "Gesture binds"
@@ -2254,6 +2320,10 @@ msgid "JSON rules"
 msgstr "Правила в JSON"
 
 #: package/contents/ui/config.ui
+msgid "KRunner focus blur"
+msgstr "Розмиття фокуса навколо KRunner"
+
+#: package/contents/ui/config.ui
 msgid "Keep above"
 msgstr "Над іншими"
 
@@ -2272,6 +2342,10 @@ msgstr "Залишати повноекранні вікна в сітці"
 #: package/contents/ui/config.ui
 msgid "Keep maximized windows in the grid"
 msgstr "Залишати розгорнуті вікна в сітці"
+
+#: package/contents/ui/config.ui
+msgid "Keep the configured springs and layer gentle distance based timing and per axis arcs on window movement and resizing; gesture releases also use the 25% / one second flick rule. Needs the compiled Klass effects"
+msgstr "Зберігати налаштовані пружини й додавати м’яку часову залежність від відстані та дуги по осях під час переміщення й зміни розміру вікон; завершення жестів також використовує правило 25% / помаху за одну секунду. Потрібні скомпільовані ефекти Klass"
 
 #: package/contents/ui/config.ui
 msgid "Keep the focused column in the middle of the screen (niri: always)"
@@ -3657,17 +3731,17 @@ msgid "window's own width"
 msgstr "власна ширина вікна"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1198
+#: package/contents/ui/main.qml:1312
 msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
 msgstr "Регулярний вираз у параметрі «Плиткові стільниці» некоректний. Перевірте налаштування Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1209
+#: package/contents/ui/main.qml:1323
 msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
 msgstr "JSON у параметрі «Правила вікон» некоректний. Перевірте налаштування Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1220
+#: package/contents/ui/main.qml:1334
 msgid "Your preset widths are malformed, please review your Klass configuration"
 msgstr "Задані ширини стовпців некоректні. Перевірте налаштування Klass."
 
@@ -4477,11 +4551,11 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "uk"
 
-#: tools/klass-mode:1081
+#: tools/klass-mode:1084
 msgid "Klass mode"
 msgstr "Режим Klass"
 
-#: tools/klass-mode:1117
+#: tools/klass-mode:1120
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 

@@ -77,6 +77,8 @@ EFFECT_ONLY = {
     "gestureOverview", "gestureBinds", "gestureDiscreteThreshold", "hotCorner", "hotCornerTopLeft", "hotCornerTopRight", "hotCornerBottomLeft", "hotCornerBottomRight",
     "overviewZoom", "overviewBackdropColor", "overviewBackdropBlur", "overviewBackdropBlurRadius", "overviewDesktopCornerRadius",
     "overviewShadowEnabled", "overviewShadowSoftness", "overviewShadowSpread", "overviewShadowOffsetX", "overviewShadowOffsetY", "overviewShadowColor",
+    "motionEnhancements", "krunnerBlur", "krunnerBlurPolkit", "krunnerBlurChildPopups", "krunnerBlurRadius", "krunnerBlurSigma",
+    "krunnerBlurDesaturation", "krunnerBlurBrightness",
 }
 # a dynamic property on the widgets (and labels) of such a row
 EFFECT_ONLY_MARK = '<property name="klassEffectOnly" stdset="0"><bool>true</bool></property>'
@@ -155,6 +157,7 @@ FIELDS = [
     F("closeRelayoutDelay", "Animations", "Misc", "Delay before the gap closes", "Wait this long before the other columns close the gap, so the closing animation can finish", suffix="ms", hi=5000, special="None"),
     F("animationsOff", "Animations", "Misc", "", "Like niri's `off` in the animations block: every animation ends at once", label_text="Turn off all animations"),
     F("animationsSlowdown", "Animations", "Misc", "Slow down by", "Like niri's `slowdown`: all animations take this many times as long. Below 1 they are faster. It comes on top of Plasma's animation speed", lo=0.0, hi=100.0, step=0.1, decimals=2, suffix="x"),
+    F("motionEnhancements", "Animations", "Misc", "", "Keep the configured springs and layer gentle distance based timing and per axis arcs on window movement and resizing; gesture releases also use the 25% / one second flick rule. Needs the compiled Klass effects", label_text="Enhanced motion (distance timing and arcs)"),
 
     # Appearance
     F("hideTitlebars", "Appearance", "Windows", "", "Like niri: tiled windows lose their title bar and frame (the focus ring is the outline). They get them back when they float or Klass stops", label_text="Hide title bars of tiled windows"),
@@ -196,6 +199,13 @@ FIELDS = [
     F("insertHintGradient", "Appearance", "Insert hint", "Gradient", "Overrides the color. Format: from=COLOR to=COLOR [angle=DEG]", placeholder="from=#80c8ff to=#bbddff angle=45"),
     F("backgroundColor", "Appearance", "Background", "Desktop color", "Paints the desktop in one color instead of the wallpaper. Empty keeps the wallpaper", placeholder="wallpaper"),
     F("fullscreenBackdropColor", "Appearance", "Background", "Behind full screen", "Color shown around a full-screen window that does not fill the screen", placeholder="#000000"),
+    F("krunnerBlur", "Appearance", "Focus blur", "", "Blur, desaturate and dim the rest of the screen around KRunner while it is open, fading in and out as it opens and closes. Needs the compiled Klass effects", label_text="KRunner focus blur"),
+    F("krunnerBlurPolkit", "Appearance", "Focus blur", "", "Also show the focus blur while a polkit authentication prompt is active", label_text="Also around polkit prompts"),
+    F("krunnerBlurChildPopups", "Appearance", "Focus blur", "", "Also show the focus blur around transient child windows and popup menus, dropdowns and tooltips", label_text="Also around child popups"),
+    F("krunnerBlurRadius", "Appearance", "Focus blur", "Falloff radius", "Distance from the active window where the blur, desaturation and dimming reach full strength", suffix="px", lo=0, hi=2000, step=10),
+    F("krunnerBlurSigma", "Appearance", "Focus blur", "Blur strength", "Gaussian blur sigma at full strength; 0 turns blur off while keeping desaturation and dimming", suffix="px", lo=0, hi=16, step=0.1),
+    F("krunnerBlurDesaturation", "Appearance", "Focus blur", "Desaturation", "Desaturation at full strength, from 0 (none) to 0.8 (80%)", lo=0, hi=0.8, step=0.05, suffix=""),
+    F("krunnerBlurBrightness", "Appearance", "Focus blur", "Brightness drop", "Brightness reduction at full strength, from 0 (none) to 0.5 (50%)", lo=0, hi=0.5, step=0.01, suffix=""),
 
     # Gestures & Overview
     F("gestureBinds", "Gestures & Overview", "Touchpad", "Gesture binds", "Touchpad gesture binds", lines=6, above=True, fixed=True, placeholder="3+SwipeHorizontal=view-scroll"),
