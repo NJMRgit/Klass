@@ -262,7 +262,17 @@ namespace ClientState {
             // KWin keeps moving (on-screen keyboard) is left to the delayer instead of being fought over
             const putBackRateLimiter = new RateLimiter(4, Tiled.maxExternalFrameGeometryChangedIntervalMs);
             let putBackPausedUntil = 0;
-            const canPutBack = () => {
+            const canPutBack = (rect: QmlRect) => {
+                // An off-screen column is part of Klass's scrolling strip: KWin pulls it back on screen, and that move has
+                // to be undone at once. The limiter is for a window KWin keeps moving while Klass's own place is on screen
+                // (the on-screen keyboard).
+                const due = Clients.getKwinDesktopApprox(kwinClient);
+                if (!Workspace.screens.some(screen => {
+                    const area = Workspace.clientArea(ClientAreaOption.ScreenArea, screen, due);
+                    return rect.x >= area.x && rect.y >= area.y && rect.x + rect.width <= area.x + area.width && rect.y + rect.height <= area.y + area.height;
+                })) {
+                    return true;
+                }
                 const now = Date.now();
                 if (now < putBackPausedUntil) {
                     return false;
@@ -358,7 +368,7 @@ namespace ClientState {
                     if (moved !== null && moved.onlyMoved && isOnShownDesktop(kwinClient)) {
                         // KWin moves the window by itself too (e.g. for the on-screen keyboard): putting it back at once
                         // would start a loop, so past the limit the relayout is left to the delayer
-                        if (canPutBack()) {
+                        if (canPutBack(moved.rect)) {
                             client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
                         } else {
                             relayoutDelayer.run();
@@ -384,7 +394,7 @@ namespace ClientState {
                         if (isOnShownDesktop(kwinClient)) {
                             // limited, or KWin and Klass (e.g. with the on-screen keyboard) move the window back and
                             // forth without end and freeze the compositor
-                            if (canPutBack()) {
+                            if (canPutBack(moved.rect)) {
                                 client.place(moved.rect.x, moved.rect.y, moved.rect.width, moved.rect.height);
                             } else {
                                 relayoutDelayer.run();
