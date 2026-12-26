@@ -400,6 +400,9 @@ ColorScheme=klass
 
 [Colors:Button]
 BackgroundAlternate=2,68,93,0
+BackgroundNormal=0,0,0,45
+ForegroundActive=3,98,134
+ForegroundNormal=195,199,209
 
 [Colors:Selection]
 BackgroundAlternate=2,68,93,0
@@ -420,6 +423,8 @@ check "repair makes selected text opaque" 'grep -q "^ForegroundNormal=255,255,25
 check "repair keeps translucent view background" 'grep -q "^BackgroundNormal=35,35,35,1$" "$CFG"'
 check "repair keeps accent keys" 'grep -q "^AccentColor=3,98,134$" "$CFG" && grep -q "^DecorationFocus=3,98,134$" "$CFG"'
 check "repair restores readable selected active text" 'grep -q "^ForegroundActive=255,255,255$" "$CFG"'
+check "repair replaces black button fill without making it opaque" 'grep -q "^BackgroundNormal=55,59,66,45$" "$CFG"'
+check "repair gives low-contrast button foregrounds readable ink" 'awk "/^\[Colors:Button\]/{f=1;next} /^\[/{f=0} f" "$CFG" | grep -q "^ForegroundActive=255,255,255$"'
 hash1=$(sha256sum "$CFG")
 python3 "$tool" --repair --no-notify
 hash2=$(sha256sum "$CFG")

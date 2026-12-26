@@ -589,25 +589,63 @@ def repair_klass_accent_alphas(kde_config=None, notify=True, sync_icons=True):
                 continue
             repairs.append((section, key, current, "%d,%d,%d" % rgba[:3]))
 
-    # KDE's accent rewrite also sets Selection ForegroundActive to the accent
-    # itself, leaving active/selected text nearly the same colour as the
-    # accent-tinted selection background (e.g. a focused combo box field shows
-    # no readable selected text). Restore a readable contrast text colour.
-    selection_bg, _ = ini_read_key(config_path, "Colors:Selection", "BackgroundNormal")
-    selection_bg_rgba = _rgba_components(selection_bg) if selection_bg is not None else None
-    if selection_bg_rgba is not None:
-        fg_normal, _ = ini_read_key(config_path, "Colors:Selection", "ForegroundNormal")
-        fg_normal_rgba = _rgba_components(fg_normal) if fg_normal is not None else None
-        if fg_normal_rgba is not None:
-            fg_active, _ = ini_read_key(config_path, "Colors:Selection", "ForegroundActive")
-            fg_active_rgba = _rgba_components(fg_active) if fg_active is not None else None
-            if (fg_active_rgba is not None
-                    and contrast_ratio(fg_active_rgba[:3], selection_bg_rgba[:3]) < 4.5):
-                target = "%d,%d,%d" % fg_normal_rgba[:3]
-                if not any(section == "Colors:Selection" and key == "ForegroundActive"
-                           for section, key, _old, _new in repairs):
-                    repairs.append(("Colors:Selection", "ForegroundActive",
-                                    fg_active, target))
+    def _effective(section, key):
+        for sec, k, _old, new in reversed(repairs):
+            if sec == section and k == key:
+                return _rgba_components(new)
+        raw, _ = ini_read_key(config_path, section, key)
+        return _rgba_components(raw) if raw is not None else None
+
+    def _append_repair(section, key, new_value):
+        if any(sec == section and k == key for sec, k, _old, _new in repairs):
+            return
+        current, _ = ini_read_key(config_path, section, key)
+        if current is not None:
+            repairs.append((section, key, current, new_value))
+
+    def _composite(rgba, base=(35, 35, 35)):
+        if rgba[3] >= 255:
+            return tuple(rgba[:3])
+        f = rgba[3] / 255.0
+        return tuple(int(round(rgba[i] * f + base[i] * (1.0 - f))) for i in range(3))
+
+    def _readable_ink(background):
+        white, black = (255, 255, 255), (0, 0, 0)
+        return "255,255,255" if contrast_ratio(white, background) >= contrast_ratio(black, background) else "0,0,0"
+
+    # Composite translucent roles over the actual window base before judging contrast. The accent blender compares
+    # the raw RGB and can pick black ink for a 70%-alpha accent highlight over a dark translucent window, making
+    # selected items unreadable; the same accent colour as ForegroundActive on that highlight hides checked icons.
+    window_bg = _rgba_components(ini_read_key(config_path, "Colors:Window", "BackgroundNormal")[0] or "")
+    base = tuple(window_bg[:3]) if window_bg is not None and window_bg[3] >= 200 else (35, 35, 35)
+
+    selection = _effective("Colors:Selection", "BackgroundNormal")
+    if selection is not None:
+        bg = _composite(selection, base)
+        ink = _readable_ink(bg)
+        for key in ("ForegroundNormal", "ForegroundActive", "ForegroundInactive"):
+            fg = _effective("Colors:Selection", key)
+            if fg is None:
+                continue
+            if fg[3] < 255 or contrast_ratio(fg[:3], bg) < 4.5:
+                _append_repair("Colors:Selection", key, ink)
+
+    if translucent:
+        button_bg = _effective("Colors:Button", "BackgroundNormal")
+        if (button_bg is not None and button_bg[3] < 255
+                and (max(button_bg[:3]) <= 8
+                     or (button_bg[:3] == (55, 59, 66) and button_bg[3] > 60))):
+            # Pure-black low-alpha Button fills paint slider grooves, radio/check handles and sunken frames black.
+            # Keep the low alpha (transparent buttons/headers) while giving those fills a neutral slate RGB.
+            _append_repair("Colors:Button", "BackgroundNormal", "55,59,66,45")
+    button_alt = _effective("Colors:Button", "BackgroundAlternate")
+    if button_alt is not None:
+        bg = _composite(button_alt, base)
+        ink = _readable_ink(bg)
+        for key in ("ForegroundNormal", "ForegroundActive"):
+            fg = _effective("Colors:Button", key)
+            if fg is not None and (fg[3] < 255 or contrast_ratio(fg[:3], bg) < 4.5):
+                _append_repair("Colors:Button", key, ink)
 
     for section, key, old_value, new_value in repairs:
         kconfig_write(config_path, section, key, new_value, notify=notify)
