@@ -478,9 +478,13 @@ private:
     bool offscreenWindowStateVisible(KWin::EffectWindow *w) const;
     bool motionBusy() const;
     QSet<QUuid> m_offscreenHidden;
-    // KRunner focus blur: blur, desaturate and darken other surfaces gradually with
-    // distance from the active KRunner window (none at its edge, full at the radius).
+    // Focus blur: blur, desaturate and darken other surfaces gradually with
+    // distance from the active anchor window (none at its edge, full at the radius).
     bool m_veilEnabled = false;
+    bool m_veilKRunner = false;
+    bool m_veilPolkit = false;
+    bool m_veilChildPopups = false;
+    QPointer<KWin::EffectWindow> m_veilAnchor;
     double m_veilRadius = 900.0;
     double m_veilDesaturation = 0.50;
     double m_veilBrightness = 0.03;
@@ -499,6 +503,7 @@ private:
     double veilMix() const;
     bool veilAnimating() const;
     void updateVeilAnimation(double t);
+    KWin::EffectWindow *veilAnchorWindow() const;
     bool veilActive(const KWin::EffectWindow *w) const;
     bool m_tiledShadowsDrawn = false; // this screen paint has drawn the shadows of the tiled windows already
     std::optional<KWin::RectF> m_hintWindowPainted; // where the dragged window was really painted this frame (a touchpad drag paints it off its frame)

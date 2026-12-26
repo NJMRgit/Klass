@@ -123,7 +123,7 @@ VEIL_RADIUS_PX = 900.0
 VEIL_FADE_MS = 160
 VEIL_MAX_DESATURATION = 1.0 - VEIL_SATURATION
 VEIL_MAX_BRIGHTNESS_DROP = 1.0 - VEIL_BRIGHTNESS
-VEIL_TARGET = "KRunner only"
+VEIL_TARGET = "KRunner, optional polkit and child popups"
 
 # ---------------------------------------------------------------------------
 # Motion

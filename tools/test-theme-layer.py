@@ -43,9 +43,9 @@ def test_tokens():
     check("Glaze proximity and timing tokens match the proposal",
           tm.GLAZE_PROXIMITY_RADIUS_PX == 88 and tm.GLAZE_PROXIMITY_RANGE_PX == 60
           and tm.GLAZE_FADE_MS == 120 and tm.GLAZE_SCALE_MS == 140)
-    check("Veil is 2 px blur / up to 50% desaturation / 900 px gradual falloff / KRunner only",
+    check("Veil is 2 px blur / up to 50% desaturation / 900 px gradual falloff / optional triggers",
           tm.VEIL_BLUR_PX == 2 and tm.VEIL_SATURATION == 0.50 and tm.VEIL_RADIUS_PX == 900
-          and tm.VEIL_TARGET == "KRunner only")
+          and tm.VEIL_TARGET == "KRunner, optional polkit and child popups")
     check("motion: 60% arc, 72 px direction, 94% leave, 90 ms gap, 25% gesture",
           tm.ARC_LEADING_FRACTION == 0.60 and tm.DIRECTION_DISTANCE_PX == 72
           and tm.MAKING_ROOM_LEAVE_SCALE == 0.94 and tm.MAKING_ROOM_GAP_DELAY_MS == 90

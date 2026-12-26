@@ -33,7 +33,7 @@ uniform float windowOpacity;     // the window's own opacity in KWin, already in
 uniform float hideShadow;        // 1: Klass draws its own shadow, so the one in the texture (decoration's, client's) is dropped
 uniform float grow;              // device pixels the corner reaches past the frame's rounded edge, under an opaque border or ring drawn over it
 uniform vec2 square;             // 1: the left (x) or top (y) corners stay square: an attached tab bar there is rounded instead
-uniform vec4 veilActiveRect;      // active window (KRunner) frame in global device pixels: x, y, w, h
+uniform vec4 veilActiveRect;      // anchor window frame in global device pixels: x, y, w, h
 uniform vec2 veilWindowOrigin;    // this window frame origin in global device pixels
 uniform float veilRadius;         // radial falloff radius in device pixels (0 = off)
 uniform float veilBlurPx;         // max blur sigma (device pixels) at and beyond veilRadius
@@ -81,10 +81,10 @@ void main(void)
         tex = mix(old, tex, mixProgress);
     }
 
-    // KRunner focus blur: while KRunner is active, the other surfaces on the screen
-    // are veiled radially around KRunner. Blur, desaturation and brightness
-    // ramp up gradually from the active window edge and reach their maxima at
-    // veilRadius and beyond.
+    // Focus blur: while a trigger window (KRunner, polkit prompt or child
+    // popup) is active, the other surfaces on the screen are veiled radially
+    // around its anchor frame. Blur, desaturation and brightness ramp up
+    // gradually from the anchor edge and reach their maxima at veilRadius and beyond.
     bool veilOn = veilRadius > 0.001 && veilActiveRect.z > 0.0;
     float veil = 0.0;
     if (veilOn) {

@@ -1782,8 +1782,12 @@ void Effect::loadSettings()
         for (const QString &key : klass.keyList()) {
             m_kwinrcMap.insert(key, klass.readEntry(key, QString()));
         }
-        // KRunner focus blur (manual keys; no settings-page strings needed).
-        m_veilEnabled = qEnvironmentVariableIsEmpty("KLASS_NO_KRUNNER_BLUR") && klass.readEntry("krunnerBlur", false);
+        // Focus blur (manual keys; no settings-page strings needed).
+        const bool veilAllowed = qEnvironmentVariableIsEmpty("KLASS_NO_KRUNNER_BLUR");
+        m_veilKRunner = veilAllowed && klass.readEntry("krunnerBlur", false);
+        m_veilPolkit = veilAllowed && klass.readEntry("krunnerBlurPolkit", false);
+        m_veilChildPopups = veilAllowed && klass.readEntry("krunnerBlurChildPopups", false);
+        m_veilEnabled = m_veilKRunner || m_veilPolkit || m_veilChildPopups;
         m_veilRadius = std::clamp(klass.readEntry("krunnerBlurRadius", 900.0), 0.0, 2000.0);
         m_veilDesaturation = std::clamp(klass.readEntry("krunnerBlurDesaturation", 0.50), 0.0, 0.8);
         m_veilBrightness = std::clamp(klass.readEntry("krunnerBlurBrightness", 0.03), 0.0, 0.5);
@@ -1791,6 +1795,7 @@ void Effect::loadSettings()
         if (!m_veilEnabled) {
             m_veilTarget = false;
             m_veilAnim = VeilAnim{};
+            m_veilAnchor = nullptr;
         }
     }
     refreshBlurPresence();
@@ -2642,6 +2647,38 @@ static bool isKRunner(KWin::EffectWindow *w)
     return name == QLatin1String("krunner") && (w->isNormalWindow() || w->isDialog()) && !w->isSpecialWindow();
 }
 
+// The polkit authentication agent's prompt (KDE's name is either
+// polkit-kde-authentication-agent-1 or org.kde.polkit-kde-authentication-agent-1;
+// on Wayland the class can live in either resourceClass or resourceName).
+static bool isPolkitAgent(const KWin::EffectWindow *w)
+{
+    const KWin::Window *window = w ? w->window() : nullptr;
+    if (!window) {
+        return false;
+    }
+    const auto matches = [](QString text) {
+        text = text.trimmed().toLower();
+        if (text.startsWith(QLatin1String("org.kde."))) {
+            text = text.sliced(8);
+        }
+        return text == QLatin1String("polkit-kde-authentication-agent-1")
+            || text == QLatin1String("polkit-kde-manager");
+    };
+    return matches(window->resourceClass()) || matches(window->resourceName());
+}
+
+// A popup window (menus, dropdowns, tooltips) or a transient child window.
+static bool isChildPopup(KWin::EffectWindow *w)
+{
+    if (!w) {
+        return false;
+    }
+    if (w->isPopupWindow()) {
+        return true;
+    }
+    return w->transientFor() != nullptr && (w->isDialog() || w->isUtility());
+}
+
 // a window with no application id that hides from the task bar or has no title is not an app window but a helper surface
 // (an input method's or portal's placeholder, an empty transparent toplevel): nothing to frame, and a ring around it
 // would show up as an empty box (issue 109)
@@ -2918,6 +2955,43 @@ bool Effect::veilAnimating() const
     return (m_frameTime - m_veilAnim.start) / factor < VeilFadeSeconds;
 }
 
+KWin::EffectWindow *Effect::veilAnchorWindow() const
+{
+    if (!m_veilEnabled) {
+        return nullptr;
+    }
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    if (active && !active->isDeleted() && active->isVisible() && !active->isMinimized()) {
+        if (m_veilKRunner && isKRunner(active)) {
+            return active;
+        }
+        if (m_veilPolkit && isPolkitAgent(active)) {
+            return active;
+        }
+        if (m_veilChildPopups && isChildPopup(active)) {
+            return active;
+        }
+    }
+    if (m_veilChildPopups) {
+        // Popup menus, dropdowns and tooltips normally do not become the active
+        // window; anchor on the topmost visible one instead.
+        const auto stack = KWin::effects->stackingOrder();
+        KWin::LogicalOutput *screen = active ? active->screen() : KWin::effects->activeScreen();
+        for (auto it = stack.crbegin(); it != stack.crend(); ++it) {
+            KWin::EffectWindow *w = *it;
+            if (!w || w->isDeleted() || !w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop()
+                || w->data(CaptureRole).toBool() || !w->isPopupWindow()) {
+                continue;
+            }
+            if (screen && w->screen() && w->screen() != screen) {
+                continue;
+            }
+            return w;
+        }
+    }
+    return nullptr;
+}
+
 void Effect::updateVeilAnimation(double t)
 {
     if (!m_veilEnabled) {
@@ -2925,32 +2999,35 @@ void Effect::updateVeilAnimation(double t)
             m_veilTarget = false;
             m_veilAnim = VeilAnim{};
         }
+        m_veilAnchor = nullptr;
         return;
     }
-    KWin::EffectWindow *active = KWin::effects->activeWindow();
-    const bool krunner = active && !active->isDeleted() && active->isVisible() && isKRunner(active);
-    if (krunner) {
-        if (active->screen())
-            m_veilScreenName = active->screen()->name();
-        m_veilRect = QRectF(active->frameGeometry());
+    KWin::EffectWindow *anchor = veilAnchorWindow();
+    if (anchor) {
+        m_veilAnchor = anchor;
+        if (anchor->screen())
+            m_veilScreenName = anchor->screen()->name();
+        m_veilRect = QRectF(anchor->frameGeometry());
         if (!m_veilTarget) {
             m_veilAnim.from = veilValue(t);
             m_veilAnim.to = 1.0;
             m_veilAnim.start = t;
             m_veilTarget = true;
         }
-    } else if (m_veilTarget) {
-        m_veilAnim.from = veilValue(t);
-        m_veilAnim.to = 0.0;
-        m_veilAnim.start = t;
-        m_veilTarget = false;
+    } else {
+        m_veilAnchor = nullptr;
+        if (m_veilTarget) {
+            m_veilAnim.from = veilValue(t);
+            m_veilAnim.to = 0.0;
+            m_veilAnim.start = t;
+            m_veilTarget = false;
+        }
     }
 }
 
-// KRunner focus blur is active only for non-KRunner surfaces on KRunner's screen
-// while KRunner itself is the active window (or while its fade-out is
-// running). Blur is uniform for all of them; the corner shader does the
-// radial desaturation per pixel.
+// Focus blur is active for other surfaces on the anchor window's screen while
+// a trigger window is active (or while its fade-out is running). Blur is
+// uniform for all of them; the corner shader does the radial desaturation per pixel.
 bool Effect::veilActive(const KWin::EffectWindow *w) const
 {
     if (!m_veilEnabled || !w || w->data(CaptureRole).toBool() || veilMix() <= 0.001)
@@ -2961,11 +3038,8 @@ bool Effect::veilActive(const KWin::EffectWindow *w) const
         return false;
     if (!m_veilScreenName.isEmpty() && w->screen() && w->screen()->name() != m_veilScreenName)
         return false;
-    if (m_veilTarget) {
-        KWin::EffectWindow *active = KWin::effects->activeWindow();
-        if (active == w && active && isKRunner(active))
-            return false;
-    }
+    if (m_veilTarget && m_veilAnchor && w == m_veilAnchor)
+        return false;
     return true;
 }
 
@@ -3059,10 +3133,10 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         uni(m_cornerShader.get(), "outlineWidth", float(std::ceil(scale)));
         uni(m_cornerShader.get(), "hideShadow", hideShadow ? 1.0f : 0.0f);
         {
-            KWin::EffectWindow *active = m_active ? m_active : KWin::effects->activeWindow();
             const double mix = veilMix();
-            if (veil && mix > 0.001 && active && active->screen() == w->screen()) {
-                const auto activeRect = klassScaled(KWin::snapToPixels(active->frameGeometry(), scale), scale);
+            const bool sameScreen = m_veilScreenName.isEmpty() || !w->screen() || w->screen()->name() == m_veilScreenName;
+            if (veil && mix > 0.001 && sameScreen && !m_veilRect.isEmpty()) {
+                const auto activeRect = klassScaled(KWin::snapToPixels(KWin::RectF(m_veilRect), scale), scale);
                 uni(m_cornerShader.get(), "veilActiveRect", QVector4D(activeRect.x(), activeRect.y(), activeRect.width(), activeRect.height()));
                 uni(m_cornerShader.get(), "veilWindowOrigin", QVector2D(frame.x(), frame.y()));
                 uni(m_cornerShader.get(), "veilRadius", float(m_veilRadius * scale));

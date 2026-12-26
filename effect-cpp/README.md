@@ -32,13 +32,15 @@ them, and `klass_decorations` owns its own corner/ring drawing for Klass-managed
   distance-scaled timing and per-axis 60% leading arcs on top. Normal windows and overlays keep Klass's original
   open/close/fade behaviour (including KRunner's springy scale). Set `motionEnhancements=true` in `kwinrc [Script-klass]`
   to opt in.
-- `src/DecorationsEffect`: optional KRunner focus blur (`krunnerBlur=true` in `[Script-klass]`, off by default) applies only
-  while KRunner is active: all other surfaces on the screen, including the desktop wallpaper and panels, get a smooth
-  7x7 Gaussian blur whose strength, desaturation and brightness drop ramp up gradually with distance from KRunner,
-  reaching 2 px sigma blur / 50% desaturation at `krunnerBlurRadius` (default 900 px). Direct scanout is blocked while
-  the blur is visible or fading. The effect fades in/out over 160 ms when KRunner opens/closes. `krunnerBlurRadius`,
-  `krunnerBlurSigma`, `krunnerBlurDesaturation` and `krunnerBlurBrightness` tune it; `KLASS_NO_KRUNNER_BLUR=1` disables it
-  for one run.
+- `src/DecorationsEffect`: optional focus blur (`krunnerBlur=true` in `[Script-klass]`, off by default) applies while
+  KRunner is active: all other surfaces on the screen, including the desktop wallpaper and panels, get a smooth 7x7
+  Gaussian blur whose strength, desaturation and brightness drop ramp up gradually with distance from the anchor,
+  reaching 2 px sigma blur / 50% desaturation at `krunnerBlurRadius` (default 900 px). Optional toggles extend the same
+  blur to polkit authentication prompts (`krunnerBlurPolkit=true`) and to transient child dialogs and popup windows
+  such as menus, dropdowns and tooltips (`krunnerBlurChildPopups=true`). Direct scanout is blocked while the blur is
+  visible or fading. The effect fades in/out over 160 ms when the anchor opens/closes. `krunnerBlurRadius`,
+  `krunnerBlurSigma`, `krunnerBlurDesaturation` and `krunnerBlurBrightness` tune it; `KLASS_NO_KRUNNER_BLUR=1` disables
+  it for one run.
 - `glass/`: Klass's original `blur.kcfg` defaults are preserved and opaque application backgrounds keep Klass's
   saturated active-colour tint. The shared design tokens live in `tools/theme-tokens.py`; theme switches merge the
   Appearance-tab defaults in `klass-theme-defaults` and only apply per-mode overrides when that mode's Advanced toggle
