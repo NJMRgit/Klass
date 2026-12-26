@@ -468,6 +468,38 @@ private:
     double alphaOf(const QUuid &id) const;
     bool shadowUnderTiled(KWin::EffectWindow *w) const;
     KWin::RectF paintedFrameOf(KWin::EffectWindow *w) const;
+    // off-screen windows of the strip stay mapped so Klass can scroll them in. KWin keeps sending frame callbacks to
+    // mapped windows even when they are outside every output, so a video in a hidden column would keep rendering and
+    // committing frames (and competing with the full-screen game for the compositor and the GPU). Hide the scene item and
+    // suspend the client while the window is painted outside every output; KWin drives it again once it scrolls in.
+    void syncOffscreenVisibility();
+    void restoreOffscreenWindows();
+    void restoreOffscreenWindow(KWin::EffectWindow *w);
+    bool offscreenWindowStateVisible(KWin::EffectWindow *w) const;
+    bool motionBusy() const;
+    QSet<QUuid> m_offscreenHidden;
+    // KRunner focus blur: blur, desaturate and darken other surfaces gradually with
+    // distance from the active KRunner window (none at its edge, full at the radius).
+    bool m_veilEnabled = false;
+    double m_veilRadius = 900.0;
+    double m_veilDesaturation = 0.50;
+    double m_veilBrightness = 0.03;
+    double m_veilBlur = 2.0;
+    struct VeilAnim
+    {
+        double from = 0.0;
+        double to = 0.0;
+        double start = -1.0;
+    };
+    mutable VeilAnim m_veilAnim;
+    bool m_veilTarget = false;
+    QString m_veilScreenName;
+    QRectF m_veilRect;
+    double veilValue(double t) const;
+    double veilMix() const;
+    bool veilAnimating() const;
+    void updateVeilAnimation(double t);
+    bool veilActive(const KWin::EffectWindow *w) const;
     bool m_tiledShadowsDrawn = false; // this screen paint has drawn the shadows of the tiled windows already
     std::optional<KWin::RectF> m_hintWindowPainted; // where the dragged window was really painted this frame (a touchpad drag paints it off its frame)
     void fadeTo(const QUuid &id, double to);

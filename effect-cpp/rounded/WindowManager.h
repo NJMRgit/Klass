@@ -10,6 +10,7 @@
 
 #include <QObject>
 #include <QTimer>
+#include <chrono>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -167,5 +168,8 @@ namespace ShapeCorners
         void scheduleTiledCheck(bool immediate);
         QTimer m_tileCheckTimer;
         bool m_tileCheckImmediate = false;
+        bool m_tileCheckDebouncePending = false;
+        std::chrono::steady_clock::time_point m_tileCheckPendingSince{};
+        const KWin::EffectWindow *m_liveMoveResizeWindow = nullptr;
     };
 } // namespace ShapeCorners

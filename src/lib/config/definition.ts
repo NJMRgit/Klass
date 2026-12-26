@@ -597,6 +597,8 @@ const configDef = [
     // "<linear|ease-out-quad|ease-out-cubic|ease-out-expo> <duration-ms>" or "cubic-bezier <duration-ms> <x1> <y1> <x2>
     // <y2>".
     // The compiled effects read them from kwinrc ([Script-klass]); defaults are niri's.
+    // Optional motion extensions (motionEnhancements=false by default) keep these
+    // configured springs and only layer gentle distance timing and per-axis arcs.
     {
         name: "animationsOff",
         type: "Bool",

@@ -7,6 +7,8 @@ It is inspired by
 [niri](https://github.com/YaLTeR/niri) and grows out of [Kiri](https://github.com/SeniorMatt/kiri) and
 [Karousel](https://github.com/peterfajdiga/karousel).
 
+See [`docs/design.md`](docs/design.md) for the shared design tokens, pointer glow, KRunner focus blur and motion extensions.
+
 
 ## Gallery
 

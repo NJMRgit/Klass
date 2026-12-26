@@ -33,6 +33,12 @@ uniform float windowOpacity;     // the window's own opacity in KWin, already in
 uniform float hideShadow;        // 1: Klass draws its own shadow, so the one in the texture (decoration's, client's) is dropped
 uniform float grow;              // device pixels the corner reaches past the frame's rounded edge, under an opaque border or ring drawn over it
 uniform vec2 square;             // 1: the left (x) or top (y) corners stay square: an attached tab bar there is rounded instead
+uniform vec4 veilActiveRect;      // active window (KRunner) frame in global device pixels: x, y, w, h
+uniform vec2 veilWindowOrigin;    // this window frame origin in global device pixels
+uniform float veilRadius;         // radial falloff radius in device pixels (0 = off)
+uniform float veilBlurPx;         // max blur sigma (device pixels) at and beyond veilRadius
+uniform float veilDesat;          // max desaturation at and beyond veilRadius (0..1)
+uniform float veilBright;         // max brightness drop at and beyond veilRadius (0..1)
 
 #ifdef HAS_POSITION0
 bool yInverted = true;
@@ -75,6 +81,39 @@ void main(void)
         tex = mix(old, tex, mixProgress);
     }
 
+    // KRunner focus blur: while KRunner is active, the other surfaces on the screen
+    // are veiled radially around KRunner. Blur, desaturation and brightness
+    // ramp up gradually from the active window edge and reach their maxima at
+    // veilRadius and beyond.
+    bool veilOn = veilRadius > 0.001 && veilActiveRect.z > 0.0;
+    float veil = 0.0;
+    if (veilOn) {
+        vec2 screenPos = veilWindowOrigin + p;
+        vec2 d = max(max(veilActiveRect.xy - screenPos, screenPos - (veilActiveRect.xy + veilActiveRect.zw)), vec2(0.0));
+        float t = clamp(length(d) / veilRadius, 0.0, 1.0);
+        veil = t * t * (3.0 - 2.0 * t);
+    }
+
+    // Smooth 7x7 Gaussian blur, scaled by the same radial veil factor as the
+    // desaturation. Samples are spaced 0.66 sigma apart (±2 sigma) with
+    // Gaussian weights so high-contrast detail blurs cleanly without the
+    // sparse-grid ringing of the old 5x5 kernel.
+    float blurSigma = veilBlurPx * veil;
+    if (veilOn && blurSigma > 0.001) {
+        const float weights[7] = float[7](0.1409, 0.4194, 0.8035, 1.0, 0.8035, 0.4194, 0.1409);
+        const float total = 3.7276;
+        vec2 stepUv = vec2(blurSigma * 0.66) / vec2(textureSize(sampler, 0));
+        vec4 sum = vec4(0.0);
+        for (int iy = -3; iy <= 3; ++iy) {
+            float wy = weights[iy + 3];
+            for (int ix = -3; ix <= 3; ++ix) {
+                float wx = weights[ix + 3];
+                sum += texture(sampler, texcoord0 + vec2(float(ix), float(iy)) * stepUv) * (wx * wy);
+            }
+        }
+        tex = sum / (total * total);
+    }
+
     if (!inFrame || dist > grow - 0.5) {
         // Outside the rounded shape (the cut corners of the frame, and everything around it: the decoration's shadow
         // and its 1px outline, both drawn for the decoration's own small radius). niri has no outline, and its shadow
@@ -110,6 +149,11 @@ void main(void)
 
     tex = sourceEncodingToNitsInDestinationColorspace(tex);
     tex = adjustSaturation(tex);
+    if (veilOn) {
+        float Y = dot(tex.rgb, primaryBrightness);
+        tex.rgb = mix(vec3(Y), tex.rgb, clamp(1.0 - veilDesat * veil, 0.0, 1.0));
+        tex.rgb *= clamp(1.0 - veilBright * veil, 0.0, 1.0);
+    }
     tex *= modulation;
     fragColor = nitsToDestinationEncoding(tex);
 }

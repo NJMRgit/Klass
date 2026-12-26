@@ -16,6 +16,7 @@ schedule helper and developer/test utilities.
 | `klass-update` | `~/.local/bin/klass-update` | Daily release check and rebuild of compiled effects after a KWin update. |
 | `niri2klass.py` | command line | Convert a niri `config.kdl` into Klass shortcuts and settings; `--apply` writes to `kwinrc [Script-klass]`. Man page in `man/niri2klass.1`. |
 | `theme-palette.py` | `~/.local/share/klass/` | Extract a dominant/average/vibrant/muted accent colour from a wallpaper. |
+| `theme-tokens.py` | `~/.local/share/klass/` | Klass design tokens (surfaces, inset fields, glass, pointer glow, focus blur, motion, iconography); `--print-tokens` prints them as JSON. |
 | `theme-colorscheme.py` | `~/.local/share/klass/` | Generate `klass-opaque.colors` from `klass.colors` and active theme colours/lightness. |
 | `theme-effective.py` | `~/.local/share/klass/` | Merge Appearance defaults with per-mode Advanced overrides into `kwinrc` (`[Effect-blurplus]`, `[Round-Corners]`) and batch-write kwinrc atomically. |
 | `theme-kde.py` | `~/.local/share/klass/` | KDE accent, icon integration (Breeze/Papirus folder recolouring/Klass Mono cache + prewarm), accent-before-scheme prep, Klass accent alpha repair, restore. |

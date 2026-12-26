@@ -419,13 +419,131 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
     m_screencastPass = data.view && !data.view->backendOutput();
     if (!m_screencastPass) {
         m_frameTime = clock();
+        updateVeilAnimation(m_frameTime);
         // plugin changes are not announced as kwinrc edits: probe the blur effect at a low frequency (a load/unload is
         // noticed within a second), and immediately on reconfigure / Plugins conflict resolution
         if (!m_blurProbeValid || m_frameTime - m_blurProbeTime >= 1.0) {
             refreshBlurPresence();
         }
+        syncOffscreenVisibility();
     }
     KWin::OffscreenEffect::prePaintScreen(data KLASS_PT_ARG);
+}
+
+// KWin's WindowItem::computeVisibility() ignores geometry: a mapped window outside every output is still "visible" to
+// KWin, gets frame callbacks on every presented frame and its Wayland client keeps rendering. Klass scrolls columns out
+// of view instead of minimizing them, so stop that for windows that are really outside every output.
+bool Effect::offscreenWindowStateVisible(KWin::EffectWindow *w) const
+{
+    KWin::Window *window = w->window();
+    return window && !w->isDeleted() && window->readyForPainting()
+        && w->isOnCurrentDesktop() && w->isOnCurrentActivity()
+        && !w->isMinimized() && !w->isHidden() && !w->isHiddenByShowDesktop();
+}
+
+bool Effect::motionBusy() const
+{
+    QObject *motion = KWin::effects->property("klassMotionObject").value<QObject *>();
+    if (!motion) {
+        return false;
+    }
+    int busy = 0;
+    return QMetaObject::invokeMethod(motion, "debugBusy", Qt::DirectConnection, Q_RETURN_ARG(int, busy)) && busy > 0;
+}
+
+void Effect::restoreOffscreenWindow(KWin::EffectWindow *w)
+{
+    if (!w || !m_offscreenHidden.remove(w->internalId())) {
+        return;
+    }
+    if (offscreenWindowStateVisible(w)) {
+        if (KWin::WindowItem *item = w->windowItem(); item && !item->explicitVisible()) {
+            item->setVisible(true);
+        }
+        if (KWin::Window *window = w->window(); window->isSuspended()) {
+            window->setSuspended(false);
+        }
+    }
+}
+
+void Effect::restoreOffscreenWindows()
+{
+    const QSet<QUuid> hidden = m_offscreenHidden;
+    for (const QUuid &id : hidden) {
+        if (KWin::EffectWindow *w = KWin::effects->findWindow(id)) {
+            restoreOffscreenWindow(w);
+        }
+    }
+    m_offscreenHidden.clear();
+}
+
+void Effect::syncOffscreenVisibility()
+{
+    if (!m_settings.klassEnabled || !isActive() || KWin::effects->isScreenLocked()) {
+        restoreOffscreenWindows();
+        return;
+    }
+    // the overview, a desktop switch and touchpad gestures paint windows at their own positions (possibly outside the
+    // strip), and while a window animates its painted place can differ from its real geometry: leave everything alone
+    // during those, and stop hiding again once the motion effect is at rest
+    const bool swipeVisual = KWin::effects->property("klassSwipeVisual").toBool()
+        || KWin::effects->property("klassSwipeSettling").toBool();
+    if (KWin::effects->activeFullScreenEffect() || swipeVisual) {
+        restoreOffscreenWindows();
+        return;
+    }
+    QList<QRectF> outputs;
+    for (KWin::LogicalOutput *output : KWin::effects->screens()) {
+        if (output) {
+            outputs.append(QRectF(output->geometry()));
+        }
+    }
+    if (outputs.isEmpty()) {
+        restoreOffscreenWindows();
+        return;
+    }
+    const bool animating = motionBusy();
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    for (KWin::EffectWindow *w : KWin::effects->stackingOrder()) {
+        if (!w || w->isDeleted() || !w->window()) {
+            continue;
+        }
+        const QUuid id = w->internalId();
+        // only windows Klass lays out and decorates; panels, docks, menus, popups and other shell surfaces stay KWin's
+        if (!decoratable(w)) {
+            restoreOffscreenWindow(w);
+            continue;
+        }
+        if (!offscreenWindowStateVisible(w)) {
+            // KWin's own visibility handling (minimized, another desktop, lock screen, ...) owns the item now
+            m_offscreenHidden.remove(id);
+            continue;
+        }
+        if (w == active || w->isUserMove() || w->isUserResize() || id == m_hintWindow || w->window()->isOffscreenRendering()) {
+            // thumbnails and window recordings ask KWin to render the window off-screen; keep it driven for them
+            restoreOffscreenWindow(w);
+            continue;
+        }
+        const KWin::RectF painted = paintedFrameOf(w);
+        bool onScreen = false;
+        for (const QRectF &output : std::as_const(outputs)) {
+            if (QRectF(painted).intersects(output)) {
+                onScreen = true;
+                break;
+            }
+        }
+        if (onScreen) {
+            restoreOffscreenWindow(w);
+        } else if (!animating) {
+            if (KWin::WindowItem *item = w->windowItem(); item && item->explicitVisible()) {
+                item->setVisible(false);
+            }
+            if (KWin::Window *window = w->window(); !window->isSuspended()) {
+                window->setSuspended(true);
+            }
+            m_offscreenHidden.insert(id);
+        }
+    }
 }
 
 // the first draw with a shader makes the driver compile it, which costs 10-30 ms: done once a few seconds after load into a throwaway texture
@@ -460,6 +578,12 @@ void Effect::warmShaders()
     uni(m_cornerShader.get(), "windowSize", QVector2D(64, 64));
     uni(m_cornerShader.get(), "windowExpandedSize", QVector2D(64, 64));
     uni(m_cornerShader.get(), "windowTopLeft", QVector2D(0, 0));
+    uni(m_cornerShader.get(), "veilActiveRect", QVector4D(0, 0, 0, 0));
+    uni(m_cornerShader.get(), "veilWindowOrigin", QVector2D(0, 0));
+    uni(m_cornerShader.get(), "veilRadius", 0.0f);
+    uni(m_cornerShader.get(), "veilBlurPx", 0.0f);
+    uni(m_cornerShader.get(), "veilDesat", 0.0f);
+    uni(m_cornerShader.get(), "veilBright", 0.0f);
     texture->render(QSizeF(64, 64));
     KWin::ShaderManager::instance()->popShader();
     KWin::ShaderManager::instance()->pushShader(m_ringShader.get());
@@ -522,7 +646,7 @@ void Effect::postPaintScreen()
     if (!m_warmed && std::chrono::steady_clock::now() - m_clockStart > std::chrono::seconds(6)) {
         warmShaders();
     }
-    const bool busy = m_animRunning || m_anyBaba || hintBusy();
+    const bool busy = m_animRunning || m_anyBaba || hintBusy() || veilAnimating();
     if (busy) {
         const double factor = NiriAnim::timeFactor();
         const double speed = factor > 0 ? 1.0 / factor : 0;
@@ -587,6 +711,11 @@ void Effect::postPaintScreen()
         }
         if (m_anyBaba) {
             again = true;
+        }
+        if (veilAnimating()) {
+            again = true;
+        } else if (m_veilAnim.from != m_veilAnim.to) {
+            m_veilAnim.from = m_veilAnim.to;
         }
         if (again) {
             KWin::effects->addRepaintFull();
@@ -941,6 +1070,9 @@ Effect::Effect()
         if (w) {
             repaintAround(w);
         }
+        if (m_veilEnabled) {
+            KWin::effects->addRepaintFull();
+        }
     });
     auto watch = [this](KWin::EffectWindow *w) {
         if (w->window()) {
@@ -1006,10 +1138,20 @@ Effect::Effect()
                     m_animRunning = true;
                 }
             }
-            const double reach = this->reach();
+            const double reach = this->reach() + (m_veilEnabled ? m_veilRadius : 0.0);
             KWin::effects->addRepaint(old.adjusted(-reach, -reach, reach, reach));
             repaintPainted(w);
             repaintAround(w);
+            // Klass put the window back onto an output: make the scene item visible before the next frame is painted
+            if (m_offscreenHidden.contains(w->internalId())) {
+                const KWin::RectF painted = paintedFrameOf(w);
+                for (KWin::LogicalOutput *output : KWin::effects->screens()) {
+                    if (output && QRectF(painted).intersects(QRectF(output->geometry()))) {
+                        restoreOffscreenWindow(w);
+                        break;
+                    }
+                }
+            }
         });
     };
     connect(KWin::effects, &KWin::EffectsHandler::mouseChanged, this, [this](const QPointF &pos, const QPointF &, Qt::MouseButtons buttons, Qt::MouseButtons oldButtons, Qt::KeyboardModifiers, Qt::KeyboardModifiers) {
@@ -1057,6 +1199,9 @@ Effect::Effect()
         if (m_active == w) {
             m_active = nullptr;
         }
+        if (m_veilEnabled) {
+            KWin::effects->addRepaintFull();
+        }
     });
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *w) {
         repaintPainted(w);
@@ -1064,6 +1209,7 @@ Effect::Effect()
             m_active = nullptr;
         }
         m_tiledSent.remove(w->internalId());
+        m_offscreenHidden.remove(w->internalId());
         m_park.remove(w->internalId());
         m_inputShaped.remove(w->internalId());
         m_windowOutputs.remove(w->internalId());
@@ -1157,6 +1303,7 @@ void Effect::syncItemRadius(KWin::EffectWindow *w, bool klassRounds)
 
 Effect::~Effect()
 {
+    restoreOffscreenWindows();
     // the urgent role is shared with Rounded Corners; do not leave it set when Klass goes away
     for (KWin::EffectWindow *w : KWin::effects->stackingOrder()) {
         if (w->data(KlassRoles::UrgentWindow).isValid()) {
@@ -1635,6 +1782,16 @@ void Effect::loadSettings()
         for (const QString &key : klass.keyList()) {
             m_kwinrcMap.insert(key, klass.readEntry(key, QString()));
         }
+        // KRunner focus blur (manual keys; no settings-page strings needed).
+        m_veilEnabled = qEnvironmentVariableIsEmpty("KLASS_NO_KRUNNER_BLUR") && klass.readEntry("krunnerBlur", false);
+        m_veilRadius = std::clamp(klass.readEntry("krunnerBlurRadius", 900.0), 0.0, 2000.0);
+        m_veilDesaturation = std::clamp(klass.readEntry("krunnerBlurDesaturation", 0.50), 0.0, 0.8);
+        m_veilBrightness = std::clamp(klass.readEntry("krunnerBlurBrightness", 0.03), 0.0, 0.5);
+        m_veilBlur = std::clamp(klass.readEntry("krunnerBlurSigma", 2.0), 0.0, 16.0);
+        if (!m_veilEnabled) {
+            m_veilTarget = false;
+            m_veilAnim = VeilAnim{};
+        }
     }
     refreshBlurPresence();
     applySettings();
@@ -1676,6 +1833,9 @@ void Effect::applySettings()
     updateReach();
     queueTiledSync();
     m_frameState.clear();
+    if (!m_settings.klassEnabled) {
+        restoreOffscreenWindows();
+    }
 }
 
 void Effect::setConfig(const QString &json)
@@ -2446,7 +2606,10 @@ int Effect::requestedEffectChainPosition() const
 
 bool Effect::blocksDirectScanout() const
 {
-    return false;
+    // KWin can promote a wayland surface to a direct-scanout overlay plane,
+    // which bypasses the scene and therefore this effect's corner/focus-blur shader.
+    // While the focus blur is visible or fading, keep every surface in the scene.
+    return m_veilEnabled && (m_veilTarget || m_veilAnim.from > 0.0 || m_veilAnim.to > 0.0 || veilMix() > 0.001);
 }
 
 // Plasma's own windows (panels and their settings, the widget explorer, KRunner, the lock screen) are never decorated;
@@ -2728,6 +2891,84 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
     OffscreenEffect::prePaintWindow(view, w, data KLASS_PT_ARG);
 }
 
+// KRunner focus blur fade duration (seconds, before KWin/niri animation speed).
+static constexpr double VeilFadeSeconds = 0.16;
+
+double Effect::veilValue(double t) const
+{
+    const double factor = NiriAnim::timeFactor();
+    const double speed = factor > 0 ? 1.0 / factor : 0.0;
+    if (speed <= 0.0 || m_veilAnim.start < 0.0)
+        return m_veilAnim.to;
+    const double x = std::clamp((t - m_veilAnim.start) * speed / VeilFadeSeconds, 0.0, 1.0);
+    const double ease = 1.0 - std::pow(1.0 - x, 3.0);
+    return m_veilAnim.from + (m_veilAnim.to - m_veilAnim.from) * ease;
+}
+
+double Effect::veilMix() const
+{
+    return std::clamp(veilValue(m_frameTime), 0.0, 1.0);
+}
+
+bool Effect::veilAnimating() const
+{
+    const double factor = NiriAnim::timeFactor();
+    if (factor <= 0.0 || m_veilAnim.start < 0.0 || m_veilAnim.from == m_veilAnim.to)
+        return false;
+    return (m_frameTime - m_veilAnim.start) / factor < VeilFadeSeconds;
+}
+
+void Effect::updateVeilAnimation(double t)
+{
+    if (!m_veilEnabled) {
+        if (m_veilTarget || m_veilAnim.to != 0.0) {
+            m_veilTarget = false;
+            m_veilAnim = VeilAnim{};
+        }
+        return;
+    }
+    KWin::EffectWindow *active = KWin::effects->activeWindow();
+    const bool krunner = active && !active->isDeleted() && active->isVisible() && isKRunner(active);
+    if (krunner) {
+        if (active->screen())
+            m_veilScreenName = active->screen()->name();
+        m_veilRect = QRectF(active->frameGeometry());
+        if (!m_veilTarget) {
+            m_veilAnim.from = veilValue(t);
+            m_veilAnim.to = 1.0;
+            m_veilAnim.start = t;
+            m_veilTarget = true;
+        }
+    } else if (m_veilTarget) {
+        m_veilAnim.from = veilValue(t);
+        m_veilAnim.to = 0.0;
+        m_veilAnim.start = t;
+        m_veilTarget = false;
+    }
+}
+
+// KRunner focus blur is active only for non-KRunner surfaces on KRunner's screen
+// while KRunner itself is the active window (or while its fade-out is
+// running). Blur is uniform for all of them; the corner shader does the
+// radial desaturation per pixel.
+bool Effect::veilActive(const KWin::EffectWindow *w) const
+{
+    if (!m_veilEnabled || !w || w->data(CaptureRole).toBool() || veilMix() <= 0.001)
+        return false;
+    if (!w->isVisible() || !w->isOnCurrentDesktop() || w->isMinimized() || w->isDeleted())
+        return false;
+    if (!(w->isNormalWindow() || w->isDialog() || w->isDock() || w->isDesktop()))
+        return false;
+    if (!m_veilScreenName.isEmpty() && w->screen() && w->screen()->name() != m_veilScreenName)
+        return false;
+    if (m_veilTarget) {
+        KWin::EffectWindow *active = KWin::effects->activeWindow();
+        if (active == w && active && isKRunner(active))
+            return false;
+    }
+    return true;
+}
+
 // The offsets are applied here, not in drawWindow, so that blur effects (which blur in drawWindow) see where the window is painted
 KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
@@ -2803,7 +3044,8 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
     // a second shadow under Klass's own, or expose a different shadow briefly while ShapeCorners reloads.
     const bool hideShadow = decorated(w);
     const auto *mix = static_cast<const KlassMix::Info *>(w->data(KlassMix::Role).value<void *>());
-    if (radius > 0 || hideShadow || mix) {
+    const bool veil = veilActive(w);
+    if (radius > 0 || hideShadow || mix || veil) {
         const double scale = w->screen() ? w->screen()->scale() : 1.0;
         const auto frame = klassScaled(KWin::snapToPixels(w->frameGeometry(), scale), scale);
         const auto expanded = klassScaled(KWin::snapToPixels(w->expandedGeometry(), scale), scale);
@@ -2816,6 +3058,26 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         uni(m_cornerShader.get(), "windowTopLeft", QVector2D(frame.x() - expanded.x(), frame.y() - expanded.y()));
         uni(m_cornerShader.get(), "outlineWidth", float(std::ceil(scale)));
         uni(m_cornerShader.get(), "hideShadow", hideShadow ? 1.0f : 0.0f);
+        {
+            KWin::EffectWindow *active = m_active ? m_active : KWin::effects->activeWindow();
+            const double mix = veilMix();
+            if (veil && mix > 0.001 && active && active->screen() == w->screen()) {
+                const auto activeRect = klassScaled(KWin::snapToPixels(active->frameGeometry(), scale), scale);
+                uni(m_cornerShader.get(), "veilActiveRect", QVector4D(activeRect.x(), activeRect.y(), activeRect.width(), activeRect.height()));
+                uni(m_cornerShader.get(), "veilWindowOrigin", QVector2D(frame.x(), frame.y()));
+                uni(m_cornerShader.get(), "veilRadius", float(m_veilRadius * scale));
+                uni(m_cornerShader.get(), "veilBlurPx", float(m_veilBlur * scale * mix));
+                uni(m_cornerShader.get(), "veilDesat", float(m_veilDesaturation * mix));
+                uni(m_cornerShader.get(), "veilBright", float(m_veilBrightness * mix));
+            } else {
+                uni(m_cornerShader.get(), "veilActiveRect", QVector4D(0, 0, 0, 0));
+                uni(m_cornerShader.get(), "veilWindowOrigin", QVector2D(0, 0));
+                uni(m_cornerShader.get(), "veilRadius", 0.0f);
+                uni(m_cornerShader.get(), "veilBlurPx", 0.0f);
+                uni(m_cornerShader.get(), "veilDesat", 0.0f);
+                uni(m_cornerShader.get(), "veilBright", 0.0f);
+            }
+        }
         const bool attached = attachedBarOf(w) > 0;
         uni(m_cornerShader.get(), "square", QVector2D(attached && tabsVertical() ? 1 : 0, attached && !tabsVertical() ? 1 : 0));
         // a fading border or ring no longer covers the corner, which then has to end at the rounded edge

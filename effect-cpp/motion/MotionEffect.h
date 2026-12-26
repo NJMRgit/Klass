@@ -37,23 +37,31 @@ struct WindowState
     // move: the window is painted at its real place plus from * spring(1 -> 0), per axis
     QPointF moveFrom;
     NiriAnim::Anim moveAnim, resizeAnim, openAnim, closeAnim; // made when each one started: a settings change does not jump a running one
+    // Enhanced motion: per-axis animations built from the user's configured
+    // spring/easing specs. move: offset multiplier 1 -> 0 on each axis;
+    // resize: progress 0 -> 1.  The leading arc axis simply runs faster via
+    // its time factor, so damping and springiness stay intact.
+    bool axisMove = false;
+    bool axisResize = false;
+    NiriAnim::Anim moveAxisX, moveAxisY;
+    NiriAnim::Anim resizeAxisX, resizeAxisY;
+    bool hasLastMove = false;
+    QPointF lastMoveDelta;
     bool viewMove = false; // a pure horizontal move: niri's horizontal-view-movement, not window-movement
     double moveStart = 0; // seconds on the effect's clock
     bool moving = false;
-    double speed = 1.0;       // the clock rate of the move and resize now running (the effect's, or the gestures' when a gesture caused them)
-    bool gestureAnim = false; // the move or resize runs on the gestures' clock: the animations-off switch does not touch it
+    double moveSpeed = 1.0;       // the clock rate of the move now running (the effect's, or the gestures' when a gesture caused it)
+    bool moveGesture = false;     // the move runs on the gestures' clock: the animations-off switch does not touch it
     double parkLift = 0; // a column sliding out of view into the parking place is painted this much higher until the slide ends
 
-    // resize: the painted size goes from sizeFrom to the real size with spring(0 -> 1); the old contents are
-    // cross-faded into the new ones with the same progress
+    // resize: the painted size goes from sizeFrom to the real size with spring(0 -> 1)
     QSizeF sizeFrom;
     double resizeStart = 0;
     bool resizing = false;
-    // where the cross-fade already was when a running resize was retargeted (0 on a fresh resize): the new
-    // resize animation continues the fade from there instead of jumping back to the old picture
-    double resizeFadeFrom = 0;
-    bool snapshot = false;
-    double snapshotSince = 0; // when it was taken; a snapshot nobody used for a while is dropped
+    double resizeSpeed = 1.0;    // the clock rate of the resize now running (independent of a move on the same window)
+    bool resizeGesture = false;  // the resize runs on the gestures' clock
+    double userResizeEnd = -1;   // when an interactive resize this window took part in ended
+    bool resizeTouched = false;  // changed geometry while an interactive resize was going on
 
     // open (150 ms ease-out-expo) and close (150 ms ease-out-quad)
     double openStart = -1;
@@ -90,10 +98,6 @@ public:
     void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL) override;
     KLASS_PAINT_RET paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     void postPaintScreen() override;
-    // KWin's cross-fade paints the new window whole and the old picture over it, which for a translucent window adds up to
-    // far more cover than the window has (dark, nearly opaque, the text twice); here the two layers are weighted so that
-    // their cover stays the window's own
-    KLASS_PAINT_RET drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
 
     // The gesture preview of window-close (klass_swipe drives these through effects->property("klassMotionObject")): the active
     // window follows niri's close animation scrubbed by `v` (0 = open, 1 = closed; scale (1 - v) / 5 + 0.8, opacity 1 - v).
@@ -127,11 +131,8 @@ public:
     bool blocksDirectScanout() const override;
 
 private:
-    KWin::GLTexture *oldPicture(KWin::EffectWindow *w, int mask);
-    std::unique_ptr<KWin::GLTexture> m_mixTexture;
-    std::unique_ptr<KWin::GLFramebuffer> m_mixFramebuffer;
     void manage(KWin::EffectWindow *w);
-    bool anyUserResize() const;
+    bool anyUserResize(const KWin::EffectWindow *w) const;
     void onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old);
     void onAboutToChange(KWin::EffectWindow *w);
     void onClosed(KWin::EffectWindow *w);
@@ -140,23 +141,22 @@ private:
     void releaseOpen(KWin::EffectWindow *w, WindowState &s);
     bool eventFilter(QObject *watched, QEvent *event) override;
     void stopWindow(KWin::EffectWindow *w, WindowState &s);
-    void takeSnapshot(KWin::EffectWindow *w, WindowState &s);
     bool animatable(KWin::EffectWindow *w) const;
     double now() const;
     bool windowActive(const WindowState &s, double t) const;
     QPointF moveOffset(const WindowState &s, double t) const;
     QSizeF paintedSize(const WindowState &s, const KWin::RectF &frame, double t) const;
+    double moveDuration(const WindowState &s) const;
+    double resizeDuration(const WindowState &s) const;
 
     QHash<KWin::EffectWindow *, WindowState> m_windows;
     std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now();
     double m_frameTime = 0;
     bool m_screencastPass = false; // the pass being painted is a screencast's, not the output's
-    bool m_capturing = false;
     double m_speed = 1;
     KConfigWatcher::Ptr m_animWatch; // niri's `animations` block (kwinrc [Script-klass])
     KWin::EffectWindow *m_resizedWindow = nullptr; // the window the user is resizing (or was, until windowDeleted)
-    double m_userResizeEnd = -1; // when the last interactive resize ended
-    bool resizeSettling(double t) const;
+    bool resizeSettling(const WindowState &s, double t) const;
 
     enum class PreviewState { Off, Drag, Commit, Cancel };
     struct Preview

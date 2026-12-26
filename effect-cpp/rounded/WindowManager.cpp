@@ -1,4 +1,5 @@
 #include "WindowManager.h"
+#include <algorithm>
 #include <QDBusError>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -26,6 +27,7 @@ ShapeCorners::WindowManager::WindowManager()
     m_tileCheckTimer.setSingleShot(true);
     connect(&m_tileCheckTimer, &QTimer::timeout, this, [this]() {
         m_tileCheckImmediate = false;
+        m_tileCheckDebouncePending = false;
         WindowManager::checkTiled();
     });
 
@@ -112,7 +114,13 @@ bool ShapeCorners::WindowManager::addWindow(KWin::EffectWindow *kwindow)
 
     // KWin reports geometry changes on each window.
     connect(kwindow, &KWin::EffectWindow::windowFrameGeometryChanged, this, &WindowManager::windowResized);
-    connect(kwindow, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this](KWin::EffectWindow *) {
+    connect(kwindow, &KWin::EffectWindow::windowStartUserMovedResized, this, [this](KWin::EffectWindow *window) {
+        m_liveMoveResizeWindow = window;
+    });
+    connect(kwindow, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this](KWin::EffectWindow *window) {
+        if (window == m_liveMoveResizeWindow) {
+            m_liveMoveResizeWindow = nullptr;
+        }
         scheduleTiledCheck(true);
     });
     // KWin reports maximize state changes on each window.
@@ -129,6 +137,9 @@ bool ShapeCorners::WindowManager::addWindow(KWin::EffectWindow *kwindow)
 
 void ShapeCorners::WindowManager::windowRemoved(KWin::EffectWindow *kwindow)
 {
+    if (kwindow == m_liveMoveResizeWindow) {
+        m_liveMoveResizeWindow = nullptr;
+    }
     if (kwindow == nullptr) {
         qDebug() << "ShapeCorners: null window removed";
     } else if (const auto iterator = m_managed.find(kwindow); iterator != m_managed.end()) {
@@ -248,22 +259,36 @@ void ShapeCorners::WindowManager::windowResized(KWin::EffectWindow *kwindow, con
     qDebug() << "ShapeCorners: window resized" << kwindow->windowClass();
 #endif
     checkMaximized(kwindow);
-    // Interactive move/resize produces a geometry update per frame; the tiled state is refreshed after the
-    // interaction settles instead of running the full TileChecker pass for every one of those frames.
-    scheduleTiledCheck(!(kwindow->isUserMove() || kwindow->isUserResize()));
+    // Interactive move/resize produces a geometry update per frame (also for neighbours that follow a live resize);
+    // debounce those and run at most one bounded check instead of a full TileChecker pass for every frame.
+    const bool liveMoveResize = m_liveMoveResizeWindow != nullptr || kwindow->isUserMove() || kwindow->isUserResize();
+    scheduleTiledCheck(!liveMoveResize);
 }
 
 void ShapeCorners::WindowManager::scheduleTiledCheck(bool immediate)
 {
     static constexpr int LiveResizeDebounceMs = 100;
+    static constexpr int LiveResizeMaxWaitMs = 250;
     if (immediate) {
         if (!m_tileCheckImmediate || !m_tileCheckTimer.isActive()) {
             m_tileCheckImmediate = true;
+            m_tileCheckDebouncePending = false;
             m_tileCheckTimer.start(0);
         }
-    } else if (!m_tileCheckImmediate) {
-        m_tileCheckTimer.start(LiveResizeDebounceMs);
+        return;
     }
+    if (m_tileCheckImmediate) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!m_tileCheckDebouncePending) {
+        m_tileCheckDebouncePending = true;
+        m_tileCheckPendingSince = now;
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - m_tileCheckPendingSince).count();
+    const auto remaining = std::max<long long>(0, LiveResizeMaxWaitMs - elapsed);
+    const auto delay = static_cast<int>(std::min<long long>(LiveResizeDebounceMs, remaining));
+    m_tileCheckTimer.start(delay);
 }
 
 void ShapeCorners::WindowManager::flushPendingTiledCheck()
@@ -271,6 +296,7 @@ void ShapeCorners::WindowManager::flushPendingTiledCheck()
     if (m_tileCheckTimer.isActive() && m_tileCheckImmediate) {
         m_tileCheckTimer.stop();
         m_tileCheckImmediate = false;
+        m_tileCheckDebouncePending = false;
         checkTiled();
     }
 }

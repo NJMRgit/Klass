@@ -168,6 +168,23 @@ private:
     double m_duration = 0, m_clampedDuration = 0;
 };
 
+// Enhanced motion keeps the user's configured spring character (damping,
+// stiffness, epsilon and easing) and only layers gentle distance timing and
+// axis arcs on top of it.  The animation itself is a normal Spring/Anim, so it
+// reaches its target continuously instead of snapping at a hard cutoff.
+inline double motionDistanceTimeFactor(double distancePx)
+{
+    const double d = std::fabs(distancePx);
+    // Typical 500-600 px moves keep the configured speed (~1.0); short moves
+    // are a little quicker and very long moves a little slower, clamped so
+    // nothing feels sluggish.
+    return std::clamp(0.86 + 0.28 * d / 1000.0, 0.86, 1.18);
+}
+
+constexpr double motionArcLeadingFraction = 0.60;
+constexpr double motionGestureCommitFraction = 0.25;
+constexpr double motionGestureFlickSeconds = 1.0;
+
 // niri's easing curves (niri-config Curve, src/animation/{mod,bezier}.rs)
 struct Curve
 {
@@ -439,6 +456,7 @@ struct Config
 {
     bool off = false;       // niri: animations { off }
     double slowdown = 1.0;  // niri: animations { slowdown N }
+    bool motionEnhancements = false; // optional distance timing and per-axis motion arcs
     // the touchpad gesture switches of Klass's settings: a gesture that is off is not taken at all, KWin and tools such as
     // InputActions get it
     bool gestureScroll = true;        // 3 fingers horizontal

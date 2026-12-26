@@ -6,7 +6,7 @@
 #include "../common/KlassRoles.h"
 
 ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
-    w(kwindow), lastAnimationDuration(Config::animationDuration()), currentConfig(WindowConfig::inactiveWindowConfig())
+    w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig())
 {
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
     connect(KWin::effects, &KWin::EffectsHandler::windowDataChanged, this, [this](KWin::EffectWindow *window, int role) {
@@ -16,6 +16,13 @@ ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
         }
     });
     configChanged();
+
+    // Start at rest in the configuration of the current focus state. New windows are not an animated focus change.
+    lastAnimationDuration = 0;
+    lastActiveChangedTime = std::chrono::steady_clock::now();
+    currentConfig = isActive() ? WindowConfig::activeWindowConfig(isUrgent()) : WindowConfig::inactiveWindowConfig(isUrgent());
+    animationFrom = currentConfig;
+    isAnimating = false;
 }
 
 bool ShapeCorners::Window::isActive() const { return KWin::effects->activeWindow() == w; }

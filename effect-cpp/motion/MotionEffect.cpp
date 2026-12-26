@@ -20,7 +20,6 @@
 #include <QPointer>
 #include <QTimer>
 #include "KlassDBus.h"
-#include "MixRole.h"
 #include <core/pixelgrid.h>
 #include <opengl/gltexture.h>
 #include <opengl/glutils.h>
@@ -34,13 +33,9 @@ namespace KlassMotion
 
 namespace
 {
-constexpr int CaptureRole = 0x4B495249;
 constexpr double ResizeThreshold = 10;
 constexpr double SettleAfterUserResize = 0.3;
 constexpr double SettleAfterOpen = 0.05;
-// the picture saved at a request (the old buffer is still attached then) is kept this long for the rest of the same relayout, and this long for a client that is slow to commit the new size
-constexpr double SnapshotFresh = 0.15;
-constexpr double SnapshotWait = 2.0;
 // a new window is not painted until Klass has placed it (the client commits its size a while after the request); it waits this long for Klass's request, and this long for the commit
 constexpr int OpenAskWaitMs = 20;
 // a client that is slow to paint the size Klass asked for (Electron: most of a second) must not show at the place KWin gave the window and then animate from there, so its first picture is held that long
@@ -122,6 +117,13 @@ Effect::Effect()
         }
         if (w == m_resizedWindow) {
             m_resizedWindow = nullptr;
+            const double t = now();
+            for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+                if (it->resizeTouched) {
+                    it->resizeTouched = false;
+                    it->userResizeEnd = t;
+                }
+            }
         }
     });
     // a full-screen effect (the overview) takes over: it is told where each animated window is painted now
@@ -137,18 +139,10 @@ Effect::~Effect()
     if (KWin::effects->property("klassMotionObject").value<QObject *>() == this) {
         KWin::effects->setProperty("klassMotionObject", QVariant());
     }
-    if (m_mixTexture) {
-        KWin::effects->makeOpenGLContextCurrent();
-        m_mixFramebuffer.reset();
-        m_mixTexture.reset();
-    }
     KlassDBus::unregisterObject(QStringLiteral("/KlassMotion"), this);
     disconnect(KWin::effects, nullptr, this, nullptr);
     QHash<KWin::EffectWindow *, WindowState> windows = std::exchange(m_windows, {});
     for (auto it = windows.begin(); it != windows.end(); ++it) {
-        if (it->snapshot) {
-            unredirect(it.key());
-        }
         it->itemEffect.reset();
         // a window still opening or closing would keep the roles pointing at this (deleted) effect, and Plasma's own
         // open/close effects would skip it
@@ -193,8 +187,15 @@ void Effect::animSettingsChanged()
         for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
             WindowState &s = it.value();
             KWin::EffectWindow *w = it.key();
-            if (!s.gestureAnim) {
-                stopWindow(w, s);
+            // only the movement and resize on the effect's own clock stop; a gesture's move or resize keeps its own clock
+            if (s.moving && !s.moveGesture) {
+                s.moving = false;
+                s.moveGesture = false;
+                s.parkLift = 0;
+            }
+            if (s.resizing && !s.resizeGesture) {
+                s.resizing = false;
+                s.resizeGesture = false;
             }
             if (s.openStart >= 0) {
                 s.openStart = -1;
@@ -225,12 +226,12 @@ void Effect::animSettingsChanged()
         };
         for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
             WindowState &s = it.value();
-            if (s.moving && !s.gestureAnim) {
-                s.speed = speed;
+            if (s.moving && !s.moveGesture) {
+                s.moveSpeed = speed;
                 rebase(s.moveStart);
             }
-            if (s.resizing && !s.gestureAnim) {
-                s.speed = speed;
+            if (s.resizing && !s.resizeGesture) {
+                s.resizeSpeed = speed;
                 rebase(s.resizeStart);
             }
             rebase(s.openStart);
@@ -254,7 +255,7 @@ bool Effect::isActive() const
     }
     // animations off: still painting while a new window is held until Klass has placed it, or a close goes on from a gesture
     for (auto it = m_windows.constBegin(); it != m_windows.constEnd(); ++it) {
-        if (it->closeSpring || ((it->moving || it->resizing) && it->gestureAnim)) {
+        if (it->closeSpring || (it->moving && it->moveGesture) || (it->resizing && it->resizeGesture)) {
             return true;
         }
     }
@@ -276,7 +277,7 @@ bool Effect::blocksDirectScanout() const
     return false;
 }
 
-// a window entirely off every screen needs no snapshot or animation
+// a window entirely off every screen needs no animation
 static bool coversScreen(const KWin::EffectWindow *w)
 {
     const auto *output = w->screen();
@@ -369,17 +370,30 @@ void Effect::manage(KWin::EffectWindow *w)
     connect(w, &KWin::EffectWindow::windowFrameGeometryAboutToChange, this, &Effect::onAboutToChange);
     connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, &Effect::onGeometryChanged);
     connect(w, &KWin::EffectWindow::windowStartUserMovedResized, this, [this](KWin::EffectWindow *w) {
-        if (auto it = m_windows.find(w); it != m_windows.end()) {
+        auto it = m_windows.find(w);
+        if (it != m_windows.end()) {
             stopWindow(w, *it);
         }
         if (w->isUserResize()) {
             m_resizedWindow = w;
+            for (auto state = m_windows.begin(); state != m_windows.end(); ++state) {
+                state->resizeTouched = false;
+            }
+            if (it != m_windows.end()) {
+                it->resizeTouched = true;
+            }
         }
     });
     connect(w, &KWin::EffectWindow::windowFinishUserMovedResized, this, [this](KWin::EffectWindow *w) {
         if (w == m_resizedWindow) {
             m_resizedWindow = nullptr;
-            m_userResizeEnd = now();
+            const double t = now();
+            for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+                if (it->resizeTouched) {
+                    it->resizeTouched = false;
+                    it->userResizeEnd = t;
+                }
+            }
         }
     });
 }
@@ -417,31 +431,14 @@ void Effect::stopWindow(KWin::EffectWindow *w, WindowState &s)
         KWin::effects->addRepaintFull();
     }
     s.moving = false;
+    s.moveGesture = false;
     s.resizing = false;
-    s.resizeFadeFrom = 0.0;
-    if (s.snapshot) {
-        unredirect(w);
-        s.snapshot = false;
-    }
+    s.resizeGesture = false;
+    s.axisMove = false;
+    s.axisResize = false;
 }
 
-void Effect::takeSnapshot(KWin::EffectWindow *w, WindowState &s)
-{
-    if (s.snapshot) {
-        unredirect(w);
-    }
-    m_capturing = true;
-    w->setData(CaptureRole, true);
-    redirect(w);
-    w->setData(CaptureRole, QVariant());
-    m_capturing = false;
-    s.snapshot = true;
-    s.snapshotSince = now();
-}
-
-// Klass asked for a new geometry. Resizes no longer snapshot the old picture for a cross-fade: the old and new contents
-// blended into double images ("ghosting") on every resize, most visibly with underdamped springs. The live window is
-// scaled with the resize spring instead (the same path layer-shell windows always took), so only the current contents show.
+// Klass asked for a new geometry. A new window that is held until placed records that Klass asked for a geometry.
 void Effect::onAboutToChange(KWin::EffectWindow *w)
 {
     if (KWin::effects->property("klassSwipeVisual").toBool() && !KWin::effects->property("klassSwipeSettling").toBool()) {
@@ -608,8 +605,10 @@ QPointF Effect::moveOffset(const WindowState &s, double t) const
     if (!s.moving) {
         return QPointF();
     }
-    const double k = s.moveAnim.value((t - s.moveStart) * s.speed);
-    return s.moveFrom * k - QPointF(0, s.parkLift);
+    const double tau = (t - s.moveStart) * s.moveSpeed;
+    const QPointF k = s.axisMove ? QPointF(s.moveAxisX.value(tau), s.moveAxisY.value(tau))
+                                    : QPointF(s.moveAnim.value(tau), s.moveAnim.value(tau));
+    return QPointF(s.moveFrom.x() * k.x(), s.moveFrom.y() * k.y()) - QPointF(0, s.parkLift);
 }
 
 QSizeF Effect::paintedSize(const WindowState &s, const KWin::RectF &frame, double t) const
@@ -617,21 +616,41 @@ QSizeF Effect::paintedSize(const WindowState &s, const KWin::RectF &frame, doubl
     if (!s.resizing) {
         return frame.size();
     }
-    const double p = s.resizeAnim.value((t - s.resizeStart) * s.speed);
-    return QSizeF(std::max(1.0, s.sizeFrom.width() + (frame.width() - s.sizeFrom.width()) * p),
-                  std::max(1.0, s.sizeFrom.height() + (frame.height() - s.sizeFrom.height()) * p));
+    const double tau = (t - s.resizeStart) * s.resizeSpeed;
+    const QPointF p = s.axisResize ? QPointF(s.resizeAxisX.value(tau), s.resizeAxisY.value(tau))
+                                      : QPointF(s.resizeAnim.value(tau), s.resizeAnim.value(tau));
+    return QSizeF(std::max(1.0, s.sizeFrom.width() + (frame.width() - s.sizeFrom.width()) * p.x()),
+                  std::max(1.0, s.sizeFrom.height() + (frame.height() - s.sizeFrom.height()) * p.y()));
+}
+
+double Effect::moveDuration(const WindowState &s) const
+{
+    if (s.axisMove) {
+        return std::max(s.moveAxisX.duration(), s.moveAxisY.duration());
+    }
+    return s.moveAnim.duration();
+}
+
+double Effect::resizeDuration(const WindowState &s) const
+{
+    if (s.axisResize) {
+        return std::max(s.resizeAxisX.duration(), s.resizeAxisY.duration());
+    }
+    return s.resizeAnim.duration();
 }
 
 // like niri's interactive resize, the sizes still to be committed after the pointer is let go are not animated
-bool Effect::resizeSettling(double t) const
+bool Effect::resizeSettling(const WindowState &s, double t) const
 {
-    return m_userResizeEnd >= 0 && t - m_userResizeEnd < SettleAfterUserResize;
+    return s.userResizeEnd >= 0 && t - s.userResizeEnd < SettleAfterUserResize;
 }
 
-bool Effect::anyUserResize() const
+bool Effect::anyUserResize(const KWin::EffectWindow *w) const
 {
     for (auto it = m_windows.cbegin(); it != m_windows.cend(); ++it) {
-        if (it.key()->isUserResize()) {
+        const KWin::EffectWindow *other = it.key();
+        if (other != w && other->isUserResize() && other->screen() == w->screen()
+            && other->isOnCurrentDesktop() == w->isOnCurrentDesktop()) {
             return true;
         }
     }
@@ -683,23 +702,38 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
         }
     }
 
+    // a window that changes geometry while the user drags a resize edge belongs to that interactive resize: its sizes are
+    // applied at once, and a late commit after the button is released is settled for this window only
+    const bool inUserResize = w->isUserResize() || anyUserResize(w);
+    if (inUserResize) {
+        s.resizeTouched = true;
+    }
     // what a gesture has just changed (the window it moved or closed, the columns closing up) moves on the gestures' clock: the same with the animations on or off
     const bool gestureMove = gestureRelayout();
     if ((m_speed <= 0 && !gestureMove) || !animatable(w) || !w->isVisible() || !onShownDesktop(w) || w->isMinimized() || w->isUserMove() || w->isUserResize()
         || (w->isX11Client() && w->isFullScreen() && coversScreen(w))
         || (!s.moving && !s.resizing && offScreen(old) && offScreen(frame))
-        || overviewOpen() || anyUserResize()
+        || overviewOpen() || inUserResize
         || s.closeStart >= 0 || t - s.created < SettleAfterOpen || old.isEmpty() || frame.isEmpty()) {
         stopWindow(w, s);
         return;
     }
 
-    qCDebug(KLASS_MOTION) << "geometry" << w->caption() << old << "->" << frame << "snapshot" << s.snapshot;
+    qCDebug(KLASS_MOTION) << "geometry" << w->caption() << old << "->" << frame;
     const QPointF offset = moveOffset(s, t);
     // the speeds of what is on screen now, per second of animation time, so that the new animations go on at them
-    const QPointF moveSpeed = s.moving ? s.moveFrom * s.moveAnim.velocity((t - s.moveStart) * s.speed) : QPointF();
-    const QSizeF sizeSpeed = s.resizing ? QSizeF((old.size().width() - s.sizeFrom.width()) * s.resizeAnim.velocity((t - s.resizeStart) * s.speed),
-                                                 (old.size().height() - s.sizeFrom.height()) * s.resizeAnim.velocity((t - s.resizeStart) * s.speed))
+    const double moveTau = (t - s.moveStart) * s.moveSpeed;
+    const QPointF moveSpeed = s.moving
+        ? (s.axisMove ? QPointF(s.moveFrom.x() * s.moveAxisX.velocity(moveTau), s.moveFrom.y() * s.moveAxisY.velocity(moveTau))
+                         : s.moveFrom * s.moveAnim.velocity(moveTau))
+        : QPointF();
+    const double resizeTau = (t - s.resizeStart) * s.resizeSpeed;
+    const QPointF resizeRate = s.resizing
+        ? (s.axisResize ? QPointF(s.resizeAxisX.velocity(resizeTau), s.resizeAxisY.velocity(resizeTau))
+                           : QPointF(s.resizeAnim.velocity(resizeTau), s.resizeAnim.velocity(resizeTau)))
+        : QPointF();
+    const QSizeF sizeSpeed = s.resizing ? QSizeF((old.size().width() - s.sizeFrom.width()) * resizeRate.x(),
+                                                 (old.size().height() - s.sizeFrom.height()) * resizeRate.y())
                                        : QSizeF();
     static const bool trace = qEnvironmentVariableIsSet("KLASS_MOTION_TRACE");
     if (trace) {
@@ -736,51 +770,107 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     const NiriAnim::Anim moveAnim = moveSpec.makeOnClock(1.0, 0.0, moveV, gestureMove ? NiriAnim::gestureTimeFactor() : NiriAnim::timeFactor());
     if ((std::fabs(newOffset.x()) >= 0.5 || std::fabs(newOffset.y()) >= 0.5) && !moveAnim.isOff()) {
         s.moving = true;
-        s.speed = gestureMove ? gestureSpeed() : m_speed;
-        s.gestureAnim = gestureMove;
+        s.moveSpeed = gestureMove ? gestureSpeed() : m_speed;
+        s.moveGesture = gestureMove;
         s.viewMove = horizontalOnly;
-        s.moveAnim = moveAnim;
         s.moveFrom = newOffset;
         s.moveStart = t;
+        if (NiriAnim::config().motionEnhancements) {
+            // Motion arcs on top of the user's configured spring/easing:
+            // the vertical axis leads in 60% of the duration, except from a
+            // side screen edge; returning along the same path swaps the
+            // leading axis so the arc retraces itself.  The spring itself is
+            // untouched, so its damping/springiness and smooth settle remain.
+            const double dx = newOffset.x(), dy = newOffset.y();
+            const bool both = std::fabs(dx) >= 0.5 && std::fabs(dy) >= 0.5;
+            const double baseFactor = NiriAnim::motionDistanceTimeFactor(std::hypot(dx, dy));
+            bool horizontalLeads = false;
+            if (both) {
+                const QRectF screen = w->screen() ? QRectF(w->screen()->geometry()) : QRectF();
+                const bool fromSide = !screen.isEmpty()
+                    && (old.x() <= screen.x() + 1.0 || old.x() + old.width() >= screen.x() + screen.width() - 1.0);
+                const bool returning = s.hasLastMove && QPointF::dotProduct(newOffset, s.lastMoveDelta) < -0.5;
+                horizontalLeads = fromSide != returning;
+            }
+            const double tfX = both ? baseFactor * (horizontalLeads ? NiriAnim::motionArcLeadingFraction : 1.0)
+                                    : (std::fabs(dx) >= 0.5 ? baseFactor : 1.0);
+            const double tfY = both ? baseFactor * (horizontalLeads ? 1.0 : NiriAnim::motionArcLeadingFraction)
+                                    : (std::fabs(dy) >= 0.5 ? baseFactor : 1.0);
+            // `make(from, to, v, T)` stretches the animation by T; the initial
+            // velocity v is divided by T internally, so pass C * T to keep the
+            // current pixel velocity C.
+            auto moveAxis = [&](const NiriAnim::Spec &spec, double offsetComp, double velPx, double tf) {
+                if (std::fabs(offsetComp) < 0.5) {
+                    return NiriAnim::Anim::off(1.0, 1.0);
+                }
+                const double C = velPx / offsetComp;
+                return spec.make(1.0, 0.0, C * tf, tf);
+            };
+            s.moveAxisX = moveAxis(moveSpec, dx, moveSpeed.x(), tfX);
+            s.moveAxisY = moveAxis(moveSpec, dy, moveSpeed.y(), tfY);
+            s.axisMove = true;
+            if (std::fabs(dx) >= 0.5 || std::fabs(dy) >= 0.5) {
+                s.lastMoveDelta = newOffset;
+                s.hasLastMove = true;
+            }
+        } else {
+            s.axisMove = false;
+            s.moveAnim = moveAnim;
+        }
     } else {
         s.moving = false;
+        s.moveGesture = false;
+        s.axisMove = false;
         s.parkLift = 0;
     }
 
     const double change = std::max(std::fabs(frame.width() - visualSize.width()), std::fabs(frame.height() - visualSize.height()));
     const NiriAnim::Spec &resizeSpec = overlay ? NiriAnim::config().overlayResize : NiriAnim::config().windowResize;
-    // The resize animates the live window scaled from its current painted size to the new one: no old-picture snapshot and
-    // no cross-fade (that double image was the ghosting). Every window resizes this way now, not only layer-shell ones.
-    if (resizeSettling(t)) {
+    // The resize animates the live window scaled from its current painted size to the new one (no old-picture cross-fade,
+    // which showed double-image ghosting).
+    if (resizeSettling(s, t)) {
         s.resizing = false;
-        s.resizeFadeFrom = 0.0;
-        if (s.snapshot) {
-            unredirect(w);
-            s.snapshot = false;
-        }
+        s.resizeGesture = false;
+        s.axisResize = false;
     } else if (change > ResizeThreshold && !(overlay ? NiriAnim::overlayResizeSpring() : NiriAnim::resizeSpring()).isOff()) {
-        s.resizeFadeFrom = 0.0;
         const double dw = frame.width() - visualSize.width(), dh = frame.height() - visualSize.height();
         const double span = dw * dw + dh * dh;
         const double resizeV = span > 0 ? (sizeSpeed.width() * dw + sizeSpeed.height() * dh) / span : 0.0;
         s.resizeAnim = resizeSpec.makeOnClock(0.0, 1.0, resizeV, gestureMove ? NiriAnim::gestureTimeFactor() : NiriAnim::timeFactor());
         s.resizing = true;
-        s.speed = gestureMove ? gestureSpeed() : m_speed;
-        s.gestureAnim = gestureMove;
+        s.resizeSpeed = gestureMove ? gestureSpeed() : m_speed;
+        s.resizeGesture = gestureMove;
         s.sizeFrom = visualSize;
         s.resizeStart = t;
-    } else if (change > ResizeThreshold) {
-        // no picture of the old size: the new contents appear at once at the new size
-        s.resizing = false;
-        s.resizeFadeFrom = 0.0;
-        if (s.snapshot) {
-            unredirect(w);
-            s.snapshot = false;
+        if (NiriAnim::config().motionEnhancements && !s.resizeAnim.isOff()) {
+            // Resize arcs: maximizing (growing) arrives vertically
+            // first, restoring (shrinking) lets the sides lead, both at 60%,
+            // using the user's own resize spring shape.
+            const bool both = std::fabs(dw) >= 0.5 && std::fabs(dh) >= 0.5;
+            const double baseFactor = NiriAnim::motionDistanceTimeFactor(std::hypot(dw, dh));
+            const bool growth = frame.width() * frame.height() >= visualSize.width() * visualSize.height();
+            const double tfX = both ? baseFactor * (growth ? 1.0 : NiriAnim::motionArcLeadingFraction)
+                                    : (std::fabs(dw) >= 0.5 ? baseFactor : 1.0);
+            const double tfY = both ? baseFactor * (growth ? NiriAnim::motionArcLeadingFraction : 1.0)
+                                    : (std::fabs(dh) >= 0.5 ? baseFactor : 1.0);
+            auto resizeAxis = [&](double delta, double vel, double tf) {
+                if (std::fabs(delta) < 0.5) {
+                    return NiriAnim::Anim::off(1.0, 1.0);
+                }
+                const double C = vel / delta;
+                return resizeSpec.make(0.0, 1.0, C * tf, tf);
+            };
+            s.resizeAxisX = resizeAxis(dw, sizeSpeed.width(), tfX);
+            s.resizeAxisY = resizeAxis(dh, sizeSpeed.height(), tfY);
+            s.axisResize = true;
+        } else {
+            s.axisResize = false;
         }
-    } else if (!s.resizing && s.snapshot && t - s.snapshotSince >= SnapshotFresh) {
-        unredirect(w);
-        s.snapshot = false;
-        s.resizeFadeFrom = 0.0;
+    } else if (change > ResizeThreshold) {
+        // no animation: the new contents appear at once at the new size
+        s.resizing = false;
+        s.resizeGesture = false;
+        s.axisResize = false;
     }
     KWin::effects->addRepaintFull();
 }
@@ -834,11 +924,11 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
     KWin::CrossFadeEffect::prePaintWindow(view, w, data KLASS_PT_ARG);
 }
 
-// The offsets are applied here, not in drawWindow, so that blur effects (which blur in drawWindow) see where the window is painted
+// The offsets are applied here, before other effects (such as blur) see where the window is painted
 KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
     auto it = m_windows.find(w);
-    if (m_capturing || it == m_windows.end()) {
+    if (it == m_windows.end()) {
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
     const WindowState &s = *it;
@@ -860,8 +950,9 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
     double opacity = 1;
     std::optional<QPointF> center; // a dialog of the window in a preview or close zooms about the window's centre
 
-    // window-open: scale (progress / 2 + 0.5) and fade in, 150 ms ease-out-expo; window-close: scale ((1 - progress) / 5 + 0.8) and fade out, 150 ms ease-out-quad
-    // overlays with overlayFadeOnly fade over the whole animation and never scale
+    // Original Klass open/close scale + the user's configured springs (this is
+    // what gives KRunner its springy pop with the configured animWindowOpen).
+    // Layer-shell overlays use their configured fade/scale behaviour.
     double zoom = 1;
     if (s.closeStart >= 0) {
         const double passed = (t - s.closeStart) * (s.closeSpring ? gestureSpeed() : m_speed);
@@ -922,89 +1013,7 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
     data.setXTranslation(data.xTranslation() + x - frame.x());
     data.setYTranslation(data.yTranslation() + y - frame.y());
     data.multiplyOpacity(opacity);
-    double fade = 1.0;
-    if (s.snapshot && s.resizing) {
-        const double v = s.resizeAnim.clampedValue((t - s.resizeStart) * s.speed);
-        fade = s.resizeFadeFrom + (1.0 - s.resizeFadeFrom) * v;
-    }
-    data.setCrossFadeProgress(fade);
     return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-}
-
-// does the client declare (nearly) all of its frame opaque? Then the window covers what is behind it fully
-static bool declaresOpaque(KWin::EffectWindow *w)
-{
-    const KWin::RectF frame = w->frameGeometry();
-    double area = 0;
-    if (const KWin::WindowItem *item = w->windowItem(); item && item->surfaceItem()) {
-        for (const auto &r : item->surfaceItem()->opaque().rects()) {
-            area += double(r.width()) * double(r.height());
-        }
-    }
-    const double total = frame.width() * frame.height();
-    return total > 0 && area >= total * 0.999;
-}
-
-// The old picture of the window, drawn into a texture of its own at the window's present size and place (laid out like the
-// offscreen texture klass_decorations makes of the live window), for the shader that mixes the two
-KWin::GLTexture *Effect::oldPicture(KWin::EffectWindow *w, int mask)
-{
-    const double scale = w->screen() ? w->screen()->scale() : 1.0;
-    const KWin::RectF logical = KWin::snapToPixels(w->expandedGeometry(), scale);
-    const QSize size = (QSizeF(logical.width(), logical.height()) * scale).toSize();
-    if (size.isEmpty()) {
-        return nullptr;
-    }
-    if (!m_mixTexture || m_mixTexture->size() != size) {
-        m_mixFramebuffer.reset();
-        m_mixTexture = KWin::GLTexture::allocate(GL_RGBA8, size);
-        if (!m_mixTexture) {
-            return nullptr;
-        }
-        m_mixTexture->setFilter(GL_LINEAR);
-        m_mixFramebuffer = std::make_unique<KWin::GLFramebuffer>(m_mixTexture.get());
-        if (!m_mixFramebuffer->valid()) {
-            m_mixFramebuffer.reset();
-            m_mixTexture.reset();
-            return nullptr;
-        }
-    }
-    KWin::RenderTarget target(m_mixFramebuffer.get());
-    KWin::RenderViewport viewport(logical, scale, target, QPoint());
-    KWin::GLFramebuffer::pushFramebuffer(m_mixFramebuffer.get());
-    glClearColor(0.0, 0.0, 0.0, 0.0);
-    glClear(GL_COLOR_BUFFER_BIT);
-    KWin::WindowPaintData old;
-    old.setOpacity(1.0);
-    old.setCrossFadeProgress(0.0); // only the old picture is drawn
-    const bool ok = KLASS_CALL(KWin::CrossFadeEffect::drawWindow(target, viewport, w, mask, KWin::Region::infinite(), old));
-    KWin::GLFramebuffer::popFramebuffer();
-    return ok ? m_mixTexture.get() : nullptr;
-}
-
-KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
-{
-    const auto it = m_windows.constFind(w);
-    const double p = data.crossFadeProgress();
-    if (m_capturing || it == m_windows.constEnd() || !it->snapshot || !(p > 0.0 && p < 1.0) || !KWin::effects->property("klassCornerMix").value<QObject *>()
-        || (data.opacity() >= 0.999 && declaresOpaque(w))) {
-        return KWin::CrossFadeEffect::drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-    }
-    // KWin's cross-fade paints the new window whole and the old picture over it: for a translucent window two layers add up to
-    // far more cover than the window has (dark, nearly opaque, the text twice). Here the old picture goes to a texture and
-    // klass_decorations mixes it into the live window's pixels in its shader, one quad, so the cover stays the window's own alpha.
-    KlassMix::Info info;
-    info.old = oldPicture(w, mask);
-    info.progress = p;
-    if (!info.old) {
-        return KWin::CrossFadeEffect::drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-    }
-    w->setData(KlassMix::Role, QVariant::fromValue(static_cast<void *>(&info)));
-    KWin::WindowPaintData fresh = data;
-    fresh.setCrossFadeProgress(1.0); // the old picture is not painted again on top
-    const bool ok = KLASS_CALL(KWin::CrossFadeEffect::drawWindow(renderTarget, viewport, w, mask, deviceRegion, fresh));
-    w->setData(KlassMix::Role, QVariant());
-    KLASS_RET(ok);
 }
 
 void Effect::postPaintScreen()
@@ -1019,22 +1028,14 @@ void Effect::postPaintScreen()
     for (auto it = m_windows.begin(); it != m_windows.end();) {
         WindowState &s = *it;
         KWin::EffectWindow *w = it.key();
-        if (s.moving && (t - s.moveStart) * s.speed >= s.moveAnim.duration()) {
+        if (s.moving && (t - s.moveStart) * s.moveSpeed >= moveDuration(s)) {
             s.moving = false;
+            s.axisMove = false;
             again = true;
         }
-        if (s.resizing && (t - s.resizeStart) * s.speed >= s.resizeAnim.duration()) {
+        if (s.resizing && (t - s.resizeStart) * s.resizeSpeed >= resizeDuration(s)) {
             s.resizing = false;
-            s.resizeFadeFrom = 0.0;
-            again = true;
-            if (s.snapshot) {
-                unredirect(w);
-                s.snapshot = false;
-            }
-        }
-        if (!s.resizing && s.snapshot && t - s.snapshotSince > SnapshotWait) {
-            unredirect(w);
-            s.snapshot = false;
+            s.axisResize = false;
             again = true;
         }
         if (s.openStart >= 0 && (t - s.openStart) * m_speed >= s.openAnim.duration()) {

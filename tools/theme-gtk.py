@@ -86,6 +86,7 @@ all measured contrast ratios for verification.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -210,6 +211,17 @@ WARNING_COLOR = (214, 150, 30)
 SUCCESS_COLOR = (36, 156, 96)
 
 THEME_MARKER = ".klass-gtk-theme"
+
+
+def _load_tokens():
+    path = Path(__file__).resolve().parent / "theme-tokens.py"
+    spec = importlib.util.spec_from_file_location("theme_tokens", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+tokens = _load_tokens()
 THEME_MANIFEST = ".klass-manifest.json"
 STATE_VERSION = 1
 GENERATED_HEADER = (
@@ -2074,6 +2086,166 @@ def layer_css(version, p):
     return specific.substitute(values) + "\n" + shared.substitute(values)
 
 
+def _css_rgb(value, fallback=(128, 128, 128)):
+    """Pull (r, g, b) out of #rgb/#rrggbb/rgb()/rgba() palette values."""
+    text = str(value or "").strip()
+    m = re.match(r"#([0-9a-fA-F]{6})", text)
+    if m:
+        h = m.group(1)
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    m = re.match(r"rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)", text)
+    if m:
+        return tuple(max(0, min(255, int(round(float(m.group(i)))))) for i in (1, 2, 3))
+    return fallback
+
+
+def _rgba(rgb, alpha):
+    return "rgba(%d, %d, %d, %.3f)" % (rgb[0], rgb[1], rgb[2], alpha)
+
+
+def _mix_rgb(a, b, amount):
+    amount = max(0.0, min(1.0, amount))
+    return tuple(int(round(a[i] * (1.0 - amount) + b[i] * amount)) for i in range(3))
+
+
+def design_css(p):
+    """Design layer appended after the classic Klass widget layer.
+
+    The palette provides the opaque window/content ground; this layer adds
+    inset fields (hairline + soft inner shadow), glass-tinted surfaces (90%
+    tint on transient chrome), pointer/state transitions and the shared Klass
+    timing tokens.  Blur behind translucent chrome is done by KWin, not by
+    GTK's CSS engine.
+    """
+    meta = p["_meta"]
+    light = meta["mode"] == "light"
+    glass = meta["glass"]
+    rgb = meta["_rgb"]
+    border = _css_rgb(p["border"])
+    border_strong = _css_rgb(p["border_strong"])
+    text = _css_rgb(p["text"])
+    accent = _css_rgb(p["accent"])
+    accent_text = _css_rgb(p["accent_text"])
+    dark = not light
+    shadow_rgb = (0, 0, 0) if dark else (22, 24, 28)
+    hairline = _mix_rgb(rgb["field"], text, 0.22)
+    inner_shadow = _rgba(shadow_rgb, 0.30 if dark else 0.14)
+    inner_highlight = _rgba((255, 255, 255), 0.12 if dark else 0.55)
+
+    frost_rgb = {
+        "popover": _css_rgb(p["popover"], rgb["popover"]),
+        "menu": _css_rgb(p["menu"], rgb["menu"]),
+        "tooltip": _css_rgb(p["tooltip"], rgb["tooltip"]),
+        "header": _css_rgb(p["header"], rgb["header"]),
+        "card": _css_rgb(p["card"], rgb["card"]),
+    }
+    frost_alpha = tokens.FROST_ALPHA if glass else 1.0
+    frost_bg = {k: (_rgba(v, frost_alpha) if glass else "rgb(%d, %d, %d)" % v)
+                for k, v in frost_rgb.items()}
+    well_bg = _mix_rgb(rgb["field"], (0, 0, 0) if dark else text, tokens.WELL_DEPTH)
+
+    lines = []
+    lines.append("""
+/* =====================================================================
+ * Klass design layer (materials, motion tokens, inset fields and pointer glow).
+ * Pastel is the opaque surface ground above; Frost is the 90% tinted
+ * transient chrome; Wells are one step deeper; Glaze controls light from
+ * the pointer; Veil (blur around the active window) is painted by KWin.
+ * ===================================================================== */
+""")
+    lines.append("/* ---- Inset fields: inputs and cards sit one step deeper ---- */")
+    lines.append("""entry, spinbutton, textview text, textview, .card, frame > border, frame, calendar,
+infobar, .infobar, notebook {
+  border-color: rgba(%d, %d, %d, 0.82);
+  box-shadow: inset 0 1px %.1fpx %s, inset 0 0 0 1px %s;
+}
+entry, spinbutton, textview text, calendar {
+  background-color: rgb(%d, %d, %d);
+}
+entry:hover, spinbutton:hover, textview text:hover {
+  border-color: rgba(%d, %d, %d, 0.95);
+}
+entry:focus, entry:focus-within, spinbutton:focus, spinbutton:focus-within, textview text:focus {
+  border-color: rgb(%d, %d, %d);
+  box-shadow: inset 0 0 0 2px %s, inset 0 1px %.1fpx %s;
+  outline-color: transparent;
+}
+entry:disabled, spinbutton:disabled, textview text:disabled {
+  box-shadow: inset 0 1px 1px %s;
+}
+""" % (hairline[0], hairline[1], hairline[2],
+       tokens.WELL_INNER_SHADOW_BLUR, inner_shadow, inner_highlight,
+       well_bg[0], well_bg[1], well_bg[2],
+       border_strong[0], border_strong[1], border_strong[2],
+       accent[0], accent[1], accent[2], _rgba(accent, 0.35),
+       tokens.WELL_INNER_SHADOW_BLUR, inner_shadow,
+       inner_shadow))
+    lines.append("/* ---- Glass tint: transient chrome (90% tint over KWin's blur) ---- */")
+    lines.append("""popover, popover > contents, menu, .menu, .context-menu, headerbar, .titlebar,
+tooltip, tooltip.background, .app-notification, .osd, .osd.background, toast, .toast {
+  background-color: %s;
+  border-color: rgba(%d, %d, %d, 0.72);
+  box-shadow: 0 14px 36px %s, inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+headerbar, .titlebar { background-color: %s; }
+tooltip, tooltip.background { background-color: %s; }
+""" % (frost_bg["popover"],
+       hairline[0], hairline[1], hairline[2], _rgba((0, 0, 0), 0.34),
+       frost_bg["header"], frost_bg["tooltip"]))
+    lines.append("/* ---- Pointer glow: controls, distinct hover/active/focus ---- */")
+    lines.append("""button, list > row, listview > row, columnview > row, flowbox > flowboxchild,
+modelbutton, notebook > header > tabs > tab, check, radio, switch, scale slider,
+scrollbar slider, treeview.view header button {
+  transition: background-color %dms %s, border-color %dms %s,
+              box-shadow %dms %s, color %dms %s;
+}
+button:hover, button.flat:hover, modelbutton:hover, modelbutton.flat:hover,
+row:hover, row.activatable:hover, list > row:hover, listview > row:hover,
+columnview > row:hover, gridview > child:hover, flowbox > flowboxchild:hover,
+popover row:hover, popover list > row:hover,
+notebook > header > tabs > tab:hover, treeview.view header button:hover {
+  background-image: radial-gradient(circle at 50%% 0%%,
+    rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06) 62%%, transparent 88%%);
+  border-color: rgb(%d, %d, %d);
+  box-shadow: 0 1px 2px %s, inset 0 1px 0 %s;
+}
+button:active, button:checked, button.flat:active, button.flat:checked,
+check:checked, radio:checked, switch:checked {
+  background-image: radial-gradient(circle at 50%% 100%%,
+    %s, %s 62%%, transparent 88%%);
+  border-color: rgb(%d, %d, %d);
+  box-shadow: inset 0 1px %.1fpx %s;
+}
+button:disabled, button.flat:disabled, check:disabled, radio:disabled, switch:disabled {
+  background-image: none;
+  box-shadow: none;
+}
+button:focus-visible, check:focus-visible, radio:focus-visible, switch:focus-visible,
+modelbutton:focus-visible, notebook > header > tabs > tab:focus-visible {
+  outline-color: rgb(%d, %d, %d);
+  outline-style: solid;
+  outline-width: %dpx;
+  outline-offset: 1px;
+}
+switch slider {
+  transition: background-color %dms %s, border-color %dms %s, box-shadow %dms %s;
+}
+""" % (tokens.GLAZE_FADE_MS, tokens.GLAZE_CSS_EASE,
+       tokens.GLAZE_FADE_MS, tokens.GLAZE_CSS_EASE,
+       tokens.GLAZE_FADE_MS, tokens.GLAZE_CSS_EASE,
+       tokens.GLAZE_FADE_MS, tokens.GLAZE_CSS_EASE,
+       border_strong[0], border_strong[1], border_strong[2],
+       _rgba((0, 0, 0), 0.22), inner_highlight,
+       _rgba(accent, 0.24), _rgba(accent, 0.08),
+       accent[0], accent[1], accent[2],
+       tokens.WELL_INNER_SHADOW_BLUR, inner_shadow,
+       accent[0], accent[1], accent[2], int(tokens.GLAZE_FOCUS_WIDTH_PX),
+       tokens.GLAZE_SCALE_MS, tokens.GLAZE_CSS_EASE,
+       tokens.GLAZE_SCALE_MS, tokens.GLAZE_CSS_EASE,
+       tokens.GLAZE_SCALE_MS, tokens.GLAZE_CSS_EASE))
+    return "\n".join(lines) + "\n"
+
+
 def generate_css(version, p, base_css=None):
     parts = [preamble_css(p)]
     if base_css:
@@ -2084,6 +2256,8 @@ def generate_css(version, p, base_css=None):
             parts.append("\n")
     parts.append("\n/* ---- Klass layer ---- */\n")
     parts.append(layer_css(version, p))
+    parts.append("\n")
+    parts.append(design_css(p))
     return "".join(parts)
 
 

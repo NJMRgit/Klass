@@ -26,8 +26,19 @@
 #include <KIconLoader>
 #include <KWindowSystem>
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QComboBox>
+#include <QCursor>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QLinearGradient>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPointer>
+#include <QRadialGradient>
+#include <QTimer>
+#include <QWidget>
 #include <QtMath>
 
 #if __has_include(<KX11Extras>)
@@ -51,6 +62,319 @@
 
 namespace Darkly
 {
+
+namespace
+{
+bool darkPalette(const QPalette &palette)
+{
+    return qGray(palette.color(QPalette::Window).rgb()) <= 110;
+}
+
+// Pointer position in the painter's logical coordinate system, relative to a known widget.
+bool pointerInPainter(QPainter *painter, const QWidget *widget, QPointF &out)
+{
+    if (!widget || !widget->isVisible())
+        return false;
+    const QPointF local = widget->mapFromGlobal(QCursor::pos());
+    if (painter->worldTransform().isInvertible())
+        out = painter->worldTransform().inverted().map(local);
+    else
+        out = local;
+    return true;
+}
+
+// Distance from p to the rectangle (0 inside).
+qreal distanceToRect(const QPointF &p, const QRectF &r)
+{
+    const qreal dx = qMax(qMax(r.left() - p.x(), qreal(0)), p.x() - r.right());
+    const qreal dy = qMax(qMax(r.top() - p.y(), qreal(0)), p.y() - r.bottom());
+    return std::hypot(dx, dy);
+}
+
+// Pointer-glow tracker: keeps the pointer-lit glow alive between paints,
+// tracks pointer movement continuously, lights nearby controls faintly and
+// fades in/out over 120 ms instead of snapping on hover-enter.
+class GlazeTracker : public QObject
+{
+public:
+    static GlazeTracker &instance()
+    {
+        static GlazeTracker tracker;
+        return tracker;
+    }
+
+    void registerWidget(QWidget *widget)
+    {
+        if (!widget || m_entries.contains(widget))
+            return;
+        Entry entry;
+        entry.widget = widget;
+        m_entries.insert(widget, entry);
+        connect(widget, &QObject::destroyed, this, [this, widget] {
+            m_entries.remove(widget);
+            ensureTimer();
+        });
+        if (qApp)
+            qApp->installEventFilter(this);
+    }
+
+    void unregisterWidget(QWidget *widget)
+    {
+        if (m_entries.remove(widget)) {
+            ensureTimer();
+        }
+    }
+
+    qreal intensityFor(const QWidget *widget) const
+    {
+        const auto it = m_entries.constFind(widget);
+        return it == m_entries.constEnd() ? 0.0 : qBound(qreal(0.0), it->intensity, qreal(1.0));
+    }
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::MouseMove:
+        case QEvent::HoverEnter:
+        case QEvent::HoverMove:
+        case QEvent::HoverLeave:
+        case QEvent::Enter:
+        case QEvent::Leave:
+        case QEvent::FocusIn:
+        case QEvent::FocusOut:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::WindowActivate:
+        case QEvent::WindowDeactivate:
+        case QEvent::Show:
+        case QEvent::Hide:
+            touch(QCursor::pos());
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
+
+private:
+    struct Entry
+    {
+        QPointer<QWidget> widget;
+        qreal intensity = 0.0;
+        qreal target = 0.0;
+    };
+
+    GlazeTracker()
+        : QObject(nullptr)
+        , m_timer(new QTimer(this))
+    {
+        m_timer->setInterval(16);
+        m_timer->setTimerType(Qt::PreciseTimer);
+        connect(m_timer, &QTimer::timeout, this, [this] { tick(); });
+        m_clock.start();
+        m_lastTick = m_clock.elapsed();
+        if (qApp)
+            qApp->installEventFilter(this);
+    }
+
+    ~GlazeTracker() override
+    {
+        if (qApp)
+            qApp->removeEventFilter(this);
+    }
+
+    void touch(const QPointF &globalPointer)
+    {
+        updateTargets(globalPointer);
+        // Repaint controls with an active or fading glow immediately so the
+        // gradient center follows the pointer even when intensity is steady.
+        for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
+            QWidget *w = it->widget;
+            if (w && (it->target > 0.001 || it->intensity > 0.001) && w->isVisible())
+                w->update();
+        }
+        // With animations off, jump to the target now.
+        if (!StyleConfigData::animationsEnabled()) {
+            for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+                it->intensity = it->target;
+            m_timer->stop();
+            return;
+        }
+        ensureTimer();
+    }
+
+    void updateTargets(const QPointF &globalPointer)
+    {
+        const QWidget *active = QApplication::activeWindow();
+        const QWidget *popup = QApplication::activePopupWidget();
+        const QWidget *modal = QApplication::activeModalWidget();
+        for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
+            QWidget *w = it->widget;
+            qreal target = 0.0;
+            if (w && w->isVisible() && w->isEnabled()) {
+                QWidget *win = w->window();
+                const bool activeWindow = win
+                    && (win->isActiveWindow() || win == active || win == popup || win == modal
+                        || (active && win->isAncestorOf(active)));
+                if (activeWindow) {
+                    const QRectF rect(QPointF(w->mapToGlobal(QPoint(0, 0))), QSizeF(w->size()));
+                    const qreal dist = distanceToRect(globalPointer, rect);
+                    if (dist <= 0.0)
+                        target = 1.0;
+                    else if (dist < 60.0)
+                        target = 0.55 * (1.0 - dist / 60.0);
+                    if (w->hasFocus())
+                        target = qMax(target, 0.55);
+                }
+            }
+            it->target = target;
+        }
+    }
+
+    void ensureTimer()
+    {
+        bool needs = false;
+        if (StyleConfigData::animationsEnabled()) {
+            for (auto it = m_entries.constBegin(); it != m_entries.constEnd(); ++it) {
+                if (qAbs(it->intensity - it->target) > 0.0005) {
+                    needs = true;
+                    break;
+                }
+            }
+        }
+        if (needs) {
+            if (!m_timer->isActive()) {
+                m_lastTick = m_clock.elapsed();
+                m_timer->start();
+            }
+        } else {
+            m_timer->stop();
+        }
+    }
+
+    void tick()
+    {
+        const qint64 now = m_clock.elapsed();
+        const qreal dt = qBound(qreal(0.0), qreal(now - m_lastTick) / 1000.0, qreal(0.05));
+        m_lastTick = now;
+        updateTargets(QCursor::pos());
+        const bool animate = StyleConfigData::animationsEnabled();
+        const qreal fadeSeconds = 0.120; // colour/opacity fade
+        bool needs = false;
+        for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
+            QWidget *w = it->widget;
+            const qreal old = it->intensity;
+            if (!animate) {
+                it->intensity = it->target;
+            } else {
+                const qreal step = dt / fadeSeconds;
+                if (it->intensity < it->target)
+                    it->intensity = qMin(it->target, it->intensity + step);
+                else if (it->intensity > it->target)
+                    it->intensity = qMax(it->target, it->intensity - step);
+            }
+            if (w && w->isVisible() && qAbs(it->intensity - old) > 0.0005)
+                w->update();
+            if (qAbs(it->intensity - it->target) > 0.0005)
+                needs = true;
+        }
+        if (!needs)
+            m_timer->stop();
+    }
+
+    QHash<const QWidget *, Entry> m_entries;
+    QTimer *m_timer = nullptr;
+    QElapsedTimer m_clock;
+    qint64 m_lastTick = 0;
+};
+
+// Glaze: controls are lit from the pointer and react as it gets closer
+// (88 px circle, 60 px proximity ramp, 20% -> 7% -> 0 gradient).  The
+// intensity is animated by GlazeTracker so hover/leave fades smoothly and
+// the gradient center follows pointer movement.
+void renderGlaze(QPainter *painter, const QRectF &rect, qreal radius, const QPalette &palette,
+                 const bool sunken, const QWidget *widget)
+{
+    if (!widget || rect.isEmpty())
+        return;
+    const qreal light = qBound(qreal(0.0), GlazeTracker::instance().intensityFor(widget), qreal(1.0));
+    if (light <= 0.001)
+        return;
+    QPointF pointer = rect.center();
+    if (!pointerInPainter(painter, widget, pointer))
+        return;
+
+    // Keep the centre inside the control so the glow never folds from outside.
+    const QPointF center(qBound(rect.left(), pointer.x(), rect.right()),
+                         qBound(rect.top(), pointer.y(), rect.bottom()));
+    QRadialGradient gradient(center, 88.0);
+    const QColor base = darkPalette(palette) ? QColor(255, 255, 255) : palette.color(QPalette::Highlight).lighter(135);
+    QColor inner(base);
+    inner.setAlphaF(0.20 * light);
+    QColor mid(base);
+    mid.setAlphaF(0.07 * light);
+    QColor outer(base);
+    outer.setAlphaF(0.0);
+    gradient.setColorAt(0.0, inner);
+    gradient.setColorAt(0.55, mid);
+    gradient.setColorAt(1.0, outer);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath path;
+    path.addRoundedRect(rect, radius, radius);
+    painter->setClipPath(path);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(gradient);
+    painter->drawRect(rect);
+    painter->setClipping(false);
+    // Lit hairline edge (radial-gradient border).
+    if (!sunken) {
+        QPen pen(QBrush(gradient), 1.0);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(pen);
+        painter->drawPath(path);
+    }
+    painter->restore();
+}
+
+// Inset fields: one step deeper than the surface, with a hairline and a soft inner shadow.
+void renderWellInset(QPainter *painter, const QRectF &rect, qreal radius, const QPalette &palette, const bool enabled)
+{
+    if (!enabled || rect.isEmpty())
+        return;
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath path;
+    path.addRoundedRect(rect, radius, radius);
+    painter->setClipPath(path);
+    const int depth = darkPalette(palette) ? 64 : 30;
+    QLinearGradient top(0, rect.top(), 0, rect.top() + 3.0);
+    top.setColorAt(0.0, QColor(0, 0, 0, depth));
+    top.setColorAt(0.45, QColor(0, 0, 0, depth / 2));
+    top.setColorAt(1.0, QColor(0, 0, 0, 0));
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(top);
+    painter->drawRect(QRectF(rect.left(), rect.top(), rect.width(), 3.0));
+    painter->setClipping(false);
+    QColor hairline = darkPalette(palette) ? QColor(255, 255, 255, 34) : QColor(0, 0, 0, 34);
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(hairline, 1.0));
+    painter->drawPath(path);
+    painter->restore();
+}
+}
+
+void glazeRegisterWidget(QWidget *widget)
+{
+    GlazeTracker::instance().registerWidget(widget);
+}
+
+void glazeUnregisterWidget(QWidget *widget)
+{
+    GlazeTracker::instance().unregisterWidget(widget);
+}
 
 //* contrast for arrow and treeline rendering
 static const qreal arrowShade = 0.15;
@@ -817,7 +1141,8 @@ void Helper::renderButtonFrame(QPainter *painter,
                                const bool mouseOver,
                                const bool enabled,
                                const AnimationMode mode,
-                               const qreal opacity) const
+                               const qreal opacity,
+                               const QWidget *widget) const
 {
     // setup painter
     painter->setRenderHint(QPainter::Antialiasing, true);
@@ -855,6 +1180,10 @@ void Helper::renderButtonFrame(QPainter *painter,
 
     if (isDarkTheme(palette) && enabled)
         topHighlight(painter, frameRect, radius);
+
+    // Pointer-lit fill and hairline, animated by GlazeTracker
+    if (enabled)
+        renderGlaze(painter, frameRect, radius, palette, sunken, widget);
 
     // pressed animation
     if (mode == AnimationPressed) {
@@ -1083,6 +1412,10 @@ void Helper::renderLineEditFade(QPainter *painter,
     // render
     painter->drawRoundedRect(frameRect, radius, radius);
 
+    // Inset field: soft inner shadow and hairline while not focused
+    if (enabled && focus < 1)
+        renderWellInset(painter, frameRect, radius, palette, true);
+
     // fade out the regular outline when the focus highlight is showing
     if (enabled && focus < 1 && StyleConfigData::fullOutline() && isDarkTheme(palette)) {
         painter->save();
@@ -1206,6 +1539,10 @@ void Helper::renderLineEditWipe(QPainter *painter,
 
     // render
     painter->drawRoundedRect(frameRect, radius, radius);
+
+    // Inset field: soft inner shadow and hairline while not focused
+    if (enabled && !hasFocus)
+        renderWellInset(painter, frameRect, radius, palette, true);
 
     // fade out the regular outline when the focus highlight is showing
     if (enabled && (!hasFocus || animated) && StyleConfigData::fullOutline() && isDarkTheme(palette)) {

@@ -103,8 +103,8 @@ check "blue alias link handled" '[ "$(readlink "$P/folder-blue-downloads.svg")" 
 check "grey alias untouched" '[ "$(readlink "$P/folder-grey-alias.svg")" = "folder-bluegrey-download.svg" ]'
 check "red alias untouched" '[ "$(readlink "$P/folder-red-alias.svg")" = "folder-red.svg" ]'
 check "generated svg exists" '[ -f "$P/folder-klass-accent.svg" ]'
-check "generated svg recolored" '! grep -q "#5294e2" "$P/folder-klass-accent.svg" && grep -qi "#4ecbfa" "$P/folder-klass-accent.svg"'
-check "generated user-home svg recolored" '! grep -q "#5294e2" "$P/user-klass-accent-home.svg" && grep -qi "#4ecbfa" "$P/user-klass-accent-home.svg"'
+check "generated svg recolored" '! grep -q "#5294e2" "$P/folder-klass-accent.svg" && grep -qi "#46b7e1" "$P/folder-klass-accent.svg"'
+check "generated user-home svg recolored" '! grep -q "#5294e2" "$P/user-klass-accent-home.svg" && grep -qi "#46b7e1" "$P/user-klass-accent-home.svg"'
 check "source blue svg untouched" 'grep -q "#5294e2" "$P/folder-blue.svg"'
 check "all three packs recolored" '[ -f "$XDG_DATA_HOME/icons/Papirus/48x48/places/folder-klass-accent.svg" ] && [ -f "$XDG_DATA_HOME/icons/Papirus-Light/48x48/places/folder-klass-accent.svg" ]'
 check "symlinked places dir not duplicated" '[ ! -e "$XDG_DATA_HOME/icons/Papirus/96x96/folder-klass-accent.svg" ]'
@@ -114,7 +114,7 @@ python3 "$tool" --glass on --active 73,205,255 --lightness 0 --no-notify
 mt2=$(stat -c '%Y %n' "$P/folder-klass-accent.svg" "$P/folder-klass-accent-download.svg" "$CFG" "$STATE")
 check "idempotent icon apply does not rewrite files" '[ "$mt1" = "$mt2" ]'
 python3 "$tool" --glass on --active 234,133,170 --lightness 0 --no-notify
-check "accent update rewrites generated svg" '! grep -qi "#4ecbfa" "$P/folder-klass-accent.svg" && grep -qi "#e7749e" "$P/folder-klass-accent.svg"'
+check "accent update rewrites generated svg" '! grep -qi "#46b7e1" "$P/folder-klass-accent.svg" && grep -qi "#d0688e" "$P/folder-klass-accent.svg"'
 check "state keeps original targets across updates" 'grep -q '"folder-klass-accent.svg"' "$STATE"'
 python3 "$tool" --glass off --active 234,133,170 --lightness 100 --no-notify
 check "light selects Papirus-Light" '[ "$(sed -n "s/^Theme=//p" "$CFG")" = "Papirus-Light" ]'

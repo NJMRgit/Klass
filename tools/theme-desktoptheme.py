@@ -77,6 +77,7 @@ Integration notes
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -88,6 +89,17 @@ import time
 from pathlib import Path
 
 THEME_NAME_DEFAULT = "klass"
+
+
+def _load_tokens():
+    path = Path(__file__).resolve().parent / "theme-tokens.py"
+    spec = importlib.util.spec_from_file_location("theme_tokens", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+tokens = _load_tokens()
 DEFAULT_RADIUS = 20.0
 MAX_RADIUS = 512.0
 CENTER = 32.0
@@ -426,7 +438,8 @@ def rect(x: float, y: float, w: float, h: float, attrs: str) -> str:
 
 def frame_block(prefix: str, ox: float, oy: float, radius: float, center: float,
                 alpha: float, border_op: float, highlight_op: float,
-                mask: bool = False, tile: float | None = None) -> tuple[str, float, float]:
+                mask: bool = False, tile: float | None = None,
+                inner_shadow_op: float = 0.0) -> tuple[str, float, float]:
     """Emit a 9-slice rounded frame block; returns (svg, width, height)."""
     r = max(0.0, radius)
     tile = max(r, 1.0) if tile is None else tile
@@ -445,6 +458,12 @@ def frame_block(prefix: str, ox: float, oy: float, radius: float, center: float,
         if highlight_op > 0 and tile > 2:
             top.append(rect(ox + tile, oy + 1, center, 1,
                             f'fill="#ffffff" fill-opacity="{fmt(highlight_op)}"'))
+        if inner_shadow_op > 0 and tile > 3:
+            top.append(rect(ox + tile, oy + 2, center, 1,
+                            f'fill="#000000" fill-opacity="{fmt(inner_shadow_op * 0.55)}"'))
+            if tile > 4:
+                top.append(rect(ox + tile, oy + 3, center, 1,
+                                f'fill="#000000" fill-opacity="{fmt(inner_shadow_op * 0.25)}"'))
     top.append("  </g>")
     out.append("\n".join(top))
 
@@ -466,6 +485,9 @@ def frame_block(prefix: str, ox: float, oy: float, radius: float, center: float,
         if highlight_op > 0 and tile > 2:
             left.append(rect(ox + 1, oy + tile, 1, center,
                              f'fill="#ffffff" fill-opacity="{fmt(highlight_op * 0.6)}"'))
+        if inner_shadow_op > 0 and tile > 3:
+            left.append(rect(ox + 2, oy + tile, 1, center,
+                             f'fill="#000000" fill-opacity="{fmt(inner_shadow_op * 0.45)}"'))
     left.append("  </g>")
     out.append("\n".join(left))
 
@@ -778,6 +800,15 @@ def build_lineedit_svg(radius: float, glass_mode: str) -> str:
         hover_border, hover_highlight = 0.26, 0.12
         focus_border, focus_highlight = 0.38, 0.14
 
+    # Inset field: one step deeper than the surface around it, with a hairline
+    # and a soft inner shadow; focus stays a transparent overlay.
+    if glass:
+        base_alpha = tokens.FROST_ALPHA
+    base_border = max(base_border, 0.30)
+    base_highlight = max(base_highlight, 0.14)
+    hover_border, hover_highlight = 0.44, 0.18
+    focus_border, focus_highlight = 0.62, 0.22
+    well_shadow = tokens.WELL_INNER_SHADOW_ALPHA
     states = (
         ("base", base_alpha, base_border, base_highlight),
         ("hover", 0.0, hover_border, hover_highlight),
@@ -791,7 +822,8 @@ def build_lineedit_svg(radius: float, glass_mode: str) -> str:
     max_h = 0.0
     for prefix, alpha, border_op, highlight_op in states:
         svg, w, h = frame_block(prefix + "-", cursor_x, 0.0, r, center,
-                                alpha, border_op, highlight_op)
+                                alpha, border_op, highlight_op,
+                                inner_shadow_op=well_shadow if prefix == "base" else 0.0)
         blocks.append(svg)
         placements.append((prefix, cursor_x))
         cursor_x += w + gap
@@ -848,9 +880,13 @@ def style_for(kind: str, variant: str, glass_mode: str) -> dict:
     opaque_variant = variant in ("solid", "opaque")
     if opaque_variant or not glass:
         return {"alpha": 1.0, "border": 0.14 if not glass else 0.13, "highlight": 0.08, "shadow": 0.24}
+    # Keep the classic per-surface Glass alphas (panel 62%, dialog 64%,
+    # tooltip 68%, widget 60%, translucent +18% less) and add the tuned
+    # hairline/highlight/shadow values on top.
     base = GLASS_ALPHA[kind]
     alpha = base if variant == "base" else max(0.24, base - TRANSLUCENT_DELTA)
-    return {"alpha": round(alpha, 3), "border": 0.30, "highlight": 0.16, "shadow": 0.30}
+    return {"alpha": round(alpha, 3), "border": tokens.FROST_BORDER_ALPHA,
+            "highlight": tokens.FROST_HIGHLIGHT_ALPHA, "shadow": tokens.FROST_SHADOW_ALPHA}
 
 
 def version_from_source(source_dir: Path, override: str | None) -> str:
@@ -912,12 +948,12 @@ def build_theme_files(source_dir: Path, theme_name: str, radius: float, glass_mo
     files: dict[str, bytes] = {}
 
     for rel, kind, opts in GENERATED_SURFACES:
-        style = style_for(kind, "base", glass_mode)
-        files[rel] = build_surface_svg(kind, radius, style, opts).encode("utf-8")
+        style_opts = style_for(kind, "base", glass_mode)
+        files[rel] = build_surface_svg(kind, radius, style_opts, opts).encode("utf-8")
     for variant in VARIANTS:
         for rel, kind, opts in GENERATED_SURFACES:
-            style = style_for(kind, variant, glass_mode)
-            files[f"{variant}/{rel}"] = build_surface_svg(kind, radius, style, opts).encode("utf-8")
+            style_opts = style_for(kind, variant, glass_mode)
+            files[f"{variant}/{rel}"] = build_surface_svg(kind, radius, style_opts, opts).encode("utf-8")
 
     # Control-internal assets normally come verbatim from the source theme,
     # except lineedit.svg: its legacy ButtonBackground fill turns into an opaque
@@ -1034,7 +1070,6 @@ def resolve_config(args: argparse.Namespace, sync: bool) -> dict:
     manifest: dict = read_manifest(install_dir) if sync else {}
     if not args.theme_name and manifest.get("theme"):
         theme_name = manifest["theme"]
-
     kwinrc = Path(args.kwinrc).expanduser() if args.kwinrc else default_kwinrc()
     if args.radius is not None:
         radius = normalize_radius(args.radius)

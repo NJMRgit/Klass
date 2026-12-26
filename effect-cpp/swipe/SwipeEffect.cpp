@@ -944,7 +944,13 @@ void SwipeEffect::liveEnd(bool cancelled, std::chrono::microseconds)
     } else if (m_live.preview != Preview::None) {
         aborted = m_tile.state != Tile::State::Drag || !m_tile.window || effects->activeWindow() != m_live.window;
     }
-    const bool commit = !cancelled && !aborted && (p >= 1.0 || (p >= FlickMinProgress && velocity > 0.0 && p + velocity * ProjectSeconds >= 1.0));
+    // Gesture completion: past 25% of the way, or when a flick
+    // could cover the whole remaining way in one second.  The niri rule stays
+    // available with motionEnhancements=false.
+    const bool commit = !cancelled && !aborted && (NiriAnim::config().motionEnhancements
+        ? (p >= NiriAnim::motionGestureCommitFraction
+           || (velocity > 0.0 && velocity * NiriAnim::motionGestureFlickSeconds >= 1.0 - std::min(p, 1.0)))
+        : (p >= 1.0 || (p >= FlickMinProgress && velocity > 0.0 && p + velocity * ProjectSeconds >= 1.0)));
     m_dbgDecision = commit ? QStringLiteral("commit") : QStringLiteral("cancel");
     if (m_live.preview == Preview::Close) {
         if (!aborted) {

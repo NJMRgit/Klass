@@ -319,6 +319,121 @@ def parse_hex(text):
         return None
 
 
+def _design_tokens():
+    return helper_module("theme-tokens.py")
+
+
+def _rgba_css(rgb, alpha):
+    return "rgba(%d, %d, %d, %.3f)" % (int(rgb[0]), int(rgb[1]), int(rgb[2]), float(alpha))
+
+
+def design_steam_css(palette, glass):
+    """Klass design CSS layer for the Steam (Millennium) theme.
+
+    The palette provides the opaque ground; glass tint is used for transient
+    chrome, inset fields get a hairline and soft inner shadow, controls are
+    lit from the pointer, and modal backdrops blur the surface behind them.
+    The CSS variables let other Steam mods share the same Klass tokens.
+    """
+    tm = _design_tokens()
+    if tm is None:
+        return ""
+    dark = relative_luminance(palette["bg"]) < 0.18
+    ink = (255, 255, 255) if dark else (20, 22, 24)
+    shadow = (0, 0, 0) if dark else (22, 24, 28)
+    hairline = _rgba_css(ink, 0.16)
+    inner = _rgba_css(shadow, 0.30 if dark else 0.14)
+    accent = palette["accent"]
+    frost_alpha = tm.FROST_ALPHA if glass == "on" else 1.0
+    return f"""
+
+/* ===== Klass design layer (materials, fields, pointer glow, focus blur) ===== */
+:root {{
+  --klass-pastel-bg: {rgb_hex(palette["bg"])};
+  --klass-pastel-surface: {rgb_hex(palette["surface"])};
+  --klass-pastel-raised: {rgb_hex(palette["raised"])};
+  --klass-well-bg: {rgb_hex(mix(palette["surface"], shadow if dark else ink, tm.WELL_DEPTH))};
+  --klass-well-hairline: {hairline};
+  --klass-well-inner-shadow: {inner};
+  --klass-frost-tint: {_rgba_css(palette["deep"], frost_alpha)};
+  --klass-frost-blur: {tm.FROST_BLUR_PX:g}px;
+  --klass-frost-filter: blur({tm.FROST_BLUR_PX:g}px) saturate({tm.FROST_SATURATION:g}) brightness({tm.FROST_BRIGHTNESS:g}) contrast({tm.FROST_CONTRAST:g});
+  --klass-glaze-radius: {tm.GLAZE_PROXIMITY_RADIUS_PX:g}px;
+  --klass-glaze-inner: {_rgba_css(accent, tm.GLAZE_GRADIENT_INNER_ALPHA)};
+  --klass-glaze-outer: {_rgba_css(accent, tm.GLAZE_GRADIENT_OUTER_ALPHA)};
+  --klass-glaze-fade: {tm.GLAZE_FADE_MS}ms {tm.GLAZE_CSS_EASE};
+  --klass-glaze-scale: {tm.GLAZE_SCALE_MS}ms {tm.GLAZE_CSS_SCALE_EASE};
+  --klass-veil-blur: {tm.VEIL_BLUR_PX:g}px;
+  --klass-veil-saturation: {tm.VEIL_SATURATION:g};
+  --klass-veil-radius: {tm.VEIL_RADIUS_PX:g}px;
+  --klass-motion-fade: {tm.MOTION_FADE_MS}ms linear;
+  --klass-motion-scale: {tm.MOTION_SCALE_MS}ms {tm.MOTION_SCALE_EASE};
+}}
+input, textarea, select, [role="textbox"] {{
+  background-color: var(--klass-well-bg) !important;
+  border-color: var(--klass-well-hairline) !important;
+  box-shadow: inset 0 1px 2px var(--klass-well-inner-shadow), inset 0 0 0 1px var(--klass-well-inner-shadow) !important;
+}}
+input:focus, textarea:focus, select:focus {{
+  border-color: {rgb_hex(accent)} !important;
+  box-shadow: inset 0 0 0 2px {_rgba_css(accent, 0.45)}, inset 0 1px 2px var(--klass-well-inner-shadow) !important;
+}}
+button, [role="button"], [role="menuitem"], [role="tab"] {{
+  transition: background-color var(--klass-glaze-fade), border-color var(--klass-glaze-fade),
+              box-shadow var(--klass-glaze-fade), color var(--klass-glaze-fade),
+              transform var(--klass-glaze-scale) !important;
+}}
+button:hover, [role="button"]:hover, [role="menuitem"]:hover {{
+  background-image: radial-gradient(var(--klass-glaze-radius) circle at 50% 0%,
+    var(--klass-glaze-inner), var(--klass-glaze-outer) 60%, transparent 100%) !important;
+  box-shadow: 0 1px 2px {_rgba_css(shadow, 0.24)}, inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}}
+button:active, [role="button"]:active, button:focus-visible {{
+  transform: scale(0.985);
+  box-shadow: inset 0 1px 2px var(--klass-well-inner-shadow), 0 0 0 2px {_rgba_css(accent, 0.45)} !important;
+}}
+dialog::backdrop {{
+  backdrop-filter: blur(var(--klass-veil-blur)) saturate({tm.VEIL_SATURATION:g});
+  -webkit-backdrop-filter: blur(var(--klass-veil-blur)) saturate({tm.VEIL_SATURATION:g});
+}}
+"""
+
+
+def design_zen_css(palette, glass):
+    tm = _design_tokens()
+    if tm is None:
+        return ""
+    dark = relative_luminance(palette["bg"]) < 0.18
+    ink = (255, 255, 255) if dark else (20, 22, 24)
+    shadow = (0, 0, 0) if dark else (22, 24, 28)
+    return """
+
+/* ===== Klass design tokens ===== */
+:root {
+  --klass-pastel-bg: %s;
+  --klass-pastel-surface: %s;
+  --klass-well-hairline: %s;
+  --klass-well-inner-shadow: %s;
+  --klass-frost-tint: %s;
+  --klass-frost-blur: %gpx;
+  --klass-glaze-radius: %gpx;
+  --klass-glaze-fade: %dms linear;
+  --klass-glaze-scale: %dms cubic-bezier(0.2, 0, 0, 1);
+  --klass-veil-blur: %gpx;
+  --klass-veil-saturation: %g;
+  --klass-veil-radius: %gpx;
+}
+""" % (
+        rgb_hex(palette["bg"]), rgb_hex(palette["surface"]),
+        _rgba_css(ink, 0.16),
+        _rgba_css(shadow, 0.30 if dark else 0.14),
+        _rgba_css(palette["deep"], tm.FROST_ALPHA if glass == "on" else 1.0),
+        tm.FROST_BLUR_PX, tm.GLAZE_PROXIMITY_RADIUS_PX,
+        tm.GLAZE_FADE_MS, tm.GLAZE_SCALE_MS,
+        tm.VEIL_BLUR_PX, tm.VEIL_SATURATION, tm.VEIL_RADIUS_PX,
+    )
+
+
 def luminance(c):
     return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255.0
 
@@ -938,7 +1053,7 @@ ZEN_PALETTE_END = "/* END KLASS ZEN PALETTE */"
 ZEN_PALETTE_STATE = "zen-palette.css"
 
 
-def zen_palette_css(active, inactive, light=False, lightness=None):
+def zen_palette_css(active, inactive, light=False, lightness=None, glass="on"):
     """Klass palette variables for Zen's browser chrome and loading surfaces.
 
     Both dark and light endpoints are emitted with light-dark() so Zen can
@@ -974,13 +1089,16 @@ def zen_palette_css(active, inactive, light=False, lightness=None):
             % (var, rgb_hex(light_pal[key]), rgb_hex(dark_pal[key]))
         )
     lines.append("}")
-    return "\n".join(lines) + "\n"
+    css = "\n".join(lines) + "\n"
+    current_pal = current if current_is_light else dark_pal
+    css += design_zen_css(current_pal, glass)
+    return css
 
 
-def sync_zen_palette(profiles, active, inactive, light=False, lightness=None):
+def sync_zen_palette(profiles, active, inactive, light=False, lightness=None, glass="on"):
     if active is None or inactive is None:
         return
-    css = zen_palette_css(active, inactive, light=light, lightness=lightness)
+    css = zen_palette_css(active, inactive, light=light, lightness=lightness, glass=glass)
     state_dir = xdg_state() / "klass"
     write_text_if_changed(state_dir / ZEN_PALETTE_STATE, css)
     body = css.rstrip("\n").splitlines()
@@ -3441,6 +3559,7 @@ def apply_steam(glass, active, inactive, state, light=False, lightness=None):
     palette = steam_palette_colors(active, inactive, level)
     build = steam_ui_build()
     css = template if glass == "on" else steam_opaque_css(template, palette)
+    css += design_steam_css(palette, glass)
     css = "/* Steam UI build: %s */\n%s" % (build, css)
     state_dir = xdg_state() / "klass"
     state_dir.mkdir(parents=True, exist_ok=True)

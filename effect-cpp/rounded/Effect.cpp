@@ -172,6 +172,12 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
+        if (window != nullptr) {
+            // A window that lost the effect must not stay marked as animating and keep requesting frames.
+            window->isAnimating = false;
+            window->lastAnimationDuration = 0;
+            m_configRevisionSeen.remove(window);
+        }
         if (!m_animatingWindows.isEmpty()) {
             for (auto it = m_animatingWindows.begin(); it != m_animatingWindows.end();) {
                 if (it->isNull() || it->data() == window) {
@@ -225,7 +231,7 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
         if (!m_animatingWindows.contains(ptr)) {
             m_animatingWindows.append(ptr);
         }
-        kwindow->addRepaintFull();
+        kwindow->addRepaint(kwindow->expandedGeometry());
     } else if (!m_animatingWindows.isEmpty()) {
         m_animatingWindows.removeAll(QPointer<Window>(window));
     }
@@ -292,9 +298,15 @@ void ShapeCorners::Effect::postPaintScreen()
             it = m_animatingWindows.erase(it);
             continue;
         }
-        if (window->hasEffect(false)) {
-            window->w->addRepaintFull();
+        if (!window->hasEffect(false)) {
+            // Invisible or excluded now: stop driving frames; the next paint syncs to the resting config.
+            window->isAnimating = false;
+            window->lastAnimationDuration = 0;
+            m_configRevisionSeen.remove(window);
+            it = m_animatingWindows.erase(it);
+            continue;
         }
+        window->w->addRepaint(window->w->expandedGeometry());
         ++it;
     }
 }

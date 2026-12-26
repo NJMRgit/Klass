@@ -62,14 +62,22 @@ namespace ShapeCorners
          */
         bool isMaximized = false;
 
-        /// Duration remaining for the current animation, in milliseconds.
-        long lastAnimationDuration;
+        /// Duration of the current animation cycle, in milliseconds (0 when at rest).
+        long lastAnimationDuration = 0;
 
         /// Whether an animation is currently running.
-        bool isAnimating = true;
+        bool isAnimating = false;
 
-        /// Timestamp of the last active window change.
-        std::chrono::system_clock::time_point lastActiveChangedTime;
+        /// Start of the current animation cycle on a monotonic clock.
+        std::chrono::steady_clock::time_point lastActiveChangedTime = std::chrono::steady_clock::now();
+
+        /**
+         * @brief Configuration the current animation cycle started from.
+         *
+         * Captured when focus changes, so retargeting a running transition starts at the
+         * configuration currently painted instead of jumping to an endpoint.
+         */
+        WindowConfig animationFrom;
 
         /**
          * @brief Current window configuration that may be animated.

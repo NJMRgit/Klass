@@ -83,6 +83,19 @@ from pathlib import Path
 
 SUPPORTED_THEME_VERSION = 1
 
+
+def _design_tokens():
+    path = Path(__file__).resolve().with_name("theme-tokens.py")
+    try:
+        spec = importlib.util.spec_from_file_location("klass_theme_tokens", str(path))
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
 # ---------------------------------------------------------------------------
 # paths / small utilities
 
@@ -883,13 +896,20 @@ def _original_from_generated(target):
 
 
 def _recolor_svg(text, accent):
+    tm = _design_tokens()
+    folder_accent = accent
+    if tm is not None:
+        # Folders take the wallpaper accent colour, slightly darkened (10%
+        # black), so they sit just below the surrounding surfaces.
+        folder_accent = mix(accent, (0, 0, 0), tm.COLORFUL_FOLDER_DARKEN)
+
     def replace(match):
         raw = match.group(0)
         key = raw.lower()
         if key not in PAPIRUS_BLUE_COLORS:
             return raw
         shade = PAPIRUS_BLUE_COLORS[key]
-        rgb = accent if shade == 0.0 else mix(accent, (0, 0, 0), shade)
+        rgb = folder_accent if shade == 0.0 else mix(folder_accent, (0, 0, 0), shade)
         return "#%02x%02x%02x" % rgb
     return HEX_COLOR_RE.sub(replace, text)
 

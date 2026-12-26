@@ -207,6 +207,31 @@ int main()
               && c.describe("animOverlayResize") == "spring 1 800 0.0001" && c.describe("animWorkspaceSwitch") == "spring 1 1000 0.0001"
               && c.describe("nope").empty(), "Config::describe");
     }
+    // Enhanced motion overlays gentle distance timing and arcs on the configured springs.
+    {
+        check(motionDistanceTimeFactor(500.0) > 0.99 && motionDistanceTimeFactor(500.0) < 1.01,
+              "distance timing: a typical 500 px move keeps the configured speed");
+        check(motionDistanceTimeFactor(0.0) == 0.86 && motionDistanceTimeFactor(5000.0) == 1.18
+              && motionDistanceTimeFactor(800.0) > motionDistanceTimeFactor(200.0),
+              "distance timing: short moves are quicker, long moves slightly slower, clamped 0.86-1.18");
+        check(motionArcLeadingFraction == 0.60
+              && motionGestureCommitFraction == 0.25 && motionGestureFlickSeconds == 1.0,
+              "motion constants: arc 60%, gesture 25% / one-second flick");
+        // The user's spring character is preserved: 0.75 damping still has a small, noticeable overshoot.
+        const Anim userMove = Spec::parse("spring 0.75 800 0.0001", Spec()).make(0.0, 1.0);
+        double maxOver = 0.0;
+        for (int i = 0; i <= 1000; ++i) {
+            maxOver = std::max(maxOver, userMove.value(userMove.duration() * 0.5 * i / 1000.0) - 1.0);
+        }
+        check(maxOver > 0.002 && maxOver < 0.05, "enhanced motion respects the configured 0.75 spring: subtle overshoot, no hard snap", maxOver);
+        // A 0.6 time factor on the leading axis reaches the target earlier while keeping its curve shape.
+        const Anim leading = Spec::parse("spring 0.75 800 0.0001", Spec()).make(0.0, 1.0, 0.0, 0.6);
+        const Anim trailing = Spec::parse("spring 0.75 800 0.0001", Spec()).make(0.0, 1.0, 0.0, 1.0);
+        check(leading.duration() < trailing.duration() * 0.65,
+              "arc motion: the leading axis finishes at about 60% of the other axis", leading.duration(), trailing.duration());
+        Config c;
+        check(!c.motionEnhancements, "Config::motionEnhancements is opt-in (off by default, preserving Klass/niri motion)");
+    }
     std::printf("%s: %d failed\n", failures ? "FAIL" : "all ok", failures);
     return failures ? 1 : 0;
 }

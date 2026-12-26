@@ -15,6 +15,7 @@ light base with dark foregrounds); values between blend the surface palette cont
 """
 import argparse
 import configparser
+import importlib.util
 import os
 import sys
 
@@ -229,7 +230,10 @@ def generate_light(parser, out, active, inactive):
         is_inactive = "Inactive" in section
         theme_colour = inactive if is_inactive else active
         selection_text = selection_ink(theme_colour)
+        # Keep Klass's saturated active-colour backgrounds in both styles:
+        # neutral white/grey Pastel surfaces washed the app windows out.
         tint_amount = LIGHT_BACKGROUND_TINTS.get(section, 0.26)
+        alternate_delta = 0.07
         for key, value in parser.items(section):
             parsed = parse_color(value)
             if parsed is None:
@@ -243,7 +247,7 @@ def generate_light(parser, out, active, inactive):
                 if is_selection:
                     colour = darken(theme_colour, 0.12)
                 else:
-                    colour = tint_light(theme_colour, min(1.0, tint_amount + 0.07))
+                    colour = tint_light(theme_colour, min(1.0, tint_amount + alternate_delta))
             elif key == "DecorationFocus":
                 colour = theme_colour
             elif key == "DecorationHover":
@@ -346,6 +350,8 @@ def generate_dark(parser, out, active, inactive):
         is_selection = section == "Colors:Selection"
         is_inactive = "Inactive" in section
         theme_colour = inactive if is_inactive else active
+        # Keep Klass's saturated active-colour backgrounds (18% theme over the
+        # opaque Klass base); the weak neutral Pastel base looked grey.
         amounts = background_amounts.get(section, (0.18, 0.24))
         text = None
         for key, value in parser.items(section):
@@ -417,7 +423,7 @@ def main():
         active = active or (76, 91, 91, 255)
         inactive = inactive or (67, 74, 74, 255)
     generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive),
-             light=(args.mode == "light"), lightness=args.lightness)
+             light=(args.mode == "light"), lightness=args.lightness, style=args.style)
     return 0
 
 

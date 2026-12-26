@@ -23,6 +23,7 @@
 # ~/.local and klass-update is left out (KLASS_NIXOS=1 or 0 overrides the NixOS guess).
 set -e
 
+
 nixos=false
 case ${KLASS_NIXOS:-auto} in
     1) nixos=true ;;
@@ -253,7 +254,7 @@ pkg_owner() {
 # effects and shaders of an older install in the system folders (removed once, with sudo; two copies would load twice)
 sys_old=
 if ! $atomic && ! $nixos; then
-    sys_old=$(find "$sysplugindir/kwin/effects/plugins" "$sysplugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects /usr/lib64/qt6/plugins/kwin/effects /usr/lib/*/qt6/plugins/kwin/effects /usr/share/kwin/shaders /usr/local/share/kwin/shaders \( -name 'klass_*' -o -name 'kcm_klass.so' \) 2>/dev/null | sort -u) || sys_old=
+    sys_old=$(find "$sysplugindir/kwin/effects/plugins" "$sysplugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects /usr/lib64/qt6/plugins/kwin/effects /usr/lib/*/qt6/plugins/kwin/effects /usr/share/kwin/shaders /usr/local/share/kwin/shaders \( -name 'klass_*' -o -name 'kcm_klass.so' -o -name 'glassfix.so' -o -name 'kwin4_effect_shapecorners.so' -o -name 'kwin_glassfix_config.so' -o -name 'kwin_shapecorners_config.so' -o -name 'shapecorners.frag' -o -name 'shapecorners_core.frag' \) 2>/dev/null | sort -u) || sys_old=
 fi
 sys_pkgs=
 if [ -n "$sys_old" ]; then
@@ -747,6 +748,7 @@ if [ -d "$darkly" ]; then
         rm -rf "$data/klass/desktoptheme"
         cp -r "$darkly/desktoptheme" "$data/klass/desktoptheme"
         install -m 755 "$(src_file theme-desktoptheme.py)" "$data/klass/theme-desktoptheme.py" 2>/dev/null || true
+        install -m 755 "$(src_file theme-tokens.py)" "$data/klass/theme-tokens.py" 2>/dev/null || true
         rm -rf "$data/plasma/desktoptheme/klass-opaque" "$data/plasma/desktoptheme/Iridescent-round"
         if command -v python3 >/dev/null 2>&1 && [ -f "$data/klass/theme-desktoptheme.py" ]; then
             python3 "$data/klass/theme-desktoptheme.py" \
@@ -1123,6 +1125,7 @@ install -m 755 "$(src_file theme-kitty.py)" "$data/klass/theme-kitty.py" 2>/dev/
 install -m 755 "$(src_file theme-desktoptheme.py)" "$data/klass/theme-desktoptheme.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-kde.py)" "$data/klass/theme-kde.py" 2>/dev/null || true
 install -m 755 "$(src_file theme-gtk.py)" "$data/klass/theme-gtk.py" 2>/dev/null || true
+install -m 755 "$(src_file theme-tokens.py)" "$data/klass/theme-tokens.py" 2>/dev/null || true
 if [ -d "$darkly/desktoptheme" ] && [ ! -d "$data/klass/desktoptheme" ]; then
     cp -r "$darkly/desktoptheme" "$data/klass/desktoptheme"
 fi
@@ -1265,7 +1268,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
     rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
     set_script_version "$rel.new/package/metadata.json"
     cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
+    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py theme-tokens.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
     cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
     rm -rf "$rel"
     mv "$rel.new" "$rel"

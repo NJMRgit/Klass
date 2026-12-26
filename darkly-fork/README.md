@@ -437,4 +437,8 @@ I recommend checking out [kwin-effects-better-blur-dx](https://github.com/xarblu
 > [!NOTE]
 > These effects conflict with the stock blur effect and other effects replacing it.
 
+## Design additions
 
+- Pointer glow: `darklyhelper.cpp` draws pointer-proximity radial lighting on hovered/focused buttons (88 px radius,
+  60 px ramp, hairline glow).
+- Inset fields: line edits get a soft inner shadow and hairline while unfocused.

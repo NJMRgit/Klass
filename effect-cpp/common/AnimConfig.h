@@ -50,6 +50,7 @@ inline void loadNow()
         return Spec::parse(g.readEntry(key, QString()).toStdString(), fallback);
     };
     c.off = g.readEntry("animationsOff", false);
+    c.motionEnhancements = g.readEntry("motionEnhancements", false);
     c.gestureScroll = g.readEntry("gestureScroll", true);
     c.gestureDesktopSwitch = g.readEntry("gestureDesktopSwitch", true);
     c.gestureOverview = g.readEntry("gestureOverview", true);

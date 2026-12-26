@@ -8,6 +8,7 @@ export LIBGL_ALWAYS_REDIRECT=
 export QT_WAYLAND_RECONNECT=1
 
 
+
 #-------------------------------------------------------------------------------------------------#
 # set the hours for auto mode
 MORNING_HOUR="6"
@@ -120,10 +121,10 @@ EVENING_SHADOW_SPREAD="5"
 h=$(date +%H)
 
 [ -z "$HOME" ] && HOME=/tmp/
-# fix mode - rebuild and reload effects
+# fix mode - Glass and Rounded Corners are bundled with Klass now (folded into effect-cpp and built by
+# install.sh), so do not pull the standalone AUR plugins here: that would install a second copy of both
+# effects system-wide. Reload the bundled effects so theme changes take effect.
 if [ "$1" = "--fix" ]; then
-    yay -S kwin-effects-glass-git --rebuild
-    yay -S kwin-effect-rounded-corners-git --rebuild
     kquitapp6 plasmashell
     kstart plasmashell
     qdbus6 --literal org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glassfix

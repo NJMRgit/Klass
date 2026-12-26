@@ -592,6 +592,8 @@ void Style::polish(QWidget *widget)
 
     // register widget to animations
     _animations->registerWidget(widget);
+    if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget))
+        glazeRegisterWidget(widget);
     _windowManager->registerWidget(widget);
     _frameShadowFactory->registerWidget(widget, *_helper);
     _mdiWindowShadowFactory->registerWidget(widget);
@@ -1016,6 +1018,7 @@ void Style::unpolish(QWidget *widget)
 {
     // register widget to animations
     _animations->unregisterWidget(widget);
+    glazeUnregisterWidget(widget);
     _frameShadowFactory->unregisterWidget(widget);
     _mdiWindowShadowFactory->unregisterWidget(widget);
     _shadowHelper->unregisterWidget(widget);
@@ -4986,7 +4989,7 @@ bool Style::drawPanelButtonCommandPrimitive(const QStyleOption *option, QPainter
         const auto background(_helper->buttonBackgroundColor(palette, mouseOver, hasFocus, sunken, opacity, mode));
 
         // render
-        _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled, mode, opacity);
+        _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled, mode, opacity, widget);
     }
 
     return true;
@@ -5032,7 +5035,7 @@ bool Style::drawPanelButtonToolPrimitive(const QStyleOption *option, QPainter *p
         }
 
         // render
-        _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled);
+        _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled, AnimationNone, AnimationData::OpacityInvalid, widget);
 
     } else {
         const auto color(_helper->toolButtonColor(palette, mouseOver, hasFocus, sunken, opacity, mode));
@@ -5396,7 +5399,7 @@ bool Style::drawIndicatorButtonDropDownPrimitive(const QStyleOption *option, QPa
     frameRect = visualRect(option, frameRect);
 
     // render
-    _helper->renderButtonFrame(painter, frameRect, background, palette, hasFocus, sunken, mouseOver, enabled); // TODO: use sides?
+    _helper->renderButtonFrame(painter, frameRect, background, palette, hasFocus, sunken, mouseOver, enabled, AnimationNone, AnimationData::OpacityInvalid, widget); // TODO: use sides?
 
     // also render separator
     auto separatorRect(rect.adjusted(0, 9, -2, -9));
@@ -8286,7 +8289,7 @@ bool Style::drawComboBoxComplexControl(const QStyleOptionComplex *option, QPaint
                 const auto background(_helper->buttonBackgroundColor(palette, mouseOver, hasFocus, false, opacity, mode));
 
                 // render
-                _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled);
+                _helper->renderButtonFrame(painter, rect, background, palette, hasFocus, sunken, mouseOver, enabled, AnimationNone, AnimationData::OpacityInvalid, widget);
             }
         }
     }

@@ -40,6 +40,10 @@ namespace Darkly
 {
 class PaletteChangedEventFilter;
 
+//* Register controls whose pointer-lit glow should be tracked and faded.
+void glazeRegisterWidget(QWidget *widget);
+void glazeUnregisterWidget(QWidget *widget);
+
 //* darkly style helper class.
 /** contains utility functions used at multiple places in both darkly style and darkly window decoration */
 class Helper : public QObject
@@ -258,7 +262,8 @@ public:
                            const bool mouseOver,
                            const bool enabled,
                            const AnimationMode mode = AnimationNone,
-                           const qreal opacity = AnimationData::OpacityInvalid) const;
+                           const qreal opacity = AnimationData::OpacityInvalid,
+                           const QWidget *widget = nullptr) const;
 
     //* toolbutton frame
     void renderToolButtonFrame(QPainter *, const QRect &, const QColor &color, bool sunken) const;
