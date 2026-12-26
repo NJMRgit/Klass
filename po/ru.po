@@ -4974,3 +4974,15 @@ msgstr "workspace blocks: open-on-output не отображается (имен
 #: tools/niri2klass.py:1500
 msgid "could not read Klass's default windowRules, yours replace them"
 msgstr "не удалось прочитать windowRules Klass по умолчанию, ваши заменяют их"
+
+#: package/contents/ui/config.ui
+msgid "Menus and flyouts"
+msgstr "Меню и всплывающие панели"
+
+#: package/contents/ui/config.ui
+msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
+msgstr "Контекстные меню, подменю и всплывающие панели Plasma быстро проявляются в уменьшенном размере, а затем раскрываются из точки указателя с небольшим пружинным эффектом в конце; при закрытии эти шаги выполняются в обратном порядке. Это заменяет отдельное плавное появление всплывающих окон. Подсказки, списки combo-box и уведомления не изменяются"
+
+#: package/contents/ui/config.ui
+msgid "Grow context menus and flyouts from the pointer"
+msgstr "Раскрывать контекстные меню и всплывающие панели из точки указателя"

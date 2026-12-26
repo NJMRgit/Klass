@@ -762,6 +762,45 @@ FocusScope {
         modelTick++;
     }
 
+    // A window can close while the overview still holds its picture under the pointer (pressed, dragged, sinking or
+    // waiting for a drop). The tile plays its close animation, but the pointer-held copy must go at once or the closed
+    // window stays attached to the cursor.
+    function forgetClosedWindow(wid) {
+        if (wid === "") {
+            return;
+        }
+        if (pressWid === wid) {
+            pressWid = "";
+            pressTile = null;
+            pressOffX = 0;
+            pressOffY = 0;
+        }
+        if (sinkWid === wid) {
+            sinkAnim.stop();
+            sinkWid = "";
+            sinkDX = 0;
+            sinkDY = 0;
+            sinkT = 0;
+        }
+        if (dropHold === wid) {
+            holdTimer.stop();
+            dropHold = "";
+            dropPending = false;
+            cardDrop = "";
+        }
+        if (dragWid === wid) {
+            const t = tileOf(wid);
+            dragWid = "";
+            hint = null;
+            finishNewDesk(true);
+            effect.setDrag({});
+            if (t) {
+                t.settleAnim = false;
+                t.offX = 0;
+                t.offY = 0;
+            }
+        }
+    }
     function closeTile(wid) {
         for (const model of [tiledModel, floatingModel]) {
             for (let i = 0; i < model.count; i++) {
@@ -943,7 +982,13 @@ FocusScope {
         function onLayoutChanged() { root.reload(); }
         function onLayoutScrollsChanged() { root.syncLayoutScrolls(); }
         // a closed window's tile starts its close animation on this very frame, the layout without it follows
-        function onWindowClosed(windowId) { if (root.effect.running) root.closeTile(windowId); }
+        function onWindowClosed(windowId) {
+            if (!root.effect.running) {
+                return;
+            }
+            root.forgetClosedWindow(windowId);
+            root.closeTile(windowId);
+        }
         function onStartRectsChanged() { Qt.callLater(root.applyStartRects); }
         // only a real open or close touches a drag: gesture frames emit this signal too
         function onClosingChanged() {
@@ -3188,7 +3233,12 @@ FocusScope {
         id: grabbed
         property real grabX: 0
         property real grabY: 0
-        readonly property string wid: root.dragWid !== "" ? root.dragWid : root.pressWid !== "" ? root.pressWid : root.sinkWid
+        readonly property string wantedWid: root.dragWid !== "" ? root.dragWid : root.pressWid !== "" ? root.pressWid : root.sinkWid
+        // never hold a deleted window's last picture under the pointer (e.g. settings closed while pressed or dragged)
+        readonly property string wid: {
+            root.modelTick;
+            return wantedWid !== "" && !root.effect.windowGone(wantedWid) ? wantedWid : "";
+        }
         readonly property bool sinking: root.dragWid === "" && root.pressWid === "" && root.sinkWid !== ""
         readonly property Item src: { root.modelTick; return wid !== "" ? root.tileOf(wid) : null; }
         readonly property bool shaded: src !== null && (src.rad > 0 || src.outline || blurOn || src.nativeShadow)

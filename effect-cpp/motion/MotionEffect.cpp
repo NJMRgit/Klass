@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QTimer>
 #include "KlassDBus.h"
+#include "KlassRoles.h"
 #include <core/pixelgrid.h>
 #include <opengl/gltexture.h>
 #include <opengl/glutils.h>
@@ -93,6 +94,16 @@ Effect::Effect()
     // an overlay that opened under the overview is held until the overview hands the screen back, then its own fade runs
     connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, [this]() {
         if (KWin::effects->activeFullScreenEffect() && !switchUp()) {
+            bool anyGrow = false;
+            for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+                if (it->popupGrow) {
+                    cancelPopupGrow(it.key(), *it);
+                    anyGrow = true;
+                }
+            }
+            if (anyGrow) {
+                KWin::effects->addRepaintFull();
+            }
             return;
         }
         bool any = false;
@@ -103,6 +114,12 @@ Effect::Effect()
             }
             s.openDeferred = false;
             if (!s.openHold) {
+                continue;
+            }
+            if (s.openWaitVisible) {
+                // An overlay waiting for its first visible frame starts from paintWindow (and then from frame 0);
+                // only ask for that frame now.
+                any = true;
                 continue;
             }
             releaseOpen(it.key(), s);
@@ -155,6 +172,9 @@ Effect::~Effect()
         if (it.key()->data(KWin::WindowClosedGrabRole).value<void *>() == this) {
             it.key()->setData(KWin::WindowClosedGrabRole, QVariant());
         }
+        if (it->popupOwnBlur) {
+            it.key()->setData(KWin::WindowForceBlurRole, QVariant());
+        }
     }
     windows.clear();
 }
@@ -178,6 +198,18 @@ void Effect::animSettingsChanged()
     qCDebug(KLASS_MOTION) << "animation time factor" << factor;
     const double old = m_speed;
     m_speed = speed;
+    bool stoppedGrow = false;
+    if (speed <= 0 || !NiriAnim::config().popupGrowFromPointer) {
+        for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+            if (it->popupGrow) {
+                cancelPopupGrow(it.key(), *it);
+                stoppedGrow = true;
+            }
+        }
+    }
+    if (stoppedGrow) {
+        KWin::effects->addRepaintFull();
+    }
     if (speed == old) {
         return;
     }
@@ -203,6 +235,13 @@ void Effect::animSettingsChanged()
             if (s.openStart >= 0) {
                 s.openStart = -1;
                 w->setData(KWin::WindowAddedGrabRole, QVariant());
+            }
+            if (s.popupClosing) {
+                finishPopupClose(w, s);
+                if (s.deletedRef) {
+                    released.append(*s.deletedRef);
+                    s.deletedRef.reset();
+                }
             }
             if (s.closeStart >= 0 && !s.closeSpring) {
                 s.closeStart = -1;
@@ -238,6 +277,12 @@ void Effect::animSettingsChanged()
                 rebase(s.resizeStart);
             }
             rebase(s.openStart);
+            if (s.popupGrow) {
+                rebase(s.popupGrowStart);
+            }
+            if (s.popupClosing) {
+                rebase(s.popupCloseStart);
+            }
             if (!s.closeSpring) {
                 rebase(s.closeStart);
             }
@@ -330,6 +375,52 @@ static bool overlayWindow(const KWin::EffectWindow *w)
     return layerShellWindow(w) || (w->isFullScreen() && w->keepAbove() && !w->hasDecoration());
 }
 
+// Context menus, submenus and Plasma flyouts get the optional pointer-origin grow. Tooltips, combo-box lists, drag
+// icons, input-method and notification surfaces are not menus and keep their own animations.
+static bool popupLayerPlane(const KWin::EffectWindow *w);
+static bool popupGrowCandidate(const KWin::EffectWindow *w)
+{
+    if (!w || w->isLockScreen() || w->isTooltip() || w->isComboBox() || w->isDNDIcon()
+        || w->isInputMethod() || w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay()) {
+        return false;
+    }
+    // Plasma's panel flyouts and widget popups are layer-shell surfaces with no semantic menu window type. They are
+    // popup planes anchored to the panel/widget, not full-screen overlay tools, so give them the same pointer-anchored
+    // opening/closing instead of the generic overlay fade.
+    return w->isPopupMenu() || w->isDropdownMenu() || w->isAppletPopup() || w->isPopupWindow() || popupLayerPlane(w);
+}
+
+// A panel flyout/widget popup drawn as a plain layer-shell plane (no menu/popup window type). Its translucent glass
+// backing is clipped to the window frame by KWin, so its opening spring must not scale past 100% like a context menu.
+static bool popupLayerPlane(const KWin::EffectWindow *w)
+{
+    return layerShellWindow(w) && !w->isFullScreen() && !coversScreen(w);
+}
+
+// Panel flyouts arrive either as plain layer-shell planes or as Plasma applet popup toplevels. Both have a blurred,
+// translucent frame that KWin clips to the untransformed window rect; never overshoot them past 100% scale.
+static bool popupNoScaleOvershoot(const KWin::EffectWindow *w)
+{
+    return w->isAppletPopup() || popupLayerPlane(w);
+}
+
+// The popup opening: scale and opacity start together, but keep their own timing. The fade is quick while the
+// pointer-anchored spring grows over its longer settle (with a small overshoot at the end).
+static double popupOpenZoom(const WindowState &s, double t, double speed)
+{
+    const double elapsed = (t - s.popupGrowStart) * speed;
+    return std::max(0.01, s.popupGrowAnim.value(elapsed));
+}
+
+static double popupOpenOpacity(const WindowState &s, double t, double speed)
+{
+    const double elapsed = (t - s.popupGrowStart) * speed;
+    if (elapsed >= NiriAnim::popupFadeSeconds) {
+        return 1.0;
+    }
+    return NiriAnim::easeOutQuad(std::clamp(elapsed / NiriAnim::popupFadeSeconds, 0.0, 1.0));
+}
+
 bool Effect::animatable(KWin::EffectWindow *w) const
 {
     if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline()) {
@@ -376,6 +467,8 @@ void Effect::manage(KWin::EffectWindow *w)
     s.created = now();
     connect(w, &KWin::EffectWindow::windowFrameGeometryAboutToChange, this, &Effect::onAboutToChange);
     connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, &Effect::onGeometryChanged);
+    connect(w, &KWin::EffectWindow::windowHiddenChanged, this, [this](KWin::EffectWindow *changed) { onVisibilityChanged(changed); });
+    connect(w, &KWin::EffectWindow::windowHiddenChanged, this, [this](KWin::EffectWindow *changed) { onVisibilityChanged(changed); });
     connect(w, &KWin::EffectWindow::windowStartUserMovedResized, this, [this](KWin::EffectWindow *w) {
         auto it = m_windows.find(w);
         if (it != m_windows.end()) {
@@ -418,6 +511,9 @@ bool Effect::eventFilter(QObject *watched, QEvent *event)
                 const QPointF offset = moveOffset(s, t);
                 const QSizeF size = paintedSize(s, frame, t);
                 rects.insert(it.key()->internalId().toString(), QRectF(frame.x() + offset.x(), frame.y() + offset.y(), size.width(), size.height()));
+            }
+            if (s.popupGrow) {
+                cancelPopupGrow(it.key(), s);
             }
             stopWindow(it.key(), s);
         }
@@ -479,15 +575,30 @@ void Effect::onAdded(KWin::EffectWindow *w)
         return;
     }
     // with the animations off the window is still held until Klass has placed it, so that it is never painted at its own size and place; it just appears then
-    if (!animatable(w) || !w->isVisible()) {
+    const bool overlay = overlayWindow(w);
+    if (popupGrowCandidate(w)) {
+        WindowState &s = m_windows[w];
+        const bool grow = NiriAnim::config().popupGrowFromPointer;
+        if (w->isVisible()) {
+            s.popupShown = true;
+            if (grow) {
+                startPopupGrow(w, s);
+            }
+        }
+        if (grow) {
+            return;
+        }
+    }
+    if (!animatable(w) || (!w->isVisible() && !overlay)) {
         return;
     }
     if (KWin::effects->activeFullScreenEffect() && !switchUp()) {
         // an overlay opened under the overview (for instance gsr-ui right after leaving it): it is not part of the overview's
         // desktops (the script leaves it out of the layout), so keep it held and start its own open animation when the overview ends
-        if (overlayWindow(w) && !w->data(KWin::WindowAddedGrabRole).value<void *>()) {
+        if (overlay && !w->data(KWin::WindowAddedGrabRole).value<void *>()) {
             WindowState &s = m_windows[w];
             s.openHold = true;
+            s.openWaitVisible = true;
             s.openAsked = false;
             s.openDeferred = true;
             s.itemEffect = std::make_shared<KWin::ItemEffect>(w->windowItem());
@@ -507,37 +618,254 @@ void Effect::onAdded(KWin::EffectWindow *w)
     if (openTrace) {
         qCWarning(KLASS_MOTION).nospace() << "TRACE open-hold " << w->windowClass() << " frame=" << w->frameGeometry();
     }
+    if (overlay) {
+        // Layer-shell overlays are not placed by Klass. They may be added before their surface is shown, and some are
+        // reused by hiding and showing them again. Do not run their open clock on a timer: hold them until paintWindow
+        // is about to paint their first visible frame, then start from frame 0 of the configured animation.
+        s.openWaitVisible = true;
+        return;
+    }
     const QPointer<KWin::EffectWindow> guard(w);
     QTimer::singleShot(OpenAskWaitMs, this, [this, guard] {
         auto it = guard ? m_windows.find(guard) : m_windows.end();
-        if (it != m_windows.end() && it->openHold && !it->openAsked) {
+        if (it != m_windows.end() && it->openHold && !it->openWaitVisible && !it->openAsked) {
             releaseOpen(guard, *it);
         }
     });
     QTimer::singleShot(OpenCommitWaitMs, this, [this, guard] {
         auto it = guard ? m_windows.find(guard) : m_windows.end();
-        if (it != m_windows.end() && it->openHold) {
+        if (it != m_windows.end() && it->openHold && !it->openWaitVisible) {
             releaseOpen(guard, *it);
         }
     });
 }
 
+void Effect::onVisibilityChanged(KWin::EffectWindow *w)
+{
+    auto it = m_windows.find(w);
+    if (it == m_windows.end()) {
+        return;
+    }
+    WindowState &s = *it;
+    const bool menu = popupGrowCandidate(w);
+    const bool grow = menu && NiriAnim::config().popupGrowFromPointer;
+    if (!w->isVisible()) {
+        if (menu) {
+            s.popupShown = false;
+            if (s.popupGrow) {
+                cancelPopupGrow(w, s);
+                KWin::effects->addRepaintFull();
+            }
+            if (grow) {
+                return;
+            }
+        }
+        // A hidden overlay can be shown again later. Its opening is replayed then; a clock still running from the
+        // first showing must not leak into the next one.
+        if (overlayWindow(w) && s.openStart >= 0) {
+            s.openStart = -1;
+            s.openFadeOnly = false;
+            if (s.closeStart < 0) {
+                s.itemEffect.reset();
+                if (w->data(KWin::WindowAddedGrabRole).value<void *>() == this) {
+                    w->setData(KWin::WindowAddedGrabRole, QVariant());
+                }
+                KWin::effects->addRepaintFull();
+            }
+        }
+        return;
+    }
+    if (menu) {
+        if (!s.popupShown) {
+            s.popupShown = true;
+            if (grow) {
+                startPopupGrow(w, s);
+            }
+        }
+        if (grow) {
+            return;
+        }
+    }
+    if (!overlayWindow(w) || s.closeStart >= 0 || s.openStart >= 0 || (s.openHold && s.openWaitVisible)) {
+        return;
+    }
+    // Hold the overlay until paintWindow paints its first visible frame; the configured opening then starts at frame
+    // 0 instead of running on a timer while the surface is still being set up. Under a full-screen effect it waits
+    // for that effect to finish first (activeFullScreenEffectChanged clears openDeferred).
+    s.openDeferred = KWin::effects->activeFullScreenEffect() && !switchUp();
+    s.openHold = true;
+    s.openWaitVisible = true;
+    s.openAsked = false;
+    if (!s.itemEffect) {
+        s.itemEffect = std::make_shared<KWin::ItemEffect>(w->windowItem());
+    }
+    if (w->data(KWin::WindowAddedGrabRole).value<void *>() != this) {
+        w->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    }
+    KWin::effects->addRepaintFull();
+}
+
+void Effect::startPopupGrow(KWin::EffectWindow *w, WindowState &s)
+{
+    if (!NiriAnim::config().popupGrowFromPointer || m_speed <= 0 || w->isDeleted() || !w->isVisible()) {
+        return;
+    }
+    if (KWin::effects->activeFullScreenEffect()) {
+        return;
+    }
+    const KWin::RectF frame = w->frameGeometry();
+    QPointF origin = KWin::effects->cursorPos();
+    if (!frame.isEmpty()) {
+        origin.setX(std::clamp(origin.x(), frame.x(), frame.x() + frame.width()));
+        origin.setY(std::clamp(origin.y(), frame.y(), frame.y() + frame.height()));
+    }
+    s.popupGrowOrigin = origin;
+    // Smaller menus start farther from full size so the growth around the pointer is felt just as clearly as on a
+    // big tray flyout.
+    s.popupStartScale = NiriAnim::popupGrowScaleFor(frame.width(), frame.height());
+    s.popupNoOvershoot = popupNoScaleOvershoot(w);
+    s.popupGrowStart = now();
+    s.popupGrowAnim = NiriAnim::popupGrowSpring(s.popupStartScale);
+    s.popupGrow = true;
+    s.popupClosing = false;
+    // Take over the opening from KWin's popup fade: the two-step fade-in + grow is this effect's animation now. The
+    // role change also cancels a fading-popups animation that started just before this handler ran.
+    if (w->data(KWin::WindowAddedGrabRole).value<void *>() != this) {
+        w->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    }
+    // Scaling makes the blur effect drop the backdrop unless blur is forced. Only the blur role: forcing contrast as
+    // well made Plasma's tray flyouts flash solid highlight/black rectangles during their first scaled frames.
+    if (!w->data(KWin::WindowForceBlurRole).toBool()) {
+        w->setData(KWin::WindowForceBlurRole, QVariant(true));
+        s.popupOwnBlur = true;
+    }
+    if (!w->data(KlassRoles::PopupBlurOpaque).toBool()) {
+        w->setData(KlassRoles::PopupBlurOpaque, QVariant(true));
+    }
+    KWin::effects->addRepaintFull();
+}
+
+void Effect::startPopupClose(KWin::EffectWindow *w, WindowState &s)
+{
+    if (m_speed <= 0 || !w->isVisible() || w->skipsCloseAnimation()) {
+        return;
+    }
+    const double t = now();
+    double fromZoom = 1.0;
+    double fromOpacity = 1.0;
+    if (s.popupGrow) {
+        fromZoom = popupOpenZoom(s, t, m_speed);
+        fromOpacity = popupOpenOpacity(s, t, m_speed);
+    } else {
+        // The option was enabled after this popup opened: derive the same anchor/size from the pointer now.
+        const KWin::RectF frame = w->frameGeometry();
+        QPointF origin = KWin::effects->cursorPos();
+        if (!frame.isEmpty()) {
+            origin.setX(std::clamp(origin.x(), frame.x(), frame.x() + frame.width()));
+            origin.setY(std::clamp(origin.y(), frame.y(), frame.y() + frame.height()));
+        }
+        s.popupGrowOrigin = origin;
+        s.popupStartScale = NiriAnim::popupGrowScaleFor(frame.width(), frame.height());
+        s.popupNoOvershoot = popupNoScaleOvershoot(w);
+    }
+    if (s.popupGrow) {
+        cancelPopupGrow(w, s);
+    }
+    if (s.openStart >= 0) {
+        s.openStart = -1;
+        if (w->data(KWin::WindowAddedGrabRole).value<void *>() == this) {
+            w->setData(KWin::WindowAddedGrabRole, QVariant());
+        }
+        if (s.closeStart < 0) {
+            s.itemEffect.reset();
+        }
+    }
+    s.openHold = false;
+    s.openWaitVisible = false;
+    s.popupShown = false;
+    s.popupClosing = true;
+    s.popupCloseStart = t;
+    s.popupCloseFromScale = fromZoom;
+    s.popupCloseFromOpacity = fromOpacity;
+    s.popupCloseAnim = NiriAnim::Spring(fromZoom, s.popupStartScale, 0.0, NiriAnim::popupCloseDamping, NiriAnim::popupCloseStiffness, NiriAnim::popupGrowEpsilon);
+    s.deletedRef.emplace(w);
+    if (w->data(KWin::WindowClosedGrabRole).value<void *>() != this) {
+        w->setData(KWin::WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    }
+    if (!w->data(KWin::WindowForceBlurRole).toBool()) {
+        w->setData(KWin::WindowForceBlurRole, QVariant(true));
+        s.popupOwnBlur = true;
+    }
+    KWin::effects->addRepaintFull();
+}
+
+void Effect::cancelPopupGrow(KWin::EffectWindow *w, WindowState &s)
+{
+    if (!s.popupGrow) {
+        return;
+    }
+    s.popupGrow = false;
+    s.popupGrowAnim = NiriAnim::Spring();
+    if (w->data(KWin::WindowAddedGrabRole).value<void *>() == this) {
+        w->setData(KWin::WindowAddedGrabRole, QVariant());
+    }
+    if (w->data(KlassRoles::PopupBlurOpaque).toBool()) {
+        w->setData(KlassRoles::PopupBlurOpaque, QVariant());
+    }
+    if (s.popupOwnBlur && !s.popupClosing) {
+        w->setData(KWin::WindowForceBlurRole, QVariant());
+        s.popupOwnBlur = false;
+    }
+}
+
+void Effect::finishPopupClose(KWin::EffectWindow *w, WindowState &s)
+{
+    if (!s.popupClosing) {
+        return;
+    }
+    s.popupClosing = false;
+    s.popupCloseAnim = NiriAnim::Spring();
+    if (w->data(KWin::WindowClosedGrabRole).value<void *>() == this) {
+        w->setData(KWin::WindowClosedGrabRole, QVariant());
+    }
+    if (s.popupOwnBlur) {
+        w->setData(KWin::WindowForceBlurRole, QVariant());
+        s.popupOwnBlur = false;
+    }
+}
+
 void Effect::releaseOpen(KWin::EffectWindow *w, WindowState &s)
 {
+    const bool overlay = overlayWindow(w);
+    if (overlay && !w->isVisible()) {
+        // The overlay exists but has not been shown yet. Keep waiting for its first visible frame; starting now would
+        // spend the whole fade before there is anything on screen.
+        s.openHold = true;
+        s.openWaitVisible = true;
+        return;
+    }
     s.openHold = false;
+    s.openWaitVisible = false;
     s.lateCommit = s.openAsked;
     static const bool openTrace = qEnvironmentVariableIsSet("KLASS_OPEN_TRACE");
     if (openTrace) {
         qCWarning(KLASS_MOTION).nospace() << "TRACE open-release " << w->windowClass() << " frame=" << w->frameGeometry();
     }
-    const bool overlay = overlayWindow(w);
     if (m_speed <= 0 || (overlay ? NiriAnim::overlayOpenAnim() : NiriAnim::openAnim()).isOff()) {
         if (s.closeStart < 0) {
             s.itemEffect.reset();
         }
-        w->setData(KWin::WindowAddedGrabRole, QVariant());
+        if (w->data(KWin::WindowAddedGrabRole).value<void *>() == this) {
+            w->setData(KWin::WindowAddedGrabRole, QVariant());
+        }
         KWin::effects->addRepaintFull();
         return;
+    }
+    if (!s.itemEffect) {
+        s.itemEffect = std::make_shared<KWin::ItemEffect>(w->windowItem());
+    }
+    if (w->data(KWin::WindowAddedGrabRole).value<void *>() != this) {
+        w->setData(KWin::WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     }
     s.openAnim = overlay ? NiriAnim::overlayOpenAnim() : NiriAnim::openAnim();
     s.openFadeOnly = overlay && NiriAnim::config().overlayFadeOnly;
@@ -552,8 +880,21 @@ void Effect::onClosed(KWin::EffectWindow *w)
         return;
     }
     WindowState &s = *it;
+    if (popupGrowCandidate(w) && NiriAnim::config().popupGrowFromPointer && m_speed > 0 && w->isVisible()
+        && !w->skipsCloseAnimation() && !KWin::effects->activeFullScreenEffect() && !s.popupClosing) {
+        // Reverse of the menu opening: shrink back from the pointer, then fade out at the small size. This owns the
+        // close instead of KWin's plain fading-popups fade.
+        startPopupClose(w, s);
+        return;
+    }
+    s.popupShown = false;
+    if (s.popupGrow) {
+        cancelPopupGrow(w, s);
+    }
+    const bool wasOpening = s.openHold || s.openStart >= 0;
     s.openStart = -1;
     s.openHold = false;
+    s.openWaitVisible = false;
     if (s.openDeferred) {
         s.openDeferred = false;
         s.openAsked = false;
@@ -571,6 +912,9 @@ void Effect::onClosed(KWin::EffectWindow *w)
         || w->data(KWin::WindowClosedGrabRole).value<void *>()) {
         stopWindow(w, s);
         s.itemEffect.reset();
+        if (wasOpening && w->data(KWin::WindowAddedGrabRole).value<void *>() == this) {
+            w->setData(KWin::WindowAddedGrabRole, QVariant());
+        }
         KWin::effects->addRepaintFull();
         return;
     }
@@ -686,6 +1030,10 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
         // the placement of a new window: it opens there, it does not move there
         if (s.openDeferred) {
             s.openAsked = false;
+            return;
+        }
+        if (s.openWaitVisible && overlayWindow(w)) {
+            // overlay setup geometry: wait for its first visible frame, which starts the opening from frame 0
             return;
         }
         releaseOpen(w, s);
@@ -917,7 +1265,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
         for (auto it = m_windows.constBegin(); it != m_windows.constEnd(); ++it) {
             const WindowState &s = it.value();
             // a window that is full screen now is painted as it is (see paintWindow), whatever it was doing before
-            if ((s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) && !(s.closeStart < 0 && KlassFullScreen::active(it.key()))) {
+            if ((s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0 || s.popupGrow || s.popupClosing) && !(s.closeStart < 0 && KlassFullScreen::active(it.key()))) {
                 data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
                 break;
             }
@@ -937,7 +1285,7 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
         data.setTransformed();
         data.setTranslucent();
     }
-    if (it != m_windows.constEnd() && (it->moving || it->resizing || it->openHold || it->openStart >= 0 || it->closeStart >= 0)) {
+    if (it != m_windows.constEnd() && (it->moving || it->resizing || it->openHold || it->openStart >= 0 || it->closeStart >= 0 || it->popupGrow || it->popupClosing)) {
         data.setTransformed();
         data.setTranslucent();
     }
@@ -951,19 +1299,52 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
     if (it == m_windows.end()) {
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
+    // Decorations keeps a forced-blur set of its own and may clear the shared role when a Plasma flyout settles into
+    // its special-window type mid-animation. Re-assert it for the popup we are transforming, right before Glass paints.
+    if (it->popupGrow || it->popupClosing) {
+        if (!w->data(KWin::WindowForceBlurRole).toBool()) {
+            w->setData(KWin::WindowForceBlurRole, QVariant(true));
+            it->popupOwnBlur = true;
+        }
+        if (it->popupGrow && !w->data(KlassRoles::PopupBlurOpaque).toBool()) {
+            w->setData(KlassRoles::PopupBlurOpaque, QVariant(true));
+        }
+    }
     if (KlassFullScreen::active(w) && it->closeStart < 0) {
         // went full screen in the middle of an animation: drop it, the window is painted as it is
-        if (it->moving || it->resizing || it->openStart >= 0 || it->openHold) {
+        if (it->moving || it->resizing || it->openStart >= 0 || it->openHold || it->popupGrow || it->popupClosing) {
+            if (it->popupGrow) {
+                cancelPopupGrow(w, *it);
+            }
+            const bool wasPopupClosing = it->popupClosing;
+            if (it->popupClosing) {
+                finishPopupClose(w, *it);
+            }
             stopWindow(w, *it);
             it->openStart = -1;
             it->openHold = false;
+            it->openWaitVisible = false;
+            if (wasPopupClosing) {
+                it->deletedRef.reset();
+            }
         }
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
-    const WindowState &s = *it;
-    if (s.openHold) {
-        KLASS_RET(true);
+    if (it->openHold) {
+        if (!it->openWaitVisible || !w->isVisible()) {
+            KLASS_RET(true);
+        }
+        // Fallback for an overlay whose visibility change was not signalled before its first paint: start the configured
+        // opening now, so this very frame is its first frame instead of appearing at full opacity or staying held.
+        if (KWin::effects->activeFullScreenEffect() && !switchUp()) {
+            KLASS_RET(true);
+        }
+        releaseOpen(w, *it);
+        if (it->openHold) {
+            KLASS_RET(true);
+        }
     }
+    const WindowState &s = *it;
     const double t = m_frameTime;
     const KWin::RectF frame = w->frameGeometry();
     if (frame.isEmpty()) {
@@ -1017,7 +1398,44 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
             zoom = std::max(s.openAnim.value(passed) / 2 + 0.5, 0.0);
         }
     }
-    if (zoom != 1) {
+    // Context menus and flyouts: two distinct steps on opening (quick fade at the small size, then spring grow from
+    // the pointer) and the reverse on closing (spring shrink to the small size, then fade out there). While either
+    // runs it owns the scale, so an overlay open scale is never applied a second time.
+    double popupZoom = 1;
+    double popupOpacity = 1;
+    if (s.popupGrow && s.closeStart < 0 && !s.popupClosing && !inFamily(w)) {
+        zoom = 1;
+        center.reset();
+        popupZoom = popupOpenZoom(s, t, m_speed);
+        if (s.popupNoOvershoot) {
+            popupZoom = std::min(popupZoom, 1.0);
+        }
+        popupOpacity = popupOpenOpacity(s, t, m_speed);
+    } else if (s.popupClosing && s.closeStart < 0 && !inFamily(w)) {
+        zoom = 1;
+        center.reset();
+        // One combined closing step: the spring shrinks the popup while its progress fades it out at the same time.
+        const double elapsed = (t - s.popupCloseStart) * m_speed * NiriAnim::popupCloseSpeed;
+        const double shrink = s.popupCloseAnim.duration();
+        double progress = 1.0;
+        if (shrink > 0) {
+            popupZoom = std::max(0.01, s.popupCloseAnim.value(elapsed));
+            const double span = s.popupCloseFromScale - s.popupStartScale;
+            progress = span > 1e-6 ? std::clamp((s.popupCloseFromScale - popupZoom) / span, 0.0, 1.0)
+                                   : std::clamp(elapsed / std::max(shrink, 1e-6), 0.0, 1.0);
+        } else {
+            popupZoom = s.popupStartScale;
+            progress = std::clamp(elapsed / NiriAnim::popupFadeSeconds, 0.0, 1.0);
+        }
+        popupOpacity = s.popupCloseFromOpacity * (1.0 - progress);
+    }
+    if (popupZoom != 1) {
+        const QPointF origin = s.popupGrowOrigin;
+        x = origin.x() + (x - origin.x()) * popupZoom;
+        y = origin.y() + (y - origin.y()) * popupZoom;
+        width *= popupZoom;
+        height *= popupZoom;
+    } else if (zoom != 1) {
         if (center) {
             x = center->x() + (x - center->x()) * zoom;
             y = center->y() + (y - center->y()) * zoom;
@@ -1028,6 +1446,7 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
         width *= zoom;
         height *= zoom;
     }
+    opacity *= popupOpacity;
 
     {
         static const bool trace = qEnvironmentVariableIsSet("KLASS_MOTION_TRACE");
@@ -1075,6 +1494,18 @@ void Effect::postPaintScreen()
             w->setData(KWin::WindowAddedGrabRole, QVariant());
             again = true;
         }
+        const double popupOpenDuration = std::max(s.popupGrowAnim.duration(), NiriAnim::popupFadeSeconds);
+        if (s.popupGrow && (m_speed <= 0 || (t - s.popupGrowStart) * m_speed >= popupOpenDuration)) {
+            cancelPopupGrow(w, s);
+            again = true;
+        }
+        const double popupCloseDuration = s.popupCloseAnim.duration() > 0 ? s.popupCloseAnim.duration() : NiriAnim::popupFadeSeconds;
+        if (s.popupClosing && (m_speed <= 0 || (t - s.popupCloseStart) * m_speed * NiriAnim::popupCloseSpeed >= popupCloseDuration)) {
+            finishPopupClose(w, s);
+            s.deletedRef.reset();
+            again = true;
+            break;
+        }
         if (s.closeStart >= 0 && (t - s.closeStart) * (s.closeSpring ? gestureSpeed() : m_speed) >= (s.closeSpring ? s.closeSpring->duration() : s.closeAnim.duration())) {
             s.closeStart = -1;
             s.closeSpring.reset();
@@ -1088,7 +1519,7 @@ void Effect::postPaintScreen()
             again = true;
             break;
         }
-        again = again || s.moving || s.resizing || s.openStart >= 0 || s.closeStart >= 0;
+        again = again || s.moving || s.resizing || s.openStart >= 0 || s.closeStart >= 0 || s.popupGrow || s.popupClosing;
         ++it;
     }
     if (again) {

@@ -31,7 +31,11 @@ them, and `klass_decorations` owns its own corner/ring drawing for Klass-managed
 - `motion/`: optional `motionEnhancements` (off by default) keeps the configured animation springs and layers
   distance-scaled timing and per-axis 60% leading arcs on top. Normal windows and overlays keep Klass's original
   open/close/fade behaviour (including KRunner's springy scale). Set `motionEnhancements=true` in `kwinrc [Script-klass]`
-  to opt in.
+  to opt in. Layer-shell overlay opens wait for the overlay's first visible painted frame before starting their
+  configured animation. Optional `popupGrowFromPointer=true` (off by default) gives context menus, submenus and
+  Plasma flyouts a combined pointer-anchored opening: a quick fade-in runs alongside a longer spring grow-out with a
+  small overshoot at the end; closing combines shrink and fade-out in one faster spring. It owns both animations
+  instead of KWin's separate popup fade.
 - `src/DecorationsEffect`: optional focus blur (`krunnerBlur=true` in `[Script-klass]`, off by default) applies while
   KRunner is active: all other surfaces on the screen, including the desktop wallpaper and panels, get a smooth 7x7
   Gaussian blur whose strength, desaturation and brightness drop ramp up gradually with distance from the anchor,

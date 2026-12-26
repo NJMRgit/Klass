@@ -106,6 +106,7 @@ interface Config {
     animOverlayMovement: string;
     animOverlayResize: string;
     overlayFadeOnly: boolean;
+    popupGrowFromPointer: boolean;
     animHorizontalViewMovement: string;
     animWorkspaceSwitch: string;
     animOverviewOpenClose: string;

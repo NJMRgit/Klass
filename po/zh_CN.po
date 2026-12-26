@@ -4969,3 +4969,15 @@ msgstr "工作区块: open-on-output 未映射 (名称已映射)"
 #: tools/niri2klass.py:1500
 msgid "could not read Klass's default windowRules, yours replace them"
 msgstr "无法读取 Klass 的默认 windowRules，你的配置将替换它们"
+
+#: package/contents/ui/config.ui
+msgid "Menus and flyouts"
+msgstr "菜单与浮出面板"
+
+#: package/contents/ui/config.ui
+msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
+msgstr "上下文菜单、子菜单和 Plasma 浮出面板先以较小尺寸快速淡入，然后从指针处展开，并在末尾带有轻微弹簧效果；关闭时按相反顺序执行相同步骤。这会取代它们单独的弹出淡入淡出效果。工具提示、combo-box 列表和通知保持不变"
+
+#: package/contents/ui/config.ui
+msgid "Grow context menus and flyouts from the pointer"
+msgstr "从指针处展开上下文菜单和浮出面板"

@@ -74,7 +74,7 @@ qt_add_resources(glassfix "blur"
     BASE "${GLASS_GENERATED_DIR}"
     FILES ${GLASS_SHADER_FILES}
 )
-target_include_directories(glassfix PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(glassfix PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(glassfix PRIVATE
     KDecoration3::KDecoration
     KF6::ConfigGui

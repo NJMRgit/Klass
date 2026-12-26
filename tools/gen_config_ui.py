@@ -64,6 +64,7 @@ def F(key, tab, group, label, tip="", **o):
 EFFECT_ONLY = {
     "animationsOff", "animationsSlowdown", "animWindowOpen", "animWindowClose", "animWindowMovement", "animWindowResize",
     "animOverlayOpen", "animOverlayClose", "animOverlayMovement", "animOverlayResize", "overlayFadeOnly",
+    "popupGrowFromPointer",
     "animHorizontalViewMovement", "animWorkspaceSwitch", "desktopSwitchSlideWallpaper", "animOverviewOpenClose",
     "backgroundColor", "fullscreenBackdropColor", "cornerRadius",
     "focusRingInactiveColor", "focusRingUrgentColor", "focusRingActiveGradient", "focusRingInactiveGradient", "focusRingUrgentGradient",
@@ -153,6 +154,7 @@ FIELDS = [
     F("animOverlayMovement", "Animations", "Overlays", "Overlays move", "How overlays move to a new place", placeholder="spring 1 800 0.0001"),
     F("animOverlayResize", "Animations", "Overlays", "Overlays resize", "How overlays change size", placeholder="spring 1 800 0.0001"),
     F("overlayFadeOnly", "Animations", "Overlays", "", "Fade overlays in and out without scaling them when they open or close", label_text="Fade overlays without scaling"),
+    F("popupGrowFromPointer", "Animations", "Menus and flyouts", "", "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed", label_text="Grow context menus and flyouts from the pointer"),
     F("animHorizontalViewMovement", "Animations", "View and desktops", "View scrolls", "How the columns scroll sideways", placeholder="spring 1 800 0.0001"),
     F("animWorkspaceSwitch", "Animations", "View and desktops", "Desktop switch", "How the desktops switch", placeholder="spring 1 1000 0.0001"),
     F("desktopSwitchSlideWallpaper", "Animations", "View and desktops", "", "When off, the wallpaper stays still and only the windows slide while the desktops switch", label_text="Slide the wallpaper with the desktops"),

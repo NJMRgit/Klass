@@ -185,6 +185,30 @@ constexpr double motionArcLeadingFraction = 0.60;
 constexpr double motionGestureCommitFraction = 0.25;
 constexpr double motionGestureFlickSeconds = 1.0;
 
+// Optional pointer-origin growth for context menus and flyouts. It replaces KWin's separate popup fade: opening
+// fades in quickly while the spring grows from the small size at the pointer (with a small overshoot at the end);
+// closing combines the shrink and fade-out in one spring, faster than the opening.
+// The smaller the popup, the smaller its starting scale, so compact context menus also visibly grow from the pointer.
+constexpr double popupGrowStartScale = 0.88; // largest starting scale, for big tray flyouts
+constexpr double popupGrowMinStartScale = 0.45; // smallest, for compact context menus
+constexpr double popupGrowSmallSide = 200.0; // up to this smaller side a menu uses the smallest starting scale
+constexpr double popupGrowLargeSide = 340.0; // from this smaller side on a flyout keeps the full starting scale
+constexpr double popupFadeSeconds = 0.16;
+constexpr double popupCloseSpeed = 1.7; // the close (one combined shrink+fade step) runs 1.7x faster than the opening
+constexpr double popupCloseDamping = 1.0; // no overshoot on the way out, so the fade and shrink end smoothly together
+constexpr double popupCloseStiffness = 300.0;
+constexpr double popupGrowDamping = 0.78;
+constexpr double popupGrowStiffness = 500.0;
+constexpr double popupGrowEpsilon = 0.002;
+// Compact context menus must visibly grow out of the pointer; a tray flyout is already large and needs only a subtle
+// inset. Interpolate between the two by the popup's smaller side.
+inline double popupGrowScaleFor(double width, double height)
+{
+    const double side = std::min(width, height);
+    const double t = std::clamp((side - popupGrowSmallSide) / (popupGrowLargeSide - popupGrowSmallSide), 0.0, 1.0);
+    return popupGrowMinStartScale + t * (popupGrowStartScale - popupGrowMinStartScale);
+}
+
 // niri's easing curves (niri-config Curve, src/animation/{mod,bezier}.rs)
 struct Curve
 {
@@ -471,6 +495,7 @@ struct Config
     Spec overlayMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
     Spec overlayResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
     bool overlayFadeOnly = true; // overlays open and close by fading only, without the open/close scale
+    bool popupGrowFromPointer = false; // menus/flyouts fade in at a small size, then grow from the pointer on a small spring
     Spec horizontalViewMovement = Spec::springSpec(1.0, 800, 0.0001);
     Spec windowMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
     Spec windowResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
@@ -530,6 +555,13 @@ inline Config &config()
 {
     static Config c;
     return c;
+}
+
+// The spring a context menu or flyout grows on after its quick fade-in, from the given small scale to 1. Its damping
+// is below 1 so it overshoots slightly at the end; callers run it on the normal animation clock.
+inline Spring popupGrowSpring(double from = popupGrowStartScale)
+{
+    return Spring(from, 1.0, 0.0, popupGrowDamping, popupGrowStiffness, popupGrowEpsilon);
 }
 
 // The spring that carries a gesture preview (value `from` to `to`, `velocity` per second of animation time) after the fingers

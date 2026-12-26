@@ -16,8 +16,14 @@ Kirigami.ShadowedRectangle {
 
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
-    color: Kirigami.Theme.backgroundColor
+    readonly property color themeBackground: Kirigami.Theme.backgroundColor
+    // Klass's Glass colour scheme makes BackgroundNormal almost transparent and leaves the blur to the compositor
+    // behind a window. This panel lives inside the overview scene, where there is no window blur to reveal: give it
+    // its own frosted backing layer so the results never float directly over the wallpaper.
+    color: Qt.rgba(themeBackground.r, themeBackground.g, themeBackground.b, Math.max(themeBackground.a, 0.88))
     radius: Kirigami.Units.cornerRadius
+    border.width: 1
+    border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
     shadow.size: Kirigami.Units.gridUnit
     shadow.color: Qt.rgba(0, 0, 0, 0.4)
 

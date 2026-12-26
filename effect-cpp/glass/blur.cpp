@@ -7,6 +7,7 @@
 */
 
 #include "blur.h"
+#include "KlassRoles.h"
 // KConfigSkeleton
 #include "blurconfig.h"
 #include "settings.h"
@@ -1436,7 +1437,9 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
     const QRect scaledBackgroundRect = RectF(backgroundRect).scaled(viewport.scale()).rounded();
     const QRect deviceBackgroundRect = viewport.mapToDeviceCoordinates(Rect(backgroundRect)).rounded();
 #endif
-    const auto opacity = data.opacity();
+    // A popup opening fades its content in while scaling; keep its blurred backing at full strength for that step so
+    // the blur does not brighten/flicker as the content opacity changes. Other fades keep the normal modulated blur.
+    const auto opacity = w->data(KlassRoles::PopupBlurOpaque).toBool() ? 1.0 : data.opacity();
 
     // Get the effective shape that will be painted on screen. It's possible that all of it will be clipped.
     auto buildEffectiveShape = [&](const BlurRegion &shape) {

@@ -72,6 +72,7 @@ inline void loadNow()
     c.overlayMovement = spec("animOverlayMovement", defaults.overlayMovement);
     c.overlayResize = spec("animOverlayResize", defaults.overlayResize);
     c.overlayFadeOnly = g.readEntry("overlayFadeOnly", true);
+    c.popupGrowFromPointer = g.readEntry("popupGrowFromPointer", false);
     c.horizontalViewMovement = spec("animHorizontalViewMovement", defaults.horizontalViewMovement);
     c.windowMovement = spec("animWindowMovement", defaults.windowMovement);
     c.windowResize = spec("animWindowResize", defaults.windowResize);

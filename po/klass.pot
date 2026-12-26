@@ -4955,3 +4955,15 @@ msgstr ""
 #: tools/niri2klass.py:1500
 msgid "could not read Klass's default windowRules, yours replace them"
 msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Menus and flyouts"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Grow context menus and flyouts from the pointer"
+msgstr ""

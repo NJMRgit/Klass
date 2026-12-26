@@ -67,6 +67,7 @@ struct WindowState
     // open (150 ms ease-out-expo) and close (150 ms ease-out-quad)
     double openStart = -1;
     bool openHold = false; // a new window is not painted until Klass has placed it
+    bool openWaitVisible = false; // an overlay is held until it is actually shown: its open animation starts on that frame
     bool openAsked = false; // Klass asked for a geometry while it was held
     bool lateCommit = false; // the hold ran out before the client committed that geometry: its arrival is the placement, not a move
     bool openFadeOnly = false; // an overlay set to fade only: open with opacity, no scale
@@ -75,6 +76,22 @@ struct WindowState
     bool closeFadeOnly = false; // an overlay set to fade only: close with opacity, no scale
     std::optional<QPointF> zoomCenter; // a transient of a closing window zooms about the parent's centre, not its own
     std::optional<NiriAnim::Spring> closeSpring; // a close that continues a gesture preview (previewRelease): the spring that drove it, started at closeStart
+    // Context menus, submenus and Plasma flyouts: the optional two-step opening (quick fade-in at a small size,
+    // then a spring grow from the pointer). Closing runs the steps in reverse. It owns both animations instead of
+    // KWin's separate popup fade.
+    bool popupShown = false;      // last visibility state, so a reuse of a hidden popup starts a new opening
+    bool popupGrow = false;       // opening animation running
+    bool popupClosing = false;    // reverse closing animation running
+    bool popupOwnBlur = false;    // this effect forced blur during the transform and must clear it afterwards
+    double popupGrowStart = 0;
+    double popupCloseStart = 0;
+    double popupStartScale = NiriAnim::popupGrowStartScale;
+    bool popupNoOvershoot = false; // a layer-shell panel flyout: scaling past 1 clips the Glass blur to the original frame
+    double popupCloseFromScale = 1.0;
+    double popupCloseFromOpacity = 1.0;
+    QPointF popupGrowOrigin;      // global coordinates of the pointer at the opening, clamped onto the frame
+    NiriAnim::Spring popupGrowAnim;
+    NiriAnim::Spring popupCloseAnim;
     std::optional<KWin::EffectWindowDeletedRef> deletedRef;
     std::shared_ptr<KWin::ItemEffect> itemEffect;
     KWin::RectF closedFrame;
@@ -121,7 +138,7 @@ public Q_SLOTS:
     {
         int n = 0;
         for (const WindowState &s : m_windows) {
-            n += (s.moving || s.resizing || s.openStart >= 0 || s.closeStart >= 0) ? 1 : 0;
+            n += (s.moving || s.resizing || s.openStart >= 0 || s.closeStart >= 0 || s.popupGrow || s.popupClosing) ? 1 : 0;
         }
         return n;
     }
@@ -138,8 +155,13 @@ private:
     void onAboutToChange(KWin::EffectWindow *w);
     void onClosed(KWin::EffectWindow *w);
     void onAdded(KWin::EffectWindow *w);
+    void onVisibilityChanged(KWin::EffectWindow *w);
     void animSettingsChanged();
     void releaseOpen(KWin::EffectWindow *w, WindowState &s);
+    void startPopupGrow(KWin::EffectWindow *w, WindowState &s);
+    void startPopupClose(KWin::EffectWindow *w, WindowState &s);
+    void cancelPopupGrow(KWin::EffectWindow *w, WindowState &s);
+    void finishPopupClose(KWin::EffectWindow *w, WindowState &s);
     bool eventFilter(QObject *watched, QEvent *event) override;
     void stopWindow(KWin::EffectWindow *w, WindowState &s);
     bool animatable(KWin::EffectWindow *w) const;

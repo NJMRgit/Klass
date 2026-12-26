@@ -694,6 +694,11 @@ const configDef = [
         default: true,
     },
     {
+        name: "popupGrowFromPointer", // menus fade in at a small size, then grow from the pointer with a small spring
+        type: "Bool",
+        default: false,
+    },
+    {
         name: "animHorizontalViewMovement",
         type: "String",
         default: "spring 1 800 0.0001",

@@ -231,6 +231,35 @@ int main()
               "arc motion: the leading axis finishes at about 60% of the other axis", leading.duration(), trailing.duration());
         Config c;
         check(!c.motionEnhancements, "Config::motionEnhancements is opt-in (off by default, preserving Klass/niri motion)");
+        check(!c.popupGrowFromPointer, "Config::popupGrowFromPointer is opt-in (off by default, preserving Klass's popup fade)");
+    }
+    // Context menu grow: a quick fade at the small size, then a spring grow-out with a small overshoot at the end.
+    {
+        check(popupFadeSeconds > 0.05 && popupFadeSeconds < 0.2, "popup grow: the fade-in step is quick", popupFadeSeconds);
+        check(popupGrowScaleFor(220.0, 180.0) < popupGrowScaleFor(500.0, 420.0)
+              && popupGrowScaleFor(500.0, 420.0) <= popupGrowStartScale
+              && popupGrowScaleFor(20.0, 20.0) == popupGrowMinStartScale,
+              "popup grow: compact context menus start smaller than tray flyouts", popupGrowScaleFor(220.0, 180.0), popupGrowScaleFor(500.0, 420.0));
+        const double from = popupGrowScaleFor(220.0, 180.0);
+        const Spring g = popupGrowSpring(from);
+        check(near(g.value(0.0), from) && near(g.value(g.duration()), 1.0) && near(g.value(g.duration() + 1.0), 1.0),
+              "popup grow spring: starts at the small scale and settles at 1");
+        double maxScale = 0.0;
+        for (int i = 0; i <= 1000; ++i) {
+            maxScale = std::max(maxScale, g.value(g.duration() * i / 1000.0));
+        }
+        check(maxScale > 1.0 && maxScale < 1.02, "popup grow spring: a small overshoot at the end, no visible bounce", maxScale);
+        check(g.duration() > 0.15 && g.duration() < 0.45, "popup grow spring: settles quickly", g.duration());
+        // Closing runs the same steps in reverse: shrink from 1 to the small scale, then fade at that size.
+        const Spring reverse = Spring(1.0, from, 0.0, popupCloseDamping, popupCloseStiffness, popupGrowEpsilon);
+        check(near(reverse.value(0.0), 1.0) && near(reverse.value(reverse.duration()), from),
+              "popup close: the reverse spring starts at full size and settles at the small scale");
+        double minReverse = 1.0;
+        for (int i = 0; i <= 1000; ++i) {
+            minReverse = std::min(minReverse, reverse.value(reverse.duration() * i / 1000.0));
+        }
+        check(minReverse >= from - 1e-6, "popup close: no undershoot, so the combined fade and shrink end smoothly", minReverse);
+        check(near(popupCloseSpeed, 1.7), "popup close: runs 1.7x faster than the opening", popupCloseSpeed);
     }
     std::printf("%s: %d failed\n", failures ? "FAIL" : "all ok", failures);
     return failures ? 1 : 0;
