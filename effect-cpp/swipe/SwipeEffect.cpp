@@ -720,14 +720,16 @@ static double smooth01(double x)
     return x * x * (3.0 - 2.0 * x);
 }
 
-double SwipeEffect::liveVelocity() const
+double SwipeEffect::liveVelocity(std::chrono::microseconds releaseTime) const
 {
     if (m_live.samples.size() < 2) {
         return 0.0;
     }
     const auto &first = m_live.samples.first();
     const auto &last = m_live.samples.last();
-    const double dt = last.first - first.first;
+    // the fingers stopped moving at the last sample: the time between it and the release counts as no motion, so a
+    // pause before lifting the fingers does not keep a stale flick speed
+    const double dt = releaseTime.count() / 1e6 - first.first;
     return dt > 0.005 ? (last.second - first.second) / dt : 0.0;
 }
 
@@ -963,13 +965,13 @@ void SwipeEffect::liveUpdate(double p, std::chrono::microseconds time)
     }
 }
 
-void SwipeEffect::liveEnd(bool cancelled, std::chrono::microseconds)
+void SwipeEffect::liveEnd(bool cancelled, std::chrono::microseconds time)
 {
     markGestureRelayout();
     if (!m_live.on) {
         return;
     }
-    const double velocity = liveVelocity();
+    const double velocity = liveVelocity(time);
     const double p = m_live.p;
     // a preview that was dropped meanwhile (the overview or a desktop switch took over, the window went) is a cancel
     bool aborted = false;
