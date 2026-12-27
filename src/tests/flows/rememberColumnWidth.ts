@@ -66,14 +66,18 @@
     });
 
     tests.register("Remember column width: off by default", 2, () => {
-        const config = getDefaultConfig();
-        const { qtMock, workspaceMock } = init(config);
-        const browser = openApp(workspaceMock, "not-remembered");
-        workspaceMock.activeWindow = browser;
-        qtMock.fireShortcut("column-width-maximize");
-        workspaceMock.removeWindow(browser);
-        const reopened = openApp(workspaceMock, "not-remembered");
-        Assert.equal(reopened.getActualFrameGeometry().width, 300);
+        timeControl(addTime => {
+            const config = getDefaultConfig();
+            const { qtMock, workspaceMock } = init(config);
+            const browser = openApp(workspaceMock, "not-remembered");
+            workspaceMock.activeWindow = browser;
+            qtMock.fireShortcut("column-width-maximize");
+            workspaceMock.removeWindow(browser);
+            // let the short app-restart slot expire so this tests rememberColumnWidth, not the restart slot
+            addTime(11000);
+            const reopened = openApp(workspaceMock, "not-remembered");
+            Assert.equal(reopened.getActualFrameGeometry().width, 300);
+        });
     });
 
     tests.register("Remember column width: survives a state reload", 2, () => {
