@@ -37,9 +37,27 @@ class Window {
         if (targetColumn === this.column) {
             return;
         }
+        // a new column made beside an evacuated one goes back with it when the output returns
+        if (targetColumn.getWindowCount() === 0 && targetColumn.grid.desktop.outputName === this.column.grid.desktop.outputName) {
+            targetColumn.homeOutput = this.column.homeOutput;
+        }
         this.column.onWindowRemoved(this, passFocus);
         this.column = targetColumn;
         targetColumn.onWindowAdded(this, bottom, after);
+        this.followOutput();
+    }
+
+    // Kiri doesn't place a window that is maximized or full screen outside of the grid: KWin takes it to its column's output
+    public followOutput() {
+        const kwinClient = this.client.kwinClient;
+        const outputName = this.column.grid.desktop.outputName;
+        if (!this.isMaximizedOutsideGrid() || kwinClient.output.name === outputName) {
+            return;
+        }
+        const output = Workspace.screens.find(screen => screen.name === outputName);
+        if (output !== undefined) {
+            Workspace.sendClientToScreen(kwinClient, output);
+        }
     }
 
     public setAutoHeight(weight = 1) {
@@ -127,6 +145,11 @@ class Window {
     }
 
     public onFocused() {
+        if (!this.column.grid.config.reMaximize) {
+            // without re-maximizing, an earlier full-screen or maximized mode must not outlive the restore
+            this.focusedState.fullScreen = this.client.kwinClient.fullScreen;
+            this.focusedState.maximizedMode = this.getMaximizedMode();
+        }
         this.updateLayering();
         if (this.shouldReMaximize()) {
             // We need to maximize/fullscreen this window, but we can't do it here.

@@ -58,6 +58,9 @@ Item {
     // true while the C++ effect kiri_decorations is loaded: it paints the ring and borders (and rounds corners)
     // with the window itself, so these QML windows are only the fallback
     property bool decorationsEffect: false
+    // the loaded effects know that parked columns are also moved sideways; without effects nothing is painted from the
+    // parking place. Effects from before 1.7 (they stay loaded until the next login after an update) don't
+    property bool parkSideways: false
     // with borders on, the focus ring goes around the border, like in niri
     readonly property int ringInset: ringConfig.borderEnabled === true ? (ringConfig.borderWidth ?? 0) : 0
 
@@ -178,12 +181,15 @@ Item {
     // again between two checks (a mode switch): isEffectLoaded says true both times. generation() tells the instances
     // apart; callback(generation) is called with -1 when the effect does not answer (an older build, or not there).
     function effectGeneration(path, iface, callback) {
+        effectNumber(path, iface, "generation", callback);
+    }
+    function effectNumber(path, iface, member, callback) {
         qmlBase.dbusCall(
             {
                 service: "org.kde.KWin",
                 path: path,
                 iface: iface,
-                member: "generation",
+                member: member,
                 arguments: [],
                 signature: "()",
             },
@@ -469,6 +475,11 @@ Item {
             (reply) => {
                 const value = reply && reply.value !== undefined && reply.value !== null && typeof reply.value === "object" && "value" in reply.value ? reply.value.value : reply.value;
                 qmlBase.decorationsEffect = value === true;
+                if (value === true) {
+                    qmlBase.effectNumber("/KiriDecorations", "org.kde.kiri.Decorations", "parkVersion", (version) => { qmlBase.parkSideways = version >= 1; });
+                } else {
+                    qmlBase.parkSideways = true;
+                }
                 if (counted) { qmlBase.noteDecorationsEffect(value === true); }
                 if (value === true) {
                     qmlBase.sendTabGroups(); // also after the effect was reloaded
@@ -790,6 +801,7 @@ Item {
         // the window opacities move between the effect and KWin
         if (qmlBase.karouselInstance) qmlBase.karouselInstance.decorationsEffectChanged();
     }
+    onParkSidewaysChanged: if (qmlBase.karouselInstance) qmlBase.karouselInstance.parkingChanged()
 
     Timer {
         interval: 3000

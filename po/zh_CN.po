@@ -1536,6 +1536,10 @@ msgid "Focus ring"
 msgstr "焦点环"
 
 #: package/contents/ui/config.ui
+msgid "Focus the last active neighbour when a column closes"
+msgstr "列关闭时，聚焦最近一次处于活动状态的相邻列"
+
+#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "向上聚焦"
 
@@ -2398,6 +2402,10 @@ msgid "Position"
 msgstr "位置"
 
 #: package/contents/ui/config.ui
+msgid "Prefer a neighbour filling the screen width"
+msgstr "关闭某一列时优先选择填满屏幕宽度的相邻列"
+
+#: package/contents/ui/config.ui
 msgid "Preset heights"
 msgstr "预设高度"
 
@@ -3053,6 +3061,14 @@ msgstr "等待此时长后其他列才合拢间隙，以便关闭动画能够完
 #: package/contents/ui/config.ui
 msgid "Wallpaper blur radius"
 msgstr "壁纸模糊半径"
+
+#: package/contents/ui/config.ui
+msgid "When a column closes, focus whichever immediate neighbour was focused most recently. A window opened to the right of the active column still returns focus to where it came from; if neither neighbour has been focused, focus the one to the right"
+msgstr "列关闭时，聚焦最近一次获得焦点的紧邻列。在活动列右侧打开的窗口仍会将焦点返回到它来自的位置；如果两个相邻列都未被聚焦过，则聚焦右侧那一列"
+
+#: package/contents/ui/config.ui
+msgid "When a column narrower than the tiling area closes, focus a neighbouring column that fills the tiling area width, such as one expanded with Meta+F, before the other neighbour. If both neighbours fill it, the last active neighbour decides; a window opened to the right of the active column still returns focus to where it came from"
+msgstr "当关闭的列比平铺区域窄时，优先聚焦填满平铺区域宽度的相邻列（例如用 Meta+F 扩展的列），而不是另一个相邻列。如果两个相邻列都填满该宽度，则由最近一次处于活动状态的相邻列决定；在活动列右侧打开的窗口仍会将焦点返回到它来自的位置"
 
 #: package/contents/ui/config.ui
 msgid "When dragging a column's edge, inversely resize the column on the other side"

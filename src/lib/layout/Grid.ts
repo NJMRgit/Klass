@@ -4,6 +4,19 @@ class Grid {
     private readonly columns: LinkedList<Column>;
     private lastFocusedColumn: Column|null;
     private previousFocusedColumn: Column|null;
+    // columns in focus recency order; closeFocusLastActive picks between the closing column's neighbours from here
+    private focusHistory: Column[] = [];
+    // set when KWin's pre-close focus pick moved the focused column and the closing window was synthetically focused again
+    private kwinPickUndo = false;
+    // the focus change before the current one, so KWin's pre-close focus pick can be undone
+    private lastFocusChange: {
+        column: Column,
+        lastFocused: Column|null,
+        previousFocused: Column|null,
+        returnTo: { column: Column, scrollX: number } | null,
+        opened: { column: Column, previous: Column, scrollX: number } | null,
+        history: Column[],
+    } | null = null;
     // niri's activate_prev_column_on_removal
     private opened: { column: Column, previous: Column, scrollX: number } | null = null;
     private returnTo: { column: Column, scrollX: number } | null = null;
@@ -274,8 +287,13 @@ class Grid {
     public setActiveColumn(column: Column) {
         if (column.grid === this && column !== this.lastFocusedColumn) {
             this.previousFocusedColumn = this.lastFocusedColumn;
-            this.lastFocusedColumn = column;
+            this.rememberFocusedColumn(column);
         }
+    }
+
+    private rememberFocusedColumn(column: Column) {
+        this.lastFocusedColumn = column;
+        this.focusHistory = [column, ...this.focusHistory.filter(c => c !== column)];
     }
 
     public getPreviousFocusedColumn() {
@@ -443,7 +461,7 @@ class Grid {
         }
         this.columnsSetX(this.lonelinessChanges() ? this.columns.getFirst() : column);
         if (this.getLastFocusedColumn() === null) {
-            this.lastFocusedColumn = column;
+            this.rememberFocusedColumn(column);
         }
         this.desktop.onLayoutChanged();
         this.desktop.autoAdjustScroll();
@@ -460,14 +478,19 @@ class Grid {
         }
     }
 
-    public onColumnRemoved(column: Column, passFocus: FocusPassing.Type) {
+    public onColumnRemoved(column: Column, passFocus: FocusPassing.Type, closedWidth = column.getWidth()) {
+        if (Grid.closingKwinPick && this.kwinPickUndo && (this.config.closeFocusLastActive || this.config.closeFocusFullWidth)) {
+            this.undoKwinPickFocus(column);
+        }
+        this.kwinPickUndo = false;
         const isLastColumn = this.columns.length() === 1;
         const rightColumn = this.getRightColumn(column);
         const leftColumn = this.getLeftColumn(column);
         // like niri: the right neighbour gets the focus, or the left one when the closed one was the last, or the one it
-        // was opened from
+        // was opened from; closeFocusLastActive picks the most recently focused neighbour, and closeFocusFullWidth
+        // prefers a full-width neighbour when a narrower column closes
         const returnTo = this.returnTo !== null && column === this.lastFocusedColumn && this.returnTo.column === leftColumn ? this.returnTo : null;
-        let columnToFocus = isLastColumn ? null : returnTo !== null ? leftColumn : rightColumn ?? leftColumn;
+        let columnToFocus = isLastColumn ? null : returnTo !== null ? leftColumn : this.closeFocusNeighbor(closedWidth, leftColumn, rightColumn);
         if (columnToFocus !== null && columnToFocus.isEmpty()) {
             const goRight = columnToFocus === rightColumn;
             columnToFocus = this.findNonEmptyColumn(columnToFocus, goRight, column) ?? this.findNonEmptyColumn(columnToFocus, !goRight, column);
@@ -480,10 +503,19 @@ class Grid {
         }
         if (column === this.lastFocusedColumn) {
             this.lastFocusedColumn = columnToFocus;
+            if (columnToFocus !== null) {
+                this.focusHistory = [columnToFocus, ...this.focusHistory.filter(c => c !== columnToFocus && c !== column)];
+            } else {
+                this.focusHistory = this.focusHistory.filter(c => c !== column);
+            }
             this.returnTo = null;
-        } else if (this.returnTo !== null && (this.returnTo.column === column || this.lastFocusedColumn === null)) {
-            this.returnTo = null;
+        } else {
+            this.focusHistory = this.focusHistory.filter(c => c !== column);
+            if (this.returnTo !== null && (this.returnTo.column === column || this.lastFocusedColumn === null)) {
+                this.returnTo = null;
+            }
         }
+        this.lastFocusChange = null;
 
         if (this.pinned !== null && this.pinned.column === column) {
             this.pinned = null;
@@ -516,6 +548,61 @@ class Grid {
         this.desktop.autoAdjustScroll();
     }
 
+    private closeFocusNeighbor(closedWidth: number, leftColumn: Column|null, rightColumn: Column|null) {
+        if (!Grid.closingWindow) {
+            return rightColumn ?? leftColumn;
+        }
+        const left = leftColumn !== null && !leftColumn.isEmpty() ? leftColumn : null;
+        const right = rightColumn !== null && !rightColumn.isEmpty() ? rightColumn : null;
+        if (this.config.closeFocusFullWidth && closedWidth <= this.desktop.tilingArea.width - 1) {
+            const leftFull = left !== null && this.isFullWidth(left);
+            const rightFull = right !== null && this.isFullWidth(right);
+            if (leftFull && rightFull) {
+                return this.lastActiveNeighbor(left, right) ?? (right ?? left);
+            }
+            if (leftFull) {
+                return left;
+            }
+            if (rightFull) {
+                return right;
+            }
+        }
+        if (this.config.closeFocusLastActive) {
+            const last = this.lastActiveNeighbor(left, right);
+            if (last !== null) {
+                return last;
+            }
+        }
+        return rightColumn ?? leftColumn;
+    }
+
+    private lastActiveNeighbor(left: Column|null, right: Column|null) {
+        for (const column of this.focusHistory) {
+            if ((column === left || column === right) && !column.isEmpty()) {
+                return column;
+            }
+        }
+        return null;
+    }
+
+    // KWin may focus another window just before it reports a close: that focus change is not the user's choice
+    private undoKwinPickFocus(closed: Column) {
+        const change = this.lastFocusChange;
+        if (change === null || change.column === closed) {
+            return;
+        }
+        this.lastFocusedColumn = change.lastFocused;
+        this.previousFocusedColumn = change.previousFocused;
+        this.returnTo = change.returnTo;
+        this.opened = change.opened;
+        this.focusHistory = change.history;
+        this.lastFocusChange = null;
+    }
+
+    private isFullWidth(column: Column) {
+        return Math.abs(column.getWidth() - this.desktop.tilingArea.width) < 1;
+    }
+
     private findNonEmptyColumn(start: Column, goRight: boolean, removed: Column) {
         for (let c: Column | null = start; c !== null; c = goRight ? this.getRightColumn(c) : this.getLeftColumn(c)) {
             if (c !== removed && !c.isEmpty()) {
@@ -527,6 +614,8 @@ class Grid {
 
     // set while a closed window's column is removed; floating or moving a window does not re-place the view
     public static closingWindow = false;
+    // whether KWin itself picked the focus right before the close was reported
+    public static closingKwinPick = false;
 
     // a view left where a closed window was would show an empty desktop when KWin had already focused the neighbour; a
     // centering scroller places the column that takes the closed one's place even when it is in view already, as niri does
@@ -587,7 +676,7 @@ class Grid {
         const fit = !consume || left;
         const previous = this.previousFocusedColumn;
         if (source === this.lastFocusedColumn) {
-            this.lastFocusedColumn = target;
+            this.rememberFocusedColumn(target);
         }
         this.returnTo = null;
         this.opened = null;
@@ -608,13 +697,26 @@ class Grid {
         this.desktop.recenterLoneColumn();
     }
 
-    public onColumnFocused(column: Column, window: Window) {
+    public onColumnFocused(column: Column, window: Window, synthetic = false) {
         const lastFocusedColumn = this.getLastFocusedColumn();
         if (lastFocusedColumn !== null) {
             lastFocusedColumn.restoreToTiled(window);
         }
         const previous = this.getLastFocusedColumn();
-        if (column !== this.lastFocusedColumn) {
+        const focusChanged = column !== this.lastFocusedColumn;
+        if (focusChanged) {
+            // KWin's pre-close pick is followed by removeClient synthetically focusing the closing window again:
+            // keep the snapshot from before the pick, not the one from the synthetic move back
+            if (!synthetic) {
+                this.lastFocusChange = {
+                    column: column,
+                    lastFocused: this.lastFocusedColumn,
+                    previousFocused: this.previousFocusedColumn,
+                    returnTo: this.returnTo,
+                    opened: this.opened,
+                    history: this.focusHistory.slice(),
+                };
+            }
             this.previousFocusedColumn = this.lastFocusedColumn;
             this.viewRestore = null;
             this.focusMemo = this.lastFocusedColumn === null ? null : { from: this.lastFocusedColumn, scrollX: this.desktop.getScrollX(), time: Date.now() };
@@ -624,7 +726,8 @@ class Grid {
             }
             this.opened = null;
         }
-        this.lastFocusedColumn = column;
+        this.kwinPickUndo = synthetic && focusChanged && this.lastFocusChange !== null;
+        this.rememberFocusedColumn(column);
         this.desktop.scrollToColumn(column, false, previous === column ? null : previous);
     }
 
@@ -667,7 +770,7 @@ class Grid {
             column.moveToGrid(targetGrid, targetGrid.getLastColumn());
         }
         if (focused !== null && focused.grid === targetGrid && targetGrid.getLastFocusedColumn() === null) {
-            targetGrid.lastFocusedColumn = focused;
+            targetGrid.rememberFocusedColumn(focused);
         }
     }
 

@@ -58,8 +58,8 @@ class Desktop {
 
     private screenChangedAt = -Infinity;
 
-    public onScreenChanged() {
-        this.screenChangedAt = Date.now();
+    public onScreenChanged(at: number) {
+        this.screenChangedAt = at;
     }
 
     public isScreenSettling() {
@@ -282,7 +282,10 @@ class Desktop {
 
     public setScroll(x: number, force: boolean) {
         const oldScrollX = this.scrollX;
-        this.scrollX = force ? x : this.clampScrollX(x);
+        const lone = this.config.alwaysCenterSingleColumn && this.grid.getFirstColumn() !== null && this.grid.getFirstColumn() === this.grid.getLastColumn();
+        // always-center-single-column also wins over programmatic forced scrolls (restores, tile left/right, maximize-column
+        // and the like); only a gesture in progress may pull the lone column away, and its settle puts it back
+        this.scrollX = force && !(lone && !this.isGestureScrolling()) ? x : this.clampScrollX(x);
         if (this.scrollX !== oldScrollX) {
             this.onLayoutChanged();
         }
@@ -334,7 +337,8 @@ class Desktop {
 
     public getRawVisual() {
         const ids: string[] = [];
-        for (const column of this.grid.getColumns()) {
+        // a pinned column stays where it is, the swipe must not carry it
+        for (const column of this.grid.getScrollingColumns()) {
             for (const window of column.getWindows()) {
                 ids.push(String(window.client.kwinClient.internalId));
             }
@@ -484,7 +488,7 @@ class Desktop {
         const all = this.getOutputCount() > 1 ? Workspace.clientArea(ClientAreaOption.FullArea, this.getScreen(), this.kwinDesktop) : null;
         const parkTop = all !== null ? rectBottom(all) : null;
         const parkRow = all !== null ? Math.round(all.height) : 0;
-        const parkUnit = all !== null ? Math.round(Math.min(...Workspace.screens.map(screen => Desktop.getFullScreenArea(screen, this.kwinDesktop).width))) : 0;
+        const parkUnit = all !== null && canParkSideways() ? Math.round(Math.min(...Workspace.screens.map(screen => Desktop.getFullScreenArea(screen, this.kwinDesktop).width))) : 0;
         if (parkTop !== this.parkTop || parkRow !== this.parkRow || parkUnit !== this.parkUnit) {
             this.parkTop = parkTop;
             this.parkRow = parkRow;

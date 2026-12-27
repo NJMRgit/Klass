@@ -309,6 +309,10 @@ namespace ClientState {
                     return;
                 }
 
+                if (!kwinClient.resize && !kwinClient.move && client.isUnderScreenKeyboard()) {
+                    return;
+                }
+
                 const oldCenterX = oldGeometry.x + oldGeometry.width/2;
                 const oldCenterY = oldGeometry.y + oldGeometry.height/2;
                 const newCenterX = newGeometry.x + newGeometry.width/2;
@@ -486,7 +490,7 @@ namespace ClientState {
             }
         }
 
-        private static moveWindowToGrid(window: Window, grid: Grid) {
+        public static moveWindowToGrid(window: Window, grid: Grid) {
             if (grid === window.column.grid) {
                 // window already on the given grid
                 return;

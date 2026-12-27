@@ -107,10 +107,13 @@ class World {
             this.minSizeTimer.interval = 500;
             this.minSizeTimer.repeat = true;
             this.minSizeTimer.triggered.connect(() => {
-                let changed = this.desktopManager.getCurrentDesktop()?.grid.minHeightsChanged() ?? false;
+                let changed = false;
                 // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
                 // edit mode ends), and KWin tells scripts nothing then: compare the work area too
                 for (const desktop of this.desktopManager.getAllDesktops()) {
+                    if (desktop.isShown() && desktop.grid.minHeightsChanged()) {
+                        changed = true; // on every monitor, not only the focused one
+                    }
                     if (desktop.isAreaStale()) {
                         desktop.onLayoutChanged();
                         changed = true;
@@ -247,6 +250,8 @@ class World {
             tiledKeepBelow: config.tiledKeepBelow,
             maximizedKeepAbove: config.floatingKeepAbove,
             untileOnDrag: config.untileOnDrag,
+            closeFocusLastActive: config.closeFocusLastActive,
+            closeFocusFullWidth: config.closeFocusFullWidth,
         };
         return {
             desktop: {
@@ -333,6 +338,7 @@ class World {
                     heightRatios: column.getHeightRatios(),
                     tabbed: column.isTabbed(),
                     output: desktop.outputName,
+                    homeOutput: column.homeOutput,
                     width: column.captureWidth(),
                 });
             }
@@ -404,6 +410,7 @@ class World {
             }
 
             const column = windows[0].column;
+            column.homeOutput = savedColumn.homeOutput; // its output is still unplugged
             for (const window of windows) {
                 if (window.column !== column && window.column.grid === column.grid) {
                     window.moveToColumn(column, true, FocusPassing.Type.None);
@@ -841,7 +848,9 @@ class World {
                 }
             });
         }
-        if (swipe.end) {
+        // only a horizontal swipe ends the view's gesture: the end of a tap or of a desktop switch made while the view
+        // still settles would release it a second time, with the old flick's speed
+        if (swipe.end && swipe.phase === "h") {
             this.gestureEndDelayer.stop();
             this.gestureRelease();
         }
@@ -998,6 +1007,20 @@ class World {
 
     public reapplyOpacities() {
         this.clientManager.reapplyOpacities();
+    }
+
+    // something the layout depends on changed outside of it
+    public rearrange() {
+        this.do(() => {});
+    }
+
+    // puts every window where it belongs again
+    public relayout() {
+        this.do((clientManager, desktopManager) => {
+            for (const desktop of desktopManager.getAllDesktops()) {
+                desktop.onLayoutChanged();
+            }
+        });
     }
 
     public overviewWarmSoon() {
@@ -1208,9 +1231,7 @@ class World {
 
     public onScreenResized(outputChanged = false) {
         if (outputChanged) {
-            for (const desktop of this.desktopManager.getAllDesktops()) {
-                desktop.onScreenChanged();
-            }
+            this.desktopManager.onScreenChanged();
         }
         this.screenResizedDelayer.run();
     }
@@ -1220,6 +1241,7 @@ namespace World {
     export interface Layout {
         columns: {
             output?: string;
+            homeOutput?: string;
             windows: {
                 id: string;
                 fullScreen: boolean;

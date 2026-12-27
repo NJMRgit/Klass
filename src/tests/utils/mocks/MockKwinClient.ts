@@ -40,6 +40,8 @@ class MockKwinClient {
     public normalWindow = true;
     public desktopWindow = false;
     public hidden = false;
+    public inputMethod = false;
+    public readonly hiddenChanged = new MockQSignal<[]>();
     public managed = true;
     public popupWindow = false;
     public appletPopup = false;
@@ -430,7 +432,7 @@ class MockKwinClient {
         this.setFrameByKwin(new MockQmlRect(x, y, frame.width, frame.height));
     }
 
-    private setFrameByKwin(frameGeometry: MockQmlRect) {
+    public setFrameByKwin(frameGeometry: MockQmlRect) {
         this.kwinChange = true;
         this.frameGeometry = frameGeometry;
     }

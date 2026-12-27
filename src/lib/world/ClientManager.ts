@@ -124,7 +124,9 @@ class ClientManager {
         const open = this.windowRuleEnforcer.resolve(kwinClient, true);
         let wantedDesktop: KwinDesktop|undefined;
         let openOutput: Output|undefined;
-        if (!existing && outputName === undefined && kwinClient.normalWindow && kwinClient.transientFor === null) {
+        // (Spectacle's region selection puts a window on every monitor itself: each stays where it is)
+        if (!existing && outputName === undefined && kwinClient.normalWindow && kwinClient.transientFor === null &&
+            !kwinClient.resourceClass.endsWith("spectacle")) {
             // KWin opens it on the output under the pointer; niri opens it on the focused monitor
             const focused = this.desktopManager.outputForNewWindow(kwinClient);
             const output = focused === null ? undefined : Workspace.screens.find(screen => screen.name === focused);
@@ -509,6 +511,23 @@ class ClientManager {
         }
     }
 
+    // a tiled window on all activities lives in the grid of the current activity; when the activity changes it follows
+    public onActivityChanged() {
+        for (const [kwinClient, client] of this.clientMap) {
+            if (kwinClient.activities.length !== 0 || !(client.stateManager.getState() instanceof ClientState.Tiled)) {
+                continue;
+            }
+            const window = this.findTiledWindow(kwinClient);
+            if (window === null) {
+                continue;
+            }
+            const desktop = this.desktopManager.getDesktopForClient(kwinClient, window.column.grid.desktop.outputName);
+            if (desktop !== undefined) {
+                ClientState.Tiled.moveWindowToGrid(window, desktop.grid);
+            }
+        }
+    }
+
     private takeClosedSlot(kwinClient: KwinClient) {
         const slot = this.closedSlot;
         if (slot === null) {
@@ -612,7 +631,7 @@ class ClientManager {
         if (kwinPicked) {
             const window = this.findTiledWindow(kwinClient);
             if (window !== null) {
-                window.column.onWindowFocused(window);
+                window.column.onWindowFocused(window, true);
             }
         }
         // like niri, the topmost floating window that is left gets the focus, else the tiling layer's active window
@@ -628,10 +647,12 @@ class ClientManager {
         }
         const held = mayReturn && this.rememberClosed(kwinClient, client, kwinPicked);
         Grid.closingWindow = true;
+        Grid.closingKwinPick = kwinPicked;
         try {
             client.destroy(held ? FocusPassing.Type.None : passFocus);
         } finally {
             Grid.closingWindow = false;
+            Grid.closingKwinPick = false;
             // the window is gone from KWin whatever went wrong: no stale entry
             this.clientMap.delete(kwinClient);
         }
@@ -1855,12 +1876,12 @@ class ClientManager {
         return null;
     }
 
-    private isFloatingOnCurrentDesktop(kwinClient: KwinClient) {
+    private isFloatingOnCurrentDesktop(kwinClient: KwinClient, output = this.desktopManager.getFocusedOutput()) {
         return this.isUserFloating(kwinClient) &&
             !kwinClient.minimized &&
             kwinClient.desktops.includes(currentDesktopOn(kwinClient.output)) &&
             (kwinClient.activities.length === 0 || kwinClient.activities.includes(Workspace.currentActivity)) &&
-            kwinClient.output === this.desktopManager.getFocusedOutput();
+            kwinClient.output.name === output.name;
     }
 
     // niri's focus-left/right/up/down in the floating layer: the nearest window in that direction
@@ -1893,8 +1914,9 @@ class ClientManager {
     }
 
     public getTopFloatingOnOutput(output: Output) {
-        for (const kwinClient of this.floatingFocusOrder.slice().reverse()) {
-            if (this.isFloatingOnCurrentDesktop(kwinClient) && kwinClient.output.name === output.name && !kwinClient.minimized) {
+        const unordered = Array.from(this.clientMap.keys()).filter(c => !this.floatingFocusOrder.includes(c));
+        for (const kwinClient of [...this.floatingFocusOrder.slice().reverse(), ...unordered.reverse()]) {
+            if (this.isFloatingOnCurrentDesktop(kwinClient, output)) {
                 return kwinClient;
             }
         }

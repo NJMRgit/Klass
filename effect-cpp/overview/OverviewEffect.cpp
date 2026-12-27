@@ -681,9 +681,10 @@ void OverviewEffect::pointerMoved(const QPointF &pos, const QPointF &, Qt::Mouse
     if (!m_hotCorner) {
         return;
     }
-    const bool inside = inHotCorner(pos) && (buttons == Qt::NoButton || isRunning());
+    // only coming into the corner triggers it: a click made while resting in it is not coming in again
+    const bool inside = inHotCorner(pos);
     const bool was = std::exchange(m_insideCorner, inside);
-    if (!inside || was || effects->isScreenLocked()) {
+    if (!inside || was || (buttons != Qt::NoButton && !isRunning()) || effects->isScreenLocked()) {
         return;
     }
     invokeKiriAction(QStringLiteral("overview"));

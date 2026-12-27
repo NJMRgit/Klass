@@ -67,6 +67,13 @@ static double stripX(const EffectWindow *w)
 {
     return paintedX(w) - KiriPark::parkShift(w->frameGeometry()).x();
 }
+// how far a window is painted from its frame when the swipe has no say over it: not at all, but a parked one belongs to
+// its place in the strip, out of view, and not to the frame the script moved sideways, which can be in the middle of the
+// screen once the window is painted at its height in view (issue 183)
+static double restOffset(const EffectWindow *w)
+{
+    return -KiriPark::parkShift(w->frameGeometry()).x();
+}
 // the release has to arrive from the script within this, or the picture is dropped
 static constexpr double HeldTimeout = 0.5;
 // a swipe is painted from the lock with what the last begin said; when the script's own begin has not come within this,
@@ -720,14 +727,16 @@ static double smooth01(double x)
     return x * x * (3.0 - 2.0 * x);
 }
 
-double SwipeEffect::liveVelocity() const
+double SwipeEffect::liveVelocity(std::chrono::microseconds releaseTime) const
 {
     if (m_live.samples.size() < 2) {
         return 0.0;
     }
     const auto &first = m_live.samples.first();
     const auto &last = m_live.samples.last();
-    const double dt = last.first - first.first;
+    // the fingers stopped moving at the last sample: the time between it and the release counts as no motion, so a
+    // pause before lifting the fingers does not keep a stale flick speed
+    const double dt = releaseTime.count() / 1e6 - first.first;
     return dt > 0.005 ? (last.second - first.second) / dt : 0.0;
 }
 
@@ -963,13 +972,13 @@ void SwipeEffect::liveUpdate(double p, std::chrono::microseconds time)
     }
 }
 
-void SwipeEffect::liveEnd(bool cancelled, std::chrono::microseconds)
+void SwipeEffect::liveEnd(bool cancelled, std::chrono::microseconds time)
 {
     markGestureRelayout();
     if (!m_live.on) {
         return;
     }
-    const double velocity = liveVelocity();
+    const double velocity = liveVelocity(time);
     const double p = m_live.p;
     // a preview that was dropped meanwhile (the overview or a desktop switch took over, the window went) is a cancel
     bool aborted = false;
@@ -1779,7 +1788,7 @@ bool SwipeEffect::scrolls(EffectWindow *w) const
 // how far the window has to be painted from its frame: where the swipe says it belongs minus where it is
 double SwipeEffect::windowOffset(EffectWindow *w) const
 {
-    double offset = 0.0;
+    double offset = restOffset(w);
     const auto it = m_g0.constFind(w);
     if (it != m_g0.constEnd() && scrolls(w) && m_visual != Visual::Fade) {
         offset = it.value() + shift() + (m_visual == Visual::Settle ? glideValue(w) : 0.0) - paintedX(w);
@@ -1793,7 +1802,7 @@ double SwipeEffect::windowOffset(EffectWindow *w) const
     return offset;
 }
 
-// each window glides from where it is painted now (painted: offset from its frame, a missing one is at its frame) to
+// each window glides from where it is painted now (painted: offset from its frame, a missing one is where it rests) to
 // where windowOffset() says from now on
 void SwipeEffect::setCatchUp(const QHash<EffectWindow *, double> &painted)
 {
@@ -1802,7 +1811,7 @@ void SwipeEffect::setCatchUp(const QHash<EffectWindow *, double> &painted)
     // still shows the window where it was
     m_catchSince = -1.0;
     for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
-        const double difference = painted.value(it.key(), 0.0) - windowOffset(it.key());
+        const double difference = painted.value(it.key(), restOffset(it.key())) - windowOffset(it.key());
         if (std::abs(difference) >= 0.5) {
             m_catch.insert(it.key(), difference);
         }
@@ -2074,7 +2083,7 @@ void SwipeEffect::postPaintScreen()
         for (auto it = m_g0.cbegin(); it != m_g0.cend(); ++it) {
             const double offset = windowOffset(it.key());
             painted.insert(it.key(), offset);
-            apart = apart || std::abs(offset) >= 0.5;
+            apart = apart || std::abs(offset - restOffset(it.key())) >= 0.5;
         }
         if (apart && m_began) {
             m_sEnd = shift();
@@ -2370,6 +2379,7 @@ bool SwipeEffect::touchDown(qint32 id, const QPointF &pos, std::chrono::microsec
 {
     if (m_touch == Touch::Swiping || m_touch == Touch::Drained) {
         m_touchPoints.insert(id, pos); // a late finger belongs to the gesture: nobody else gets it
+        m_touchLast = touchCentroid(); // and where it lands is no travel
         return true;
     }
     if (!m_touchPoints.isEmpty() && time - m_touchLastDown > std::chrono::seconds(10)) {
@@ -2446,6 +2456,7 @@ bool SwipeEffect::touchMotion(qint32 id, const QPointF &pos, std::chrono::micros
 bool SwipeEffect::touchUp(qint32 id, std::chrono::microseconds time)
 {
     m_touchPoints.remove(id);
+    m_touchDownPos.remove(id); // the travel is measured from where the fingers still down landed
     if (m_touch == Touch::Swiping) {
         // the first finger up ends the swipe (libinput does the same when the count changes); the rest is eaten
         QMetaObject::invokeMethod(this, [this, time] { touchSwipe(2, QPointF(), time); }, Qt::QueuedConnection);

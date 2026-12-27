@@ -45,6 +45,29 @@
         });
     });
 
+    // issue 183: after an update the new script runs with the old effects until the next login, and those paint a column that
+    // was parked sideways a whole screen away from its place
+    tests.register("Multi-monitor: with effects that don't know it a parked column is not moved sideways", 3, () => {
+        const original = qmlBase;
+        const bridge: any = { decorationsEffect: true, parkSideways: false, tabIndicators: [] };
+        qmlBase = new Proxy(bridge, { get: (target, property) => property in target ? target[property] : () => {} });
+        try {
+            const { qtMock, workspaceMock, world } = setup();
+            const clients = workspaceMock.createClientsWithWidths(500, 500, 500, 500);
+            const parked = () => clients.filter(client => client.getActualFrameGeometry().y >= 600);
+            qtMock.fireShortcut("focus-start");
+            Assert.assert(parked().length > 0, { message: "columns out of view are parked" });
+            for (const client of parked()) {
+                Assert.assert(client.getActualFrameGeometry().y < 1200, { message: "in the first row, which means not moved" });
+            }
+            bridge.parkSideways = true; // logged in again: the new effects
+            world.rearrange();
+            Assert.assert(parked().some(client => client.getActualFrameGeometry().y >= 1200), { message: "moved below its own output" });
+        } finally {
+            qmlBase = original;
+        }
+    });
+
     tests.register("Multi-monitor: the keys act on the strip of the focused window", 5, () => {
         const { qtMock, workspaceMock } = setup();
         const [a, b] = workspaceMock.createClientsWithWidths(300, 300);
@@ -655,5 +678,161 @@
                 }
             }
         });
+    });
+}
+
+{
+    const right = () => new MockQmlRect(800, 0, 800, 600);
+    function setup(config = getDefaultConfig()) {
+        const result = init(config);
+        result.workspaceMock.setOutputs(["DP-1", screen], ["DP-2", right()]);
+        return result;
+    }
+
+    tests.register("Multi-monitor: focus-monitor takes a monitor with only a floating window", 3, () => {
+        const { qtMock, workspaceMock } = setup();
+        const [a] = workspaceMock.createClientsWithWidths(300);
+        const [f] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 200, 300));
+        workspaceMock.activeWindow = f;
+        qtMock.fireShortcut("window-toggle-floating");
+        workspaceMock.activeWindow = a;
+        qtMock.fireShortcut("focus-monitor-right");
+        Assert.equal(f.output.name, "DP-2", { message: "setup" });
+        Assert.equal(workspaceMock.activeWindow, f);
+    });
+}
+
+{
+    const right = () => new MockQmlRect(800, 0, 800, 600);
+    const stripX = (c: MockKwinClient) => (Workspace as MockWorkspace).placeInStrip(c.getActualFrameGeometry()).x;
+    function setup(config = getDefaultConfig()) {
+        const result = init(config);
+        result.workspaceMock.setOutputs(["DP-1", screen], ["DP-2", right()]);
+        return result;
+    }
+    function unplug(workspaceMock: MockWorkspace, clients: MockKwinClient[]) {
+        workspaceMock.removeOutput("DP-2");
+        for (const client of clients) {
+            const frame = client.getFrameGeometryCopy();
+            client.frameGeometry = new MockQmlRect(frame.x - 800, frame.y, frame.width, frame.height);
+        }
+        workspaceMock.screensChanged.fire();
+    }
+    function replug(workspaceMock: MockWorkspace) {
+        workspaceMock.addOutput("DP-2", right());
+        workspaceMock.screensChanged.fire();
+    }
+
+    tests.register("Multi-monitor: columns go back to their monitor after a reload while it was unplugged", 2, () => {
+        const config = getDefaultConfig();
+        const { workspaceMock, world } = setup(config);
+        const [a] = workspaceMock.createClientsWithWidths(200);
+        const [c] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 200, 300));
+        unplug(workspaceMock, [c]);
+        const json = JSON.stringify(world.captureLayout());
+        world.destroy();
+        new World(config, null, Kiri.parseState(json));
+        replug(workspaceMock);
+        Assert.assert(stripX(c) >= 800, { message: "back: " + stripX(c) });
+        Assert.assert(stripX(a) < 800, { message: "stays" });
+    });
+}
+
+{
+    const right = () => new MockQmlRect(800, 0, 800, 600);
+    const stripX = (c: MockKwinClient) => (Workspace as MockWorkspace).placeInStrip(c.getActualFrameGeometry()).x;
+    function setup(config = getDefaultConfig()) {
+        const result = init(config);
+        result.workspaceMock.setOutputs(["DP-1", screen], ["DP-2", right()]);
+        return result;
+    }
+    function unplug(workspaceMock: MockWorkspace, clients: MockKwinClient[]) {
+        workspaceMock.removeOutput("DP-2");
+        for (const client of clients) {
+            const frame = client.getFrameGeometryCopy();
+            client.frameGeometry = new MockQmlRect(frame.x - 800, frame.y, frame.width, frame.height);
+        }
+        workspaceMock.screensChanged.fire();
+    }
+    function replug(workspaceMock: MockWorkspace) {
+        workspaceMock.addOutput("DP-2", right());
+        workspaceMock.screensChanged.fire();
+    }
+
+    tests.register("Multi-monitor: a window expelled while its monitor is unplugged goes back with its column", 2, () => {
+        const { qtMock, workspaceMock } = setup();
+        workspaceMock.createClientsWithWidths(200);
+        const [c, d] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 200, 300), new MockQmlRect(900, 100, 200, 300));
+        workspaceMock.activeWindow = d;
+        qtMock.fireShortcut("window-consume-or-expel-left");
+        unplug(workspaceMock, [c]);
+        workspaceMock.activeWindow = d;
+        qtMock.fireShortcut("window-consume-or-expel-right");
+        replug(workspaceMock);
+        Assert.assert(stripX(c) >= 800, { message: "c back: " + stripX(c) });
+        Assert.assert(stripX(d) >= 800, { message: "d back: " + stripX(d) });
+    });
+}
+
+{
+    const right = () => new MockQmlRect(800, 0, 800, 600);
+    function setup(config = getDefaultConfig()) {
+        const result = init(config);
+        result.workspaceMock.setOutputs(["DP-1", screen], ["DP-2", right()]);
+        return result;
+    }
+    function unplug(workspaceMock: MockWorkspace, clients: MockKwinClient[]) {
+        workspaceMock.removeOutput("DP-2");
+        for (const client of clients) {
+            const frame = client.getFrameGeometryCopy();
+            client.frameGeometry = new MockQmlRect(frame.x - 800, frame.y, frame.width, frame.height);
+        }
+        workspaceMock.screensChanged.fire();
+    }
+    tests.register("Multi-monitor: a window's new minimum height counts on the unfocused monitor too", 2, () => {
+        const { qtMock, workspaceMock, world } = init(getDefaultConfig());
+        workspaceMock.setOutputs(["DP-1", screen], ["DP-2", new MockQmlRect(800, 0, 800, 600)]);
+        const [a] = workspaceMock.createClientsWithWidths(200);
+        const [c] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 300, 300));
+        const [d] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 300, 300));
+        workspaceMock.activeWindow = d;
+        qtMock.fireShortcut("window-consume-or-expel-left");
+        Assert.equal(c.getActualFrameGeometry().x, d.getActualFrameGeometry().x, { message: "one column" });
+        workspaceMock.activeWindow = a;
+        c.minSize = new MockQmlSize(100, 400);
+        (world as any).minSizeTimer.triggered.fire(); // KWin tells nobody about it
+        Assert.assert(c.getActualFrameGeometry().height >= 400, { message: "tall enough: " + c.getActualFrameGeometry().height });
+    });
+    for (const mode of ["maximized", "full-screen"]) {
+        tests.register("Multi-monitor: a " + mode + " window outside the grid moves to the other monitor with its column", 1, () => {
+            const config = getDefaultConfig();
+            config.tileMaximized = false;
+            config.tileFullScreen = false;
+            const { qtMock, workspaceMock } = init(config);
+            workspaceMock.setOutputs(["DP-1", screen], ["DP-2", new MockQmlRect(800, 0, 800, 600)]);
+            const [, b] = workspaceMock.createClientsWithWidths(200, 200);
+            workspaceMock.activeWindow = b;
+            if (mode === "maximized") {
+                b.setMaximize(true, true);
+            } else {
+                b.fullScreen = true;
+            }
+            Assert.equal(b.output.name, "DP-1");
+            qtMock.fireShortcut("column-move-to-monitor-right");
+            Assert.equal(b.output.name, "DP-2");
+        });
+    }
+    tests.register("Multi-monitor: a replugged monitor's restored windows do not set column widths", 2, () => {
+        const { workspaceMock } = setup();
+        workspaceMock.createClientsWithWidths(200);
+        const [c] = workspaceMock.createClientsWithFrames(new MockQmlRect(900, 100, 300, 300));
+        unplug(workspaceMock, [c]);
+        // KWin announces the new screen size before the new list of outputs
+        workspaceMock.addOutput("DP-2", right());
+        workspaceMock.virtualScreenSizeChanged.fire();
+        workspaceMock.screensChanged.fire();
+        const placed = c.getFrameGeometryCopy();
+        c.frameGeometry = new MockQmlRect(placed.x, placed.y, 500, placed.height);
+        Assert.equal(c.getActualFrameGeometry().width, 300);
     });
 }

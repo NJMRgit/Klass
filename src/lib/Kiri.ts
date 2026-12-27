@@ -346,6 +346,11 @@ function canParkWindows() {
     return typeof qmlBase === "undefined" || (qmlBase as any).decorationsEffect === true;
 }
 
+// a parked column may also be moved sideways (Desktop.getParkShift): not with loaded effects that don't know it
+function canParkSideways() {
+    return typeof qmlBase === "undefined" || (qmlBase as any).parkSideways !== false;
+}
+
 function setParkedPosition(id: string, position: [number, number] | null) {
     const old = parkedPositions.get(id);
     if (position === null ? old === undefined : (old !== undefined && old[0] === position[0] && old[1] === position[1])) {
@@ -750,6 +755,11 @@ class Kiri {
     // the decorations effect was loaded or unloaded: the window opacities move between it and KWin
     public decorationsEffectChanged() {
         this.world.reapplyOpacities();
+    }
+
+    // the effects that are loaded now know the sideways parking, or don't
+    public parkingChanged() {
+        this.world.rearrange();
     }
 
     public overviewPoll(json: string) {

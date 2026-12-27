@@ -308,3 +308,19 @@ tests.register("Increasing the width of a client that snaps to a cell grid", 1, 
             { message: `widths must keep shrinking, got ${seen.join(", ")} (centered: ${centered})` });
     }
 });
+
+tests.register("Preset Widths custom: cycling gets past presets a minimum width makes the same", 1, () => {
+    const config = getDefaultConfig();
+    config.presetWidths = "100px, 200px, 400px, 500px";
+    const { qtMock, workspaceMock } = init(config);
+    const [kwinClient] = workspaceMock.createClientsWithWidths(500);
+    kwinClient.minSize = new MockQmlSize(300, 100);
+    const next = (shortcut: string) => {
+        qtMock.fireShortcut(shortcut);
+        return kwinClient.getActualFrameGeometry().width;
+    };
+    const widths = [1, 2, 3, 4].map(() => next("cycle-preset-widths"));
+    Assert.equal(widths.join(" "), "300 400 500 300");
+    const back = [1, 2, 3].map(() => next("cycle-preset-widths-reverse"));
+    Assert.equal(back.join(" "), "500 400 300");
+});

@@ -57,10 +57,44 @@ function undoWrongSwitch(world: World, kwinClient: KwinClient, switched: typeof 
     }
 }
 
+// The on-screen keyboard (issue 174): while it is up KWin makes the window that is typed into shorter, and again after
+// every move Kiri makes. That height is not the app's answer, and the window gets its place back when the keyboard goes.
+let screenKeyboard: KwinClient | null = null;
+
+function isUnderScreenKeyboard(kwinClient: KwinClient, place: QmlRect | null) {
+    if (screenKeyboard === null || screenKeyboard.hidden !== false || place === null) {
+        return false;
+    }
+    const keyboard = screenKeyboard.frameGeometry;
+    // the candidate popup of an input method is one of these windows too, but KWin moves nothing for it
+    if (keyboard.width < place.width / 2 && keyboard.width < 400) {
+        return false;
+    }
+    return screenKeyboard.output?.name === kwinClient.output?.name &&
+        place.x < rectRight(keyboard) && rectRight(place) > keyboard.x && rectBottom(place) > keyboard.y && place.y < rectBottom(keyboard);
+}
+
 function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Passer) {
     const manager = new SignalManager();
 
+    screenKeyboard = null;
+    const trackScreenKeyboard = (kwinClient: KwinClient) => {
+        if (kwinClient.inputMethod !== true) {
+            return;
+        }
+        screenKeyboard = kwinClient;
+        if (kwinClient.hiddenChanged !== undefined) {
+            manager.connect(kwinClient.hiddenChanged, () => {
+                if (kwinClient.hidden) {
+                    world.relayout();
+                }
+            });
+        }
+    };
+    Workspace.windows.forEach(trackScreenKeyboard);
+
     manager.connect(Workspace.windowAdded, (kwinClient: KwinClient) => {
+        trackScreenKeyboard(kwinClient);
         if (Clients.isKiriSettings(kwinClient)) {
             world.onSettingsWindowAdded();
         }
@@ -72,6 +106,10 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
 
     manager.connect(Workspace.windowRemoved, (kwinClient: KwinClient) => {
         world.onWindowRemoved(kwinClient);
+        if (kwinClient === screenKeyboard) {
+            screenKeyboard = null;
+            world.relayout();
+        }
         world.do((clientManager, desktopManager) => {
             const wasTiled = clientManager.findTiledWindow(kwinClient) !== null;
             clientManager.removeClient(kwinClient, FocusPassing.Type.Immediate, true);
@@ -116,7 +154,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     });
 
     manager.connect(Workspace.currentActivityChanged, () => {
-        world.do(() => {}); // re-arrange desktop
+        world.do(clientManager => clientManager.onActivityChanged()); // move all-activity windows, re-arrange desktop
     });
 
     manager.connect(Workspace.screensChanged, () => {

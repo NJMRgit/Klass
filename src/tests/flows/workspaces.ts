@@ -329,3 +329,24 @@ tests.register("niri import: workspace binds, named workspaces and options", 1, 
         Assert.assert(known.has(name), { message: "unknown shortcut " + name });
     }
 });
+
+tests.register("Windows with no activity are tiled on the current activity and follow activity changes", 4, () => {
+    const { workspaceMock, world } = init(getDefaultConfig());
+    workspaceMock.activities = [];
+    workspaceMock.currentActivity = "";
+    const client = new MockKwinClient(new MockQmlRect(100, 100, 300, 300));
+    client.activities = [];
+    workspaceMock.createWindows(client);
+    const manager = getClientManager(world);
+    Assert.assert(manager.findTiledWindow(client) !== null, { message: "a window with no activity is tiled on the current activity" });
+
+    // a window on all activities moves to the current activity's grid when the activity changes
+    workspaceMock.activities = ["a", "b"];
+    workspaceMock.currentActivity = "b";
+    workspaceMock.currentActivityChanged.fire();
+    const current = (world as any).desktopManager.getCurrentDesktop() as Desktop;
+    const window = manager.findTiledWindow(client);
+    Assert.assert(window !== null, { message: "the window stays tiled" });
+    Assert.assert(window!.column.grid.desktop === current, { message: "it follows the current activity's desktop" });
+    Assert.assert(workspaceMock.desktops.includes(current.kwinDesktop));
+});

@@ -197,7 +197,6 @@ public:
     void postPaintScreen() override;
     KIRI_PAINT_RET paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, int mask, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
     void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KIRI_PT_DECL) override;
-    bool untouched(KWin::EffectWindow *w) const;
     KIRI_PAINT_RET paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     KIRI_PAINT_RET drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
 
@@ -231,6 +230,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE int pointerButtons();
     // differs between two loads of the effect: the script sends its state again when it changes
     Q_SCRIPTABLE int generation() { return m_generation; }
+    // the effects here know that a parked column is also moved sideways (KiriPark.h). After an update KWin keeps the old
+    // effects until the next login while the new script already runs: the script asks before it relies on it
+    Q_SCRIPTABLE int parkVersion() { return 1; }
     // "config" once the script has sent its settings to this instance (for tests/test-mode.sh)
     // test hook: where the ring (or border) of the window with this internal id was last drawn ("x,y,w,h", logical px), "" if never
     Q_SCRIPTABLE QString debugRing(const QString &id) const { const auto it = m_lastRing.constFind(QUuid::fromString(id)); return it == m_lastRing.constEnd() ? QString() : QStringLiteral("%1,%2,%3,%4").arg(it->x(), 0, 'f', 2).arg(it->y(), 0, 'f', 2).arg(it->width(), 0, 'f', 2).arg(it->height(), 0, 'f', 2); }

@@ -32,6 +32,7 @@ interface Workspace {
 
     clientArea(option: ClientAreaOption, output: Output, kwinDesktop: KwinDesktop): QmlRect;
     raiseWindow(kwinClient: KwinClient): void;
+    sendClientToScreen(kwinClient: KwinClient, output: Output): void;
     // Plasma 6.7 and later
     currentDesktopForScreen?(output: Output): KwinDesktop;
     setCurrentDesktopForScreen?(desktop: KwinDesktop, output: Output): void;
@@ -85,6 +86,8 @@ interface KwinClient {
     readonly desktopWindow: boolean;
     readonly managed: boolean;
     readonly popupWindow: boolean;
+    readonly inputMethod?: boolean; // the on-screen keyboard
+    readonly hiddenChanged?: QSignal<[]>;
     readonly appletPopup: boolean;
     readonly notification?: boolean;
     readonly criticalNotification?: boolean;

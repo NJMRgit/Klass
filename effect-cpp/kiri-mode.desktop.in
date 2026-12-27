@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Switch Kiri / Plasma
+Comment=Switch between Kiri mode and Plasma mode
+Icon=kwin
+Exec="@CMAKE_INSTALL_FULL_BINDIR@/kiri-mode" toggle
+Terminal=false
+StartupNotify=false
+Categories=Utility;
+X-KDE-GlobalAccel-CommandShortcut=true
+X-KDE-Shortcuts=Meta+Ctrl+Shift+K

@@ -5,6 +5,7 @@ class DesktopManager {
     private lastFocusedOutputName: string | null = null;
     // KWin builds the list of screens at every read: it is read again when the outputs change
     private screenList: Output[] = [];
+    private screenChangedAt = -Infinity;
     private kwinActivities: Set<string>;
     private kwinDesktops: Set<KwinDesktop>;
 
@@ -163,10 +164,17 @@ class DesktopManager {
     }
 
     public getDesktopForClient(kwinClient: KwinClient, outputName?: string) {
-        if (kwinClient.activities.length !== 1 || kwinClient.desktops.length !== 1) {
+        if (kwinClient.desktops.length !== 1) {
             return undefined;
         }
-        return this.getDesktop(kwinClient.activities[0], kwinClient.desktops[0], outputName ?? kwinClient.output?.name);
+        // KWin on 6.8 can start before kactivitymanagerd is up and then leaves every window's activities empty for the
+        // session (workspace.currentActivity is ""): treat that like a window on all activities, which is the current one.
+        // Requiring activities.length === 1 here left every window without a desktop and Kiri tiled nothing after login.
+        const activity = kwinClient.activities.length === 1 ? kwinClient.activities[0] : kwinClient.activities.length === 0 ? Workspace.currentActivity : undefined;
+        if (activity === undefined) {
+            return undefined;
+        }
+        return this.getDesktop(activity, kwinClient.desktops[0], outputName ?? kwinClient.output?.name);
     }
 
     private addDesktop(activity: string, kwinDesktop: KwinDesktop, outputName: string) {
@@ -180,8 +188,17 @@ class DesktopManager {
             () => this.getOutputCount(),
             this.focusPasser,
         );
+        desktop.onScreenChanged(this.screenChangedAt);
         this.desktops.set(desktopKey, desktop);
         return desktop;
+    }
+
+    // the outputs changed: the desktops made from now on (a returning output's) are settling too
+    public onScreenChanged() {
+        this.screenChangedAt = Date.now();
+        for (const desktop of this.desktops.values()) {
+            desktop.onScreenChanged(this.screenChangedAt);
+        }
     }
 
     public getProfile(desktop: Desktop): LayoutProfile {

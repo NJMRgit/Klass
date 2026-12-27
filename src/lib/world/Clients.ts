@@ -103,10 +103,12 @@ namespace Clients {
     }
 
     export function canTileNow(kwinClient: KwinClient) {
+        // activities.length === 0: the window is on every activity, or KWin started before kactivitymanagerd and never
+        // assigned any (see DesktopManager.getDesktopForClient). Either way it belongs on the current activity's layout.
         return canTileEver(kwinClient) &&
             !kwinClient.minimized &&
             kwinClient.desktops.length === 1 &&
-            kwinClient.activities.length === 1;
+            kwinClient.activities.length <= 1;
     }
 
     export function makeTileable(kwinClient: KwinClient) {
@@ -116,7 +118,7 @@ namespace Clients {
         if (kwinClient.desktops.length !== 1) {
             kwinClient.desktops = [currentDesktopOn(kwinClient.output)];
         }
-        if (kwinClient.activities.length !== 1) {
+        if (kwinClient.activities.length !== 1 && Workspace.currentActivity) {
             kwinClient.activities = [Workspace.currentActivity];
         }
     }

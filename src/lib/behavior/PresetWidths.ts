@@ -20,7 +20,13 @@ class PresetWidths {
         // the resizers keep an index into the sorted list, so find the preset again by its width
         let index = column.getPresetIndex() === undefined ? undefined : widths.indexOf(column.getNominalWidth());
         if (index !== undefined && index >= 0) {
-            index = (index + (forwards ? 1 : len - 1)) % len;
+            // the client's minimum or maximum size can make several presets the same width: go on to the next one that differs,
+            // or the presets behind them are never reached
+            const from = index;
+            const step = forwards ? 1 : len - 1;
+            do {
+                index = (index + step) % len;
+            } while (index !== from && widths[index] === widths[from]);
         } else if (forwards) {
             index = widths.findIndex(width => current + 1 < width);
             if (index < 0) {

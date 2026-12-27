@@ -20,4 +20,6 @@ interface LayoutConfig {
     tiledKeepBelow: boolean;
     maximizedKeepAbove: boolean;
     untileOnDrag: boolean;
+    closeFocusLastActive: boolean;
+    closeFocusFullWidth: boolean;
 }

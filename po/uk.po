@@ -1541,6 +1541,10 @@ msgid "Focus ring"
 msgstr "Рамка фокуса"
 
 #: package/contents/ui/config.ui
+msgid "Focus the last active neighbour when a column closes"
+msgstr "Коли закривається стовпець, фокусувати останній активний сусідній стовпець"
+
+#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "Фокус на екран вище"
 
@@ -2403,6 +2407,10 @@ msgid "Position"
 msgstr "Положення"
 
 #: package/contents/ui/config.ui
+msgid "Prefer a neighbour filling the screen width"
+msgstr "При закритті стовпця надавати перевагу сусідньому стовпцю на всю ширину екрана"
+
+#: package/contents/ui/config.ui
 msgid "Preset heights"
 msgstr "Наперед задані висоти"
 
@@ -3058,6 +3066,14 @@ msgstr "Стільки чекати, перш ніж інші стовпці з�
 #: package/contents/ui/config.ui
 msgid "Wallpaper blur radius"
 msgstr "Радіус розмиття шпалер"
+
+#: package/contents/ui/config.ui
+msgid "When a column closes, focus whichever immediate neighbour was focused most recently. A window opened to the right of the active column still returns focus to where it came from; if neither neighbour has been focused, focus the one to the right"
+msgstr "Коли закривається стовпець, фокусувати той безпосередній сусідній стовпець, який був у фокусі останнім. Вікно, відкрите праворуч від активного стовпця, все одно повертає фокус туди, звідки воно прийшло; якщо жоден із сусідніх стовпців ще не був у фокусі, фокусувати той, що праворуч"
+
+#: package/contents/ui/config.ui
+msgid "When a column narrower than the tiling area closes, focus a neighbouring column that fills the tiling area width, such as one expanded with Meta+F, before the other neighbour. If both neighbours fill it, the last active neighbour decides; a window opened to the right of the active column still returns focus to where it came from"
+msgstr "Коли закривається стовпець, вужчий за ширину області мозаїки, насамперед фокусувати сусідній стовпець, який заповнює ширину області мозаїки, наприклад, розширений за допомогою Meta+F, а не інший сусідній стовпець. Якщо обидва сусідні стовпці заповнюють її, вирішує той сусідній стовпець, який був активним останнім; вікно, відкрите праворуч від активного стовпця, все одно повертає фокус туди, звідки воно прийшло"
 
 #: package/contents/ui/config.ui
 msgid "When dragging a column's edge, inversely resize the column on the other side"

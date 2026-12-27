@@ -1540,6 +1540,10 @@ msgid "Focus ring"
 msgstr "Fokusring"
 
 #: package/contents/ui/config.ui
+msgid "Focus the last active neighbour when a column closes"
+msgstr "Beim Schließen einer Spalte die zuletzt aktive Nachbarspalte fokussieren"
+
+#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "Fokus nach oben"
 
@@ -2402,6 +2406,10 @@ msgid "Position"
 msgstr "Position"
 
 #: package/contents/ui/config.ui
+msgid "Prefer a neighbour filling the screen width"
+msgstr "Beim Schließen einer Spalte einen Nachbarn bevorzugen, der die Bildschirmbreite ausfüllt"
+
+#: package/contents/ui/config.ui
 msgid "Preset heights"
 msgstr "Voreingestellte Höhen"
 
@@ -3057,6 +3065,14 @@ msgstr "So lange warten, bevor die anderen Spalten die Lücke schließen, damit 
 #: package/contents/ui/config.ui
 msgid "Wallpaper blur radius"
 msgstr "Unschärferadius des Hintergrundbilds"
+
+#: package/contents/ui/config.ui
+msgid "When a column closes, focus whichever immediate neighbour was focused most recently. A window opened to the right of the active column still returns focus to where it came from; if neither neighbour has been focused, focus the one to the right"
+msgstr "Wenn eine Spalte geschlossen wird, die unmittelbare Nachbarspalte fokussieren, die zuletzt den Fokus hatte. Ein Fenster, das rechts von der aktiven Spalte geöffnet wurde, gibt den Fokus weiterhin dorthin zurück, wo es herkam; wenn keine der Nachbarspalten zuvor fokussiert wurde, die rechte Nachbarspalte fokussieren"
+
+#: package/contents/ui/config.ui
+msgid "When a column narrower than the tiling area closes, focus a neighbouring column that fills the tiling area width, such as one expanded with Meta+F, before the other neighbour. If both neighbours fill it, the last active neighbour decides; a window opened to the right of the active column still returns focus to where it came from"
+msgstr "Wenn eine Spalte geschlossen wird, die schmaler als der Kachelbereich ist, eher eine Nachbarspalte fokussieren, die die Breite des Kachelbereichs ausfüllt (etwa eine mit Meta+F erweiterte Spalte), als die andere Nachbarspalte. Wenn beide Nachbarspalten die Breite ausfüllen, entscheidet die zuletzt aktive Nachbarspalte; ein Fenster, das rechts von der aktiven Spalte geöffnet wurde, gibt den Fokus weiterhin dorthin zurück, wo es herkam"
 
 #: package/contents/ui/config.ui
 msgid "When dragging a column's edge, inversely resize the column on the other side"

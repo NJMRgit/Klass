@@ -129,6 +129,14 @@ class ClientWrapper {
         this.lastAnswer = null;
     }
 
+    // the height of a window that keeps its aspect ratio (mpv, scrcpy) goes with its width: with more width it may get
+    // taller than it was willing to before, with less it may get shorter
+    public onSlotWidthChanged(oldWidth: number, width: number) {
+        if (width > oldWidth ? this.learnedMaxHeight !== Infinity : this.learnedMinHeight > 0) {
+            this.forgetLearnedHeight();
+        }
+    }
+
     private static limit(clientMax: number, ruleMax: number) {
         if (ruleMax <= 0) {
             return clientMax;
@@ -264,7 +272,7 @@ class ClientWrapper {
 
     private recordAnswer(frame: { width: number, height: number }) {
         const asked = this.askedSize;
-        if (asked === null || (frame.width === asked.width && frame.height === asked.height)) {
+        if (asked === null || (frame.width === asked.width && frame.height === asked.height) || this.isUnderScreenKeyboard()) {
             return;
         }
         const answer = { askedWidth: asked.width, askedHeight: asked.height, width: frame.width, height: frame.height };
@@ -490,6 +498,11 @@ class ClientWrapper {
             rect: Qt.rect(placed.x, placed.y, newGeometry.width, newGeometry.height),
             onlyMoved: keptSize || sameSize,
         };
+    }
+
+    // KWin has made room for the on-screen keyboard, or is about to
+    public isUnderScreenKeyboard() {
+        return isUnderScreenKeyboard(this.kwinClient, this.lastPlacement);
     }
 
     public isManipulatingGeometry(newGeometry: QmlRect | null) {

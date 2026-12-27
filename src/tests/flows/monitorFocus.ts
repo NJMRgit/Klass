@@ -156,4 +156,21 @@
         Assert.equal(onOutput(c, "DP-2"), true, { message: "the focused monitor is the empty one" });
         Assert.equal(onOutput(a, "DP-1"), true);
     });
+
+    // issue 182: it opens a window on every monitor itself, for what that monitor shows now
+    tests.register("Monitor focus: Spectacle's region selection stays on the monitors it opened on", 2, () => {
+        const { workspaceMock } = setup();
+        const [a] = workspaceMock.createClientsWithWidths(300);
+        workspaceMock.activeWindow = a;
+        const selections = [screen, right()].map(rect => {
+            const selection = new MockKwinClient(new MockQmlRect(rect.x, rect.y, rect.width, rect.height));
+            selection.resourceClass = "org.kde.spectacle";
+            return selection;
+        });
+        const desktops = selections.map(selection => [...selection.desktops]);
+        workspaceMock.createWindows(...selections);
+        Assert.equal(selections[0].output.name, "DP-1");
+        Assert.equal(selections[1].output.name, "DP-2", { message: "not moved to the focused monitor" });
+        selections.forEach((selection, i) => Assert.equal(selection.desktops.length === desktops[i].length && selection.desktops.every((d, j) => d === desktops[i][j]), true, { message: "its desktop is left alone" }));
+    });
 }

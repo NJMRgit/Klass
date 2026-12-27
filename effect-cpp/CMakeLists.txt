@@ -70,4 +70,18 @@ add_subdirectory(overview)
 add_subdirectory(config)
 add_subdirectory(shaders)
 
+# the "Switch Kiri / Plasma" shortcut (Meta+Ctrl+Shift+K) for distribution packages. tools/install.sh installs into the home
+# directory and writes its own, without the shortcut when something else has it already
+string(FIND "${CMAKE_INSTALL_PREFIX}/" "$ENV{HOME}/" KIRI_IN_HOME)
+if(KIRI_IN_HOME EQUAL 0)
+    set(KIRI_MODE_DESKTOP_DEFAULT OFF)
+else()
+    set(KIRI_MODE_DESKTOP_DEFAULT ON)
+endif()
+option(KIRI_MODE_DESKTOP "Install kiri-mode.desktop with the shortcut that switches between Kiri and Plasma" ${KIRI_MODE_DESKTOP_DEFAULT})
+if(KIRI_MODE_DESKTOP)
+    configure_file(kiri-mode.desktop.in kiri-mode.desktop @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/kiri-mode.desktop" DESTINATION "${KDE_INSTALL_FULL_DATADIR}/applications")
+endif()
+
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

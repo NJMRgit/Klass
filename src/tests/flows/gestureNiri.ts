@@ -497,3 +497,52 @@ tests.register("Gesture pointer drag: the view moves 1:1 with the pointer (niri)
     world.gestureRaw(JSON.stringify({ id: 2, f: 3, phase: "h", end: false, ev: [[0, 100]] })); // a touchpad swipe after it
     Assert.assert(desktop.getRawVisual().scale !== 1, { message: "a touchpad swipe scales by the working width again" });
 });
+
+tests.register("Gesture swipe: a pinned column is not carried by the fingers", 1, () => {
+    const config = getDefaultConfig();
+    config.gestureScroll = true;
+    const { qtMock, workspaceMock, world } = init(config, { width: 1600, height: 900 });
+    const clients = workspaceMock.createClientsWithWidths(400, 800, 800, 800);
+    workspaceMock.activeWindow = clients[0];
+    qtMock.fireShortcut("column-toggle-pin-start");
+    workspaceMock.activeWindow = clients[1];
+    swipeCalls.length = 0;
+    world.gestureRaw(JSON.stringify({ id: 1, phase: "h", end: false, ev: [[1000, 40]] }));
+    const begin = swipeCalls.filter(call => call.member === "begin");
+    Assert.equal(begin.length, 1);
+    const ids: string[] = JSON.parse(begin[0].arg).ids;
+    Assert.assert(ids.indexOf(String(clients[1].internalId)) !== -1, { message: "the others scroll" });
+    Assert.equal(ids.indexOf(String(clients[0].internalId)), -1, { message: "the pinned window stays" });
+});
+
+tests.register("Gesture swipe: another swipe's end leaves the settling view alone", 1, () => {
+    const config = getDefaultConfig();
+    config.gestureScroll = true;
+    const { workspaceMock, world } = init(config, { width: 1600, height: 900 });
+    const clients = workspaceMock.createClientsWithWidths(...new Array(20).fill(800));
+    workspaceMock.activeWindow = clients[0];
+    const realNow = Date.now;
+    setSwipeVisualForTests(false);
+    try {
+        let t = 1000;
+        for (let i = 0; i < 6; i++) {
+            Date.now = () => t;
+            world.gestureRaw(JSON.stringify({ id: 1, phase: "h", end: false, ev: [[t, 60]] }));
+            t += 8;
+        }
+        Date.now = () => t;
+        world.gestureRaw(JSON.stringify({ id: 1, phase: "h", end: true, ev: [[t, 0]] }));
+        const to = (world as any).gestureAnimation.to;
+        // three fingers go up while the view is most of the way there: a desktop switch, not the view's
+        for (let i = 0; i < 8; i++) {
+            t += 16;
+            Date.now = () => t;
+            (world as any).gestureAnimationTimer.triggered.fire();
+        }
+        world.gestureRaw(JSON.stringify({ id: 2, phase: "v", end: true, ev: [] }));
+        Assert.equal((world as any).gestureAnimation.to, to, { message: "the settle goes where the flick threw it" });
+    } finally {
+        Date.now = realNow;
+        setSwipeVisualForTests(true);
+    }
+});

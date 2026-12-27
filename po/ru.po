@@ -1541,6 +1541,10 @@ msgid "Focus ring"
 msgstr "Рамка фокуса"
 
 #: package/contents/ui/config.ui
+msgid "Focus the last active neighbour when a column closes"
+msgstr "При закрытии столбца фокусировать последний активный соседний столбец"
+
+#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr "Фокус на экран выше"
 
@@ -2403,6 +2407,10 @@ msgid "Position"
 msgstr "Положение"
 
 #: package/contents/ui/config.ui
+msgid "Prefer a neighbour filling the screen width"
+msgstr "При закрытии столбца предпочитать соседний столбец на всю ширину экрана"
+
+#: package/contents/ui/config.ui
 msgid "Preset heights"
 msgstr "Предустановленные высоты"
 
@@ -3058,6 +3066,14 @@ msgstr "Столько ждать, прежде чем остальные сто
 #: package/contents/ui/config.ui
 msgid "Wallpaper blur radius"
 msgstr "Радиус размытия обоев"
+
+#: package/contents/ui/config.ui
+msgid "When a column closes, focus whichever immediate neighbour was focused most recently. A window opened to the right of the active column still returns focus to where it came from; if neither neighbour has been focused, focus the one to the right"
+msgstr "При закрытии столбца фокусировать тот непосредственный соседний столбец, который был в фокусе последним. Окно, открытое справа от активного столбца, всё равно возвращает фокус туда, откуда оно появилось; если ни один из соседних столбцов ранее не был в фокусе, фокусировать тот, что справа"
+
+#: package/contents/ui/config.ui
+msgid "When a column narrower than the tiling area closes, focus a neighbouring column that fills the tiling area width, such as one expanded with Meta+F, before the other neighbour. If both neighbours fill it, the last active neighbour decides; a window opened to the right of the active column still returns focus to where it came from"
+msgstr "Когда закрывается столбец, ширина которого меньше ширины области мозаики, в первую очередь фокусировать соседний столбец, заполняющий ширину области мозаики, например, расширенный с помощью Meta+F, а не другой соседний столбец. Если оба соседних столбца заполняют её, решение принимает тот соседний столбец, который был активен последним; окно, открытое справа от активного столбца, всё равно возвращает фокус туда, откуда оно появилось"
 
 #: package/contents/ui/config.ui
 msgid "When dragging a column's edge, inversely resize the column on the other side"

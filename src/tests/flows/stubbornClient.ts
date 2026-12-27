@@ -52,6 +52,42 @@ tests.register("A client that cannot be smaller than its height: the others shar
     });
 });
 
+// mpv: its own keys resize the window, and every size it is given is cut down to the aspect ratio of the video
+tests.register("A client that keeps its aspect ratio can make itself bigger again", 1, () => {
+    timeControl(addTime => {
+        const config = getDefaultConfig();
+        const { workspaceMock } = init(config);
+        const [player] = workspaceMock.createClientsWithWidths(320, 200);
+        workspaceMock.activeWindow = player;
+        const commit = (width: number, height: number) => {
+            const frame = player.getActualFrameGeometry();
+            player.setFrameByKwin(new MockQmlRect(frame.x, frame.y, width, height));
+        };
+        const settle = () => {
+            let answers = 0;
+            for (let round = 0; round < 12; round++) {
+                addTime(80);
+                const frame = player.getActualFrameGeometry();
+                const width = Math.min(Math.round(frame.width), Math.round(frame.height * 16 / 9));
+                const height = Math.round(width * 9 / 16);
+                if (width !== Math.round(frame.width) || height !== Math.round(frame.height)) {
+                    commit(width, height);
+                    answers++;
+                }
+            }
+            Assert.assert(answers <= 5, { message: "the client had to answer " + answers + " times" });
+        };
+        settle();
+        for (const width of [480, 640, 240, 400]) {
+            commit(width, Math.round(width * 9 / 16));
+            settle();
+            const frame = player.getActualFrameGeometry();
+            Assert.equal(Math.round(frame.width), width, { message: "its own width" });
+            Assert.equal(Math.round(frame.height), Math.round(width * 9 / 16), { message: "its own height" });
+        }
+    });
+});
+
 tests.register("A client that snaps to steps is not taken for one that keeps its height", 3, () => {
     timeControl(addTime => {
         const config = getDefaultConfig();

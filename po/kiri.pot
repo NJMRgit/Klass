@@ -6,7 +6,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: kiri 1.5\n"
+"Project-Id-Version: kiri 1.6\n"
 "Report-Msgid-Bugs-To: https://github.com/SeniorMatt/kiri/issues\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
@@ -1525,6 +1525,10 @@ msgid "Focus ring"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Focus the last active neighbour when a column closes"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Focus up"
 msgstr ""
 
@@ -2387,6 +2391,10 @@ msgid "Position"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Prefer a neighbour filling the screen width"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Preset heights"
 msgstr ""
 
@@ -3041,6 +3049,14 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "Wallpaper blur radius"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "When a column closes, focus whichever immediate neighbour was focused most recently. A window opened to the right of the active column still returns focus to where it came from; if neither neighbour has been focused, focus the one to the right"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "When a column narrower than the tiling area closes, focus a neighbouring column that fills the tiling area width, such as one expanded with Meta+F, before the other neighbour. If both neighbours fill it, the last active neighbour decides; a window opened to the right of the active column still returns focus to where it came from"
 msgstr ""
 
 #: package/contents/ui/config.ui

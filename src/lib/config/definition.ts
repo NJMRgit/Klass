@@ -726,6 +726,16 @@ const configDef = [
         default: false,
     },
     {
+        name: "closeFocusLastActive",
+        type: "Bool",
+        default: false,
+    },
+    {
+        name: "closeFocusFullWidth",
+        type: "Bool",
+        default: false,
+    },
+    {
         name: "cornerRadius",
         type: "UInt",
         default: 0,

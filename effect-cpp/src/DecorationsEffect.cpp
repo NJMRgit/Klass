@@ -4,7 +4,6 @@
 */
 
 #include "DecorationsEffect.h"
-#include "FullScreenGame.h"
 
 #include <core/output.h>
 #include <scene/scene.h>
@@ -2254,9 +2253,7 @@ bool Effect::decoratable(KWin::EffectWindow *w) const
 // decoratable and not expanded (maximized, full-screen)
 bool Effect::decorated(KWin::EffectWindow *w) const
 {
-    // a full-screen window (a game) has no ring, shadow, rounding or redirect at once, without the fade: it has to reach the
-    // display untouched. Not part of decoratable(), so that going full screen does not change the window's tiled state
-    return decoratable(w) && expandedProgress(w) < 1.0 && !KiriFullScreen::active(w);
+    return decoratable(w) && expandedProgress(w) < 1.0;
 }
 
 // niri's tiled-state (prefer-no-csd): windows that Kiri decorates are told they are tiled, so libadwaita and GTK draw square corners
@@ -2281,6 +2278,13 @@ void Effect::queueTiledSync()
     });
 }
 
+// mpv locks its size once it is told that it is tiled: its own resize keys and the aspect ratio of the video stop working
+// (issue 176). It draws no title bar or shadow that the state would take away.
+static bool locksSizeWhenTiled(const KWin::Window *window)
+{
+    return window->resourceClass().compare(QLatin1String("mpv"), Qt::CaseInsensitive) == 0;
+}
+
 void Effect::syncTiledState(KWin::EffectWindow *w, bool off)
 {
 #ifdef KIRI_XDG_TILED
@@ -2295,19 +2299,22 @@ void Effect::syncTiledState(KWin::EffectWindow *w, bool off)
     using States = KWin::XdgToplevelInterface::States;
     constexpr States mask = States(KWin::XdgToplevelInterface::State::TiledLeft | KWin::XdgToplevelInterface::State::TiledRight
                                    | KWin::XdgToplevelInterface::State::TiledTop | KWin::XdgToplevelInterface::State::TiledBottom);
-    const bool want = !off && decoratable(w) && lookOf(w).tiledState;
+    // one edge is enough for square corners and no shadow, and an app with its own title bar can't be resized by an edge that
+    // is tiled (Firefox without the system title bar, issue 171)
+    constexpr States sent = States(KWin::XdgToplevelInterface::State::TiledTop);
+    const bool want = !off && decoratable(w) && lookOf(w).tiledState && !locksSizeWhenTiled(window);
     States &states = xdg->*privateMember(NextStatesTag{});
     if (want) {
         m_tiledSent.insert(w->internalId());
     } else {
         m_tiledSent.remove(w->internalId());
     }
-    if ((states & mask) == (want ? mask : States())) {
+    if ((states & mask) == (want ? sent : States())) {
         return;
     }
     states &= ~mask;
     if (want) {
-        states |= mask;
+        states |= sent;
     }
     (xdg->*privateMember(ConfigureTimerTag{}))->start();
 #else
@@ -2379,29 +2386,8 @@ void Effect::repaintAround(KWin::EffectWindow *w)
     repaintPainted(w);
 }
 
-// a full-screen window (a game) that Kiri is not moving or fading: it goes through every hook as it is, so the compositor can scan it out directly
-bool Effect::untouched(KWin::EffectWindow *w) const
-{
-    const QUuid id = w->internalId();
-    return KiriFullScreen::active(w) && !m_park.contains(id) && !m_visualPositions.contains(id) && !m_releasing.contains(id) && !m_alpha.contains(id)
-        && !m_windowOpacities.contains(id);
-}
-
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KIRI_PT_DECL)
 {
-    if (untouched(w)) {
-        // keeps the expanded state current, so the ring and shadow fade back in when the window leaves full screen
-        expandedProgress(w);
-        unredirect(w);
-        if (m_forcedBlur.remove(w->internalId())) {
-            w->setData(KWin::WindowForceBlurRole, QVariant());
-        }
-        if (w->data(ParkedOffsetRole).isValid()) {
-            w->setData(ParkedOffsetRole, QVariant());
-        }
-        KWin::effects->prePaintWindow(view, w, data KIRI_PT_ARG);
-        return;
-    }
     if (radiusFor(w) > 0 || (decorated(w) && lookOf(w).shadow.on)) {
         data.setTranslucent();
     }
@@ -2477,9 +2463,6 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
 // The offsets are applied here, not in drawWindow, so that blur effects (which blur in drawWindow) see where the window is painted
 KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
-    if (untouched(w)) {
-        return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-    }
     if (const auto parkIt = m_park.constFind(w->internalId()); parkIt != m_park.constEnd()) {
         const QPointF at = parkedPosition(w, *parkIt);
         data.setXTranslation(data.xTranslation() + at.x() - w->frameGeometry().x());
@@ -2530,9 +2513,6 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
 
 KIRI_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w, int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data)
 {
-    if (untouched(w) && !w->data(CaptureRole).toBool()) {
-        return KWin::effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-    }
     // the drag fade (window, ring and shadow) here rather than in paintWindow: KWin's blur runs before this effect, so the
     // faded window keeps its blur behind it, like in the overview
     if (!m_alpha.isEmpty() && w == m_painting) {

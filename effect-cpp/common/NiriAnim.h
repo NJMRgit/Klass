@@ -80,7 +80,9 @@ public:
         if (t >= m_clampedDuration) {
             return m_to;
         }
-        return value(t);
+        // a negative initial velocity or an overshoot can leave the segment before the first reach: a clamped value
+        // never does (the cross-fade of a resize and the open fade use it as a fraction)
+        return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
     }
     bool isDone(double t) const { return t >= m_duration; }
 
@@ -274,7 +276,13 @@ public:
         }
         return m_curve.y(t / m_duration) * (m_to - m_from) + m_from;
     }
-    double clampedValue(double t) const { return m_isSpring ? m_spring.clampedValue(t) : value(t); }
+    double clampedValue(double t) const
+    {
+        if (m_isSpring) {
+            return m_spring.clampedValue(t);
+        }
+        return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
+    }
     // the speed at t (value units per second of this animation's own time), by a central difference; 0 before the start,
     // after the end, and for `off`. For handing an interrupted animation's speed to the next one.
     double velocity(double t) const

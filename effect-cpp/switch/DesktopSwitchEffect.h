@@ -81,6 +81,10 @@ public:
     // niri's workspace switch swipe: follow the fingers, then spring to a row with the release velocity
     void niriGesture(double row);
     void startNiriAnimation(double fromRow, int toRow, double velocity);
+    // the current desktop was removed: slide to the desktop that takes its place, after the grid has its new layout
+    void startRemovalAnimation(const QPointF &fromPos, VirtualDesktop *current, EffectWindow *with);
+    // the grid changed shape (a desktop was added, removed or the rows set): the animation goes on to the desktop's new place
+    void desktopLayoutChanged(VirtualDesktop *current);
 
 private:
     QPoint getDrawCoords(QPointF pos, LogicalOutput *screen);
@@ -203,6 +207,7 @@ private Q_SLOTS:
     void desktopChanged(VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with, LogicalOutput *output);
     void desktopChanging(VirtualDesktop *old, QPointF desktopOffset, EffectWindow *with, LogicalOutput *output);
     void desktopChangingCancelled();
+    void desktopRemoved(VirtualDesktop *desktop);
     void windowAdded(EffectWindow *w);
     void windowDeleted(EffectWindow *w);
 
@@ -234,6 +239,17 @@ private:
 
     bool m_switchingActivity = false;
     QHash<LogicalOutput *, DesktopSwitchScreen> m_slideEffectScreens;
+    // KWin drops a removed desktop from the list and changes the current desktop before laying the grid out anew, then
+    // says desktopRemoved: the change of desktop is held until then so the animation ends where the desktop lands
+    struct PendingRemoval
+    {
+        VirtualDesktop *old = nullptr;
+        VirtualDesktop *current = nullptr;
+        QPointF oldPos;
+        QPointF oldCurrentPos;
+        EffectWindow *with = nullptr;
+    };
+    QHash<LogicalOutput *, PendingRemoval> m_pendingRemovals;
 };
 
 inline int DesktopSwitchEffect::horizontalGap() const

@@ -123,6 +123,12 @@ class MockWorkspace {
 
     // every raise, in order (the stacking order itself is the one the test puts in `stackingOrder`)
     public readonly raised: KwinClient[] = [];
+    // like KWin's sendToOutput for a maximized or full-screen window: it fills the other output
+    public sendClientToScreen(kwinClient: KwinClient, output: Output) {
+        const rect = this.getOutputRect(output);
+        kwinClient.frameGeometry = new MockQmlRect(rect.x, rect.y, rect.width, rect.height);
+    }
+
     public raiseWindow(kwinClient: KwinClient) {
         this.raised.push(kwinClient);
     }
