@@ -2741,9 +2741,10 @@ bool Effect::decorated(KWin::EffectWindow *w) const
     if (const auto cached = m_frameState.constFind(w); cached != m_frameState.constEnd() && cached->decoratedKnown) {
         return cached->decorated;
     }
-    // a full-screen window (a game) has no ring, shadow, rounding or redirect at once, without the fade: it has to reach the
-    // display untouched. Not part of decoratable(), so that going full screen does not change the window's tiled state
-    const bool value = decoratable(w) && expandedProgress(w) < 1.0 && !KlassFullScreen::active(w);
+    // A window entering or leaving full screen fades its ring, shadow and rounding with the expand spring; one that was
+    // already full screen (a game opening full screen) starts expanded and is untouched at once. Not part of
+    // decoratable(), so that going full screen does not change the window's tiled state.
+    const bool value = decoratable(w) && expandedProgress(w) < 1.0;
     FrameWindowState &state = m_frameState[w];
     state.decorated = value;
     state.decoratedKnown = true;
@@ -2889,12 +2890,14 @@ void Effect::repaintAround(KWin::EffectWindow *w)
     repaintPainted(w);
 }
 
-// a full-screen window (a game) that Klass is not moving or fading: it goes through every hook as it is, so the compositor can scan it out directly
+// a full-screen window (a game) at rest that Klass is not moving or fading: it goes through every hook as it is, so the
+// compositor can scan it out directly. While it is entering full screen its expand spring is still running, so it stays
+// decorated and redirected until the transition has finished.
 bool Effect::untouched(KWin::EffectWindow *w) const
 {
     const QUuid id = w->internalId();
-    return KlassFullScreen::active(w) && !m_park.contains(id) && !m_visualPositions.contains(id) && !m_releasing.contains(id) && !m_alpha.contains(id)
-        && !m_windowOpacities.contains(id);
+    return KlassFullScreen::active(w) && expandedProgress(w) >= 1.0 && !m_park.contains(id) && !m_visualPositions.contains(id) && !m_releasing.contains(id)
+        && !m_alpha.contains(id) && !m_windowOpacities.contains(id);
 }
 
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL)

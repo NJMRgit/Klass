@@ -99,6 +99,7 @@ struct WindowState
     QString windowClass;
 
     double created = 0;
+    bool fullScreenGame = false; // this window is (or was last seen) a full-screen game: steady changes are left untouched
 };
 
 class Effect final : public KWin::CrossFadeEffect

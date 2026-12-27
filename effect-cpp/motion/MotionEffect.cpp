@@ -326,10 +326,15 @@ bool Effect::blocksDirectScanout() const
 }
 
 // a window entirely off every screen needs no animation
-static bool coversScreen(const KWin::EffectWindow *w)
+static bool coversScreen(const KWin::EffectWindow *w, const KWin::RectF &frame)
 {
     const auto *output = w->screen();
-    return !output || (w->frameGeometry().width() >= output->geometry().width() - 0.5 && w->frameGeometry().height() >= output->geometry().height() - 0.5);
+    return !output || (frame.width() >= output->geometry().width() - 0.5 && frame.height() >= output->geometry().height() - 0.5);
+}
+
+static bool coversScreen(const KWin::EffectWindow *w)
+{
+    return coversScreen(w, w->frameGeometry());
 }
 
 static bool offScreen(const KWin::RectF &frame)
@@ -373,6 +378,19 @@ static bool overlayWindow(const KWin::EffectWindow *w)
         return false;
     }
     return layerShellWindow(w) || (w->isFullScreen() && w->keepAbove() && !w->hasDecoration());
+}
+
+// A full-screen game is left untouched at rest so KWin can scan it out directly. Overlays are not games and keep
+// their own open/close/movement/resize animations.
+static bool fullScreenGame(const KWin::EffectWindow *w)
+{
+    return KlassFullScreen::active(w) && !overlayWindow(w);
+}
+
+// a window with an animation that must still be painted transformed, even if it is full screen now
+static bool motionActive(const WindowState &s)
+{
+    return s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0 || s.popupGrow || s.popupClosing;
 }
 
 // Context menus, submenus and Plasma flyouts get the optional pointer-origin grow. Tooltips, combo-box lists, drag
@@ -432,10 +450,6 @@ bool Effect::animatable(KWin::EffectWindow *w) const
     if (!w->isManaged() || w->isPopupWindow() || w->isLockScreen() || w->isOutline()) {
         return false;
     }
-    // a full-screen window (a game) is never animated or redirected, so it stays on the direct scanout path
-    if (KlassFullScreen::active(w)) {
-        return false;
-    }
     if (w->caption().startsWith(QLatin1String("klass-ring-"))) {
         return false;
     }
@@ -471,6 +485,7 @@ void Effect::manage(KWin::EffectWindow *w)
     }
     WindowState &s = m_windows[w];
     s.created = now();
+    s.fullScreenGame = fullScreenGame(w);
     connect(w, &KWin::EffectWindow::windowFrameGeometryAboutToChange, this, &Effect::onAboutToChange);
     connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, &Effect::onGeometryChanged);
     connect(w, &KWin::EffectWindow::windowHiddenChanged, this, [this](KWin::EffectWindow *changed) { onVisibilityChanged(changed); });
@@ -578,6 +593,11 @@ void Effect::onAdded(KWin::EffectWindow *w)
         old->setData(KWin::WindowClosedGrabRole, QVariant());
         o.deletedRef.reset();
         KWin::effects->addRepaintFull();
+        return;
+    }
+    // a window that opens already full-screen (a game) is left alone from its first frame, so it stays on the direct
+    // scanout path; an existing window entering full screen is animated by onGeometryChanged
+    if (fullScreenGame(w)) {
         return;
     }
     // with the animations off the window is still held until Klass has placed it, so that it is never painted at its own size and place; it just appears then
@@ -1023,6 +1043,19 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     WindowState &s = *it;
     const double t = now();
     const KWin::RectF frame = w->frameGeometry();
+    // A full-screen game's steady geometry changes are left untouched (parking and column moves are painted by
+    // decorations); entering or leaving full screen is a transition and animates like any other window. While a transition
+    // is running, s.moving/s.resizing keep further geometry commits animating; once at rest, the next change is dropped.
+    const bool fullScreen = fullScreenGame(w);
+    if (fullScreen) {
+        if (!motionActive(s) && (s.fullScreenGame || coversScreen(w, old))) {
+            stopWindow(w, s);
+            return;
+        }
+        s.fullScreenGame = true;
+    } else {
+        s.fullScreenGame = false;
+    }
     if (s.lateCommit) {
         // a client very slow to paint the size Klass asked for (Electron at its start): the window was shown at the place KWin gave
         // it, and the geometry arriving now is where Klass put it, so it is not animated from there
@@ -1072,7 +1105,6 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     // what a gesture has just changed (the window it moved or closed, the columns closing up) moves on the gestures' clock: the same with the animations on or off
     const bool gestureMove = gestureRelayout();
     if ((m_speed <= 0 && !gestureMove) || !animatable(w) || !w->isVisible() || !onShownDesktop(w) || w->isMinimized() || w->isUserMove() || w->isUserResize()
-        || (w->isX11Client() && w->isFullScreen() && coversScreen(w))
         || (!s.moving && !s.resizing && offScreen(old) && offScreen(frame))
         || overviewOpen() || inUserResize
         || s.closeStart >= 0 || t - s.created < SettleAfterOpen || old.isEmpty() || frame.isEmpty()) {
@@ -1269,9 +1301,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
     }
     if (!m_windows.isEmpty()) {
         for (auto it = m_windows.constBegin(); it != m_windows.constEnd(); ++it) {
-            const WindowState &s = it.value();
-            // a window that is full screen now is painted as it is (see paintWindow), whatever it was doing before
-            if ((s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0 || s.popupGrow || s.popupClosing) && !(s.closeStart < 0 && KlassFullScreen::active(it.key()))) {
+            if (motionActive(it.value())) {
                 data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
                 break;
             }
@@ -1283,7 +1313,9 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
 void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data KLASS_PT_DECL)
 {
     const auto it = m_windows.constFind(w);
-    if (KlassFullScreen::active(w) && (it == m_windows.constEnd() || it->closeStart < 0)) {
+    // a full-screen window at rest goes through untouched for direct scanout; one that is still animating (entering or
+    // leaving full screen, closing, or an overlay) is painted transformed until the animation ends
+    if (fullScreenGame(w) && (it == m_windows.constEnd() || !motionActive(*it))) {
         KWin::effects->prePaintWindow(view, w, data KLASS_PT_ARG);
         return;
     }
@@ -1291,7 +1323,7 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
         data.setTransformed();
         data.setTranslucent();
     }
-    if (it != m_windows.constEnd() && (it->moving || it->resizing || it->openHold || it->openStart >= 0 || it->closeStart >= 0 || it->popupGrow || it->popupClosing)) {
+    if (it != m_windows.constEnd() && motionActive(*it)) {
         data.setTransformed();
         data.setTranslucent();
     }
@@ -1316,24 +1348,7 @@ KLASS_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, cons
             w->setData(KlassRoles::PopupBlurOpaque, QVariant(true));
         }
     }
-    if (KlassFullScreen::active(w) && it->closeStart < 0) {
-        // went full screen in the middle of an animation: drop it, the window is painted as it is
-        if (it->moving || it->resizing || it->openStart >= 0 || it->openHold || it->popupGrow || it->popupClosing) {
-            if (it->popupGrow) {
-                cancelPopupGrow(w, *it);
-            }
-            const bool wasPopupClosing = it->popupClosing;
-            if (it->popupClosing) {
-                finishPopupClose(w, *it);
-            }
-            stopWindow(w, *it);
-            it->openStart = -1;
-            it->openHold = false;
-            it->openWaitVisible = false;
-            if (wasPopupClosing) {
-                it->deletedRef.reset();
-            }
-        }
+    if (fullScreenGame(w) && !motionActive(*it)) {
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
     if (it->openHold) {

@@ -1980,6 +1980,82 @@ w Script-klass animationsOff false
 sed -i '/^animationsOff=/d; /^animationsSlowdown=/d; /^anim[A-Z]/d' "$HOME/.config/kwinrc"
 reload_fx
 ensure_windows 3
+# regression: a window entering or leaving full screen animates like any other window, while a window that opens
+# full-screen (a game) is left untouched from its first frame; layer-shell overlay opens animate too
+w Script-klass animWindowResize "linear 3000"
+w Script-klass animWindowMovement "linear 3000"
+reconf_all
+jsprobe 'var ws = workspace.windowList().filter(function (w) { return w.normalWindow && !w.fullScreen; }); if (ws.length > 0) { workspace.activeWindow = ws[0]; } out = String(ws.length);' >/dev/null
+sleep 1
+check "full-screen transition: nothing animates at rest" eq "$(mbusy)" 0
+qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut window-toggle-fullscreen >/dev/null 2>&1
+sleep 0.5
+check "full-screen transition: entering full screen animates" test "$(mbusy)" -gt 0
+sleep 3.2
+check "full-screen transition: entering ends at rest" eq "$(mbusy)" 0
+check "full-screen transition: the window is full screen" eq "$(jsprobe 'out = String(workspace.activeWindow.fullScreen);')" true
+qdbus6 org.kde.kglobalaccel /component/klass org.kde.kglobalaccel.Component.invokeShortcut window-toggle-fullscreen >/dev/null 2>&1
+sleep 0.5
+check "full-screen transition: leaving full screen animates" test "$(mbusy)" -gt 0
+sleep 3.2
+check "full-screen transition: leaving ends at rest" eq "$(mbusy)" 0
+check "full-screen transition: the window is windowed again" eq "$(jsprobe 'out = String(workspace.activeWindow.fullScreen);')" false
+sed -i '/^animWindowResize=/d; /^animWindowMovement=/d' "$HOME/.config/kwinrc"
+reconf_all
+_w_before=$(jsprobe 'out = String(workspace.windowList().length);')
+cat >"$HOME/game.qml" <<'QML'
+import QtQuick
+import QtQuick.Window
+Window { visible: true; visibility: Window.FullScreen; title: "klass-game"; color: "#224466" }
+QML
+WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland /usr/lib/qt6/bin/qml "$HOME/game.qml" >/dev/null 2>&1 &
+_fs_game=$!
+_i=0
+while [ "$_i" -lt 25 ]; do
+    sleep 0.2
+    [ "$(jsprobe 'out = String(workspace.windowList().length);')" -gt "${_w_before:-0}" ] && break
+    _i=$((_i + 1))
+done
+sleep 0.3
+check "full-screen game: opening full-screen animates nothing" eq "$(mbusy)" 0
+_fs_game_id=$(jsprobe 'var w = workspace.windowList().filter(function (w) { return String(w.caption) === "klass-game"; })[0]; out = w ? String(w.internalId) : "";')
+check "full-screen game: no ring is painted on it" eq "$(qdbus6 org.kde.KWin /KlassDecorations debugRing "$_fs_game_id")" ""
+kill $_fs_game 2>/dev/null; wait $_fs_game 2>/dev/null
+sleep 0.5
+w Script-klass animOverlayOpen "linear 3000"
+w Script-klass overlayFadeOnly true
+reconf_all
+cat >"$HOME/overlay.qml" <<'QML'
+import QtQuick
+import QtQuick.Window
+import org.kde.layershell as LayerShell
+Window {
+    width: 1280; height: 720; visible: true; color: "#3355aa"
+    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.scope: "utility"
+    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.exclusionZone: -1
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+}
+QML
+_ovl_before=$(jsprobe 'out = String(workspace.windowList().length);')
+WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland QT_WAYLAND_SHELL_INTEGRATION=layer-shell /usr/lib/qt6/bin/qml "$HOME/overlay.qml" >/dev/null 2>&1 &
+_fs_overlay=$!
+_i=0
+while [ "$_i" -lt 30 ]; do
+    sleep 0.05
+    [ "$(jsprobe 'out = String(workspace.windowList().length);')" -gt "${_ovl_before:-0}" ] && break
+    _i=$((_i + 1))
+done
+check "overlay open: animation is running" test "$(mbusy)" -gt 0
+sleep 0.8
+check "overlay open: animation is still running 1 s later" test "$(mbusy)" -gt 0
+sleep 3
+check "overlay open: animation ends at rest" eq "$(mbusy)" 0
+kill $_fs_overlay 2>/dev/null; wait $_fs_overlay 2>/dev/null
+sleep 0.5
+sed -i '/^animOverlayOpen=/d; /^overlayFadeOnly=/d' "$HOME/.config/kwinrc"
+reconf_all
 fi
 grp out
 if [ "$GON" = 1 ]; then
