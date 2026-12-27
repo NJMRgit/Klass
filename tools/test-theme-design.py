@@ -244,10 +244,10 @@ def test_kitty_design():
     # s2udio palette is derived from kitty and meets documented contrast floors.
     # s2udio derives row backgrounds from text_color (0.5/0.58/0.65x); the
     # derived accent also becomes the effective body/list/border colour.
-    s2_worst = {k: 99 for k in ("text", "muted", "accent", "border", "selection_fg",
-                                "current_fg", "marked_fg",
-                                "selection_bg_vs_bg", "badge_fg", "error", "success",
-                                "magenta")}
+    s2_worst = {k: 99 for k in ("text", "body", "muted", "accent", "border",
+                                "selection_fg", "current_fg", "highlighted_fg",
+                                "hovered_fg", "tab_fg", "badge_fg", "error",
+                                "success", "magenta")}
     for mode, active, inactive in MODES:
         for glass in ("on", "off"):
             for level in LEVELS:
@@ -256,34 +256,53 @@ def test_kitty_design():
                 for key in s2_worst:
                     s2_worst[key] = min(s2_worst[key], derived["contrasts"][key])
     check("s2udio contrast sweep meets documented floors",
-          s2_worst["text"] >= 4.58 and s2_worst["muted"] >= 4.50
+          s2_worst["text"] >= 4.58 and s2_worst["body"] >= 4.50
+          and s2_worst["muted"] >= 4.50
           and s2_worst["accent"] >= 4.50 and s2_worst["border"] >= 4.50
           and s2_worst["selection_fg"] >= 4.50 and s2_worst["current_fg"] >= 4.50
-          and s2_worst["marked_fg"] >= 4.50
-          and s2_worst["selection_bg_vs_bg"] >= 1.35
+          and s2_worst["highlighted_fg"] >= 4.50
+          and s2_worst["hovered_fg"] >= 4.50 and s2_worst["tab_fg"] >= 4.50
           and s2_worst["badge_fg"] >= 4.50
           and s2_worst["error"] >= 4.50 and s2_worst["success"] >= 4.50
           and s2_worst["magenta"] >= 4.50, s2_worst)
 
-    # Opaque afternoon light: accent is the mode accent (blue-dominant), not
-    # the old neutral ink / ANSI-yellow mix, and the selection row uses a
-    # readable highlight pair (kitty selection fallback when KDE has none).
+    # Opaque afternoon light: accent is the mode accent (blue-dominant), body
+    # text is deeper than the accent, hover fill is brighter than the old
+    # 0.58x accent but darker than selection, and selected-item ink is dark.
     light_pal = tk.build_palette("off", (73, 205, 255), (82, 166, 197), 100)
     light_colours = tk.build_s2udio_colours(light_pal, (73, 205, 255), (82, 166, 197))
     light_accent = tk.parse_hex(light_colours["accent"])
+    light_body = tk.parse_hex(light_colours["body_text"])
     check("s2udio opaque light accent follows the mode accent hue",
           light_accent is not None and light_accent[2] > light_accent[1] > light_accent[0]
           and light_accent[2] - light_accent[0] >= 60
           and light_colours["contrasts"]["accent"] >= 4.50,
           (light_colours["accent"], light_colours["contrasts"]))
-    light_current = light_colours["derived_current_background"]
-    check("s2udio opaque light selection uses readable highlight colours",
+    check("s2udio opaque light body text is darker than the accent",
+          light_body is not None and light_body[0] < light_accent[0]
+          and light_body[1] < light_accent[1] and light_body[2] < light_accent[2]
+          and light_colours["contrasts"]["body"] >= 4.50,
+          (light_colours["body_text"], light_colours["accent"], light_colours["contrasts"]["body"]))
+    check("s2udio hover highlight is brighter than old hover, darker than selection",
+          light_colours["old_hover_luminance"] < light_colours["hover_luminance"]
+          < light_colours["selection_luminance"]
+          and light_colours["contrasts"]["hovered_fg"] >= 4.50
+          and light_colours["current_foreground"] == "#ffffff"
+          and light_colours["highlighted_foreground"] == "#000000",
+          (light_colours["old_hover_luminance"], light_colours["hover_luminance"],
+           light_colours["selection_luminance"], light_colours["contrasts"]["hovered_fg"]))
+    check("s2udio opaque light selection supports both white and dark ink",
           light_colours["contrasts"]["selection_fg"] >= 4.50
-          and light_colours["contrasts"]["marked_fg"] >= 4.50
-          and light_colours["row_foreground"] == light_colours["selection_foreground"]
-          and light_current == light_colours["selection_background"]
-          and light_current != light_colours["text"],
-          (light_colours["row_foreground"], light_current, light_colours["contrasts"]["selection_fg"]))
+          and light_colours["contrasts"]["highlighted_fg"] >= 4.50
+          and light_colours["derived_current_background"] == light_colours["selection_background"]
+          and light_colours["derived_hovered_background"] == light_colours["hover_background"],
+          (light_colours["selection_background"], light_colours["contrasts"]))
+    check("s2udio active-tab highlight text is readable baby blue",
+          light_colours["tab_active_foreground"] == "#bcecff"
+          and light_colours["tab_active_background"] == light_colours["hover_background"]
+          and light_colours["contrasts"]["tab_fg"] >= 4.50,
+          (light_colours["tab_active_foreground"], light_colours["tab_active_background"],
+           light_colours["contrasts"]["tab_fg"]))
 
     s2_root = BASE / "s2udio"
     s2_dir = s2_root / "config" / "s2udio"
@@ -304,18 +323,27 @@ def test_kitty_design():
         check("s2udio apply writes theme and selects it",
               "klass.ron" in str(result) and 'theme: "klass"' in config_text
               and 'auto_theme_source: Some("off")' in state_text, result)
-        check("s2udio apply replaces stale state appearance with managed highlight",
+        check("s2udio apply replaces stale state appearance with managed colours",
               "appearance: Some([" in state_text and "theme_flags: None" in state_text
-              and state_text.count('Some("#') == 1
+              and state_text.count('Some("#') == 4
+              and 'Some("%s")' % expected["body_text"] in state_text
               and 'Some("%s")' % expected["selection_background"] in state_text
+              and 'Some("%s")' % expected["highlighted_foreground"] in state_text
               and '"#8f8f8f"' not in state_text and '"#474747"' not in state_text, state_text)
+        check("s2udio theme disables automatic accent derivation and carries explicit roles",
+              "text_color: None" in theme_text
+              and 'borders_style: (fg: "%s")' % expected["accent"] in theme_text
+              and 'highlighted_item_style: (fg: "%s", modifiers: "Bold")' % (
+                  expected["highlighted_foreground"]) in theme_text
+              and 'current_item_style: (fg: "%s", bg: "%s", modifiers: "Bold")' % (
+                  expected["current_foreground"], expected["hover_background"]) in theme_text
+              and 'active_style: (fg: "%s", bg: "%s", modifiers: "Bold")' % (
+                  expected["tab_active_foreground"], expected["tab_active_background"]) in theme_text)
         check("s2udio theme replaces legacy low-contrast literals",
               all(old not in theme_text for old in ('"#8f8f8f"', '"#4b4b4b"', '"#a8a8a8"', '"#575757"'))
-              and 'text_color: "%s"' % expected["accent"] in theme_text
-              and 'current_item_style: (fg: "%s", bg: "%s"' % (
-                  expected["selection_foreground"], expected["selection_background"]) in theme_text)
+              and 'preview_label_style: (fg: "%s"' % expected["body_text"] in theme_text)
         check("s2udio theme adds explicit preview and scrollbar colours",
-              'preview_label_style: (fg: "%s"' % expected["accent"] in theme_text
+              'preview_label_style: (fg: "%s"' % expected["body_text"] in theme_text
               and 'preview_metadata_group_style: (fg: "%s"' % expected["muted"] in theme_text
               and 'track_style: (fg: "%s")' % expected["muted"] in theme_text
               and 'ends_style: (fg: "%s")' % expected["accent"] in theme_text, theme_text[:400])
@@ -334,7 +362,8 @@ def test_kitty_design():
               and (s2_dir / "config.ron").read_text() == S2UDIO_CONFIG
               and (s2_dir / "state.ron").read_text() == S2UDIO_STATE)
 
-    # Opaque themes follow Dolphin/KDE's Colors:Selection pair exactly.
+    # Opaque themes derive the selection fill from Dolphin/KDE Colors:Selection
+    # (balanced so white current ink and black selected-chapter ink both pass).
     dolphin_root = BASE / "s2udio-dolphin"
     dolphin_dir = dolphin_root / "config" / "s2udio"
     (dolphin_dir / "themes").mkdir(parents=True)
@@ -353,17 +382,21 @@ def test_kitty_design():
         dolphin_colours = tk.build_s2udio_colours(
             tk.build_palette("off", (73, 205, 255), (82, 166, 197), 100),
             (73, 205, 255), (82, 166, 197),
-            highlight_background=(58, 139, 170), highlight_foreground=(0, 0, 0))
-        check("s2udio opaque highlight matches Dolphin selection colours",
-              dolphin_colours["selection_background"] == "#3a8baa"
-              and dolphin_colours["selection_foreground"] == "#000000"
-              and 'current_item_style: (fg: "#000000", bg: "#3a8baa"' in dolphin_theme
-              and 'Some("#3a8baa")' in dolphin_state
-              and 'Some("#51a4c3")' not in dolphin_state
+            highlight_background=(58, 139, 170))
+        check("s2udio opaque highlight derives Dolphin selection with balanced contrast",
+              dolphin_colours["selection_background"] == "#347e99"
+              and dolphin_colours["current_foreground"] == "#ffffff"
+              and dolphin_colours["highlighted_foreground"] == "#000000"
+              and 'current_item_style: (fg: "#ffffff", bg: "%s"' % (
+                  dolphin_colours["hover_background"]) in dolphin_theme
+              and 'Some("#347e99")' in dolphin_state
+              and 'Some("#204f61")' in dolphin_state
+              and 'Some("#000000")' in dolphin_state
               and dolphin_colours["contrasts"]["current_fg"] >= 4.50
-              and dolphin_colours["contrasts"]["marked_fg"] >= 4.50,
+              and dolphin_colours["contrasts"]["highlighted_fg"] >= 4.50
+              and dolphin_colours["contrasts"]["hovered_fg"] >= 4.50,
               (dolphin_colours["selection_background"], dolphin_colours["selection_foreground"],
-               dolphin_colours["contrasts"], dolphin_state))
+               dolphin_colours["hover_background"], dolphin_colours["contrasts"], dolphin_state))
 
 
 def test_yapfast_design():

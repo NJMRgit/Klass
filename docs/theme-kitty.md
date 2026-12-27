@@ -93,94 +93,83 @@ accent. With KDE's light accent `#664303` on `#816e48` that is only **1.80:1**
 terminal background, so the terminal-owned `#816e48` stays and s2udio needs
 its own contrast-shaped accent.
 
-How s2udio uses a theme: after loading `themes/<name>.ron`, s2udio 0.11 runs
-`derive_theme_accents()` which treats `text_color` as the accent seed:
+How s2udio uses a theme (0.11 source): `derive_theme_accents()` only rewrites
+the accent-derived roles when `text_color` is set. If `text_color: None`, it
+copies `current_item_style` onto `hovered_item_style` and returns, leaving the
+theme's explicit borders, progress/cava, tab-bar active style and hover fill
+alone. After that, `state.ron` appearance entries apply:
 
-* copies it to box/focus borders, progress bar, cava and the active tab;
-* derives hovered row background as **0.58×** `text_color` (truncated per
-  channel) and copies the `current_item_style` foreground onto hovered/marked;
-* sets `list_text_color` to `text_color`;
-* then applies `state.ron` `appearance` overrides on top: entry 3 replaces
-  `current_item_style.bg`, and s2udio derives `marked_item_style.bg` as
-  **1.3×** that current highlight background.  Stale Settings → Appearance
-  colours (#8f8f8f/#474747) used to defeat the theme even after it was
-  regenerated, and the current row used to inherit the dark accent-derived
-  0.5× fill instead of Dolphin's selection highlight.
+* 0 → `list_text_color`, 1 → borders fg, 2 → focused border fg,
+  3 → selection background (`current_item_style.bg`, plus marked =
+  **1.3×** that), 4 → highlighted-item fg, 5 → background, 6 → UI `text_color`.
+* Queue table selected rows use `current_item_style` (fg/bg); hovered rows
+  overlay `hovered_item_style`; chapter rows use hovered/current/list text plus
+  `highlighted_item_style` as the selected-cursor overlay. This is why white
+  hover ink and black selected-chapter ink can coexist once derivation is off.
 
 `apply_s2udio()` now:
 
 1. Generates `$XDG_CONFIG_HOME/s2udio/themes/klass.ron` from the current
-   default theme template (`themes/default.ron`, or `s2udio theme` fallback),
-   setting `text_color` to the contrast-shaped **mode accent** for borders,
-   cava/progress and the derived hovered row, putting neutral body/table text
-   in explicit styles, setting `current_item_style` to the Dolphin/KDE
-   selection foreground/background pair (for opaque themes, read from
-   `kdeglobals [Colors:Selection] BackgroundNormal`/`ForegroundNormal`; the
-   kitty selection pair is the fallback and is darkened/brightened only when
-   the 1.3× marked row would drop below 4.5:1), and explicitly adding
-   `preview_label_style` / `preview_metadata_group_style` plus scrollbar
-   track/end colours (default s2udio falls back to ANSI yellow/white there).
-   It also rewrites tab bar, highlighted/current items, song-table styles,
-   components, badges/status/off styles and log levels.
+   default theme template (`themes/default.ron`, or `s2udio theme` fallback)
+   with `text_color: None` and explicit roles:
+   * **accent** (borders, focus borders, progress elapsed/thumb, cava,
+     scrollbar thumb/ends) = contrast-shaped mode accent at ≥4.5:1; progress
+     track and scrollbar track get explicit muted colours.
+   * **body text** = accent deepened toward the terminal ink (for Afternoon
+     `#256982 → #204f61`, 6.66:1), used for default/description/list/component
+     text, preview labels, volume text and log warning/info text.
+   * **hover fill** = the old 0.58× accent fill brightened toward the selection
+     fill but kept clearly darker than selection (`#153c4b → #205366` on
+     Afternoon; white ink 8.43:1).
+   * **selection fill** = Dolphin/KDE `[Colors:Selection] BackgroundNormal`
+     for opaque themes (kitty selection background fallback/glass), balanced
+     around luminance 0.179 so both white current-row ink and black
+     selected-chapter ink meet 4.5:1 (Dolphin `#3a8baa → #347e99`).
+   * `current_item_style` = white ink on the hover fill in the theme (hovered
+     clones it); appearance entry 3 overrides the selected background.
+     `highlighted_item_style` = black ink, giving selected chapters dark text.
+     `tab_bar.active_style` = baby-blue `#bcecff` text on the dark highlight
+     fill (contrast-shaped to ≥4.5:1); explicit preview/scrollbar styles too.
 2. Sets top-level `theme: "klass"` in `config.ron`.
 3. Sets `auto_theme.source: Off` in `config.ron` and
-   `auto_theme_source: Some("off")` in `state.ron` (state overrides config; if
-   auto stays on, it overrides the theme's `text_color`).
+   `auto_theme_source: Some("off")` in `state.ron`.
 4. Replaces `state.ron` `appearance` with the managed array
-   `[None, None, None, Some("<highlight bg>"), None, None, None]` and clears
-   `theme_flags` to `None`, so old per-app colours cannot override the theme
-   while entry 3 makes s2udio's current row match Dolphin's selection fill.
+   `[Some(body), None, None, Some(selection), Some(#000000), None, Some(body)]`
+   and clears `theme_flags` to `None`, so stale per-app colours cannot override
+   the theme.
 5. Backs up all three files (theme file's original may be absent) in
    `$XDG_STATE_HOME/klass/theme-kitty-s2udio.json`; `restore_s2udio()` restores
-   config/state (including the original appearance overrides) and removes
+   config/state (including original appearance overrides) and removes
    `klass.ron` if it was created, skipping any file the user edited since.
    Existing backups from the old auto-theme patch are retained so restore
    returns to the true pre-Klass-edit originals.
 
-Theme colours derived from the kitty palette (`build_s2udio_colours`):
-`accent` = the Klass active colour moved along the white/black axis to the
-nearest shade that reads at ≥4.5:1 on the kitty background. `text`, `muted`,
-`error`, `success` and `magenta` meet their AA targets against the terminal
-background. `selection_background` / `selection_foreground` are the actual
-current-row highlight pair (Dolphin/KDE selection for opaque themes, kitty
-selection pair fallback/glass), `badge_*` keep the kitty selection pair for the
-`NORMAL` input badge, and `selection_fg`/`marked_fg` are guaranteed ≥4.5:1.
-`hovered_fg` remains s2udio's accent-derived 0.58× hover background with the
-selection ink.
-
 Opaque afternoon L100 (`bg #a9e8ff`, `active #49cdff`, `inactive #52a6c5`)
-with Dolphin's live `Colors:Selection` (`#3a8baa` / `#000000`):
+with Dolphin's live `Colors:Selection` (`#3a8baa`):
 
 | s2udio role | colour | contrast on `#a9e8ff` |
 |---|---|---:|
-| `text_color`, borders, highlight border, cava, progress, scrollbar | `#256982` | 4.58:1 |
-| `highlighted_item_style`, song table Album, title | `#181f25` | 12.42:1 |
-| muted / off / song table text / preview metadata | `#1a2b34` | 10.89:1 |
-| current row (`current_item_style`) | `#000000` on `#3a8baa` (Dolphin selection pair) | 5.45:1 |
-| marked row background (1.3× current) | `#4bb4dd` (same `#000000` ink) | 8.87:1 |
-| hovered row background (0.58× accent) | `#153c4b` | selection ink inherited |
-| preview label | `#256982` | 4.58:1 |
+| borders, focus border, cava, progress elapsed/thumb, scrollbar | `#256982` | 4.58:1 |
+| body/description/list/component/preview text | `#204f61` | 6.66:1 |
+| active-tab / chip highlight | `#bcecff` on `#205366` | 6.66:1 |
+| hover row (`hovered_item_style`) | `#ffffff` on `#205366` | 8.43:1 |
+| selection fill (Dolphin `#3a8baa` balanced) | `#347e99` | white 4.57:1 / black 4.59:1 |
+| selected chapter ink (`highlighted_item_style`) | `#000000` on selection | 4.59:1 |
+| song Album / nested neutral ink | `#181f25` | 12.42:1 |
+| muted / off / song secondary / preview metadata | `#1a2b34` | 10.89:1 |
 | `NORMAL` badge / Insert badge | `#181f25` on `#51a4c3` / `#ffffff` on `#256982` | 5.90:1 / 4.60:1 |
 
-Evening L50 fallback when no KDE selection pair is available
-(`bg #816e48`, `active #b07200`, kitty selection `#bfa77a` / `#3f3f3f`):
+Hover fill luminance is 0.075 on Afternoon: brighter than the old 0.58× fill
+(0.039) and still well below the selection fill (0.180).
 
-| s2udio role | colour | contrast on `#816e48` |
-|---|---|---:|
-| `text_color`, borders, highlight border, cava, progress, scrollbar | `#f9f4eb` | 4.50:1 |
-| `highlighted_item_style` | `#ffffff` | 4.93:1 |
-| muted / preview metadata | `#fefdfc` | 4.86:1 |
-| current row | `#3f3f3f` on `#bfa77a` (kitty selection pair) | 4.53:1 |
-| marked row background (1.3× current) | `#f8d99e` (same `#3f3f3f` ink) | 7.73:1 |
-| hovered row background (0.58× accent) | `#908d88` | selection ink inherited |
-
-Across all 4 modes × L 0..100 × both glass modes the derived s2udio palette's
-worst ratios are: neutral text **4.59:1** (mid-grey noon L46, the maximum
-possible there), muted **4.59:1**, accent/border **4.50:1**, current/marked
-selection row fg **4.50:1**, badges **4.50:1**, error/success/magenta
-**4.50:1**. The highlight background is adjusted toward black/white only if
-the 1.3× marked row would otherwise fall below 4.5:1; worst selection-bg-vs-bg
-delta is **1.36:1** (fallback sweep), with Dolphin afternoon at **2.87:1**.
+Across all 4 modes × L 0..100 × both glass modes the palette's worst ratios
+are: neutral/body text **4.59:1** (mid-grey noon L46, maximum possible there),
+muted **4.59:1**, accent/border **4.50:1**, current-row white ink **4.50:1**,
+selected-chapter black ink **4.50:1**, hover white ink **4.50:1**, active-tab
+baby blue **4.50:1**, badges **4.50:1**, error/success/magenta **4.50:1**.
+Hover fill is darker than selection in every palette. Selection fill balancing
+can land at the same luminance as a neutral mid-tone background (noon L46);
+both white and dark selected-item inks take priority there.
 
 `--s2udio-check` now reports the actual effective text colour (from
 `klass.ron` when auto is off, else the auto accent) and its contrast on the
@@ -226,23 +215,25 @@ theme-kitty.py --s2udio-restore [--s2udio-dir DIR]
   outside lines byte-identical; idempotent; restore; 0640 mode preserved.
 * s2udio apply via explicit args and via kitty-palette fallback; generated
   `klass.ron` contains none of the old `#8f8f8f/#4b4b4b/#a8a8a8/#575757`
-  literals, puts the mode accent in `text_color`, sets `current_item_style`
-  to the selection highlight pair, adds explicit preview/scrollbar colours,
-  replaces stale state `appearance` with the managed entry-3 highlight and
-  clears `theme_flags`, and is idempotent on second apply.
+  literals, sets `text_color: None`, explicit accent borders/progress/cava,
+  deeper body text, white hover ink on the darkened hover fill, baby-blue
+  active-tab ink, black highlighted-item ink, explicit preview/scrollbar
+  colours, managed state `appearance` entries 0/3/4/6 and `theme_flags: None`,
+  and is idempotent on second apply.
 * Opaque afternoon L100 with `kdeglobals [Colors:Selection]
-  BackgroundNormal=58,139,170` / `ForegroundNormal=0,0,0` generates
-  `current_item_style: fg "#000000" bg "#3a8baa"` and state appearance entry 3
-  `Some("#3a8baa")`; a real s2udio parse resolves current `#000000` on
-  `#3a8baa` and marked `#000000` on `#4bb4dd`.
+  BackgroundNormal=58,139,170` generates `current_item_style: fg "#ffffff"
+  bg "#205366"`, `highlighted_item_style: fg "#000000"`, state appearance
+  `[Some("#204f61"), None, None, Some("#347e99"), Some("#000000"), None,
+  Some("#204f61")]`; a real s2udio parse resolves current white on `#347e99`
+  (4.57:1), highlighted black on `#347e99` (4.59:1), hover white on `#205366`
+  (8.43:1), tab `#bcecff` on `#205366` (6.66:1), borders/progress/cava
+  `#256982`, body text `#204f61` (6.66:1).
 * Real `/home/nick/.local/bin/s2udio` started in a temp HOME with the patched
   config/state/theme: resolved `AutoThemeConfig { source: Off, desaturate:
-  0.0 }`, `theme_name: Some("klass")`, borders/progress/cava accent, current
-  row Dolphin pair, scrollbar/preview styles and no config/theme/state parse
-  errors.
-* `--s2udio-check` reports effective text `#f9f4eb` → **4.50:1** on `#816e48`
-  (before apply it reported `#664303` → 1.80:1 warning); stale state
-  appearance overrides (non-entry-3 colour) now produce a warning.
+  0.0 }`, `theme_name: Some("klass")`, no config/theme/state parse errors.
+* `--s2udio-check` reports effective text from the managed appearance UI text
+  entry when `text_color: None`; stale state appearance overrides (entries
+  other than 0/3/4/6) produce a warning.
 * Restore round-trip removes `klass.ron` and restores exact original
   config.ron/state.ron (including stale appearance/theme_flags overrides),
   including from a simulated old auto-theme backup (returns to
