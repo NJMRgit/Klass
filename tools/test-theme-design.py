@@ -245,7 +245,7 @@ def test_kitty_design():
     # s2udio derives row backgrounds from text_color (0.5/0.58/0.65x); the
     # derived accent also becomes the effective body/list/border colour.
     s2_worst = {k: 99 for k in ("text", "muted", "accent", "border", "selection_fg",
-                                "current_fg", "hovered_fg", "marked_fg",
+                                "current_fg", "marked_fg",
                                 "selection_bg_vs_bg", "badge_fg", "error", "success",
                                 "magenta")}
     for mode, active, inactive in MODES:
@@ -259,14 +259,15 @@ def test_kitty_design():
           s2_worst["text"] >= 4.58 and s2_worst["muted"] >= 4.50
           and s2_worst["accent"] >= 4.50 and s2_worst["border"] >= 4.50
           and s2_worst["selection_fg"] >= 4.50 and s2_worst["current_fg"] >= 4.50
-          and s2_worst["hovered_fg"] >= 4.50 and s2_worst["marked_fg"] >= 4.50
-          and s2_worst["selection_bg_vs_bg"] >= 1.13
+          and s2_worst["marked_fg"] >= 4.50
+          and s2_worst["selection_bg_vs_bg"] >= 1.35
           and s2_worst["badge_fg"] >= 4.50
           and s2_worst["error"] >= 4.50 and s2_worst["success"] >= 4.50
           and s2_worst["magenta"] >= 4.50, s2_worst)
 
     # Opaque afternoon light: accent is the mode accent (blue-dominant), not
-    # the old neutral ink / ANSI-yellow mix, and s2udio derived rows carry it.
+    # the old neutral ink / ANSI-yellow mix, and the selection row uses a
+    # readable highlight pair (kitty selection fallback when KDE has none).
     light_pal = tk.build_palette("off", (73, 205, 255), (82, 166, 197), 100)
     light_colours = tk.build_s2udio_colours(light_pal, (73, 205, 255), (82, 166, 197))
     light_accent = tk.parse_hex(light_colours["accent"])
@@ -276,9 +277,11 @@ def test_kitty_design():
           and light_colours["contrasts"]["accent"] >= 4.50,
           (light_colours["accent"], light_colours["contrasts"]))
     light_current = light_colours["derived_current_background"]
-    check("s2udio opaque light selection uses readable derived row colours",
+    check("s2udio opaque light selection uses readable highlight colours",
           light_colours["contrasts"]["selection_fg"] >= 4.50
-          and light_colours["row_foreground"] in ("#000000", "#ffffff")
+          and light_colours["contrasts"]["marked_fg"] >= 4.50
+          and light_colours["row_foreground"] == light_colours["selection_foreground"]
+          and light_current == light_colours["selection_background"]
           and light_current != light_colours["text"],
           (light_colours["row_foreground"], light_current, light_colours["contrasts"]["selection_fg"]))
 
@@ -288,7 +291,8 @@ def test_kitty_design():
     (s2_dir / "themes" / "default.ron").write_text(S2UDIO_TEMPLATE)
     (s2_dir / "config.ron").write_text(S2UDIO_CONFIG)
     (s2_dir / "state.ron").write_text(S2UDIO_STATE)
-    with temp_env(s2_root, XDG_STATE_HOME=str(s2_root / "state")):
+    with temp_env(s2_root, XDG_STATE_HOME=str(s2_root / "state"),
+                  XDG_CONFIG_HOME=str(s2_root / "config"), HOME=str(s2_root / "home")):
         result = tk.apply_s2udio((176, 114, 0), (112, 86, 37), lightness=50, glass="off",
                                  s2udio_dir=str(s2_dir), config_dir=str(cfg))
         theme_text = (s2_dir / "themes" / "klass.ron").read_text()
@@ -300,14 +304,16 @@ def test_kitty_design():
         check("s2udio apply writes theme and selects it",
               "klass.ron" in str(result) and 'theme: "klass"' in config_text
               and 'auto_theme_source: Some("off")' in state_text, result)
-        check("s2udio apply clears stale state appearance/theme overrides",
-              "appearance: None" in state_text and "theme_flags: None" in state_text
+        check("s2udio apply replaces stale state appearance with managed highlight",
+              "appearance: Some([" in state_text and "theme_flags: None" in state_text
+              and state_text.count('Some("#') == 1
+              and 'Some("%s")' % expected["selection_background"] in state_text
               and '"#8f8f8f"' not in state_text and '"#474747"' not in state_text, state_text)
         check("s2udio theme replaces legacy low-contrast literals",
               all(old not in theme_text for old in ('"#8f8f8f"', '"#4b4b4b"', '"#a8a8a8"', '"#575757"'))
               and 'text_color: "%s"' % expected["accent"] in theme_text
               and 'current_item_style: (fg: "%s", bg: "%s"' % (
-                  expected["row_foreground"], expected["derived_current_background"]) in theme_text)
+                  expected["selection_foreground"], expected["selection_background"]) in theme_text)
         check("s2udio theme adds explicit preview and scrollbar colours",
               'preview_label_style: (fg: "%s"' % expected["accent"] in theme_text
               and 'preview_metadata_group_style: (fg: "%s"' % expected["muted"] in theme_text
@@ -327,6 +333,37 @@ def test_kitty_design():
               not (s2_dir / "themes" / "klass.ron").exists()
               and (s2_dir / "config.ron").read_text() == S2UDIO_CONFIG
               and (s2_dir / "state.ron").read_text() == S2UDIO_STATE)
+
+    # Opaque themes follow Dolphin/KDE's Colors:Selection pair exactly.
+    dolphin_root = BASE / "s2udio-dolphin"
+    dolphin_dir = dolphin_root / "config" / "s2udio"
+    (dolphin_dir / "themes").mkdir(parents=True)
+    (dolphin_dir / "themes" / "default.ron").write_text(S2UDIO_TEMPLATE)
+    (dolphin_dir / "config.ron").write_text(S2UDIO_CONFIG)
+    (dolphin_dir / "state.ron").write_text(S2UDIO_STATE)
+    (dolphin_root / "config" / "kdeglobals").write_text(
+        "[Colors:Selection]\nBackgroundNormal=58,139,170\nForegroundNormal=0,0,0\n")
+    with temp_env(dolphin_root, XDG_STATE_HOME=str(dolphin_root / "state"),
+                  XDG_CONFIG_HOME=str(dolphin_root / "config"),
+                  HOME=str(dolphin_root / "home")):
+        tk.apply_s2udio((73, 205, 255), (82, 166, 197), lightness=100, glass="off",
+                        s2udio_dir=str(dolphin_dir), config_dir=str(cfg))
+        dolphin_theme = (dolphin_dir / "themes" / "klass.ron").read_text()
+        dolphin_state = (dolphin_dir / "state.ron").read_text()
+        dolphin_colours = tk.build_s2udio_colours(
+            tk.build_palette("off", (73, 205, 255), (82, 166, 197), 100),
+            (73, 205, 255), (82, 166, 197),
+            highlight_background=(58, 139, 170), highlight_foreground=(0, 0, 0))
+        check("s2udio opaque highlight matches Dolphin selection colours",
+              dolphin_colours["selection_background"] == "#3a8baa"
+              and dolphin_colours["selection_foreground"] == "#000000"
+              and 'current_item_style: (fg: "#000000", bg: "#3a8baa"' in dolphin_theme
+              and 'Some("#3a8baa")' in dolphin_state
+              and 'Some("#51a4c3")' not in dolphin_state
+              and dolphin_colours["contrasts"]["current_fg"] >= 4.50
+              and dolphin_colours["contrasts"]["marked_fg"] >= 4.50,
+              (dolphin_colours["selection_background"], dolphin_colours["selection_foreground"],
+               dolphin_colours["contrasts"], dolphin_state))
 
 
 def test_yapfast_design():

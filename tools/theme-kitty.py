@@ -71,18 +71,21 @@ s2udio's window is transparent (kitty supplies the background).  Its
 contrast on Klass's mid-tone terminal backgrounds (KDE light accent #664303 on
 #816e48 is ~1.8-2.3:1).  s2udio also runs `derive_theme_accents()` over the
 theme: it uses `text_color` as its accent seed, copying it to borders, focused
-borders, cava/progress and scaling it (0.5x/0.58x/0.65x) to derive the
-current/hovered/marked row backgrounds.  `apply_s2udio()` therefore writes a
-reversible `themes/klass.ron` whose `text_color` is the contrast-shaped mode
-accent (keeping the theme hue in all derived roles), keeps neutral body/table
-text in explicit styles, picks a black/white row foreground that contrasts
-with every derived row background, adds explicit preview/scrollbar styles, sets
-top-level `theme: "klass"`, turns `auto_theme.source` Off and state
-`auto_theme_source` to Some("off").  Stale per-app `appearance`/`theme_flags`
-overrides in state.ron (which s2udio applies after the theme) are cleared to
-`None`.  All changes, including creation of klass.ron, are backed up in
-`$XDG_STATE_HOME/klass/theme-kitty-s2udio.json`; `restore_s2udio()` puts the
-files back only when they have not been edited since.  s2udio hot-reloads
+borders, cava/progress and deriving the hovered row background (0.58x), then
+`state.ron` appearance entry 3 overrides the current row background and marked
+is derived as 1.3x current.  `apply_s2udio()` therefore writes a reversible
+`themes/klass.ron` whose `text_color` is the contrast-shaped mode accent
+(keeping the theme hue in borders/cava/progress), keeps neutral body/table text
+in explicit styles, sets `current_item_style` to the Dolphin/KDE
+`[Colors:Selection]` foreground/background pair for opaque themes (kitty
+selection pair fallback, adjusted only if marked rows would drop below 4.5:1),
+adds explicit preview/scrollbar styles, sets top-level `theme: "klass"`, turns
+`auto_theme.source` Off and state `auto_theme_source` to Some("off").  State.ron
+`appearance` is replaced with a managed array whose entry 3 carries that
+selection background (all other stale appearance entries and `theme_flags` are
+cleared to `None`).  All changes, including creation of klass.ron, are backed
+up in `$XDG_STATE_HOME/klass/theme-kitty-s2udio.json`; `restore_s2udio()` puts
+the files back only when they have not been edited since.  s2udio hot-reloads
 config.ron/theme; reopening the quick terminal is the reliable way to pick up
 state/theme changes.
 
@@ -171,9 +174,11 @@ SELECTION_MIN_DELTA = 2.0  # selection background must clearly stand out from th
 S2UDIO_TEXT_TARGET = 4.6
 S2UDIO_ACCENT_TARGET = 4.5
 S2UDIO_ROW_TARGET = 4.5
-# s2udio's derive_theme_accents() scales text_color to build the selection
-# backgrounds: current = 0.5x, hovered = 0.58x, marked = 0.65x (truncated ints).
-S2UDIO_ROW_SCALES = (("current", 0.5), ("hovered", 0.58), ("marked", 0.65))
+# s2udio's derive_theme_accents() builds hovered row bg as 0.58x text_color;
+# apply_persisted_appearance() overrides current row bg and derives marked as
+# 1.3x current row bg (both truncated per channel, matching the Rust binary).
+S2UDIO_HOVER_SCALE = 0.58
+S2UDIO_MARKED_SCALE = 1.3
 
 
 # ---- colour helpers ----------------------------------------------------------------------------
@@ -476,34 +481,43 @@ def _s2udio_scale_colour(colour, factor):
     return clamp_rgb(int(value * factor) for value in clamp_rgb(colour))
 
 
-def s2udio_derived_selection_colours(accent):
-    """Selection backgrounds s2udio derives from the theme's text_color."""
+def s2udio_derived_selection_colours(accent, highlight_background=None):
+    """Actual rendered selection backgrounds for s2udio's row states.
+
+    The theme's `text_color` (= accent) derives hovered at 0.58x.  Current is
+    overridden by state.ron appearance entry 3 to `highlight_background` (or
+    remains 0.5x accent if absent), and s2udio scales marked to 1.3x current.
+    """
+    if highlight_background is None:
+        current = _s2udio_scale_colour(accent, 0.5)
+        marked = _s2udio_scale_colour(accent, 0.65)
+    else:
+        current = clamp_rgb(highlight_background)
+        marked = _s2udio_scale_colour(current, S2UDIO_MARKED_SCALE)
     return {
-        name: _s2udio_scale_colour(accent, factor)
-        for name, factor in S2UDIO_ROW_SCALES
+        "current": current,
+        "hovered": _s2udio_scale_colour(accent, S2UDIO_HOVER_SCALE),
+        "marked": marked,
     }
 
 
-def _s2udio_row_foreground(accent):
-    """Pick black/white for the derived current/hovered/marked row backgrounds."""
-    bgs = list(s2udio_derived_selection_colours(accent).values())
+def _best_s2udio_row_foreground(backgrounds):
+    bgs = list(backgrounds)
     white_score = min(contrast_ratio((255, 255, 255), bg) for bg in bgs)
     black_score = min(contrast_ratio((0, 0, 0), bg) for bg in bgs)
-    fg = (255, 255, 255) if white_score >= black_score else (0, 0, 0)
-    return fg, max(white_score, black_score)
+    if white_score >= black_score:
+        return (255, 255, 255), white_score
+    return (0, 0, 0), black_score
 
 
 def _choose_s2udio_accent(seed, background):
-    """Choose a readable, mode-hued s2udio accent.
+    """Choose a readable, mode-hued s2udio accent for `text_color`.
 
-    s2udio's `derive_theme_accents()` treats `text_color` as its accent: it
-    copies it to borders, focused borders, cava/progress and scales it to make
-    current/hovered/marked row backgrounds.  We therefore use a
-    contrast-shaped mode accent as `text_color` and choose the closest shade of
-    the mode accent that (a) reads on the terminal background and (b) leaves
-    all three derived row backgrounds readable with a single black/white
-    foreground.  Falls back to maximizing the weaker ratio if no colour can
-    meet both targets (mid-tone floors).
+    s2udio's `derive_theme_accents()` copies text_color to borders/focus
+    borders/cava/progress and derives the hovered row background (0.58x) from
+    it.  Pick the closest shade of the mode accent that meets the AA contrast
+    target on the terminal background (the current/marked highlight pair comes
+    from the selection override instead).
     """
     seed = clamp_rgb(seed)
     maxc = max_background_contrast(background)
@@ -518,31 +532,29 @@ def _choose_s2udio_accent(seed, background):
                 continue
             seen.add(colour)
             text_contrast = contrast_ratio(colour, background)
-            if text_contrast + 1e-9 < text_target:
-                continue
-            row_fg, row_contrast = _s2udio_row_foreground(colour)
             distance = sum((colour[i] - seed[i]) ** 2 for i in range(3))
-            entry = (distance, text_contrast, row_contrast, colour, row_fg)
-            score = (min(row_contrast, S2UDIO_ROW_TARGET), text_contrast, -distance)
+            score = (min(text_contrast, text_target), -distance)
             if best_overall is None or score > best_overall[0]:
-                best_overall = (score, entry)
-            if row_contrast + 1e-9 >= S2UDIO_ROW_TARGET:
-                key = (distance, -row_contrast, -text_contrast)
+                best_overall = (score, colour, text_contrast)
+            if text_contrast + 1e-9 >= text_target:
+                key = (distance, -text_contrast)
                 if best_feasible is None or key < best_feasible[0]:
-                    best_feasible = (key, entry)
-    chosen = (best_feasible[1] if best_feasible else best_overall[1])
-    _, text_contrast, row_contrast, colour, row_fg = chosen
-    return colour, row_fg, text_contrast, row_contrast
+                    best_feasible = (key, colour, text_contrast)
+    chosen = best_feasible if best_feasible else best_overall
+    return chosen[1], chosen[2]
 
 
-def build_s2udio_colours(palette, active=None, inactive=None):
+def build_s2udio_colours(palette, active=None, inactive=None,
+                         highlight_background=None, highlight_foreground=None):
     """Derive a readable, accent-carrying s2udio palette from the kitty palette.
 
     s2udio draws on kitty's background.  Its theme file's borders, focused
-    borders, selection/marked/hovered row backgrounds, progress bar and cava
-    are all recomputed from `text_color` by `derive_theme_accents()`, so the
-    theme puts the contrast-shaped mode accent in `text_color` (instead of a
-    neutral body colour) and uses explicit styles for neutral text/rows.
+    borders, hovered row, progress bar and cava are recomputed from
+    `text_color` by `derive_theme_accents()`, so the theme puts the
+    contrast-shaped mode accent in `text_color`.  The current-row highlight
+    comes from state.ron appearance entry 3 (Dolphin/KDE selection colours for
+    opaque themes, with the kitty selection pair as fallback); current_item_style
+    uses that selection foreground.
     """
     del inactive  # kept for API compatibility; the mode's active colour is the accent
     bg = parse_hex(palette["background"])
@@ -557,9 +569,22 @@ def build_s2udio_colours(palette, active=None, inactive=None):
         accent_seed = parse_hex(palette.get("color4")) or parse_hex(palette.get("color3")) or fg
     else:
         accent_seed = parse_rgb(active, fg)
-    accent, row_fg, _, row_contrast = _choose_s2udio_accent(accent_seed, bg)
-    derived_bgs = s2udio_derived_selection_colours(accent)
+    accent, _ = _choose_s2udio_accent(accent_seed, bg)
+    highlight_bg = clamp_rgb(highlight_background) if highlight_background is not None else (
+        kitty_sel_bg if kitty_sel_bg is not None else _s2udio_scale_colour(accent, 0.5))
+    if highlight_foreground is not None:
+        row_fg = clamp_rgb(highlight_foreground)
+    elif kitty_sel_fg is not None:
+        row_fg = kitty_sel_fg
+    else:
+        row_fg, _ = _best_s2udio_row_foreground([highlight_bg])
+    highlight_bg, row_fg = _ensure_s2udio_highlight(highlight_bg, row_fg)
+    derived_bgs = s2udio_derived_selection_colours(accent, highlight_bg)
     current_bg = derived_bgs["current"]
+    if kitty_sel_bg is None:
+        kitty_sel_bg = current_bg
+    if kitty_sel_fg is None:
+        kitty_sel_fg = row_fg
     # Slightly accent-tinted dim text variant that still meets the AA target.
     muted = push_to_contrast(mix(fg, accent, 0.16), bg, text_target)
     error_seed = parse_hex(palette.get("color1")) or (220, 80, 80)
@@ -569,20 +594,20 @@ def build_s2udio_colours(palette, active=None, inactive=None):
     success = push_to_contrast(success_seed, bg, semantic_target)
     magenta = push_to_contrast(magenta_seed, bg, semantic_target)
     on_accent = (0, 0, 0) if contrast_ratio((0, 0, 0), accent) >= contrast_ratio((255, 255, 255), accent) else (255, 255, 255)
-    if kitty_sel_bg is None:
-        kitty_sel_bg = current_bg
-    if kitty_sel_fg is None:
-        kitty_sel_fg = row_fg
+    current_fg = contrast_ratio(row_fg, current_bg)
+    marked_fg = contrast_ratio(row_fg, derived_bgs["marked"])
     return {
         "background": rgb_hex(bg),
         "text": rgb_hex(fg),
         "muted": rgb_hex(muted),
         "accent": rgb_hex(accent),
         "border": rgb_hex(accent),
-        "selection_background": rgb_hex(kitty_sel_bg),
-        "selection_foreground": rgb_hex(kitty_sel_fg),
+        "selection_background": rgb_hex(highlight_bg),
+        "selection_foreground": rgb_hex(row_fg),
         "row_foreground": rgb_hex(row_fg),
-        "derived_current_background": rgb_hex(derived_bgs["current"]),
+        "badge_background": rgb_hex(kitty_sel_bg),
+        "badge_foreground": rgb_hex(kitty_sel_fg),
+        "derived_current_background": rgb_hex(current_bg),
         "derived_hovered_background": rgb_hex(derived_bgs["hovered"]),
         "derived_marked_background": rgb_hex(derived_bgs["marked"]),
         "error": rgb_hex(error),
@@ -594,11 +619,11 @@ def build_s2udio_colours(palette, active=None, inactive=None):
             "muted": contrast_ratio(muted, bg),
             "accent": contrast_ratio(accent, bg),
             "border": contrast_ratio(accent, bg),
-            "selection_fg": row_contrast,
-            "current_fg": contrast_ratio(row_fg, derived_bgs["current"]),
+            "selection_fg": min(current_fg, marked_fg),
+            "current_fg": current_fg,
             "hovered_fg": contrast_ratio(row_fg, derived_bgs["hovered"]),
-            "marked_fg": contrast_ratio(row_fg, derived_bgs["marked"]),
-            "selection_bg_vs_bg": min(contrast_ratio(c, bg) for c in derived_bgs.values()),
+            "marked_fg": marked_fg,
+            "selection_bg_vs_bg": contrast_ratio(current_bg, bg),
             "badge_fg": contrast_ratio(kitty_sel_fg, kitty_sel_bg),
             "error": contrast_ratio(error, bg),
             "success": contrast_ratio(success, bg),
@@ -636,11 +661,12 @@ def render_s2udio_theme(template, colours):
     """Rewrite the default s2udio theme's low-contrast literals with Klass colours.
 
     s2udio's `derive_theme_accents()` recomputes box/focus borders, cava,
-    progress bar and current/hovered/marked row backgrounds from `text_color`.
-    We therefore set `text_color` to the contrast-shaped mode accent (so those
-    derived roles carry the theme accent), keep neutral body text in explicit
-    song-table/component styles, and set `current_item_style.fg` to the
-    black/white foreground that contrasts with all derived row backgrounds.
+    progress bar and hovered row background from `text_color`.  We therefore
+    set `text_color` to the contrast-shaped mode accent (so those derived roles
+    carry the theme accent), keep neutral body text in explicit
+    song-table/component styles, and set `current_item_style` to the
+    Dolphin/KDE selection pair (state.ron appearance entry 3 carries the
+    matching current row background).
     """
     c = colours
     text = template
@@ -680,13 +706,13 @@ def render_s2udio_theme(template, colours):
          'highlighted_item_style: (fg: "%s", modifiers: "Bold")' % c["text"], count=1)
     subn(r'current_item_style:\s*\([^)]*\)',
          'current_item_style: (fg: "%s", bg: "%s", modifiers: "Bold")' % (
-             c["row_foreground"], c["derived_current_background"]), count=1)
+             c["selection_foreground"], c["selection_background"]), count=1)
     subn(r'active_style:\s*\(fg:\s*"[^"]*",\s*bg:\s*"[^"]*",\s*modifiers:\s*"Bold"\)',
          'active_style: (fg: "%s", bg: "%s", modifiers: "Bold")' % (
              c["selection_foreground"], c["selection_background"]), count=1)
     subn(r'\(match: "Normal", replace: \(kind: Text\(" NORMAL "\), style: \(fg: "black", bg: "#8f8f8f"\)\)\)',
          '(match: "Normal", replace: (kind: Text(" NORMAL "), style: (fg: "%s", bg: "%s")))' % (
-             c["selection_foreground"], c["selection_background"]), count=1)
+             c["badge_foreground"], c["badge_background"]), count=1)
     subn(r'\(match: "Insert", replace: \(kind: Text\(" INSERT "\), style: \(fg: "black", bg: "green"\)\)\)',
          '(match: "Insert", replace: (kind: Text(" INSERT "), style: (fg: "%s", bg: "%s")))' % (
              c["on_accent"], c["accent"]), count=1)
@@ -909,6 +935,97 @@ def parse_kdeglobals_accent(path):
     return None
 
 
+def default_kdeglobals_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "kdeglobals"
+
+
+def parse_kdeglobals_selection(path):
+    """Read KDE/Dolphin [Colors:Selection] BackgroundNormal/ForegroundNormal."""
+    text = read_text(Path(path))
+    if not text:
+        return None, None
+    section = None
+    background = None
+    foreground = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+            continue
+        if section != "Colors:Selection" or "=" not in stripped or stripped.startswith("#"):
+            continue
+        key, value = stripped.split("=", 1)
+        key = key.strip()
+        if key == "BackgroundNormal":
+            background = parse_rgb(value.strip())
+        elif key == "ForegroundNormal":
+            foreground = parse_rgb(value.strip())
+    return background, foreground
+
+
+def _s2udio_highlight_ok(background, foreground):
+    marked = _s2udio_scale_colour(background, S2UDIO_MARKED_SCALE)
+    return (contrast_ratio(foreground, background) >= 4.5
+            and contrast_ratio(foreground, marked) >= 4.5)
+
+
+def resolve_s2udio_highlight(palette, glass="off", kdeglobals_path=None):
+    """Choose the current-row highlight pair for s2udio.
+
+    Opaque themes follow Dolphin/KDE's actual Colors:Selection pair (the
+    accent-blended row highlight); otherwise (and in glass mode, where KDE
+    selection colors can be translucent) use the kitty selection pair from the
+    generated palette.  Because s2udio derives marked rows as 1.3x the current
+    row background, adjust the background toward black/white only if that
+    scaling would drop the current selection ink below 4.5:1.
+    """
+    kitty_bg = parse_hex(palette.get("selection_background"))
+    kitty_fg = parse_hex(palette.get("selection_foreground"))
+    if kitty_bg is None or kitty_fg is None:
+        fallback_bg = parse_hex(palette.get("background")) or (0, 0, 0)
+        kitty_bg = kitty_bg or fallback_bg
+        kitty_fg = kitty_fg or ((255, 255, 255) if prefers_light_ink(kitty_bg) else (0, 0, 0))
+    bg, fg = kitty_bg, kitty_fg
+    glass_on = str(glass).lower() in ("on", "true", "1", "yes")
+    if not glass_on:
+        path = Path(kdeglobals_path) if kdeglobals_path else default_kdeglobals_path()
+        kde_bg, kde_fg = parse_kdeglobals_selection(path)
+        if kde_bg is not None and kde_fg is not None and contrast_ratio(kde_fg, kde_bg) >= 4.5:
+            bg, fg = kde_bg, kde_fg
+    return _ensure_s2udio_highlight(bg, fg)
+
+
+def _ensure_s2udio_highlight(background, foreground):
+    bg = clamp_rgb(background)
+    fg = clamp_rgb(foreground)
+    if _s2udio_highlight_ok(bg, fg):
+        return bg, fg
+    # Keep the selection ink and move the row background toward the extreme
+    # that contrasts best with it until both current and marked rows pass.
+    if contrast_ratio((0, 0, 0), fg) >= contrast_ratio((255, 255, 255), fg):
+        target = (0, 0, 0)
+    else:
+        target = (255, 255, 255)
+
+    def ok(amount):
+        candidate = mix(bg, target, amount)
+        return _s2udio_highlight_ok(candidate, fg)
+
+    if not ok(1.0):
+        best_fg, _ = _best_s2udio_row_foreground(
+            [bg, _s2udio_scale_colour(bg, S2UDIO_MARKED_SCALE)])
+        return bg, best_fg
+    low, high = 0.0, 1.0
+    for _ in range(24):
+        mid = (low + high) / 2.0
+        if ok(mid):
+            high = mid
+        else:
+            low = mid
+    return mix(bg, target, high), fg
+
+
 def parse_sttm_accent(schedule_path, script_path):
     """Best-effort read of the active/inactive colours s2udio's sttm source sees."""
     schedule_text = read_text(Path(schedule_path))
@@ -1009,7 +1126,14 @@ def read_s2udio_info(s2udio_dir=None, kdeglobals_path=None, home=None):
 
     state_match = re.search(r'auto_theme_source\s*:\s*Some\("([^"]*)"\)', state_text)
     state_source = state_match.group(1).lower() if state_match else None
-    state_appearance_override = bool(re.search(r'(?m)^\s*appearance\s*:\s*Some\(', state_text))
+    state_appearance_override = False
+    appearance_match = re.search(
+        r'(?ms)^\s*appearance\s*:\s*Some\(\s*\[(.*?)\]\s*\)', state_text)
+    if appearance_match:
+        tokens = re.findall(r'None|Some\([^)]*\)', appearance_match.group(1))
+        state_appearance_override = any(
+            token != "None" and index != 3 for index, token in enumerate(tokens)
+        )
     state_theme_flags_override = bool(re.search(r'(?m)^\s*theme_flags\s*:\s*Some\(', state_text))
     effective_source = state_source if state_source else config_source
 
@@ -1341,19 +1465,34 @@ def _replace_ron_field_value(text, key, replacement="None"):
     return new_text, new_text != text
 
 
-def _clear_s2udio_state_theme_overrides(state_text):
-    """Drop stale per-app appearance/theme_flags overrides from state.ron.
+def _s2udio_appearance_value(highlight_background):
+    """Managed state.ron appearance array: only entry 3 (selection bg) set.
+
+    s2udio applies appearance after derive_theme_accents(); entry 3 overrides
+    current_item_style.bg (and marked derives 1.3x it).  Leaving the other
+    entries None keeps theme borders/text/muted/preview colors intact.
+    """
+    if highlight_background is None:
+        return "None"
+    colour = rgb_hex(highlight_background)
+    entries = ["None", "None", "None", 'Some("%s")' % colour, "None", "None", "None"]
+    return "Some([\n        " + ",\n        ".join(entries) + ",\n    ])"
+
+
+def _set_s2udio_state_appearance(state_text, highlight_background=None):
+    """Manage s2udio's selection highlight override in state.ron.
 
     s2udio persists Settings -> Appearance colours in `state.ron` and applies
     them after the selected theme.  Old overrides (for example #8f8f8f text and
-    #474747 selection backgrounds) otherwise beat themes/klass.ron and ruin
-    its contrast even after Klass regenerates the theme.
+    #474747 selection backgrounds) otherwise beat themes/klass.ron.  Replace
+    the whole appearance array with just entry 3 set to the current Dolphin/
+    KDE selection background (or None when no highlight is available), and
+    clear theme_flags back to the theme defaults.
     """
-    changed = False
-    for key in ("appearance", "theme_flags"):
-        state_text, did_change = _replace_ron_field_value(state_text, key, "None")
-        changed = changed or did_change
-    return state_text, changed
+    appearance = _s2udio_appearance_value(highlight_background)
+    state_text, changed = _replace_ron_field_value(state_text, "appearance", appearance)
+    state_text, flags_changed = _replace_ron_field_value(state_text, "theme_flags", "None")
+    return state_text, changed or flags_changed
 
 
 def _load_s2udio_backup():
@@ -1395,20 +1534,21 @@ def _upsert_s2udio_backup(backup, key, original, modified):
 
 
 def apply_s2udio(active=None, inactive=None, lightness=0, glass=None, s2udio_dir=None,
-                 dry_run=False, desaturate=None, config_dir=None):
+                 dry_run=False, desaturate=None, config_dir=None, kdeglobals_path=None):
     """Write Klass's high-contrast s2udio theme and select it (auto-theme off).
 
     s2udio's auto-theme uses the desktop AccentColor as `text_color`, which is
     low contrast on Klass's mid-tone terminal background in light modes (KDE
     accent #664303 on #816e48 ~ 2.3:1).  This writes
     `themes/klass.ron` (accent in `text_color` so s2udio derives borders,
-    selection rows, progress and cava from the mode accent, with explicit
-    readable text/row/preview/scrollbar colours), sets top-level
-    `theme: "klass"`, turns `auto_theme.source` Off, sets state
-    `auto_theme_source` to Some("off") and clears stale `appearance`/
-    `theme_flags` overrides.  The terminal background is owned by kitty;
-    s2udio keeps drawing on the terminal background so it matches the rest of
-    the desktop.
+    hovered rows, progress and cava from the mode accent; `current_item_style`
+    uses the Dolphin/KDE selection pair with explicit readable
+    text/preview/scrollbar colours), sets top-level `theme: "klass"`, turns
+    `auto_theme.source` Off, sets state `auto_theme_source` to Some("off") and
+    replaces state `appearance` with the managed selection-highlight entry
+    (clearing other stale appearance entries and `theme_flags`).  The terminal
+    background is owned by kitty; s2udio keeps drawing on the terminal
+    background so it matches the rest of the desktop.
 
     If `active` is None, the current kitty block is read from kitty's config
     (so the existing `apply_s2udio(desaturate=0.0)` call works after
@@ -1427,7 +1567,11 @@ def apply_s2udio(active=None, inactive=None, lightness=0, glass=None, s2udio_dir
             active = seed
     else:
         palette = build_palette(glass or "off", active, inactive, lightness)
-    colours = build_s2udio_colours(palette, active, inactive)
+    highlight_bg, highlight_fg = resolve_s2udio_highlight(
+        palette, glass or "off", kdeglobals_path=kdeglobals_path)
+    colours = build_s2udio_colours(
+        palette, active, inactive,
+        highlight_background=highlight_bg, highlight_foreground=highlight_fg)
     cfg_dir = s2udio_config_dir(s2udio_dir)
     template = _s2udio_theme_template(cfg_dir)
     if template is None:
@@ -1468,7 +1612,7 @@ def apply_s2udio(active=None, inactive=None, lightness=0, glass=None, s2udio_dir
         results[str(state_path)] = "missing"
     else:
         modified, _ = _replace_state_source(state_original, "off")
-        modified, _ = _clear_s2udio_state_theme_overrides(modified)
+        modified, _ = _set_s2udio_state_appearance(modified, highlight_bg)
         stage(state_path, str(state_path), state_original, modified, modified != state_original)
 
     if dry_run:
@@ -1690,6 +1834,7 @@ def main(argv=None):
             s2udio_dir=args.s2udio_dir,
             dry_run=args.dry_run,
             config_dir=args.config_dir,
+            kdeglobals_path=args.kdeglobals,
         )
         if args.json:
             print(json.dumps({"s2udio_apply": results, "dry_run": args.dry_run}, sort_keys=True))
