@@ -228,6 +228,20 @@ def setup_env(name):
     (profile / "chrome" / "userChrome.css").write_text(ORIGINAL_ZEN_CHROME)
     (profile / "prefs.js").write_text(ORIGINAL_ZEN_PREFS)
     (profile / "user.js").write_text(ORIGINAL_ZEN_USERJS)
+    extensions = profile / "extensions"
+    extensions.mkdir(parents=True)
+    xpi = extensions / "klass-zen@local.xpi"
+    xpi.write_bytes(b"klass-zen")
+    (profile / "extensions.json").write_text(json.dumps({
+        "schemaVersion": 36,
+        "addons": [{
+            "id": "klass-zen@local",
+            "active": True,
+            "userDisabled": False,
+            "appDisabled": False,
+            "path": str(xpi),
+        }],
+    }))
     manifest = home / ".mozilla" / "native-messaging-hosts"
     manifest.mkdir(parents=True)
     (manifest / "zen_klass.json").write_text("{}\n")
@@ -415,19 +429,25 @@ def test_opaque_palette_update():
         s2_spec.loader.exec_module(s2_kitty)
         s2_palette = s2_kitty.build_palette("off", amber, amber_inactive, 0)
         s2_colours = s2_kitty.build_s2udio_colours(s2_palette, amber, amber_inactive)
-        check("opaque: s2udio clears stale state appearance overrides",
+        check("opaque: s2udio replaces stale state appearance with managed colours",
               "appearance: Some([" in s2_state and "theme_flags: None" in s2_state
-              and s2_state.count('Some("#') == 1
+              and s2_state.count('Some("#') == 4
+              and 'Some("%s")' % s2_colours["body_text"] in s2_state
               and 'Some("%s")' % s2_colours["selection_background"] in s2_state
+              and 'Some("%s")' % s2_colours["highlighted_foreground"] in s2_state
               and '"#8f8f8f"' not in s2_state and '"#474747"' not in s2_state, s2_state)
         check("opaque: s2udio theme has no legacy low-contrast literals",
               all(x not in s2_theme.read_text() for x in ('"#8f8f8f"', '"#4b4b4b"', '"#a8a8a8"', '"#575757"')))
-        s2_accent = s2_colours["accent"]
-        check("opaque: s2udio theme text_color carries the mode accent",
-              'text_color: "%s"' % s2_accent in s2_theme.read_text())
-        check("opaque: s2udio theme selection row uses the highlight pair",
+        check("opaque: s2udio theme disables auto accent derivation",
+              "text_color: None" in s2_theme.read_text()
+              and 'borders_style: (fg: "%s")' % s2_colours["accent"] in s2_theme.read_text())
+        check("opaque: s2udio theme highlights use hover/selection roles",
               'current_item_style: (fg: "%s", bg: "%s"' % (
-                  s2_colours["selection_foreground"], s2_colours["selection_background"])
+                  s2_colours["current_foreground"], s2_colours["hover_background"]) in s2_theme.read_text()
+              and 'highlighted_item_style: (fg: "%s", modifiers: "Bold")' % (
+                  s2_colours["highlighted_foreground"]) in s2_theme.read_text()
+              and 'active_style: (fg: "%s", bg: "%s", modifiers: "Bold")' % (
+                  s2_colours["tab_active_foreground"], s2_colours["tab_active_background"])
               in s2_theme.read_text())
         s2_backup = Path(env["XDG_STATE_HOME"]) / "klass" / "theme-kitty-s2udio.json"
         check("opaque: s2udio backup written", s2_backup.is_file())
@@ -799,11 +819,147 @@ def test_restore_all():
     check_theme_dev_entries(env, "restore")
 
 
+def set_zen_extension_enabled(env, enabled):
+    profile = Path(env["XDG_CONFIG_HOME"]) / "zen" / "abc.default"
+    xpi = profile / "extensions" / "klass-zen@local.xpi"
+    xpi.parent.mkdir(parents=True, exist_ok=True)
+    if enabled:
+        xpi.write_bytes(b"klass-zen")
+    elif xpi.exists():
+        xpi.unlink()
+    data = {
+        "schemaVersion": 36,
+        "addons": [{
+            "id": "klass-zen@local",
+            "active": bool(enabled),
+            "userDisabled": not enabled,
+            "appDisabled": False,
+            "path": str(xpi),
+        }],
+    }
+    (profile / "extensions.json").write_text(json.dumps(data))
+
+
+def test_zen_extension_gate():
+    print("\n-- zen extension install/enabled gate --")
+    env, root = setup_env("zen-gate")
+    amber, amber_inactive = (176, 114, 0), (112, 86, 37)
+    profile = Path(env["XDG_CONFIG_HOME"]) / "zen" / "abc.default"
+    palette = Path(env["XDG_STATE_HOME"]) / "klass" / "zen-palette.css"
+
+    # Missing extension: leave everything at default, even if glass is off.
+    set_zen_extension_enabled(env, False)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: missing extension apply succeeds", res.returncode == 0, res.stderr + res.stdout)
+    chrome = (profile / "chrome" / "userChrome.css").read_text()
+    userjs = (profile / "user.js").read_text()
+    prefs = (profile / "prefs.js").read_text()
+    check("zen gate: missing extension writes no palette",
+          not palette.exists() and "BEGIN KLASS ZEN PALETTE" not in chrome
+          and "/* keep this comment */" in chrome)
+    check("zen gate: missing extension leaves user.js at default",
+          userjs == ORIGINAL_ZEN_USERJS, userjs)
+    check("zen gate: missing extension leaves prefs untouched",
+          prefs == ORIGINAL_ZEN_PREFS, prefs)
+
+    # Enabled extension: Klass palette and transparency prefs apply.
+    set_zen_extension_enabled(env, True)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: enabled apply succeeds", res.returncode == 0, res.stderr + res.stdout)
+    chrome = (profile / "chrome" / "userChrome.css").read_text()
+    userjs = (profile / "user.js").read_text()
+    check("zen gate: enabled writes palette and user.js prefs",
+          palette.is_file() and chrome.count("BEGIN KLASS ZEN PALETTE") == 1
+          and 'user_pref("zen.widget.linux.transparency", true);' in userjs
+          and 'user_pref("browser.tabs.allow_transparent_browser", true);' in userjs
+          and 'user_pref("keep.me", true);' in userjs)
+
+    # Disabled extension: remove Klass palette/prefs and return prefs to defaults.
+    set_zen_extension_enabled(env, False)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: disable apply succeeds", res.returncode == 0, res.stderr + res.stdout)
+    chrome = (profile / "chrome" / "userChrome.css").read_text()
+    userjs = (profile / "user.js").read_text()
+    prefs = (profile / "prefs.js").read_text()
+    check("zen gate: disabling removes palette",
+          not palette.exists() and "BEGIN KLASS ZEN PALETTE" not in chrome
+          and "/* keep this comment */" in chrome)
+    check("zen gate: disabling removes transparency user.js block",
+          userjs == ORIGINAL_ZEN_USERJS, userjs)
+    check("zen gate: disabling returns prefs to defaults",
+          'user_pref("browser.tabs.allow_transparent_browser", false);' in prefs
+          and 'user_pref("zen.widget.linux.transparency", false);' in prefs
+          and 'user_pref("mod.sameerasw.zen_transparent_sidebar_enabled", false);' in prefs
+          and 'user_pref("keep.me", true);' in prefs, prefs)
+
+    # Disabling again changes nothing.
+    before = snapshot(env)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: repeated disabled apply is idempotent",
+          res.returncode == 0 and snapshot(env) == before,
+          sorted(k for k in set(before) | set(snapshot(env))
+                 if before.get(k) != snapshot(env).get(k))[:8])
+
+    # Re-enabling applies Klass again.
+    set_zen_extension_enabled(env, True)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: re-enabling restores palette and prefs",
+          res.returncode == 0 and palette.is_file()
+          and "BEGIN KLASS ZEN PALETTE" in (profile / "chrome" / "userChrome.css").read_text()
+          and 'user_pref("zen.widget.linux.transparency", true);' in (profile / "user.js").read_text())
+
+    # The add-ons enable/disable switch is authoritative even if session active
+    # state is stale (enabled before reload, or disabled without unloading yet).
+    def write_toggle(user_disabled, active):
+        xpi = profile / "extensions" / "klass-zen@local.xpi"
+        xpi.parent.mkdir(parents=True, exist_ok=True)
+        xpi.write_bytes(b"klass-zen")
+        (profile / "extensions.json").write_text(json.dumps({
+            "addons": [{
+                "id": "klass-zen@local",
+                "active": active,
+                "userDisabled": user_disabled,
+                "path": str(xpi),
+            }],
+        }))
+
+    write_toggle(False, False)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: toggle on enables even when session active is false",
+          res.returncode == 0 and palette.is_file()
+          and "BEGIN KLASS ZEN PALETTE" in (profile / "chrome" / "userChrome.css").read_text())
+    write_toggle(True, True)
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: toggle off restores defaults even when session active is true",
+          res.returncode == 0 and not palette.exists()
+          and "BEGIN KLASS ZEN PALETTE" not in (profile / "chrome" / "userChrome.css").read_text()
+          and userjs == ORIGINAL_ZEN_USERJS and "BEGIN KLASS GLASS" not in (profile / "user.js").read_text())
+
+    # The extension toolbar/master switch writes zen-enabled; it must gate the
+    # same palette/prefs even while the add-on itself stays enabled.
+    master = Path(env["XDG_STATE_HOME"]) / "klass" / "zen-enabled"
+    master.parent.mkdir(parents=True, exist_ok=True)
+    write_toggle(False, True)
+    master.write_text("off\n")
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: master switch off restores defaults",
+          res.returncode == 0 and not palette.exists()
+          and "BEGIN KLASS ZEN PALETTE" not in (profile / "chrome" / "userChrome.css").read_text()
+          and "BEGIN KLASS GLASS" not in (profile / "user.js").read_text())
+    master.write_text("on\n")
+    res = apply(env, "off", amber, amber_inactive, 0)
+    check("zen gate: master switch on applies Klass Zen again",
+          res.returncode == 0 and palette.is_file()
+          and "BEGIN KLASS ZEN PALETTE" in (profile / "chrome" / "userChrome.css").read_text()
+          and "BEGIN KLASS GLASS" in (profile / "user.js").read_text())
+
+
 def main():
     try:
         test_opaque_palette_update()
         test_glass_opaque_round_trip()
         test_restore_all()
+        test_zen_extension_gate()
     finally:
         shutil.rmtree(BASE, ignore_errors=True)
     if FAILS:

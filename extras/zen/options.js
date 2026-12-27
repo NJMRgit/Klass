@@ -2,8 +2,8 @@
 
 const STORE_KEY = "klassZen";
 
-const toggleBtn = document.getElementById("transparency-toggle");
-const toggleStatus = document.getElementById("transparency-status");
+const toggleBtn = document.getElementById("enabled-toggle");
+const toggleStatus = document.getElementById("enabled-status");
 const useKlassEngine = document.getElementById("use-klass-engine");
 const themeWhenTransparent = document.getElementById("theme-when-transparent");
 const swatches = document.getElementById("swatches");
@@ -26,13 +26,17 @@ async function savePatch(patch) {
 
 function render() {
   if (!data) return;
-  const transparent = data.transparent !== false;
-  toggleBtn.setAttribute("aria-pressed", String(transparent));
-  toggleStatus.textContent = transparent ? "Transparency is on" : "Transparency is off (opaque window)";
+  const enabled = data.enabled !== false;
+  toggleBtn.setAttribute("aria-pressed", String(enabled));
+  toggleStatus.textContent = enabled
+    ? "Enabled — Klass theming and bridge are on"
+    : "Disabled — Zen default styling and settings restored";
   const engine = data.pageEngine || "klass";
   useKlassEngine.checked = engine === "klass";
   themeWhenTransparent.checked = data.themeWhenTransparent === true;
-  if (engine !== "klass") {
+  if (!enabled) {
+    pageBridgeStatus.textContent = "Klass Zen is disabled.";
+  } else if (engine !== "klass") {
     pageBridgeStatus.textContent = "Klass page engine is off.";
   } else if (data.zenInternetBridge === "unavailable") {
     pageBridgeStatus.textContent =
@@ -66,18 +70,20 @@ function render() {
     swatches.appendChild(item);
   }
 
-  if (data.bridge === "connected" || data.nativeConnected) {
+  if (!enabled) {
+    bridgeStatus.textContent = "Bridge disabled — Zen defaults restored.";
+  } else if (data.bridge === "connected" || data.nativeConnected) {
     bridgeStatus.textContent = "Connected — palette is synced with Klass.";
   } else if (data.bridge === "unavailable") {
-    bridgeStatus.textContent = "Bridge unavailable — using built-in fallback palette and local toggle.";
+    bridgeStatus.textContent = "Bridge unavailable — using built-in fallback palette.";
   } else {
     bridgeStatus.textContent = "Connecting…";
   }
 }
 
 toggleBtn.addEventListener("click", async () => {
-  const next = !(data && data.transparent !== false);
-  await browser.runtime.sendMessage({ type: "setTransparency", enabled: next });
+  const next = !(data && data.enabled !== false);
+  await browser.runtime.sendMessage({ type: "setEnabled", enabled: next });
   await load();
 });
 

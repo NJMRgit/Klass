@@ -33,6 +33,7 @@ const FALLBACK_INACTIVE: Rgb = [82, 166, 197];
 struct Paths {
     home: PathBuf,
     state_file: PathBuf,
+    enabled_file: PathBuf,
     kwinrc: PathBuf,
     schedule: PathBuf,
 }
@@ -55,6 +56,7 @@ impl Paths {
             kwinrc: config_home.join("kwinrc"),
             schedule: home.join(".klass-schedule"),
             state_file: state_home.join("klass").join("zen-transparency"),
+            enabled_file: state_home.join("klass").join("zen-enabled"),
             home,
         }
     }
@@ -371,21 +373,25 @@ fn read_state(paths: &Paths) -> bool {
     read_state_file(paths).unwrap_or_else(|| read_glass_enabled(paths))
 }
 
-fn write_state(paths: &Paths, enabled: bool) {
+fn write_bool_file(path: &Path, enabled: bool) {
     let text = if enabled { "on\n" } else { "off\n" };
-    if fs::read_to_string(&paths.state_file).map(|old| old == text).unwrap_or(false) {
+    if fs::read_to_string(path).map(|old| old == text).unwrap_or(false) {
         return;
     }
-    let Some(parent) = paths.state_file.parent() else {
+    let Some(parent) = path.parent() else {
         return;
     };
     if fs::create_dir_all(parent).is_err() {
         return;
     }
-    let tmp = paths.state_file.with_extension("tmp");
+    let tmp = path.with_extension("tmp");
     if fs::write(&tmp, text).is_ok() {
-        let _ = fs::rename(&tmp, &paths.state_file);
+        let _ = fs::rename(&tmp, path);
     }
+}
+
+fn write_state(paths: &Paths, enabled: bool) {
+    write_bool_file(&paths.state_file, enabled);
 }
 
 // ---- palette -------------------------------------------------------------------------------------
@@ -1246,6 +1252,7 @@ enum Message {
     GetTheme,
     GetState,
     SetState(bool),
+    SetEnabled(bool),
     Ping,
     Unknown,
 }
@@ -1268,6 +1275,7 @@ fn message_from_json(value: &Json) -> Message {
         "getTheme" => Message::GetTheme,
         "getState" => Message::GetState,
         "setState" => Message::SetState(get("enabled").map(Json::truthy).unwrap_or(false)),
+        "setEnabled" => Message::SetEnabled(get("enabled").map(Json::truthy).unwrap_or(false)),
         "ping" => Message::Ping,
         _ => Message::Unknown,
     }
@@ -1364,6 +1372,15 @@ fn main() {
                     last_state_fp = state_fingerprint(&paths);
                     if !send_message(&format!(
                         "{{\"type\":\"ack\",\"enabled\":{}}}",
+                        if enabled { "true" } else { "false" }
+                    )) {
+                        return;
+                    }
+                }
+                Message::SetEnabled(enabled) => {
+                    write_bool_file(&paths.enabled_file, enabled);
+                    if !send_message(&format!(
+                        "{{\"type\":\"ack\",\"kind\":\"setEnabled\",\"enabled\":{}}}",
                         if enabled { "true" } else { "false" }
                     )) {
                         return;

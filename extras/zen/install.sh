@@ -61,5 +61,5 @@ if pgrep -x zen-bin >/dev/null 2>&1 || pgrep -x zen >/dev/null 2>&1; then
   echo "Zen is running. Restart Zen to load the extension and userChrome.css."
   echo "If the extension is not active after the first restart, restart Zen once more"
   echo "(Firefox registers a newly side-loaded profile extension before starting it)."
-  echo "After that: click the toolbar icon or press Alt+Shift+T to toggle transparency."
+  echo "After that: click the toolbar icon or press Alt+Shift+T to enable or disable Klass Zen."
 fi

@@ -1781,6 +1781,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
   }
 
   function shouldTheme(data) {
+    if (data.enabled === false) return false;
     const engine = data.pageEngine || "klass";
     if (engine !== "klass") return false;
     if (data.themePages === false) return false;

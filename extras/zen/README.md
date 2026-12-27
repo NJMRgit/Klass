@@ -3,29 +3,34 @@
 This optional extra is bundled with Klass under `extras/zen/`. It is a Zen Browser extension
 that:
 
-- toggles Zen transparency on/off instantly from the toolbar button or a
-  keyboard shortcut;
+- enables/disables Klass Zen theming and the native bridge from the toolbar
+  button, options page or keyboard shortcut; disabling restores Zen's default
+  styling and settings;
 - recolours web pages with a fast, built-in Klass page engine driven directly
   by the active Klass palette;
-- pauses Zen Internet's page styling while Zen is opaque so the two do not
+- pauses Zen Internet's page styling while Klass owns pages so the two do not
   stack;
 - reads the live palette and follows the active Klass theme's **Glass** switch
   through a small native messaging bridge.
 
-## How the transparency toggle works
+## How the enable/disable toggle works
 
-Instead of editing Zen's prefs, driving the Zen Mods settings UI in a
-background tab, or rewriting another extension's IndexedDB while it runs, this
-keeps Zen configured for transparency permanently:
+The toolbar button, options switch and `Alt+Shift+T` toggle Klass Zen itself.
+When enabled, the extension connects its native bridge and follows the active
+Klass theme's **Glass** switch; when disabled, it disconnects the bridge, clears
+Klass page styles, restores Zen Internet, and asks Klass to return Zen's managed
+palette/prefs to defaults.
+
+While enabled, Zen stays configured for transparency:
 
     zen.widget.linux.transparency = true
     browser.tabs.allow_transparent_browser = true
 
-The toggle then uses an official WebExtension API setting that maps to a normal
+The extension uses an official WebExtension API setting that maps to a normal
 boolean pref (`ui.context_menus.after_mouseup` via
 `browserSettings.contextMenuShowEvent`). A small `userChrome.css` block watches
-that pref with `@media -moz-pref(...)` and paints `#main-window` opaque when it
-is set.
+that pref with `@media -moz-pref(...)` and paints `#main-window` opaque when
+Klass is in opaque mode.
 
 ## Web pages
 
@@ -95,8 +100,8 @@ The installer:
 6. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
 
 Restart Zen after installation. Then click the toolbar icon or press
-`Alt+Shift+T` to toggle transparency. Options (page engine toggle, transparent
-mode theming, bridge status) are in the extension's options page.
+`Alt+Shift+T` to enable or disable Klass Zen. Options (page engine toggle,
+transparent mode theming, bridge status) are in the extension's options page.
 
 ## Uninstall
 
@@ -107,8 +112,11 @@ the original Zen Internet XPI from the backup directory. Restart Zen afterwards.
 
 ## Klass integration
 
-Klass's `theme-integrate.py` skips its old Zen Browser automation when the
-native host manifest is present. The bridge follows the active Klass theme's
+Klass's `theme-integrate.py` applies Zen palette/prefs only while the extension
+is installed, enabled in the Zen profile, and enabled via its toolbar/options
+switch. If the extension is missing or disabled, Klass removes its managed
+palette/prefs and returns Zen's settings to their defaults. The bridge follows
+the active Klass theme's
 `<MODE>_GLASS_ENABLED` switch in the Klass script (falling back to `kwinrc`'s
 current Glass effect state) and switches the extension whenever that theme's
 Glass setting changes. Manual toggles from the extension are remembered in

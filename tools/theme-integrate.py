@@ -26,10 +26,10 @@ parts the KDE colour scheme does not cover:
     quick-access terminal configuration (keeping transparency in Glass mode, and the
     original mid-tone background colour) and writes a matching Klass s2udio theme so
     its text/controls stay readable on the terminal background.
-  * Zen Browser: when the Klass Zen extension's native host is installed, the
-    extension handles live transparency and page theming; this helper only keeps
-    the required transparency prefs enabled and restores the old Zen Internet
-    switch. Otherwise it falls back to the legacy Zen Mods / Zen Internet sync.
+  * Zen Browser: all Klass Zen changes apply only while the Klass Zen extension is
+    installed and enabled in that profile (the extension handles live
+    transparency and page theming). When the extension is missing or disabled,
+    Klass-managed palette/prefs are removed and Zen settings return to defaults.
   * Yapfast: keeps the Klass custom theme at 80% see-through and a derived opaque
     "Klass Opaque" theme at 0%, selecting Klass Opaque while Glass is off and Klass
     again when it is enabled. Yapfast is not restarted automatically; its layout is updated for its
@@ -1109,12 +1109,23 @@ def sync_zen_palette(profiles, active, inactive, light=False, lightness=None, gl
         set_managed_block(user_css, body, ZEN_PALETTE_BEGIN, ZEN_PALETTE_END)
 
 
-def remove_zen_palette(profiles):
+def remember_zen_palette_css(state):
+    css = read_text(xdg_state() / "klass" / ZEN_PALETTE_STATE)
+    if css and state.get("zen_palette_css") != css:
+        state["zen_palette_css"] = css
+
+
+def remove_zen_palette_state():
     state_dir = xdg_state() / "klass"
     try:
         (state_dir / ZEN_PALETTE_STATE).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def remove_zen_palette(profiles, remove_state=True):
+    if remove_state:
+        remove_zen_palette_state()
     for profile in profiles:
         user_css = profile / "chrome" / "userChrome.css"
         if user_css.exists():
@@ -1951,116 +1962,357 @@ def zen_prefs_match(profile, desired):
     return True
 
 
-def zen_extension_installed():
-    manifest = Path.home() / ".mozilla" / "native-messaging-hosts" / "zen_klass.json"
-    return manifest.exists()
+ZEN_EXTENSION_ID = "klass-zen@local"
+BEGIN_ZEN_EXTENSION = "// BEGIN KLASS ZEN EXTENSION"
+END_ZEN_EXTENSION = "// END KLASS ZEN EXTENSION"
+BEGIN_ZEN_EXTENSION_CSS = "/* BEGIN KLASS ZEN EXTENSION */"
+END_ZEN_EXTENSION_CSS = "/* END KLASS ZEN EXTENSION */"
+BEGIN_ZEN_DEFAULTS = "// BEGIN KLASS ZEN DEFAULTS"
+END_ZEN_DEFAULTS = "// END KLASS ZEN DEFAULTS"
+# These keep side-loaded extensions usable; resetting them while Zen restarts
+# would make the Klass Zen extension itself impossible to re-enable.
+ZEN_DEFAULT_BLOCK_SKIP = {
+    "xpinstall.signatures.required",
+    "extensions.autoDisableScopes",
+}
+
+# Built-in Zen defaults for every preference Klass may override. When the
+# extension is missing or disabled these values are written back only where a
+# Klass-managed override was present, so Zen returns to its default behaviour.
+ZEN_PREF_DEFAULTS = {
+    "browser.tabs.allow_transparent_browser": False,
+    "zen.widget.linux.transparency": False,
+    "mod.sameerasw.zen_transparent_sidebar_enabled": False,
+    "mod.sameerasw.zen_transparent_glance_enabled": False,
+    "theme.better_find_bar.transparent_background": False,
+    "toolkit.legacyUserProfileCustomizations.stylesheets": False,
+    "zen.theme.content-element-separation": 8,
+    "xpinstall.signatures.required": True,
+    "extensions.autoDisableScopes": 15,
+    "ui.context_menus.after_mouseup": False,
+}
+
+
+def zen_extension_files(profile):
+    profile = Path(profile)
+    ext_dir = profile / "extensions"
+    return [ext_dir / (ZEN_EXTENSION_ID + ".xpi"), ext_dir / ZEN_EXTENSION_ID]
+
+
+def zen_extension_entry(profile):
+    try:
+        data = json.loads((Path(profile) / "extensions.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    for addon in data.get("addons") or []:
+        if isinstance(addon, dict) and addon.get("id") == ZEN_EXTENSION_ID:
+            return addon
+    return None
+
+
+def zen_extension_installed(profile=None):
+    profiles = [Path(profile)] if profile is not None else zen_profile_dirs()
+    for candidate in profiles:
+        entry = zen_extension_entry(candidate)
+        if isinstance(entry, dict):
+            entry_path = entry.get("path")
+            if isinstance(entry_path, str) and entry_path and Path(entry_path).exists():
+                return True
+        if any(path.exists() for path in zen_extension_files(candidate)):
+            return True
+    return False
+
+
+def zen_master_enabled():
+    raw = read_text(xdg_state() / "klass" / "zen-enabled")
+    if raw is None:
+        return True
+    return raw.strip().lower() not in ("off", "false", "0", "no", "disabled")
+
+
+def zen_extension_enabled(profile):
+    """True only when the Klass Zen extension is installed and enabled in this profile."""
+    if not zen_master_enabled():
+        return False
+    profile = Path(profile)
+    files_exist = any(path.exists() for path in zen_extension_files(profile))
+    entry = zen_extension_entry(profile)
+    if entry is None:
+        # A freshly side-loaded XPI may not be in extensions.json until Zen
+        # starts; the file itself is the only state available in that case.
+        return files_exist
+    if entry.get("pendingUninstall"):
+        return False
+    # The add-ons manager's enable/disable toggle is authoritative; do not
+    # require the extension to be active in the current browser session, since
+    # the bridge/default restoration must already follow the toggle.
+    for key in ("userDisabled", "appDisabled", "embedderDisabled", "softDisabled"):
+        if entry.get(key):
+            return False
+    entry_path = entry.get("path")
+    if isinstance(entry_path, str) and entry_path:
+        if not Path(entry_path).exists():
+            return False
+        return True
+    return files_exist
+
+
+def zen_pref_keys_from_lines(lines):
+    keys = set()
+    for line in lines or []:
+        match = re.match(r'^\s*user_pref\("([^"]+)"\s*,', line)
+        if match:
+            keys.add(match.group(1))
+    return keys
+
+
+def zen_capture_managed_block(path, begin, end):
+    text = read_text(path)
+    if not text:
+        return None
+    match = _managed_block_pattern(begin, end).search(text)
+    if match is None:
+        return None
+    lines = match.group(0).splitlines()
+    if len(lines) >= 2 and lines[0].strip() == begin and lines[-1].strip() == end:
+        return lines[1:-1]
+    return None
+
+
+def zen_default_prefs(profile):
+    defaults = dict(ZEN_PREF_DEFAULTS)
+    for mod in zen_mod_targets(profile):
+        for prop, _label, default in mod["checks"]:
+            if prop in defaults:
+                defaults[prop] = bool(default)
+    return defaults
+
+
+def zen_reset_prefs_to_defaults(profile, keys):
+    profile = Path(profile)
+    prefs_path = profile / "prefs.js"
+    if not prefs_path.exists() or not keys:
+        return False
+    defaults = zen_default_prefs(profile)
+    lines = read_lines(prefs_path)
+    changed = False
+    for key in sorted(keys):
+        if key not in defaults:
+            continue
+        pat = zen_pref_regex(key)
+        current = None
+        for line in lines:
+            match = pat.match(line.rstrip("\r\n"))
+            if match:
+                current = match.group(1).strip()
+                break
+        if current is None:
+            continue
+        expected = zen_pref_expr(defaults[key])
+        if current != expected:
+            lines = zen_set_pref_lines(lines, key, expected)
+            changed = True
+    if changed:
+        return write_if_changed(prefs_path, lines)
+    return False
+
+
+def zen_profile_running(profile):
+    """True when the Zen process owns this profile's lock right now."""
+    profile = Path(profile)
+    pids = set(zen_processes())
+    if not pids:
+        return False
+    try:
+        target = os.readlink(profile / "lock")
+    except OSError:
+        return False
+    match = re.search(r":\+(\d+)$", target)
+    return bool(match and int(match.group(1)) in pids)
+
+
+def zen_reset_profile(profile, state, persist_defaults=True):
+    """Remove every Klass-owned Zen change from a profile and restore defaults."""
+    profile = Path(profile)
+    user_css = profile / "chrome" / "userChrome.css"
+    user_js = profile / "user.js"
+    backup_root = state.setdefault("zen_extension_backup", {})
+    backup = backup_root.setdefault(str(profile), {})
+    keys = {"ui.context_menus.after_mouseup"}
+    had_backup = bool(backup)
+    had_artifacts = bool(backup)
+    for kind, path, begin, end in (
+        ("palette", user_css, ZEN_PALETTE_BEGIN, ZEN_PALETTE_END),
+        ("extension_css", user_css, BEGIN_ZEN_EXTENSION_CSS, END_ZEN_EXTENSION_CSS),
+        ("extension_js", user_js, BEGIN_ZEN_EXTENSION, END_ZEN_EXTENSION),
+        ("glass_js", user_js, BEGIN_ZEN, END_ZEN),
+    ):
+        body = zen_capture_managed_block(path, begin, end)
+        if body is None:
+            continue
+        had_artifacts = True
+        keys.update(zen_pref_keys_from_lines(body))
+        if kind in ("extension_css", "extension_js") and kind not in backup:
+            backup[kind] = body
+            had_backup = True
+        set_managed_block(path, None, begin, end)
+    legacy = state.get("zen") or {}
+    legacy_prefs = (legacy.get("prefs") or {}).get(str(profile)) or {}
+    if legacy_prefs:
+        had_artifacts = True
+        keys.update(legacy_prefs.keys())
+    if had_artifacts:
+        # A previously applied integration may have persisted additional
+        # transparency/setup prefs in prefs.js; put every managed pref back on
+        # its Zen default while the extension is absent/disabled.
+        keys.update(ZEN_PREF_DEFAULTS.keys())
+    zen_reset_prefs_to_defaults(profile, keys)
+    if persist_defaults and had_artifacts and zen_profile_running(profile):
+        # Zen rewrites prefs.js from memory on exit, which would restore the
+        # Klass values after this reset. Keep a user.js defaults block so the
+        # next start overrides them; enabling the extension removes it again.
+        defaults = zen_default_prefs(profile)
+        block_keys = sorted(
+            key for key in keys
+            if key in defaults and key not in ZEN_DEFAULT_BLOCK_SKIP
+        )
+        block_lines = [
+            'user_pref("%s", %s);' % (key, zen_pref_expr(defaults[key]))
+            for key in block_keys
+        ]
+        if block_lines:
+            set_managed_block(user_js, block_lines, BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
+        else:
+            set_managed_block(user_js, None, BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
+    else:
+        set_managed_block(user_js, None, BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
+    if had_artifacts:
+        restore_zen_internet_bridge(profile)
+    if had_backup:
+        backup_root[str(profile)] = backup
+    else:
+        backup_root.pop(str(profile), None)
+    if not backup_root:
+        state.pop("zen_extension_backup", None)
+
+
+def zen_restore_extension_blocks(profile, state):
+    profile = Path(profile)
+    user_css = profile / "chrome" / "userChrome.css"
+    user_js = profile / "user.js"
+    set_managed_block(user_js, None, BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
+    backup_root = state.get("zen_extension_backup")
+    if not isinstance(backup_root, dict):
+        return
+    backup = backup_root.get(str(profile))
+    if not backup:
+        return
+    for kind, path, begin, end in (
+        ("extension_css", user_css, BEGIN_ZEN_EXTENSION_CSS, END_ZEN_EXTENSION_CSS),
+        ("extension_js", user_js, BEGIN_ZEN_EXTENSION, END_ZEN_EXTENSION),
+    ):
+        body = backup.get(kind)
+        if body is not None:
+            set_managed_block(path, body, begin, end)
+    backup_root.pop(str(profile), None)
+    if not backup_root:
+        state.pop("zen_extension_backup", None)
+
+
+def reset_zen_all(state):
+    profiles = zen_profile_dirs()
+    if not profiles:
+        state.pop("zen", None)
+        state.pop("zen_palette", None)
+        return
+    if "zen_internet" in state:
+        apply_zen_internet("on", state, profiles=profiles)
+    for profile in profiles:
+        zen_reset_profile(profile, state, persist_defaults=False)
+    remove_zen_palette_state()
+    state.pop("zen", None)
+    state.pop("zen_palette", None)
+    state.pop("zen_palette_css", None)
+
+
+def sync_zen_extension_state(state):
+    """Re-apply or reset Zen integration from the profile's extension state."""
+    profiles = zen_profile_dirs()
+    if not profiles:
+        return
+    enabled = [profile for profile in profiles if zen_extension_enabled(profile)]
+    disabled = [profile for profile in profiles if profile not in enabled]
+    remember_zen_palette_css(state)
+    if "zen_internet" in state:
+        apply_zen_internet("on", state, profiles=profiles)
+    for profile in disabled:
+        zen_reset_profile(profile, state)
+    if enabled:
+        saved = state.get("zen_palette") or {}
+        active = saved.get("active")
+        inactive = saved.get("inactive")
+        if active and inactive:
+            sync_zen_palette(
+                enabled,
+                tuple(active),
+                tuple(inactive),
+                light=bool(saved.get("light")),
+                lightness=saved.get("lightness"),
+            )
+        else:
+            palette_state = xdg_state() / "klass" / ZEN_PALETTE_STATE
+            palette_css = read_text(palette_state) or state.get("zen_palette_css") or ""
+            if palette_css:
+                write_text_if_changed(palette_state, palette_css)
+                body = palette_css.rstrip("\n").splitlines()
+                for profile in enabled:
+                    user_css = profile / "chrome" / "userChrome.css"
+                    set_managed_block(user_css, body, ZEN_PALETTE_BEGIN, ZEN_PALETTE_END)
+    else:
+        remove_zen_palette_state()
+    user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
+    for profile in enabled:
+        zen_restore_extension_blocks(profile, state)
+        set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
+    state.pop("zen", None)
 
 
 def apply_zen(glass, state, active=None, inactive=None, light=False, lightness=None):
     profiles = zen_profile_dirs()
     if not profiles:
         return
-    if active is not None and inactive is not None:
-        sync_zen_palette(profiles, active, inactive, light=light, lightness=lightness)
+    enabled = [profile for profile in profiles if zen_extension_enabled(profile)]
+    disabled = [profile for profile in profiles if profile not in enabled]
+    remember_zen_palette_css(state)
+    if active is not None and inactive is not None and (enabled or "zen_palette" in state):
+        state["zen_palette"] = {
+            "active": list(active),
+            "inactive": list(inactive),
+            "light": bool(light),
+            "lightness": lightness,
+        }
+    # Restore any setting changed by the old Zen Mods / Zen Internet integration
+    # on both enabled and disabled profiles; the extension owns runtime control.
+    if "zen_internet" in state:
+        apply_zen_internet("on", state, profiles=profiles)
+    for profile in disabled:
+        zen_reset_profile(profile, state)
+    if enabled and active is not None and inactive is not None:
+        sync_zen_palette(enabled, active, inactive, light=light, lightness=lightness)
+    elif enabled:
+        remove_zen_palette(enabled)
     else:
-        remove_zen_palette(profiles)
-    if zen_extension_installed():
-        # The Klass Zen extension owns runtime transparency now (driven by the
-        # active theme's GLASS_ENABLED switch in the Klass script). Restore any
-        # state from the old integration, keep the prefs it relies on in
-        # user.js, and leave the running browser alone.
-        if "zen_internet" in state:
-            apply_zen_internet("on", state, profiles=profiles)
-        state.pop("zen", None)
-        user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
-        for profile in profiles:
-            set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-        return
-    apply_zen_internet(glass, state, profiles=profiles)
-    saved = state.get("zen", {}).get("prefs")
-    if glass == "off" and saved is None:
-        saved = {}
-        state["zen"] = {"prefs": saved}
-    if saved is None:
-        saved = {}
-
-    pids = zen_processes()
-    active = zen_active_profile(profiles, pids) if pids else None
-    live_before = None
-    if active is not None:
-        if glass == "off":
-            desired = {key: False for key in ZEN_OFF_PREFS}
-            if not zen_prefs_match(active, desired):
-                live_before = zen_live_sync(active, desired, pids=pids)
-        else:
-            active_orig = saved.get(str(active)) or {}
-            desired = {key: True for key in ZEN_REQUIRED_PREFS}
-            for key in ZEN_OPTIONAL_PREFS:
-                if key in active_orig:
-                    desired[key] = zen_pref_bool(active_orig[key])
-            if zen_prefs_match(active, desired):
-                live_before = {}
-            else:
-                live_before = zen_live_sync(active, desired, pids=pids)
-
-    if glass == "off":
-        user_lines = ['user_pref("%s", false);' % key for key in ZEN_OFF_PREFS]
-        for profile in profiles:
-            keypath = str(profile)
-            orig = saved.setdefault(keypath, {})
-            prefs = profile / "prefs.js"
-            if profile == active and live_before is not None:
-                for key in ZEN_OFF_PREFS:
-                    if key not in orig:
-                        value = live_before.get(key)
-                        if isinstance(value, dict):
-                            orig[key] = value
-                        elif value is not None:
-                            orig[key] = zen_live_meta(zen_pref_bool(value))
-                        else:
-                            orig[key] = {"present": False, "line": None, "value": "false"}
-                # The running browser updates prefs.js itself; only user.js is
-                # written here so the setting survives a restart.
-            else:
-                orig_lines = read_lines(prefs)
-                lines = list(orig_lines)
-                for key in ZEN_OFF_PREFS:
-                    if key not in orig:
-                        orig[key] = zen_read_original_lines(orig_lines, key)
-                    lines = zen_set_pref_lines(lines, key, "false")
-                write_if_changed(prefs, lines)
-            set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-    else:
-        for profile in profiles:
-            keypath = str(profile)
-            prefs = profile / "prefs.js"
-            orig = saved.get(keypath) or {}
-            # Both master switches are forced on while Glass is active; otherwise
-            # transparency breaks as soon as Zen is restarted. Extra mod options
-            # return to the values they had before Glass was turned off.
-            desired = {key: True for key in ZEN_REQUIRED_PREFS}
-            for key in ZEN_OPTIONAL_PREFS:
-                if key in orig:
-                    desired[key] = zen_pref_bool(orig[key])
-            user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
-            for key in ZEN_OPTIONAL_PREFS:
-                meta = orig.get(key) or {"present": False}
-                if meta.get("present"):
-                    user_lines.append('user_pref("%s", %s);' % (
-                        key, "true" if zen_pref_bool(meta) else "false"))
-            if profile == active and live_before is not None:
-                set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-            else:
-                lines = read_lines(prefs)
-                for key in ZEN_REQUIRED_PREFS:
-                    lines = zen_set_pref_lines(lines, key, "true")
-                for key in ZEN_OPTIONAL_PREFS:
-                    meta = orig.get(key)
-                    if meta is not None:
-                        lines = zen_restore_pref_lines(lines, key, meta)
-                write_if_changed(prefs, lines)
-                set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
-        state.pop("zen", None)
+        remove_zen_palette_state()
+    # The Klass Zen extension owns runtime transparency while it is installed
+    # and enabled. Only then keep the transparency prefs it relies on in
+    # user.js; disabled/missing profiles were reset to Zen's defaults above.
+    user_lines = ['user_pref("%s", true);' % key for key in ZEN_REQUIRED_PREFS]
+    for profile in enabled:
+        zen_restore_extension_blocks(profile, state)
+        set_managed_block(profile / "user.js", user_lines, BEGIN_ZEN, END_ZEN)
+    state.pop("zen", None)
 
 
 # ---- Zen Internet extension ----------------------------------------------------------------------
@@ -2306,6 +2558,56 @@ def zen_internet_get_bool(profile, key):
     return None
 
 
+
+
+def restore_zen_internet_bridge(profile):
+    """Undo the extension bridge's paused Zen Internet styling state.
+
+    The bridge stores the original enableStyling value under BACKUP_KEY and
+    sets transparentZenSettings.enableStyling=false while Klass owns pages.
+    When the Klass extension is disabled/uninstalled that pause must be undone,
+    otherwise Zen Internet stays disabled after a restart.
+    """
+    settings_key = _zen_key_blob(ZEN_INTERNET_SETTINGS_KEY)
+    backup_key = _zen_key_blob("_klassOriginalStyling")
+    for db in find_zen_internet_databases(profile):
+        conn = None
+        try:
+            conn = sqlite3.connect(str(db), timeout=10)
+            conn.execute("PRAGMA busy_timeout=8000")
+            backup = conn.execute(
+                "SELECT data FROM object_data WHERE key = ?", (backup_key,)
+            ).fetchone()
+            if not backup or not isinstance(backup[0], (bytes, bytearray)):
+                continue
+            _updated, original = structured_clone_set_bool(
+                snappy_decompress(bytes(backup[0])), "enableStyling", True
+            )
+            if original is None:
+                continue
+            current = conn.execute(
+                "SELECT data FROM object_data WHERE key = ?", (settings_key,)
+            ).fetchone()
+            if not current or not isinstance(current[0], (bytes, bytearray)):
+                continue
+            updated, old = structured_clone_set_bool(
+                snappy_decompress(bytes(current[0])), "enableStyling", bool(original)
+            )
+            if updated is None or old == bool(original):
+                continue
+            conn.execute(
+                "UPDATE object_data SET data = ? WHERE key = ?",
+                (snappy_compress(updated), settings_key),
+            )
+            conn.commit()
+        except Exception:
+            pass
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
 
 def apply_zen_internet(glass, state, profiles=None):
@@ -3779,7 +4081,7 @@ def restore_all():
     restore_s2udio_tool()
     restore_kde_tool()
     restore_gtk_tool()
-    apply_zen("on", state)
+    reset_zen_all(state)
     apply_yapfast("on", (0, 0, 0), state, restart=False)
     remove_steam()
     apply_plasma_style("on", "klass", state)
@@ -3849,11 +4151,18 @@ def main():
         parser.add_argument("--mode", choices=("dark", "light"), default="dark")
         parser.add_argument("--no-restart-yapfast", action="store_true")
         parser.add_argument("--restore-all", action="store_true")
+        parser.add_argument("--sync-zen", action="store_true",
+                            help="apply or reset the Zen integration from the extension enabled state")
         parser.add_argument("--prepare-darkly", action="store_true",
                             help="only restore/apply the Dorkly (Dolphin) Glass state")
         args = parser.parse_args()
         if args.restore_all:
             restore_all()
+            return 0
+        if args.sync_zen:
+            state = load_state()
+            sync_zen_extension_state(state)
+            save_state(state)
             return 0
         if not args.glass:
             parser.error("--glass on|off or --restore-all is required")

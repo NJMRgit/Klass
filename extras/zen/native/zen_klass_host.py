@@ -24,6 +24,7 @@ STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / 
 KWINRC = CONFIG_HOME / "kwinrc"
 KLASS_SCHEDULE = Path.home() / ".klass-schedule"
 STATE_FILE = STATE_HOME / "klass" / "zen-transparency"
+ENABLED_FILE = STATE_HOME / "klass" / "zen-enabled"
 
 BASE_SURFACE = (35, 35, 35)
 DARK_BASE = (16, 16, 18)
@@ -671,20 +672,24 @@ def read_state():
     return read_glass_enabled()
 
 
-def write_state(enabled):
+def write_bool_file(path, enabled):
     try:
-        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         text = "on\n" if enabled else "off\n"
         try:
-            if STATE_FILE.read_text(encoding="utf-8") == text:
+            if path.read_text(encoding="utf-8") == text:
                 return
         except OSError:
             pass
-        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp = path.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, STATE_FILE)
+        os.replace(tmp, path)
     except OSError:
         pass
+
+
+def write_state(enabled):
+    write_bool_file(STATE_FILE, enabled)
 
 
 def send_message(message):
@@ -780,6 +785,10 @@ def main():
                 last_state = enabled
                 last_state_fp = state_fingerprint()
                 send_message({"type": "ack", "enabled": enabled})
+            elif kind == "setEnabled":
+                enabled = bool(message.get("enabled"))
+                write_bool_file(ENABLED_FILE, enabled)
+                send_message({"type": "ack", "kind": "setEnabled", "enabled": enabled})
             elif kind == "ping":
                 send_message({"type": "pong"})
 

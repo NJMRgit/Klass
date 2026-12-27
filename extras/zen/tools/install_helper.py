@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -19,6 +20,8 @@ BEGIN_PALETTE = "/* BEGIN KLASS ZEN PALETTE */"
 END_PALETTE = "/* END KLASS ZEN PALETTE */"
 BEGIN_UJS = "// BEGIN KLASS ZEN EXTENSION"
 END_UJS = "// END KLASS ZEN EXTENSION"
+BEGIN_ZEN_DEFAULTS = "// BEGIN KLASS ZEN DEFAULTS"
+END_ZEN_DEFAULTS = "// END KLASS ZEN DEFAULTS"
 
 USER_JS_PREFS = [
     ("toolkit.legacyUserProfileCustomizations.stylesheets", "true"),
@@ -156,6 +159,55 @@ def select_profile(explicit=None):
     return profiles[0]
 
 
+def extension_entry(profile):
+    try:
+        data = json.loads((Path(profile) / "extensions.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    for addon in data.get("addons") or []:
+        if isinstance(addon, dict) and addon.get("id") == EXT_ID:
+            return addon
+    return None
+
+
+def extension_files(profile):
+    ext_dir = Path(profile) / "extensions"
+    return [ext_dir / (EXT_ID + ".xpi"), ext_dir / EXT_ID]
+
+
+def master_enabled():
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    path = state_home / "klass" / "zen-enabled"
+    try:
+        raw = path.read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return True
+    return raw not in ("off", "false", "0", "no", "disabled")
+
+
+def extension_enabled(profile):
+    if not master_enabled():
+        return False
+    profile = Path(profile)
+    files_exist = any(path.exists() for path in extension_files(profile))
+    entry = extension_entry(profile)
+    if entry is None:
+        return files_exist
+    if entry.get("pendingUninstall"):
+        return False
+    # The enable/disable switch in the add-ons manager is the control for the
+    # bridge and default restoration, independent of session active state.
+    for key in ("userDisabled", "appDisabled", "embedderDisabled", "softDisabled"):
+        if entry.get(key):
+            return False
+    entry_path = entry.get("path")
+    if isinstance(entry_path, str) and entry_path:
+        return Path(entry_path).exists()
+    return files_exist
+
+
 def package_extension(out_path):
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -259,14 +311,17 @@ def apply_profile(profile):
     user_js_lines = [
         'user_pref("%s", %s);' % (key, value) for key, value in USER_JS_PREFS
     ]
+    remove_block(profile / "user.js", BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
     set_block(profile / "user.js", BEGIN_UJS, END_UJS, user_js_lines)
 
 
-def undo_profile(profile):
+def undo_profile(profile, keep_defaults=False):
     profile = Path(profile)
     remove_block(profile / "chrome" / "userChrome.css", BEGIN_UC, END_UC)
     remove_block(profile / "chrome" / "userChrome.css", BEGIN_PALETTE, END_PALETTE)
     remove_block(profile / "user.js", BEGIN_UJS, END_UJS)
+    if not keep_defaults:
+        remove_block(profile / "user.js", BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
 
 
 def find_built_host():
@@ -354,6 +409,9 @@ def patch_third_party_extensions(profile):
     extensions_dir = profile / "extensions"
     backups = extension_backup_dir()
     results = []
+    if not extension_enabled(profile):
+        return [(spec["name"], "Klass Zen extension not enabled")
+                for spec in THIRD_PARTY_BRIDGES.values()]
     for ext_id, spec in THIRD_PARTY_BRIDGES.items():
         candidates = [extensions_dir / (ext_id + ".xpi")]
         candidates.extend(sorted(extensions_dir.glob(ext_id + "*.xpi")))
@@ -451,6 +509,43 @@ def unpatch_third_party_extensions(profile):
     return results
 
 
+def find_theme_integrate():
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    candidates = [
+        ROOT.parent.parent / "tools" / "theme-integrate.py",
+        data_home / "klass" / "theme-integrate.py",
+        Path("/usr/share/klass/theme-integrate.py"),
+    ]
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def sync_extension(profile):
+    """Apply Klass Zen files/bridge only while the extension is enabled, else undo them."""
+    profile = Path(profile)
+    enabled = extension_enabled(profile)
+    integrate = find_theme_integrate()
+    if integrate is not None:
+        try:
+            subprocess.run(
+                [sys.executable, str(integrate), "--sync-zen"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+        except Exception:
+            pass
+    if enabled:
+        results = patch_third_party_extensions(profile)
+        apply_profile(profile)
+    else:
+        results = unpatch_third_party_extensions(profile)
+        # Keep the defaults block written by theme-integrate so a running Zen
+        # cannot overwrite the restored prefs on shutdown.
+        undo_profile(profile, keep_defaults=True)
+    return results
+
+
 WATCH_UNIT = "klass-zen-extension-watch"
 
 
@@ -510,14 +605,19 @@ def install_watch_units(profile):
     unit_dir = systemd_user_dir()
     unit_dir.mkdir(parents=True, exist_ok=True)
     extensions_dir = profile / "extensions"
-    watched = [extensions_dir] + [
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    watched = [
+        extensions_dir,
+        profile / "extensions.json",
+        state_home / "klass" / "zen-enabled",
+    ] + [
         extensions_dir / (ext_id + ".xpi") for ext_id in THIRD_PARTY_BRIDGES
     ]
     path_lines = "\n".join(
         "PathChanged=%s" % escape_systemd_path(path) for path in watched
     )
     path_unit = """[Unit]
-Description=Re-patch the Zen Internet bridge after Zen extension updates
+Description=Sync Klass Zen integration after Zen extension changes
 
 [Path]
 %s
@@ -527,11 +627,11 @@ Unit=%s.service
 WantedBy=default.target
 """ % (path_lines, WATCH_UNIT)
     service_unit = """[Unit]
-Description=Re-patch the Klass Zen Zen Internet bridge
+Description=Sync the Klass Zen integration with the extension enabled state
 
 [Service]
 Type=oneshot
-ExecStart=%s %s patch-extensions "%s"
+ExecStart=%s %s sync-extension "%s"
 """ % (sys.executable, helper, profile)
     path_file = unit_dir / (WATCH_UNIT + ".path")
     service_file = unit_dir / (WATCH_UNIT + ".service")
@@ -584,6 +684,8 @@ def main():
     p_patch.add_argument("profile")
     p_unpatch = sub.add_parser("unpatch-extensions")
     p_unpatch.add_argument("profile")
+    p_sync = sub.add_parser("sync-extension")
+    p_sync.add_argument("profile")
     p_watch = sub.add_parser("install-watch")
     p_watch.add_argument("profile")
     sub.add_parser("uninstall-watch")
@@ -604,6 +706,9 @@ def main():
             print("%s: %s" % (name, status))
     elif args.command == "unpatch-extensions":
         for name, status in unpatch_third_party_extensions(args.profile):
+            print("%s: %s" % (name, status))
+    elif args.command == "sync-extension":
+        for name, status in sync_extension(args.profile):
             print("%s: %s" % (name, status))
     elif args.command == "install-watch":
         for path in install_watch_units(args.profile):

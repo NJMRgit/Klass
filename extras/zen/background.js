@@ -25,6 +25,7 @@ const DEFAULT_PALETTE = {
 };
 
 const DEFAULT_STATE = {
+  enabled: true,
   transparent: true,
   pageEngine: "klass",
   themePages: true,
@@ -55,6 +56,29 @@ async function sendExternal(extensionId, message) {
 let nativePort = null;
 let reconnectTimer = null;
 let reconnectDelay = 1000;
+let masterEnabled = true;
+const ackWaiters = [];
+
+function waitNativeAck(timeout = 700) {
+  return new Promise((resolve) => {
+    const waiter = {
+      resolve,
+      timer: setTimeout(() => {
+        const index = ackWaiters.indexOf(waiter);
+        if (index !== -1) ackWaiters.splice(index, 1);
+        resolve(null);
+      }, timeout),
+    };
+    ackWaiters.push(waiter);
+  });
+}
+
+function resolveNativeAck(msg) {
+  const waiter = ackWaiters.shift();
+  if (!waiter) return;
+  clearTimeout(waiter.timer);
+  waiter.resolve(msg);
+}
 
 // Serialize all read-modify-write storage updates. Native messages, toolbar
 // clicks and the options page can otherwise race and overwrite each other.
@@ -100,8 +124,21 @@ async function applyTransparencyPref(transparent) {
   }
 }
 
-async function updateAction(transparent) {
-  const base = transparent ? "icons/icon-on" : "icons/icon-off";
+async function resetTransparencyPref() {
+  try {
+    if (typeof browser.browserSettings.contextMenuShowEvent.clear === "function") {
+      await browser.browserSettings.contextMenuShowEvent.clear({});
+    } else {
+      await browser.browserSettings.contextMenuShowEvent.set({ value: "mousedown" });
+    }
+  } catch (err) {
+    console.warn("[KlassZen] could not reset transparency signal pref:", err);
+  }
+}
+
+async function updateAction(enabled) {
+  const on = enabled !== false;
+  const base = on ? "icons/icon-on" : "icons/icon-off";
   const jobs = [
     browser.browserAction.setIcon({
       path: {
@@ -112,11 +149,11 @@ async function updateAction(transparent) {
       },
     }),
     browser.browserAction.setTitle({
-      title: `Klass Zen — transparency ${transparent ? "ON" : "OFF"} (click to toggle)`,
+      title: `Klass Zen — ${on ? "enabled" : "disabled (Zen defaults restored)"} (click to toggle)`,
     }),
-    browser.browserAction.setBadgeText({ text: transparent ? "" : "OFF" }),
+    browser.browserAction.setBadgeText({ text: on ? "" : "OFF" }),
   ];
-  if (transparent) {
+  if (on) {
     jobs.push(browser.browserAction.setBadgeBackgroundColor({ color: "#00000000" }));
   } else {
     jobs.push(browser.browserAction.setBadgeBackgroundColor({ color: "#7a4b00" }));
@@ -147,30 +184,32 @@ async function setBridgeStatus(status) {
 }
 
 function scheduleReconnect() {
-  if (reconnectTimer) return;
+  if (reconnectTimer || !masterEnabled) return;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    connectNative();
+    if (masterEnabled) connectNative();
   }, reconnectDelay);
   reconnectDelay = Math.min(reconnectDelay * 2, 30000);
 }
 
-function connectNative() {
-  if (nativePort) return;
+function openNativeConnection() {
+  if (nativePort) return nativePort;
   let port;
   try {
     port = browser.runtime.connectNative(NATIVE_HOST);
   } catch (err) {
     setBridgeStatus("unavailable");
     scheduleReconnect();
-    return;
+    return null;
   }
   nativePort = port;
 
   port.onMessage.addListener((msg) => {
     if (!msg || typeof msg !== "object") return;
     reconnectDelay = 1000;
-    if (msg.type === "theme") {
+    if (msg.type === "ack") {
+      resolveNativeAck(msg);
+    } else if (msg.type === "theme") {
       applyHostTheme(msg).catch((err) => console.warn("[KlassZen] theme:", err));
     } else if (msg.type === "state") {
       applyHostState(Boolean(msg.enabled), msg.glassEnabled).catch((err) =>
@@ -181,17 +220,58 @@ function connectNative() {
 
   port.onDisconnect.addListener(() => {
     if (nativePort === port) nativePort = null;
-    setBridgeStatus("unavailable");
-    scheduleReconnect();
+    if (masterEnabled) {
+      setBridgeStatus("unavailable");
+      scheduleReconnect();
+    } else {
+      setBridgeStatus("disabled");
+    }
   });
 
+  return port;
+}
+
+function connectNative() {
+  if (nativePort) return;
+  if (!masterEnabled) {
+    setBridgeStatus("disabled");
+    return;
+  }
+  const port = openNativeConnection();
+  if (!port) return;
+  postNative({ type: "setEnabled", enabled: true });
   postNative({ type: "getTheme" });
   postNative({ type: "getState" });
 }
 
+async function updateHostMaster(enabled) {
+  const on = Boolean(enabled);
+  if (!nativePort) {
+    if (on) {
+      connectNative();
+    } else {
+      openNativeConnection();
+    }
+    if (!nativePort) return;
+  }
+  const port = nativePort;
+  const ack = waitNativeAck();
+  postNative({ type: "setEnabled", enabled: on });
+  await ack;
+  if (!on && nativePort === port) {
+    try {
+      port.disconnect();
+    } catch (_) {}
+    nativePort = null;
+    await setBridgeStatus("disabled");
+  }
+}
+
 async function applyHostTheme(msg) {
+  if (!masterEnabled) return;
   await withStateLock(async () => {
     const data = await readData();
+    if (data.enabled === false) return;
     data.palette = {
       ...DEFAULT_PALETTE,
       ...(msg.palette || {}),
@@ -219,19 +299,26 @@ function setTransparencyField(data, enabled) {
 }
 
 async function applyHostState(enabled, glassEnabled) {
+  if (!masterEnabled) return;
+  let transparentChanged = false;
   await withStateLock(async () => {
     const data = await readData();
-    const changed = setTransparencyField(data, enabled);
+    if (data.enabled === false) return;
+    // The bridge toggle now controls the whole integration; transparency
+    // follows the active Klass theme's Glass switch reported by the host.
+    const transparent = typeof glassEnabled === "boolean" ? glassEnabled : Boolean(enabled);
+    transparentChanged = setTransparencyField(data, transparent);
     if (typeof glassEnabled === "boolean") data.glassEnabled = glassEnabled;
     data.bridge = "connected";
     await saveData(data);
-    if (changed) {
-      await Promise.allSettled([
-        applyTransparencyPref(data.transparent),
-        updateAction(data.transparent),
-      ]);
-    }
   });
+  if (transparentChanged) {
+    const data = await getData();
+    await Promise.allSettled([
+      applyTransparencyPref(data.transparent),
+      updateAction(data.enabled !== false),
+    ]);
+  }
   schedulePageSync();
 }
 
@@ -241,10 +328,10 @@ async function setTransparency(enabled, { notifyHost = true } = {}) {
     const value = Boolean(enabled);
     const changed = setTransparencyField(data, value);
     await saveData(data);
-    if (changed) {
+    if (changed && data.enabled !== false) {
       await Promise.allSettled([
         applyTransparencyPref(value),
-        updateAction(value),
+        updateAction(true),
       ]);
     }
     return value;
@@ -260,10 +347,10 @@ async function toggleTransparency() {
     const next = !data.transparent;
     const changed = setTransparencyField(data, next);
     await saveData(data);
-    if (changed) {
+    if (changed && data.enabled !== false) {
       await Promise.allSettled([
         applyTransparencyPref(next),
-        updateAction(next),
+        updateAction(true),
       ]);
     }
     return next;
@@ -272,6 +359,41 @@ async function toggleTransparency() {
     schedulePageSync();
     return next;
   });
+}
+
+async function setEnabled(enabled) {
+  const value = Boolean(enabled);
+  masterEnabled = value;
+  if (!value && reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  const data = await withStateLock(async () => {
+    const current = await readData();
+    current.enabled = value;
+    if (!value) {
+      current.zenInternetHosts = [];
+      current.zenInternetAll = false;
+      current.bridge = "disabled";
+    }
+    await saveData(current);
+    return current;
+  });
+  await Promise.allSettled([
+    value ? applyTransparencyPref(data.transparent) : resetTransparencyPref(),
+    updateAction(value),
+  ]);
+  if (!value) {
+    await sendExternal(ZEN_INTERNET_EXTENSION_ID, { type: "klassRestore" });
+  }
+  await updateHostMaster(value);
+  schedulePageSync();
+  return value;
+}
+
+async function toggleEnabled() {
+  const data = await getData();
+  return setEnabled(data.enabled === false);
 }
 
 async function updateOptions(patch) {
@@ -337,7 +459,7 @@ async function syncPageTheme() {
   const data = await getData();
   const engine = data.pageEngine || "klass";
 
-  if (engine !== "klass" || data.themePages === false) {
+  if (data.enabled === false || engine !== "klass" || data.themePages === false) {
     const zi = await sendExternal(ZEN_INTERNET_EXTENSION_ID, {
       type: "klassRestore",
     });
@@ -366,6 +488,7 @@ async function syncPageTheme() {
     });
     const latest = await getData();
     const stillThemeAllPages =
+      latest.enabled !== false &&
       (latest.pageEngine || "klass") === "klass" &&
       latest.themePages !== false &&
       (!latest.transparent || latest.themeWhenTransparent === true);
@@ -392,6 +515,7 @@ async function syncPageTheme() {
 
   const latest = await getData();
   if (
+    latest.enabled === false ||
     (latest.pageEngine || "klass") !== "klass" ||
     latest.themePages === false ||
     !latest.transparent ||
@@ -434,28 +558,42 @@ function schedulePageSync() {
 
 async function init() {
   const data = await getData();
+  masterEnabled = data.enabled !== false;
   await Promise.allSettled([
-    applyTransparencyPref(data.transparent),
-    updateAction(data.transparent),
+    masterEnabled ? applyTransparencyPref(data.transparent) : resetTransparencyPref(),
+    updateAction(masterEnabled),
     saveData(data),
   ]);
   browser.alarms.create("klass-sync", { periodInMinutes: 1 });
-  connectNative();
+  if (masterEnabled) {
+    connectNative();
+  } else {
+    updateHostMaster(false).catch(() => {});
+  }
   schedulePageSync();
 }
 
 browser.browserAction.onClicked.addListener(() => {
-  toggleTransparency().catch((err) => console.warn("[KlassZen]", err));
+  toggleEnabled().catch((err) => console.warn("[KlassZen]", err));
 });
 
 browser.commands.onCommand.addListener((command) => {
-  if (command === "toggle-transparency") {
-    toggleTransparency().catch((err) => console.warn("[KlassZen]", err));
+  if (command === "toggle-transparency" || command === "toggle-klass-zen") {
+    toggleEnabled().catch((err) => console.warn("[KlassZen]", err));
   }
 });
 
 browser.runtime.onMessage.addListener((msg) => {
   if (!msg || typeof msg !== "object") return undefined;
+  if (msg.type === "setEnabled") {
+    return setEnabled(Boolean(msg.enabled)).then((enabled) => ({
+      ok: true,
+      enabled,
+    }));
+  }
+  if (msg.type === "toggleEnabled") {
+    return toggleEnabled().then((enabled) => ({ ok: true, enabled }));
+  }
   if (msg.type === "setTransparency") {
     return setTransparency(Boolean(msg.enabled)).then((transparent) => ({
       ok: true,
@@ -472,6 +610,10 @@ browser.runtime.onMessage.addListener((msg) => {
     });
   }
   if (msg.type === "refreshTheme") {
+    if (!masterEnabled) {
+      schedulePageSync();
+      return Promise.resolve({ ok: true });
+    }
     if (nativePort) {
       postNative({ type: "getTheme" });
       postNative({ type: "getState" });
@@ -493,6 +635,7 @@ browser.runtime.onMessage.addListener((msg) => {
 
 browser.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name !== "klass-sync") return;
+  if (!masterEnabled) return;
   if (!nativePort) {
     reconnectDelay = 1000;
     connectNative();
