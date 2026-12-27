@@ -423,7 +423,7 @@ def main():
         active = active or (76, 91, 91, 255)
         inactive = inactive or (67, 74, 74, 255)
     generate(args.base, args.output, clamp_rgb(active), clamp_rgb(inactive),
-             light=(args.mode == "light"), lightness=args.lightness, style=args.style)
+             light=(args.mode == "light"), lightness=args.lightness)
     return 0
 
 

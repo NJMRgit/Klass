@@ -100,6 +100,22 @@ def test_colorscheme():
         check("light Klass scheme keeps dark readable text",
               tcs.contrast_ratio(tcs.parse_color(parser["Colors:Window"]["ForegroundNormal"])[:3],
                                  tcs.parse_color(parser["Colors:Window"]["BackgroundNormal"])[:3]) >= 4.5)
+        cli_out = Path(tmp) / "cli-light.colors"
+        result = subprocess.run(
+            [sys.executable, str(REPO / "tools" / "theme-colorscheme.py"), "opaque",
+             "--base", str(base), "--output", str(cli_out),
+             "--active", "176,114,0", "--inactive", "112,86,37", "--lightness", "100"],
+            capture_output=True, text=True)
+        cli_window = None
+        if result.returncode == 0 and cli_out.is_file():
+            cli = configparser.ConfigParser(interpolation=None)
+            cli.optionxform = str
+            cli.read(cli_out)
+            cli_window = tuple(int(x) for x in cli["Colors:Window"]["BackgroundNormal"].split(","))
+        check("theme-colorscheme CLI accepts --lightness to build a light opaque scheme",
+              result.returncode == 0 and cli_window is not None
+              and cli_window == (218, 189, 135),
+              (result.returncode, result.stderr.strip(), cli_window))
 
 
 def test_gtk():
