@@ -33,6 +33,8 @@ uniform float windowOpacity;     // the window's own opacity in KWin, already in
 uniform float hideShadow;        // 1: Klass draws its own shadow, so the one in the texture (decoration's, client's) is dropped
 uniform float grow;              // device pixels the corner reaches past the frame's rounded edge, under an opaque border or ring drawn over it
 uniform vec2 square;             // 1: the left (x) or top (y) corners stay square: an attached tab bar there is rounded instead
+uniform float opaqueMaskRadius;  // device pixels of the corners Rounded Corners cut into this texture (0: square frame)
+uniform float opaqueMaskSquircle; // 0..1 blend of Rounded Corners' corner shape toward a superellipse
 uniform vec4 veilActiveRect;      // anchor window frame in global device pixels: x, y, w, h
 uniform vec2 veilWindowOrigin;    // this window frame origin in global device pixels
 uniform float veilRadius;         // radial falloff radius in device pixels (0 = off)
@@ -51,6 +53,30 @@ bool detect_y_inverted()
 #else
 const bool yInverted = false;
 #endif
+
+// Whether p (frame pixels) is inside the shape Rounded Corners cut the window to. Matches its circle/superellipse
+// blended corner metric, so pixels it cut away are never restored to opaque by the opaqueRect alpha override below.
+bool insideOpaqueShape(vec2 p)
+{
+    if (opaqueMaskRadius <= 0.001) {
+        return true;
+    }
+    if (p.x < 0.0 || p.y < 0.0 || p.x >= windowSize.x || p.y >= windowSize.y) {
+        return false;
+    }
+    vec2 half_size = windowSize * 0.5;
+    vec2 rel = abs(p - half_size) - (half_size - vec2(opaqueMaskRadius));
+    vec2 d = max(rel, 0.0);
+    float metric = length(d);
+    if (opaqueMaskSquircle > 0.0 && rel.x > 0.0 && rel.y > 0.0) {
+        float squircle = pow(pow(d.x, 4.0) + pow(d.y, 4.0), 0.25);
+        metric = mix(metric, squircle, opaqueMaskSquircle);
+    }
+    // Rounded Corners starts its outer antialiasing band at its shape distance radius - 0.5. Its gradient
+    // normalization means that can reach up to ~0.5 px inside the plain metric boundary, so stay 0.5 px inside it:
+    // restoring alpha on those antialiased outline pixels turned them into dark specs.
+    return metric + min(max(rel.x, rel.y), 0.0) - opaqueMaskRadius <= -0.5;
+}
 
 void main(void)
 {
@@ -71,13 +97,16 @@ void main(void)
     bool inFrame = p.x >= 0.0 && p.y >= 0.0 && p.x < windowSize.x && p.y < windowSize.y;
 
     // what the client declared opaque is opaque, as in KWin's own painting: the alpha a client leaves in it (a GL window that
-    // clears to alpha 0 in some frames) is not shown, which would let the wallpaper through
-    if (p.x >= opaqueRect.x && p.y >= opaqueRect.y && p.x < opaqueRect.x + opaqueRect.z && p.y < opaqueRect.y + opaqueRect.w) {
+    // clears to alpha 0 in some frames) is not shown, which would let the wallpaper through. Rounded Corners already cut
+    // the corners of this texture transparent, so only restore alpha inside that shape, not in the cut-away corners.
+    bool inOpaque = p.x >= opaqueRect.x && p.y >= opaqueRect.y && p.x < opaqueRect.x + opaqueRect.z && p.y < opaqueRect.y + opaqueRect.w
+        && insideOpaqueShape(p);
+    if (inOpaque) {
         tex.a = windowOpacity;
     }
     if (mixEnabled > 0.5) {
         vec4 old = texture(oldSampler, (oldMatrix * vec4(texcoord0.x, y, 0.0, 1.0)).xy); // through the old texture's own matrix, as KWin samples a texture
-        if (p.x >= opaqueRect.x && p.y >= opaqueRect.y && p.x < opaqueRect.x + opaqueRect.z && p.y < opaqueRect.y + opaqueRect.w) {
+        if (inOpaque) {
             old.a = windowOpacity;
         }
         tex = mix(old, tex, mixProgress);

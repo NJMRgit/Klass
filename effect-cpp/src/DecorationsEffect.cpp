@@ -587,6 +587,8 @@ void Effect::warmShaders()
     uni(m_cornerShader.get(), "veilBright", 0.0f);
     uni(m_cornerShader.get(), "veilTint", 0.0f);
     uni(m_cornerShader.get(), "veilTintColor", QVector3D(0, 0, 0));
+    uni(m_cornerShader.get(), "opaqueMaskRadius", 0.0f);
+    uni(m_cornerShader.get(), "opaqueMaskSquircle", 0.0f);
     texture->render(QSizeF(64, 64));
     KWin::ShaderManager::instance()->popShader();
     KWin::ShaderManager::instance()->pushShader(m_ringShader.get());
@@ -1780,6 +1782,9 @@ void Effect::loadSettings()
     const KConfigGroup shape = config->group(QStringLiteral("Round-Corners"));
     m_shapeRadiusActive = std::max(0u, shape.readEntry("Size", 20u));
     m_shapeRadiusInactive = std::max(0u, shape.readEntry("InactiveCornerRadius", 20u));
+    m_shapeSquircleBlend = shape.readEntry("UseSquircleShape", true)
+        ? std::clamp(shape.readEntry("Squircleness", 0.55), 0.0, 1.0)
+        : 0.0;
     m_kwinrcMap.clear();
     {
         const KConfigGroup klass = config->group(QStringLiteral("Script-klass"));
@@ -3224,6 +3229,11 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         }
         const bool attached = attachedBarOf(w) > 0;
         uni(m_cornerShader.get(), "square", QVector2D(attached && tabsVertical() ? 1 : 0, attached && !tabsVertical() ? 1 : 0));
+        // Rounded Corners cuts the window shape inside this outer pass; keep its cut-away corners out of the
+        // opaqueRect alpha restore so they stay transparent instead of turning into black triangles.
+        const double roundedRadius = w->data(KlassRoles::RoundedCornerRadius).toDouble();
+        uni(m_cornerShader.get(), "opaqueMaskRadius", float(std::max(0.0, roundedRadius) * scale));
+        uni(m_cornerShader.get(), "opaqueMaskSquircle", float(m_shapeSquircleBlend));
         // a fading border or ring no longer covers the corner, which then has to end at the rounded edge
         const bool covered = radius > 0 && data.opacity() * w->opacity() * (1.0 - expandedProgress(w)) >= 0.999 && edgeCovered(w);
         uni(m_cornerShader.get(), "grow", covered ? 1.0f : 0.0f);

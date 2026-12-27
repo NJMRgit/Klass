@@ -135,6 +135,11 @@ ShapeCorners::Effect::~Effect()
     if (m_shaderManager.IsValid()) {
         // Restore Breeze outline setting when effect is unloaded:
         WriteBreezeConfig(false);
+        for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
+            if (window->data(KlassRoles::RoundedCornerRadius).isValid()) {
+                window->setData(KlassRoles::RoundedCornerRadius, QVariant());
+            }
+        }
     }
 };
 
@@ -173,6 +178,9 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
         if (window != nullptr) {
+            if (kwindow->data(KlassRoles::RoundedCornerRadius).isValid()) {
+                kwindow->setData(KlassRoles::RoundedCornerRadius, QVariant());
+            }
             // A window that lost the effect must not stay marked as animating and keep requesting frames.
             window->isAnimating = false;
             window->lastAnimationDuration = 0;
@@ -234,6 +242,14 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
         kwindow->addRepaint(kwindow->expandedGeometry());
     } else if (!m_animatingWindows.isEmpty()) {
         m_animatingWindows.removeAll(QPointer<Window>(window));
+    }
+
+    // Tell Klass decorations (painted after this effect) the shape cut into the window, so its opaque-region
+    // alpha restore only runs inside that shape and leaves the cut-away corners transparent.
+    const double roundedRadius = window->hasRoundCorners() ? window->currentConfig.cornerRadius : 0.0;
+    const QVariant roundedRole = kwindow->data(KlassRoles::RoundedCornerRadius);
+    if (!roundedRole.isValid() || roundedRole.toDouble() != roundedRadius) {
+        kwindow->setData(KlassRoles::RoundedCornerRadius, roundedRadius);
     }
 
     // If the window should have rounded corners, adjust the paint and opaque regions.

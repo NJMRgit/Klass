@@ -335,6 +335,7 @@ private:
     bool m_kwinrcEnabled = false;    // [Plugins] klassEnabled, likewise
     bool m_shapeCornersOn = true;    // [Plugins] kwin4_effect_shapecornersEnabled: Rounded Corners draws corners and outlines
     double m_shapeRadiusActive = 20, m_shapeRadiusInactive = 20; // [Round-Corners] Size / InactiveCornerRadius, for Klass's shadow
+    double m_shapeSquircleBlend = 0.0; // [Round-Corners] effective squircle blend of the corners Rounded Corners cuts
     bool m_blurLoaded = false;       // a blur effect is loaded, probed at low frequency and on reconfigure
     bool m_blurProbeValid = false;
     double m_blurProbeTime = 0.0;
