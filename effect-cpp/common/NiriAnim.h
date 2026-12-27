@@ -439,6 +439,13 @@ struct Config
     bool desktopSwitchSlideWallpaper = true; // off: only the windows slide when the desktops switch
     Spec windowOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
     Spec windowClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
+    // layer-shell overlays and borderless full-screen keep-above surfaces (GPU Screen Recorder's UI and the like):
+    // Kiri's own animation category, not in niri
+    Spec overlayOpen = Spec::easingSpec(Curve::Kind::EaseOutExpo, Defaults::openMs);
+    Spec overlayClose = Spec::easingSpec(Curve::Kind::EaseOutQuad, Defaults::closeMs);
+    Spec overlayMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
+    Spec overlayResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
+    bool overlayFadeOnly = true; // overlays fade in and out without the open/close scale; off restores the scale
     Spec horizontalViewMovement = Spec::springSpec(1.0, 800, 0.0001);
     Spec windowMovement = Spec::springSpec(Defaults::moveDamping, Defaults::moveStiffness, Defaults::moveEpsilon);
     Spec windowResize = Spec::springSpec(Defaults::resizeDamping, Defaults::resizeStiffness, Defaults::resizeEpsilon);
@@ -450,6 +457,10 @@ struct Config
     {
         const Spec *spec = key == "animWindowOpen" ? &windowOpen
             : key == "animWindowClose" ? &windowClose
+            : key == "animOverlayOpen" ? &overlayOpen
+            : key == "animOverlayClose" ? &overlayClose
+            : key == "animOverlayMovement" ? &overlayMovement
+            : key == "animOverlayResize" ? &overlayResize
             : key == "animHorizontalViewMovement" ? &horizontalViewMovement
             : key == "animWindowMovement" ? &windowMovement
             : key == "animWindowResize" ? &windowResize
@@ -471,6 +482,10 @@ struct Config
     Anim resize;    // window-resize, 0 -> 1
     Anim open;      // window-open, 0 -> 1
     Anim close;     // window-close, 0 -> 1
+    Anim overlayOpenAnim;   // overlay-open, 0 -> 1
+    Anim overlayCloseAnim;  // overlay-close, 0 -> 1
+    Anim overlayMove;       // overlay-movement, 1 -> 0
+    Anim overlayResizeAnim; // overlay-resize, 0 -> 1
     void rebuild()
     {
         open = windowOpen.make(0.0, 1.0);
@@ -478,6 +493,10 @@ struct Config
         move = windowMovement.make(1.0, 0.0);
         viewMove = horizontalViewMovement.make(1.0, 0.0);
         resize = windowResize.make(0.0, 1.0);
+        overlayOpenAnim = overlayOpen.make(0.0, 1.0);
+        overlayCloseAnim = overlayClose.make(0.0, 1.0);
+        overlayMove = overlayMovement.make(1.0, 0.0);
+        overlayResizeAnim = overlayResize.make(0.0, 1.0);
     }
     Config() { rebuild(); }
 };
@@ -512,5 +531,10 @@ inline const Anim &viewMoveSpring() { return config().viewMove; }
 inline const Anim &resizeSpring() { return config().resize; }
 inline const Anim &openAnim() { return config().open; }
 inline const Anim &closeAnim() { return config().close; }
+// the same for layer-shell overlays and borderless full-screen keep-above windows: open, close, move, resize
+inline const Anim &overlayOpenAnim() { return config().overlayOpenAnim; }
+inline const Anim &overlayCloseAnim() { return config().overlayCloseAnim; }
+inline const Anim &overlayMoveSpring() { return config().overlayMove; }
+inline const Anim &overlayResizeSpring() { return config().overlayResizeAnim; }
 
 } // namespace NiriAnim

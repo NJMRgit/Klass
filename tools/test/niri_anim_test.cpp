@@ -179,7 +179,12 @@ int main()
     {
         Config c;
         c.windowOpen = Spec::parse("linear 90", c.windowOpen);
-        check(c.describe("animWindowOpen") == "linear 90" && c.describe("animWorkspaceSwitch") == "spring 1 1000 0.0001" && c.describe("nope").empty(), "Config::describe");
+        c.overlayOpen = Spec::parse("linear 120", c.overlayOpen);
+        c.overlayClose = Spec::parse("spring 1 800 0.0001", c.overlayClose);
+        check(c.overlayFadeOnly && c.describe("animWindowOpen") == "linear 90" && c.describe("animOverlayOpen") == "linear 120"
+              && c.describe("animOverlayClose") == "spring 1 800 0.0001" && c.describe("animOverlayMovement") == "spring 1 800 0.0001"
+              && c.describe("animOverlayResize") == "spring 1 800 0.0001" && c.describe("animWorkspaceSwitch") == "spring 1 1000 0.0001"
+              && c.describe("nope").empty(), "Config::describe");
     }
     std::printf("%s: %d failed\n", failures ? "FAIL" : "all ok", failures);
     return failures ? 1 : 0;

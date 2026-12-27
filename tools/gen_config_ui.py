@@ -67,6 +67,7 @@ def F(key, tab, group, label, tip="", **o):
 #     drag to another desktop: effect only
 EFFECT_ONLY = {
     "animationsOff", "animationsSlowdown", "animWindowOpen", "animWindowClose", "animWindowMovement", "animWindowResize",
+    "animOverlayOpen", "animOverlayClose", "animOverlayMovement", "animOverlayResize", "overlayFadeOnly",
     "animHorizontalViewMovement", "animWorkspaceSwitch", "desktopSwitchSlideWallpaper", "animOverviewOpenClose",
     "backgroundColor", "fullscreenBackdropColor", "cornerRadius",
     "focusRingInactiveColor", "focusRingUrgentColor", "focusRingActiveGradient", "focusRingInactiveGradient", "focusRingUrgentGradient",
@@ -155,6 +156,11 @@ FIELDS = [
     F("animWindowClose", "Animations", "Windows", "Window closes", "How a closing window disappears", placeholder="ease-out-quad 150"),
     F("animWindowMovement", "Animations", "Windows", "Windows move", "How windows move to a new place", placeholder="spring 1 800 0.0001"),
     F("animWindowResize", "Animations", "Windows", "Windows resize", "How windows change size", placeholder="spring 1 800 0.0001"),
+    F("animOverlayOpen", "Animations", "Overlays", "Overlay opens", "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone", placeholder="ease-out-expo 150"),
+    F("animOverlayClose", "Animations", "Overlays", "Overlay closes", "How an overlay disappears", placeholder="ease-out-quad 150"),
+    F("animOverlayMovement", "Animations", "Overlays", "Overlays move", "How overlays move to a new place", placeholder="spring 1 800 0.0001"),
+    F("animOverlayResize", "Animations", "Overlays", "Overlays resize", "How overlays change size", placeholder="spring 1 800 0.0001"),
+    F("overlayFadeOnly", "Animations", "Overlays", "", "Fade overlays in and out without scaling them when they open or close", label_text="Fade overlays without scaling"),
     F("animHorizontalViewMovement", "Animations", "View and desktops", "View scrolls", "How the columns scroll sideways", placeholder="spring 1 800 0.0001"),
     F("animWorkspaceSwitch", "Animations", "View and desktops", "Desktop switch", "How the desktops switch", placeholder="spring 1 1000 0.0001"),
     F("desktopSwitchSlideWallpaper", "Animations", "View and desktops", "", "When off, the wallpaper stays still and only the windows slide while the desktops switch", label_text="Slide the wallpaper with the desktops"),

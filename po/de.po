@@ -1460,6 +1460,14 @@ msgid "Expel window from column"
 msgstr "Fenster aus Spalte auslagern"
 
 #: package/contents/ui/config.ui
+msgid "Fade overlays in and out without scaling them when they open or close"
+msgstr "Überlagerungen beim Öffnen und Schließen nur ein- und ausblenden, ohne sie zu skalieren"
+
+#: package/contents/ui/config.ui
+msgid "Fade overlays without scaling"
+msgstr "Überlagerungen ohne Skalierung ein- und ausblenden"
+
+#: package/contents/ui/config.ui
 msgid "Fine key step"
 msgstr "Feiner Tastenschritt"
 
@@ -1690,6 +1698,14 @@ msgid "How a new window appears"
 msgstr "Wie ein neues Fenster erscheint"
 
 #: package/contents/ui/config.ui
+msgid "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone"
+msgstr "Wie eine Überlagerung (etwa die Oberfläche von GPU Screen Recorder) erscheint; Leisten, Hintergrundbilder, Benachrichtigungen und OSDs bleiben unberührt"
+
+#: package/contents/ui/config.ui
+msgid "How an overlay disappears"
+msgstr "Wie eine Überlagerung verschwindet"
+
+#: package/contents/ui/config.ui
 msgid "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)"
 msgstr "Wie weit eine Wischgeste gehen muss (oder ein Zusammenziehen: 100 Einheiten sind ein Zusammenziehen auf das 0,7-Fache oder ein Auseinanderziehen auf das 1,4-Fache), damit das Loslassen die Aktion ausführt (etwa 100 ist eine bewusste Geste)"
 
@@ -1720,6 +1736,14 @@ msgstr "Wie lange der Zeiger in der Zone bleiben muss, bevor die Arbeitsflächen
 #: package/contents/ui/config.ui
 msgid "How long the view keeps following the fingers' momentum after release"
 msgstr "Wie lange die Ansicht nach dem Loslassen dem Schwung der Finger folgt"
+
+#: package/contents/ui/config.ui
+msgid "How overlays change size"
+msgstr "Wie Überlagerungen ihre Größe ändern"
+
+#: package/contents/ui/config.ui
+msgid "How overlays move to a new place"
+msgstr "Wie Überlagerungen an einen neuen Ort wechseln"
 
 #: package/contents/ui/config.ui
 msgid "How strong the wallpaper blur is, 0 to 64 (about that many pixels at a quarter of the screen size, so 48 is a strong blur)"
@@ -2308,6 +2332,26 @@ msgstr "Äußere Abstände"
 #: package/contents/ui/config.ui
 msgid "Overlay"
 msgstr "In Liste"
+
+#: package/contents/ui/config.ui
+msgid "Overlay closes"
+msgstr "Überlagerung schließt"
+
+#: package/contents/ui/config.ui
+msgid "Overlay opens"
+msgstr "Überlagerung öffnet"
+
+#: package/contents/ui/config.ui
+msgid "Overlays"
+msgstr "Überlagerungen"
+
+#: package/contents/ui/config.ui
+msgid "Overlays move"
+msgstr "Überlagerungen bewegen"
+
+#: package/contents/ui/config.ui
+msgid "Overlays resize"
+msgstr "Überlagerungen ändern die Größe"
 
 #: package/contents/ui/config.ui
 msgid "Overrides the active color with a gradient"

@@ -1456,6 +1456,14 @@ msgid "Expel window from column"
 msgstr "将窗口从列中移出"
 
 #: package/contents/ui/config.ui
+msgid "Fade overlays in and out without scaling them when they open or close"
+msgstr "覆盖层打开或关闭时仅淡入淡出，不进行缩放"
+
+#: package/contents/ui/config.ui
+msgid "Fade overlays without scaling"
+msgstr "淡入淡出覆盖层而不缩放"
+
+#: package/contents/ui/config.ui
 msgid "Fine key step"
 msgstr "精细按键步进"
 
@@ -1686,6 +1694,14 @@ msgid "How a new window appears"
 msgstr "新窗口如何出现"
 
 #: package/contents/ui/config.ui
+msgid "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone"
+msgstr "覆盖层（例如 GPU Screen Recorder 界面）如何出现；面板、壁纸、通知和屏幕显示不受影响"
+
+#: package/contents/ui/config.ui
+msgid "How an overlay disappears"
+msgstr "覆盖层如何消失"
+
+#: package/contents/ui/config.ui
 msgid "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)"
 msgstr "滑动需要移动多远（或捏合缩放: 100 个单位相当于捏合到尺寸的 0.7 倍或放大到 1.4 倍）才会在松开时执行该操作（约 100 表示有意的滑动）"
 
@@ -1716,6 +1732,14 @@ msgstr "指针在区域内停留多久后桌面开始滚动"
 #: package/contents/ui/config.ui
 msgid "How long the view keeps following the fingers' momentum after release"
 msgstr "松开后视图继续跟随手指惯性多久"
+
+#: package/contents/ui/config.ui
+msgid "How overlays change size"
+msgstr "覆盖层如何更改大小"
+
+#: package/contents/ui/config.ui
+msgid "How overlays move to a new place"
+msgstr "覆盖层如何移动到新位置"
 
 #: package/contents/ui/config.ui
 msgid "How strong the wallpaper blur is, 0 to 64 (about that many pixels at a quarter of the screen size, so 48 is a strong blur)"
@@ -2304,6 +2328,26 @@ msgstr "外间隙"
 #: package/contents/ui/config.ui
 msgid "Overlay"
 msgstr "浮层"
+
+#: package/contents/ui/config.ui
+msgid "Overlay closes"
+msgstr "覆盖层关闭"
+
+#: package/contents/ui/config.ui
+msgid "Overlay opens"
+msgstr "覆盖层打开"
+
+#: package/contents/ui/config.ui
+msgid "Overlays"
+msgstr "覆盖层"
+
+#: package/contents/ui/config.ui
+msgid "Overlays move"
+msgstr "覆盖层移动"
+
+#: package/contents/ui/config.ui
+msgid "Overlays resize"
+msgstr "覆盖层调整大小"
 
 #: package/contents/ui/config.ui
 msgid "Overrides the active color with a gradient"

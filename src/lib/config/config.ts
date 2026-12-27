@@ -100,6 +100,11 @@ interface Config {
     animWindowClose: string;
     animWindowMovement: string;
     animWindowResize: string;
+    animOverlayOpen: string;
+    animOverlayClose: string;
+    animOverlayMovement: string;
+    animOverlayResize: string;
+    overlayFadeOnly: boolean;
     animHorizontalViewMovement: string;
     animWorkspaceSwitch: string;
     animOverviewOpenClose: string;

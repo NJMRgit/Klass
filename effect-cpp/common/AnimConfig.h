@@ -66,6 +66,11 @@ inline void loadNow()
     c.slowdown = std::clamp(g.readEntry("animationsSlowdown", 1.0), 0.0, 1000.0);
     c.windowOpen = spec("animWindowOpen", defaults.windowOpen);
     c.windowClose = spec("animWindowClose", defaults.windowClose);
+    c.overlayOpen = spec("animOverlayOpen", defaults.overlayOpen);
+    c.overlayClose = spec("animOverlayClose", defaults.overlayClose);
+    c.overlayMovement = spec("animOverlayMovement", defaults.overlayMovement);
+    c.overlayResize = spec("animOverlayResize", defaults.overlayResize);
+    c.overlayFadeOnly = g.readEntry("overlayFadeOnly", true);
     c.horizontalViewMovement = spec("animHorizontalViewMovement", defaults.horizontalViewMovement);
     c.windowMovement = spec("animWindowMovement", defaults.windowMovement);
     c.windowResize = spec("animWindowResize", defaults.windowResize);

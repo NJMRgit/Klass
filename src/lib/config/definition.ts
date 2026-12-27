@@ -659,6 +659,32 @@ const configDef = [
         type: "String",
         default: "spring 1 800 0.0001",
     },
+    // layer-shell overlays (GPU Screen Recorder's fullscreen UI and the like): Kiri's own animation category, not in niri
+    {
+        name: "animOverlayOpen",
+        type: "String",
+        default: "ease-out-expo 150",
+    },
+    {
+        name: "animOverlayClose",
+        type: "String",
+        default: "ease-out-quad 150",
+    },
+    {
+        name: "animOverlayMovement",
+        type: "String",
+        default: "spring 1 800 0.0001",
+    },
+    {
+        name: "animOverlayResize",
+        type: "String",
+        default: "spring 1 800 0.0001",
+    },
+    {
+        name: "overlayFadeOnly", // overlays fade in and out without the open/close scale; off restores the scale
+        type: "Bool",
+        default: true,
+    },
     {
         name: "animHorizontalViewMovement",
         type: "String",

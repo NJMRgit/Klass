@@ -67,6 +67,14 @@ namespace Clients {
         return kwinClient.opacity <= 0;
     }
 
+    // full-screen borderless keep-above overlays (GPU Screen Recorder's UI): they sit above the desktops, not in the overview's layout
+    export function isOverlay(kwinClient: KwinClient) {
+        return !kwinClient.dock && !kwinClient.desktopWindow && !kwinClient.popupWindow && !kwinClient.appletPopup &&
+            kwinClient.notification !== true && kwinClient.criticalNotification !== true && kwinClient.onScreenDisplay !== true &&
+            !isPlasmaShell(kwinClient) && !isProhibitedClass(kwinClient) &&
+            kwinClient.fullScreen && kwinClient.keepAbove && !kwinClient.normalWindow;
+    }
+
     // Plasma's own UI that Kiri never treats as a window: not an app's utility or tool window
     export function isPlasmaUi(kwinClient: KwinClient) {
         return kwinClient.dock || kwinClient.desktopWindow || kwinClient.popupWindow || kwinClient.appletPopup ||

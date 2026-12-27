@@ -1445,6 +1445,14 @@ msgid "Expel window from column"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "Fade overlays in and out without scaling them when they open or close"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Fade overlays without scaling"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "Fine key step"
 msgstr ""
 
@@ -1675,6 +1683,14 @@ msgid "How a new window appears"
 msgstr ""
 
 #: package/contents/ui/config.ui
+msgid "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "How an overlay disappears"
+msgstr ""
+
+#: package/contents/ui/config.ui
 msgid "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)"
 msgstr ""
 
@@ -1704,6 +1720,14 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "How long the view keeps following the fingers' momentum after release"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "How overlays change size"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "How overlays move to a new place"
 msgstr ""
 
 #: package/contents/ui/config.ui
@@ -2292,6 +2316,26 @@ msgstr ""
 
 #: package/contents/ui/config.ui
 msgid "Overlay"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Overlay closes"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Overlay opens"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Overlays"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Overlays move"
+msgstr ""
+
+#: package/contents/ui/config.ui
+msgid "Overlays resize"
 msgstr ""
 
 #: package/contents/ui/config.ui

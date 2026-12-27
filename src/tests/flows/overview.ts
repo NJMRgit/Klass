@@ -800,3 +800,26 @@ tests.register("Overview: a window that closes while it is held is not put back"
         Assert.equal(clients.length, 2);
     });
 });
+
+tests.register("Overview: overlay windows stay out of the overview layout", 1, () => {
+    const config = getDefaultConfig();
+    const { qtMock, workspaceMock } = init(config);
+    overviewCalls.length = 0;
+
+    const [a] = workspaceMock.createClientsWithWidths(300);
+    // a full-screen keep-above borderless dialog like GPU Screen Recorder's UI
+    const b = new MockKwinClient(new MockQmlRect(screen.x, screen.y, screen.width, screen.height));
+    b.normalWindow = false;
+    b.dialog = true;
+    b.fullScreen = true;
+    b.keepAbove = true;
+    b.resourceClass = "gsr-ui";
+    b.caption = "gsr ui";
+    workspaceMock.createWindows(b);
+    workspaceMock.activeWindow = a;
+    qtMock.fireShortcut("overview");
+    const layout = overviewLastLayout();
+    Assert.equal(layout.desktops[0].cols.length, 1);
+    Assert.equal(layout.desktops[0].cols[0].wins[0].id, String(a.internalId));
+    Assert.equal(layout.desktops[0].floats.length, 0, { message: "the overlay is not an overview tile" });
+});

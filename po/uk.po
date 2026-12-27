@@ -1461,6 +1461,14 @@ msgid "Expel window from column"
 msgstr "Винести вікно зі стовпця"
 
 #: package/contents/ui/config.ui
+msgid "Fade overlays in and out without scaling them when they open or close"
+msgstr "Плавно показувати й приховувати оверлеї під час відкриття та закриття без масштабування"
+
+#: package/contents/ui/config.ui
+msgid "Fade overlays without scaling"
+msgstr "Плавно показувати й приховувати оверлеї без масштабування"
+
+#: package/contents/ui/config.ui
 msgid "Fine key step"
 msgstr "Дрібний крок клавіш"
 
@@ -1691,6 +1699,14 @@ msgid "How a new window appears"
 msgstr "Як з’являється нове вікно"
 
 #: package/contents/ui/config.ui
+msgid "How an overlay (such as GPU Screen Recorder's UI) appears; panels, wallpapers, notifications and OSDs are left alone"
+msgstr "Як з'являється оверлей (наприклад, інтерфейс GPU Screen Recorder); панелі, шпалери, сповіщення та OSD не змінюються"
+
+#: package/contents/ui/config.ui
+msgid "How an overlay disappears"
+msgstr "Як зникає оверлей"
+
+#: package/contents/ui/config.ui
 msgid "How far a swipe has to travel (or a pinch to scale: 100 units are a pinch to 0.7 times the size or out to 1.4 times) before letting go runs the action (about 100 is a deliberate swipe)"
 msgstr "Наскільки потрібно провести пальцями (або стиснути чи розвести їх: 100 одиниць — стиснення до 0,7 розміру або розведення до 1,4), щоб після відпускання виконалася дія (близько 100 — навмисний змах)"
 
@@ -1721,6 +1737,14 @@ msgstr "Як довго вказівник має бути в зоні, перш
 #: package/contents/ui/config.ui
 msgid "How long the view keeps following the fingers' momentum after release"
 msgstr "Як довго вигляд продовжує рухатися за інерцією пальців після відпускання"
+
+#: package/contents/ui/config.ui
+msgid "How overlays change size"
+msgstr "Як оверлеї змінюють розмір"
+
+#: package/contents/ui/config.ui
+msgid "How overlays move to a new place"
+msgstr "Як оверлеї переміщуються в нове місце"
 
 #: package/contents/ui/config.ui
 msgid "How strong the wallpaper blur is, 0 to 64 (about that many pixels at a quarter of the screen size, so 48 is a strong blur)"
@@ -2309,6 +2333,26 @@ msgstr "Зовнішні проміжки"
 #: package/contents/ui/config.ui
 msgid "Overlay"
 msgstr "У списку"
+
+#: package/contents/ui/config.ui
+msgid "Overlay closes"
+msgstr "Оверлей закривається"
+
+#: package/contents/ui/config.ui
+msgid "Overlay opens"
+msgstr "Оверлей відкривається"
+
+#: package/contents/ui/config.ui
+msgid "Overlays"
+msgstr "Оверлеї"
+
+#: package/contents/ui/config.ui
+msgid "Overlays move"
+msgstr "Оверлеї переміщуються"
+
+#: package/contents/ui/config.ui
+msgid "Overlays resize"
+msgstr "Оверлеї змінюють розмір"
 
 #: package/contents/ui/config.ui
 msgid "Overrides the active color with a gradient"
