@@ -49,6 +49,11 @@ S2UDIO_TEMPLATE = '''Theme(
     highlighted_item_style: (fg: "#a8a8a8", modifiers: "Bold"),
     current_item_style: (fg: "#8f8f8f", bg: "#4b4b4b", modifiers: "Bold"),
     active_style: (fg: "#8f8f8f", bg: "#4b4b4b", modifiers: "Bold"),
+    scrollbar: (
+        track_style: (),
+        ends_style: (),
+        thumb_style: (fg: "#a8a8a8"),
+    ),
     normal: (match: "Normal", replace: (kind: Text(" NORMAL "), style: (fg: "black", bg: "#8f8f8f"))),
     insert: (match: "Insert", replace: (kind: Text(" INSERT "), style: (fg: "black", bg: "green"))),
     table: ["#8f8f8f", "#4b4b4b", "#a8a8a8", "#575757", "yellow", "white", "red", "green", "light_green", "magenta"],
@@ -66,6 +71,16 @@ S2UDIO_CONFIG = '''Config(
 '''
 
 S2UDIO_STATE = '''State(
+    appearance: Some([
+        Some("#8f8f8f"),
+        Some("#8f8f8f"),
+        Some("#8f8f8f"),
+        Some("#474747"),
+        Some("#8f8f8f"),
+        None,
+        Some("#8f8f8f"),
+    ]),
+    theme_flags: Some([true, false]),
     auto_theme_source: Some("auto"),
 )
 '''
@@ -227,8 +242,12 @@ def test_kitty_design():
           and not any(empty_cfg.iterdir()))
 
     # s2udio palette is derived from kitty and meets documented contrast floors.
+    # s2udio derives row backgrounds from text_color (0.5/0.58/0.65x); the
+    # derived accent also becomes the effective body/list/border colour.
     s2_worst = {k: 99 for k in ("text", "muted", "accent", "border", "selection_fg",
-                                "selection_bg_vs_bg", "error", "success")}
+                                "current_fg", "hovered_fg", "marked_fg",
+                                "selection_bg_vs_bg", "badge_fg", "error", "success",
+                                "magenta")}
     for mode, active, inactive in MODES:
         for glass in ("on", "off"):
             for level in LEVELS:
@@ -237,10 +256,31 @@ def test_kitty_design():
                 for key in s2_worst:
                     s2_worst[key] = min(s2_worst[key], derived["contrasts"][key])
     check("s2udio contrast sweep meets documented floors",
-          s2_worst["text"] >= 4.93 and s2_worst["muted"] >= 4.76
-          and s2_worst["accent"] >= 3.95 and s2_worst["border"] >= 3.20
-          and s2_worst["selection_fg"] >= 4.50 and s2_worst["selection_bg_vs_bg"] >= 2.0
-          and s2_worst["error"] >= 3.95 and s2_worst["success"] >= 3.95, s2_worst)
+          s2_worst["text"] >= 4.58 and s2_worst["muted"] >= 4.50
+          and s2_worst["accent"] >= 4.50 and s2_worst["border"] >= 4.50
+          and s2_worst["selection_fg"] >= 4.50 and s2_worst["current_fg"] >= 4.50
+          and s2_worst["hovered_fg"] >= 4.50 and s2_worst["marked_fg"] >= 4.50
+          and s2_worst["selection_bg_vs_bg"] >= 1.13
+          and s2_worst["badge_fg"] >= 4.50
+          and s2_worst["error"] >= 4.50 and s2_worst["success"] >= 4.50
+          and s2_worst["magenta"] >= 4.50, s2_worst)
+
+    # Opaque afternoon light: accent is the mode accent (blue-dominant), not
+    # the old neutral ink / ANSI-yellow mix, and s2udio derived rows carry it.
+    light_pal = tk.build_palette("off", (73, 205, 255), (82, 166, 197), 100)
+    light_colours = tk.build_s2udio_colours(light_pal, (73, 205, 255), (82, 166, 197))
+    light_accent = tk.parse_hex(light_colours["accent"])
+    check("s2udio opaque light accent follows the mode accent hue",
+          light_accent is not None and light_accent[2] > light_accent[1] > light_accent[0]
+          and light_accent[2] - light_accent[0] >= 60
+          and light_colours["contrasts"]["accent"] >= 4.50,
+          (light_colours["accent"], light_colours["contrasts"]))
+    light_current = light_colours["derived_current_background"]
+    check("s2udio opaque light selection uses readable derived row colours",
+          light_colours["contrasts"]["selection_fg"] >= 4.50
+          and light_colours["row_foreground"] in ("#000000", "#ffffff")
+          and light_current != light_colours["text"],
+          (light_colours["row_foreground"], light_current, light_colours["contrasts"]["selection_fg"]))
 
     s2_root = BASE / "s2udio"
     s2_dir = s2_root / "config" / "s2udio"
@@ -254,16 +294,32 @@ def test_kitty_design():
         theme_text = (s2_dir / "themes" / "klass.ron").read_text()
         config_text = (s2_dir / "config.ron").read_text()
         state_text = (s2_dir / "state.ron").read_text()
+        expected = tk.build_s2udio_colours(
+            tk.build_palette("off", (176, 114, 0), (112, 86, 37), 50),
+            (176, 114, 0), (112, 86, 37))
         check("s2udio apply writes theme and selects it",
               "klass.ron" in str(result) and 'theme: "klass"' in config_text
               and 'auto_theme_source: Some("off")' in state_text, result)
+        check("s2udio apply clears stale state appearance/theme overrides",
+              "appearance: None" in state_text and "theme_flags: None" in state_text
+              and '"#8f8f8f"' not in state_text and '"#474747"' not in state_text, state_text)
         check("s2udio theme replaces legacy low-contrast literals",
               all(old not in theme_text for old in ('"#8f8f8f"', '"#4b4b4b"', '"#a8a8a8"', '"#575757"'))
-              and "#ffffff" in theme_text and "#f8e5b0" in theme_text)
+              and 'text_color: "%s"' % expected["accent"] in theme_text
+              and 'current_item_style: (fg: "%s", bg: "%s"' % (
+                  expected["row_foreground"], expected["derived_current_background"]) in theme_text)
+        check("s2udio theme adds explicit preview and scrollbar colours",
+              'preview_label_style: (fg: "%s"' % expected["accent"] in theme_text
+              and 'preview_metadata_group_style: (fg: "%s"' % expected["muted"] in theme_text
+              and 'track_style: (fg: "%s")' % expected["muted"] in theme_text
+              and 'ends_style: (fg: "%s")' % expected["accent"] in theme_text, theme_text[:400])
         before = (s2_dir / "themes" / "klass.ron").read_text()
+        state_before = (s2_dir / "state.ron").read_text()
         tk.apply_s2udio((176, 114, 0), (112, 86, 37), lightness=50, glass="off",
                         s2udio_dir=str(s2_dir), config_dir=str(cfg))
-        check("s2udio second apply is idempotent", (s2_dir / "themes" / "klass.ron").read_text() == before)
+        check("s2udio second apply is idempotent",
+              (s2_dir / "themes" / "klass.ron").read_text() == before
+              and (s2_dir / "state.ron").read_text() == state_before)
         backup = s2_root / "state" / "klass" / "theme-kitty-s2udio.json"
         check("s2udio backup recorded", backup.is_file() and backup.read_text().strip() != "")
         tk.restore_s2udio(s2udio_dir=str(s2_dir))

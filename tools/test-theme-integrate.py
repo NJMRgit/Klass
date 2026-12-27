@@ -69,6 +69,16 @@ S2UDIO_CONFIG = '''Config(
 '''
 
 S2UDIO_STATE = '''State(
+    appearance: Some([
+        Some("#8f8f8f"),
+        Some("#8f8f8f"),
+        Some("#8f8f8f"),
+        Some("#474747"),
+        Some("#8f8f8f"),
+        None,
+        Some("#8f8f8f"),
+    ]),
+    theme_flags: Some([true, false]),
     auto_theme_source: Some("auto"),
 )
 '''
@@ -399,8 +409,19 @@ def test_opaque_palette_update():
     if s2_theme.is_file():
         check("opaque: s2udio theme generated and selected",
               'theme: "klass"' in s2_config and 'auto_theme_source: Some("off")' in s2_state)
+        check("opaque: s2udio clears stale state appearance overrides",
+              "appearance: None" in s2_state and "theme_flags: None" in s2_state)
         check("opaque: s2udio theme has no legacy low-contrast literals",
               all(x not in s2_theme.read_text() for x in ('"#8f8f8f"', '"#4b4b4b"', '"#a8a8a8"', '"#575757"')))
+        s2_spec = importlib.util.spec_from_file_location(
+            "theme_kitty_integrate_test", REPO / "tools" / "theme-kitty.py")
+        s2_kitty = importlib.util.module_from_spec(s2_spec)
+        s2_spec.loader.exec_module(s2_kitty)
+        s2_accent = s2_kitty.build_s2udio_colours(
+            s2_kitty.build_palette("off", amber, amber_inactive, 0),
+            amber, amber_inactive)["accent"]
+        check("opaque: s2udio theme text_color carries the mode accent",
+              'text_color: "%s"' % s2_accent in s2_theme.read_text())
         s2_backup = Path(env["XDG_STATE_HOME"]) / "klass" / "theme-kitty-s2udio.json"
         check("opaque: s2udio backup written", s2_backup.is_file())
         s2_theme_before = s2_theme.read_text()

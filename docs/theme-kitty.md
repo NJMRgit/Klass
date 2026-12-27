@@ -91,52 +91,92 @@ Why not auto-theme: s2udio's auto-theme sets `text_color` to the desktop/KDE
 accent. With KDE's light accent `#664303` on `#816e48` that is only **1.80:1**
 (and `auto` even prefers sttm's muted mode accent). s2udio draws on the
 terminal background, so the terminal-owned `#816e48` stays and s2udio needs
-its own high-contrast text/accent.
+its own contrast-shaped accent.
+
+How s2udio uses a theme: after loading `themes/<name>.ron`, s2udio 0.11 runs
+`derive_theme_accents()` which treats `text_color` as the accent seed:
+
+* copies it to box/focus borders, progress bar, cava and the active tab;
+* derives current/hovered/marked row backgrounds by scaling `text_color` by
+  **0.5 / 0.58 / 0.65** (truncated per channel) and copies the
+  `current_item_style` foreground onto all three;
+* sets `list_text_color` to `text_color`;
+* then applies any `state.ron` `appearance` / `theme_flags` overrides on top,
+  which is why stale Settings → Appearance colours (#8f8f8f/#474747) used to
+  defeat the theme even after it was regenerated.
 
 `apply_s2udio()` now:
 
 1. Generates `$XDG_CONFIG_HOME/s2udio/themes/klass.ron` from the current
    default theme template (`themes/default.ron`, or `s2udio theme` fallback),
-   rewriting all colour literals: `text_color`, borders/focus borders,
-   highlighted/current items, tab bar, progress/scrollbars, cava, log levels,
-   song-table styles, and component badges/status/off styles.
+   setting `text_color` to the contrast-shaped **mode accent** so every
+   derived border/selection/progress/cava role carries the theme accent,
+   putting neutral body/table text in explicit styles, picking a
+   black/white `current_item_style.fg` that meets **≥4.5:1** on all three
+   derived row backgrounds, and explicitly adding
+   `preview_label_style` / `preview_metadata_group_style` plus scrollbar
+   track/end colours (default s2udio falls back to ANSI yellow/white there).
+   It also rewrites tab bar, highlighted/current items, song-table styles,
+   components, badges/status/off styles and log levels.
 2. Sets top-level `theme: "klass"` in `config.ron`.
 3. Sets `auto_theme.source: Off` in `config.ron` and
    `auto_theme_source: Some("off")` in `state.ron` (state overrides config; if
    auto stays on, it overrides the theme's `text_color`).
-4. Backs up all three files (theme file's original may be absent) in
+4. Clears stale `appearance` and `theme_flags` overrides in `state.ron` to
+   `None` so old per-app colours cannot override the generated theme.
+5. Backs up all three files (theme file's original may be absent) in
    `$XDG_STATE_HOME/klass/theme-kitty-s2udio.json`; `restore_s2udio()` restores
-   config/state and removes `klass.ron` if it was created, skipping any file
-   the user edited since. Existing backups from the old auto-theme patch are
-   retained so restore returns to the true pre-Klass-edit originals.
+   config/state (including the original appearance overrides) and removes
+   `klass.ron` if it was created, skipping any file the user edited since.
+   Existing backups from the old auto-theme patch are retained so restore
+   returns to the true pre-Klass-edit originals.
 
 Theme colours derived from the kitty palette (`build_s2udio_colours`):
-`text_color` = kitty foreground; accent = ANSI yellow nudged with
-active/inactive and contrast-shaped (bright gold on dark/mid grounds, dark
-amber on light grounds); borders = active/inactive blend at ≥3.2:1; current
-item/selection = kitty selection bg/fg; muted/off/error/success derived to
-meet their targets.
+`accent` = the Klass active colour moved along the white/black axis to the
+nearest shade that reads at ≥4.5:1 on the kitty background and leaves a
+black/white foreground at ≥4.5:1 on the s2udio-derived current (0.5×),
+hovered (0.58×) and marked (0.65×) row backgrounds. `text`, `muted`,
+`error`, `success` and `magenta` meet their AA targets against the terminal
+background; `row_foreground` is the chosen black/white row ink;
+`selection_*` stay the kitty selection pair for the `NORMAL` input badge.
 
-Evening L50 (`bg #816e48`, `active #b07200`, `inactive #705625`):
+Opaque afternoon L100 (`bg #a9e8ff`, `active #49cdff`, `inactive #52a6c5`):
+
+| s2udio role | colour | contrast on `#a9e8ff` |
+|---|---|---:|
+| `text_color`, borders, highlight border, cava, progress, scrollbar | `#256982` | 4.58:1 |
+| `highlighted_item_style`, song table Album, title | `#181f25` | 12.42:1 |
+| muted / off / song table text / preview metadata | `#1a2b34` | 10.89:1 |
+| current row (`current_item_style`) | `#ffffff` on `#123441` (derived 0.5× accent) | 13.18:1 |
+| hovered / marked row backgrounds (derived) | `#153c4b` / `#184454` | row ink ≥10.53:1 |
+| preview label | `#256982` | 4.58:1 |
+| `NORMAL` badge / Insert badge | `#181f25` on `#51a4c3` / `#ffffff` on `#256982` | 5.90:1 / 4.60:1 |
+
+Evening L50 (`bg #816e48`, `active #b07200`):
 
 | s2udio role | colour | contrast on `#816e48` |
 |---|---|---:|
-| `text_color` / `highlighted_item_style` | `#ffffff` | 4.93:1 |
-| `highlight_border_style`, cava, progress, scrollbar | `#f8e5b0` | 3.95:1 |
-| `borders_style` | `#dccfb5` | 3.20:1 |
-| `current_item_style` / tab active | fg `#3f3f3f` on bg `#bfa77a` | 4.53:1 (2.12:1 vs bg) |
-| muted / off / table text | `#fefbf2` | 4.60:1 |
-| error / success / log accents | contrast-shaped | 3.95–4.2:1 |
+| `text_color`, borders, highlight border, cava, progress, scrollbar | `#f9f4eb` | 4.50:1 |
+| `highlighted_item_style` | `#ffffff` | 4.93:1 |
+| muted / preview metadata | `#fefdfc` | 4.86:1 |
+| current row | `#000000` on `#7c7a75` (derived) | 4.90:1 |
+| hovered / marked row backgrounds (derived) | `#908d88` / `#a19e98` | row ink ≥4.90:1 |
 
-Across all 4 modes × L 0/25/50/75/100 × both glass modes the derived s2udio
-theme's worst ratios are: text **4.93:1**, muted **4.77:1**, accent
-**3.95:1**, border **3.20:1**, selection fg **4.50:1**. Text is the minimum
-possible there because `#816e48`'s max contrast is 4.93:1.
+Across all 4 modes × L 0..100 × both glass modes the derived s2udio palette's
+worst ratios are: neutral text **4.59:1** (mid-grey noon L46, the maximum
+possible there), muted **4.59:1**, accent/border **4.50:1**, selection row fg
+**4.50:1** (on current/hovered/marked derived backgrounds), badges **4.50:1**,
+error/success/magenta **4.50:1**. On mid-tone opaque surfaces the s2udio
+0.5×-scaled row background can be close to the terminal background in
+luminance (worst selection-bg-vs-bg delta **1.13:1** at afternoon L42), an
+inherent result of s2udio deriving selection from `text_color`; the row stays
+distinct via the bold inverted row ink.
 
 `--s2udio-check` now reports the actual effective text colour (from
 `klass.ron` when auto is off, else the auto accent) and its contrast on the
 kitty background, plus recommended Klass theme colours when
-`--active/--inactive/--lightness/--glass` are supplied.
+`--active/--inactive/--lightness/--glass` are supplied. It also warns when
+`state.ron` appearance/theme_flags overrides are active.
 
 ### Backwards-compatible API
 
@@ -176,13 +216,18 @@ theme-kitty.py --s2udio-restore [--s2udio-dir DIR]
   outside lines byte-identical; idempotent; restore; 0640 mode preserved.
 * s2udio apply via explicit args and via kitty-palette fallback; generated
   `klass.ron` contains none of the old `#8f8f8f/#4b4b4b/#a8a8a8/#575757`
-  literals; idempotent second apply.
+  literals, puts the mode accent in `text_color`, uses derived row colours,
+  adds explicit preview/scrollbar colours, clears stale state
+  `appearance`/`theme_flags`, and is idempotent on second apply.
 * Real `/home/nick/.local/bin/s2udio` started in a temp HOME with the patched
   config/state/theme: resolved `AutoThemeConfig { source: Off, desaturate:
-  0.0 }`, `theme_name: Some("klass")`, theme text/selection colours present in
-  rendered components, no config/theme/state parse errors.
-* `--s2udio-check` reports effective text `#ffffff` → **4.93:1** on `#816e48`
-  (before apply it reported `#664303` → 1.80:1 warning).
+  0.0 }`, `theme_name: Some("klass")`, borders/highlight/current/marked/hovered
+  row/scrollbar/preview styles all resolved to the generated accent and
+  derived row colours, no config/theme/state parse errors.
+* `--s2udio-check` reports effective text `#f9f4eb` → **4.50:1** on `#816e48`
+  (before apply it reported `#664303` → 1.80:1 warning); stale state
+  appearance overrides now produce a warning.
 * Restore round-trip removes `klass.ron` and restores exact original
-  config.ron/state.ron, including from a simulated old auto-theme backup
-  (returns to `source: Auto`, `auto_theme_source: Some("auto")`).
+  config.ron/state.ron (including stale appearance/theme_flags overrides),
+  including from a simulated old auto-theme backup (returns to
+  `source: Auto`, `auto_theme_source: Some("auto")`).
