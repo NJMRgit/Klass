@@ -722,26 +722,29 @@ class Actions {
         if (len === 0) {
             return;
         }
-        let index: number;
-        if (window.presetHeightIndex !== null && window.presetHeightIndex < len) {
-            index = (window.presetHeightIndex + (reverse ? len - 1 : 1)) % len;
+        let index: number | undefined;
+        if (window.presetHeightIndex !== null && window.presetHeightIndex >= 0 && window.presetHeightIndex < len) {
+            index = window.presetHeightIndex + (reverse ? -1 : 1);
+            if (index < 0 || index >= len) {
+                return; // at the first or last preset: stay, don't loop around
+            }
         } else {
             const current = window.height;
             if (reverse) {
                 index = len - 1;
-                for (let i = len - 1; i >= 0; i--) {
-                    if (presets[i] + 1 < current) {
-                        index = i;
-                        break;
-                    }
+                while (index >= 0 && !(presets[index] + 1 < current)) {
+                    index--;
+                }
+                if (index < 0) {
+                    index = len - 1;
                 }
             } else {
                 index = 0;
-                for (let i = 0; i < len; i++) {
-                    if (current + 1 < presets[i]) {
-                        index = i;
-                        break;
-                    }
+                while (index < len && !(current + 1 < presets[index])) {
+                    index++;
+                }
+                if (index >= len) {
+                    index = 0;
                 }
             }
         }

@@ -91,9 +91,9 @@ Action list = niri `Action` enum, `niri-config/src/binds.rs` 240-540 (every vari
 
 | Item | niri behaviour | niri source | Status | Kiri | Test |
 |---|---|---|---|---|---|
-| switch-preset-column-width, -back | next preset wider than now, wraps | scrolling.rs `toggle_width` | done | `cycle-preset-widths`, `-reverse`; PresetWidths.ts | presetWidths |
+| switch-preset-column-width, -back | next preset wider than now, wraps | scrolling.rs `toggle_width` | done | `cycle-preset-widths`, `-reverse`; PresetWidths.ts cycles in configured order and stops at the first and last preset instead of looping; presets clamped to the same width are skipped | presetWidths |
 | switch-preset-window-width, -back | the column width cycles through the presets, measured at that window | scrolling.rs | done | in niri's scrolling layout a window's width is its column's (`toggle_window_width` calls the column's `toggle_width`), so the actions are `cycle-preset-widths(-reverse)`; the import maps both names | presetWidths, NiriImport |
-| switch-preset-window-height, -back | | scrolling.rs | done | `window-height-cycle-presets(-reverse)` | windowHeights |
+| switch-preset-window-height, -back | | scrolling.rs | done | `window-height-cycle-presets(-reverse)`; stops at the first and last preset instead of looping (floating window presets do the same) | windowHeights, behaviorOptions |
 | reset-window-height | back to auto | scrolling.rs | done | `window-height-reset` | windowHeights |
 | maximize-column | toggle full width (proportion 1.0), restores | scrolling.rs `toggle_full_width` | done | `column-width-maximize` | maximizeToggles |
 | maximize-window-to-edges | toggle maximize to work-area edges | scrolling.rs | done | `window-maximize-to-edges` | maximizeToggles |

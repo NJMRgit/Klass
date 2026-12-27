@@ -2012,7 +2012,8 @@ class ClientManager {
         this.resizeFloatingClient(kwinClient, horizontal, change.resolve(current, this.floatingAreaSize(kwinClient, horizontal), 0));
     }
 
-    // niri's toggle_window_width: next preset, else the first preset larger than the window (`presets` are in pixels)
+    // niri's toggle_window_width: next preset, else the first preset larger than the window (`presets` are in pixels).
+    // Like tiled presets, the list ends at its first and last entry instead of looping around
     public cycleFloatingSizePreset(kwinClient: KwinClient, horizontal: boolean, forwards: boolean, presets: number[]) {
         const len = presets.length;
         if (len === 0) {
@@ -2021,21 +2022,27 @@ class ClientManager {
         const indices = horizontal ? this.floatingPresetIndex.width : this.floatingPresetIndex.height;
         const frame = kwinClient.frameGeometry;
         const current = horizontal ? frame.width : frame.height;
-        let index = indices.get(kwinClient);
+        let index: number | undefined = indices.get(kwinClient);
         if (index !== undefined && index < len) {
-            index = (index + (forwards ? 1 : len - 1)) % len;
+            index += forwards ? 1 : -1;
+            if (index < 0 || index >= len) {
+                return; // at the first or last preset: stay, don't loop around
+            }
         } else if (forwards) {
             index = presets.findIndex(preset => current + 1 < preset);
             if (index < 0) {
-                index = 0;
+                return; // no preset larger than the window
             }
         } else {
-            index = len - 1;
+            index = -1;
             for (let i = len - 1; i >= 0; i--) {
                 if (presets[i] + 1 < current) {
                     index = i;
                     break;
                 }
+            }
+            if (index < 0) {
+                return; // no preset smaller than the window
             }
         }
         this.resizeFloatingClient(kwinClient, horizontal, presets[index]);

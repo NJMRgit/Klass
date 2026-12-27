@@ -84,7 +84,7 @@
     tests.register("A width preset gives the client a single size", 20, () => {
         const { qtMock, clients } = setup();
         const middle = clients[1];
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 2; i++) {
             const before = middle.getActualFrameGeometry().width;
             middle.assignedGeometries = [];
             qtMock.fireShortcut("cycle-preset-widths");

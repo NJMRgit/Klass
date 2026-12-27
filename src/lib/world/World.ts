@@ -1231,7 +1231,7 @@ namespace World {
             }[];
             heightRatios: number[];
             tabbed: boolean;
-            width?: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number };
+            width?: { width: number, fixed: boolean, setByUser: boolean, areaWidth: number, gap: number, beforeMaximize?: number, presetIndex?: number, presetOrderIndex?: number };
         }[];
         presetWidths?: string;
         presetHeights?: string;

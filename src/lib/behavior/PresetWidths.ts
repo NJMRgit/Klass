@@ -7,7 +7,8 @@ class PresetWidths {
 
     // like niri's toggle_width: after a preset was applied, the next press goes by index, however the client rounded
     // the size; otherwise the first preset that is more than 1 px (fractional scaling allowance) past the current width
-    // goes through the presets in the order they were configured, like niri (not sorted)
+    // goes through the presets in the order they were configured, like niri (not sorted). The list ends at the first and
+    // last preset: pressing past either does nothing, it never loops around
     public cycle(column: Column, forwards: boolean) {
         const minWidth = column.getMinWidth();
         const maxWidth = column.getMaxWidth();
@@ -17,14 +18,31 @@ class PresetWidths {
             return;
         }
         const current = column.getWidth();
-        // the resizers keep an index into the sorted list, so find the preset again by its width
-        let index = column.getPresetIndex() === undefined ? undefined : widths.indexOf(column.getNominalWidth());
-        if (index !== undefined && index >= 0) {
-            index = (index + (forwards ? 1 : len - 1)) % len;
+        const step = forwards ? 1 : -1;
+        let index: number | undefined = column.getPresetOrderIndex();
+        if (index === undefined && column.getPresetIndex() !== undefined) {
+            // a preset chosen by the resizers (an index into their sorted list) or restored from an older state:
+            // find the preset again by its width
+            const found = widths.indexOf(column.getNominalWidth());
+            index = found >= 0 ? found : undefined;
+        }
+        if (index !== undefined) {
+            if (index < 0 || index >= len) {
+                return;
+            }
+            // skip presets that clamp to the same width as the current one (min/max width), so a press always shows
+            let next = index + step;
+            while (next >= 0 && next < len && widths[next] === widths[index]) {
+                next += step;
+            }
+            if (next < 0 || next >= len) {
+                return;
+            }
+            index = next;
         } else if (forwards) {
             index = widths.findIndex(width => current + 1 < width);
             if (index < 0) {
-                index = 0;
+                return; // no preset wider than the column: stay, don't jump back to the smallest
             }
         } else {
             index = len - 1;
@@ -32,11 +50,11 @@ class PresetWidths {
                 index--;
             }
             if (index < 0) {
-                index = len - 1;
+                return; // no preset narrower than the column: stay, don't jump back to the largest
             }
         }
         column.setWidth(widths[index], true);
-        column.setPresetIndex(index, widths);
+        column.setPresetCycleIndex(index, widths);
     }
 
     public next(currentWidth: number, minWidth: number, maxWidth: number, tilingAreaWidth: number) {

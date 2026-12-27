@@ -6,6 +6,7 @@ interface SavedColumnWidth {
     gap: number;
     beforeMaximize?: number;
     presetIndex?: number;
+    presetOrderIndex?: number;
 }
 
 interface TabRectsConfig {
@@ -24,6 +25,8 @@ class Column {
     public tiledFromFloating = false; // the window-tile-* actions tiled it from floating: window-tile-down floats it again
     private width: number; // TODO: increase column width to contain transients
     private presetIndex: number|undefined;
+    // the index into the configured (ordered) preset list, while presetIndex is an index into the sorted resizer list
+    private presetOrderIndex: number|undefined;
     private presetWidth: number|undefined;
     private readonly windows: LinkedList<Window>;
     private tabbed: boolean;
@@ -80,6 +83,7 @@ class Column {
             const width = fixed ? fromWidth : Math.round((fromWidth + gap) / (fromAreaWidth + gap) * (area.width + gap) - gap);
             this.setWidth(width, true, true);
             this.presetIndex = undefined;
+            this.presetOrderIndex = undefined;
             this.presetWidth = undefined;
             this.fixedWidth = fixed;
         }
@@ -239,6 +243,7 @@ class Column {
         }
         if (!keepPreset) {
             this.presetIndex = undefined;
+            this.presetOrderIndex = undefined;
             this.presetWidth = undefined;
         }
         if (width === this.width) {
@@ -259,11 +264,22 @@ class Column {
 
     public setPresetIndex(index: number, widths: number[]) {
         this.presetIndex = index >= 0 && index < widths.length ? index : undefined;
+        this.presetOrderIndex = undefined;
         this.presetWidth = this.presetIndex === undefined ? undefined : widths[this.presetIndex];
+    }
+
+    // like setPresetIndex, but also remembers the index in the configured preset order (which can differ from the sorted one)
+    public setPresetCycleIndex(index: number, widths: number[]) {
+        this.setPresetIndex(index, widths);
+        this.presetOrderIndex = this.presetIndex === undefined ? undefined : index;
     }
 
     public getPresetIndex() {
         return this.fillsWidth() ? undefined : this.presetIndex;
+    }
+
+    public getPresetOrderIndex() {
+        return this.fillsWidth() ? undefined : this.presetOrderIndex;
     }
 
     // the width of the last preset; the client may have snapped to a smaller one
@@ -285,6 +301,7 @@ class Column {
             gap: this.grid.config.gapsInnerHorizontal,
             beforeMaximize: this.widthBeforeMaximize,
             presetIndex: this.getPresetIndex(),
+            presetOrderIndex: this.getPresetOrderIndex(),
         };
     }
 
@@ -302,6 +319,7 @@ class Column {
         this.widthBeforeMaximize = saved.beforeMaximize === undefined ? undefined : resolve(saved.beforeMaximize);
         if (keepPreset && saved.presetIndex !== undefined) {
             this.presetIndex = saved.presetIndex;
+            this.presetOrderIndex = saved.presetOrderIndex;
             this.presetWidth = this.width;
         }
     }
@@ -313,6 +331,7 @@ class Column {
 
     public updateWidth() {
         this.presetIndex = undefined;
+        this.presetOrderIndex = undefined;
         this.presetWidth = undefined;
         let minErr = Infinity;
         let closestPreferredWidth = this.width;

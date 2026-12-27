@@ -277,7 +277,7 @@ tests.register("A lone floating window is not left with the focus keys", 1, () =
 tests.register("Size keys resize floating windows like niri", 1, () => {
     const config = getDefaultConfig();
     config.presetWidths = "25%, 50%, 100%";
-    config.presetHeights = "25%, 50%";
+    config.presetHeights = "25%, 50%, 75%";
     const { qtMock, workspaceMock } = init(config);
     const [tiled, floating] = workspaceMock.createClients(2);
     workspaceMock.activeWindow = floating;
@@ -320,6 +320,31 @@ tests.register("Size keys resize floating windows like niri", 1, () => {
 
     // the tiled layout is left alone
     Assert.equalRects(tiled.getFrameGeometryCopy(), tiledBefore);
+});
+
+tests.register("Floating size presets stop at the first and last preset", 5, () => {
+    const config = getDefaultConfig();
+    config.presetWidths = "200px, 400px, 600px";
+    const { qtMock, workspaceMock } = init(config);
+    const [, floating] = workspaceMock.createClients(2);
+    workspaceMock.activeWindow = floating;
+    qtMock.fireShortcut("window-toggle-floating");
+    workspaceMock.activeWindow = floating;
+    floating.frameGeometry = new MockQmlRect(100, 100, 300, 200);
+    const width = () => Math.round(floating.getFrameGeometryCopy().width);
+
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), 400, { message: "first preset wider than the window" });
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), 600, { message: "next preset" });
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), 600, { message: "at the last preset: stays, does not loop" });
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), 400, { message: "previous preset" });
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), 200, { message: "previous preset" });
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), 200, { message: "at the first preset: stays, does not loop" });
 });
 
 tests.register("Floating window returns with its old size and position", 1, () => {

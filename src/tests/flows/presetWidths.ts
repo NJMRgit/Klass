@@ -29,23 +29,22 @@ tests.register("Preset Widths default", 5, () => {
     );
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(maxWidth));
 
-    runOneOf(
-        () => qtMock.fireShortcut("cycle-preset-widths"),
-        () => qtMock.fireShortcut("column-width-fit-decrease"),
-    );
+    // at the last preset next does nothing: the presets do not loop back to the first
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(maxWidth), { message: "no loop at the widest preset" });
+
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth));
+
+    // at the first preset previous does nothing
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth), { message: "no loop at the narrowest preset" });
 
     runOneOf(
         () => qtMock.fireShortcut("cycle-preset-widths"),
         () => qtMock.fireShortcut("column-width-fit-increase"),
     );
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(maxWidth));
-
-    runOneOf(
-        () => qtMock.fireShortcut("cycle-preset-widths"),
-        () => qtMock.fireShortcut("column-width-fit-decrease"),
-    );
-    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth));
 });
 
 tests.register("Preset Widths custom", 5, () => {
@@ -85,14 +84,18 @@ tests.register("Preset Widths custom", 5, () => {
     // cycling goes in the configured order, like niri's switch-preset-column-width; from a preset it goes by index
     qtMock.fireShortcut("cycle-preset-widths");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth));
+    // 50% is the last preset: next stays there instead of looping back to 500px
     qtMock.fireShortcut("cycle-preset-widths");
-    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(500));
-    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth));
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(100));
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(250));
     qtMock.fireShortcut("cycle-preset-widths-reverse");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(500));
+    // 500px is the first preset: previous stays there
     qtMock.fireShortcut("cycle-preset-widths-reverse");
-    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(halfWidth));
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(500));
 });
 
 tests.register("Preset Widths custom: cycling from a width that is no preset (niri)", 1, () => {
@@ -112,8 +115,11 @@ tests.register("Preset Widths custom: cycling from a width that is no preset (ni
     Assert.equalRects(kwinClient.getActualFrameGeometry(), rect(100));
     qtMock.fireShortcut("cycle-preset-widths");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), rect(halfWidth));
+    // the last preset: no loop back to 500px
     qtMock.fireShortcut("cycle-preset-widths");
-    Assert.equalRects(kwinClient.getActualFrameGeometry(), rect(500));
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), rect(halfWidth));
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), rect(100));
 });
 
 tests.register("Preset Widths custom percentages", 5, () => {
@@ -156,10 +162,8 @@ tests.register("Preset Widths custom percentages", 5, () => {
     );
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(width100));
 
+    // 100% is the last preset: next stays there, it does not loop back to 25%
     qtMock.fireShortcut("cycle-preset-widths");
-    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(width25));
-
-    qtMock.fireShortcut("cycle-preset-widths-reverse");
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(width100));
 
     runOneOf(
@@ -179,6 +183,10 @@ tests.register("Preset Widths custom percentages", 5, () => {
         () => qtMock.fireShortcut("column-width-fit-decrease"),
     );
     Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(width25));
+
+    // 25% is the first preset: previous stays there
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equalRects(kwinClient.getActualFrameGeometry(), getRect(width25));
 });
 
 tests.register("Preset Widths fill screen uniform", 1, () => {
@@ -189,7 +197,7 @@ tests.register("Preset Widths fill screen uniform", 1, () => {
 
         let firstClient, lastClient;
         for (let i = 0; i < nColumns; i++) {
-            const [kwinClient] = workspaceMock.createClientsWithWidths(300);
+            const [kwinClient] = workspaceMock.createClientsWithWidths(50);
             if (i === 0) {
                 firstClient = kwinClient;
             }
@@ -257,15 +265,45 @@ tests.register("Preset Widths cycle when the client rounds the width down", 1, (
         Assert.equal(width(), widthOf(ratio));
         snapClientWidth(kwinClient, w => w - 1);
     }
+    // at the last preset next does nothing (the client keeps its rounded width)
     cycle();
-    Assert.equal(width(), widthOf(0.25), { message: "wraps around to the first preset" });
-    snapClientWidth(kwinClient, w => w - 1);
+    Assert.equal(width(), widthOf(1) - 1, { message: "stays at the last preset" });
 
     qtMock.fireShortcut("cycle-preset-widths-reverse");
-    Assert.equal(width(), widthOf(1));
+    Assert.equal(width(), widthOf(0.75));
     snapClientWidth(kwinClient, w => w - 1);
     qtMock.fireShortcut("cycle-preset-widths-reverse");
-    Assert.equal(width(), widthOf(0.75));
+    Assert.equal(width(), widthOf(0.5));
+});
+
+tests.register("Preset Widths clamped to the same width advance without sticking or looping", 1, () => {
+    const config = getDefaultConfig();
+    config.presetWidths = "20%, 25%, 33.333%, 50%, 100%";
+    const { qtMock, workspaceMock } = init(config);
+    const [kwinClient] = workspaceMock.createClientsWithWidths(300);
+    kwinClient.minSize = new MockQmlSize(300, 0);
+    const width = () => Math.round(kwinClient.getActualFrameGeometry().width);
+    const width50 = Math.floor((tilingArea.width + gapH) * 0.5 - gapH);
+    const width100 = tilingArea.width;
+
+    // the narrow presets all clamp to the 300px minimum
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), width50, { message: "the first preset wider than the minimum" });
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), width100);
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), width100, { message: "no loop back to the clamped presets" });
+
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), width50);
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), 300, { message: "the last clamped preset below 50%" });
+    // the old cycle looked the clamped width up in the ordered list (always the first index), so previous jumped to 100%
+    qtMock.fireShortcut("cycle-preset-widths-reverse");
+    Assert.equal(width(), 300, { message: "no loop to the widest preset" });
+    // and the next press must leave the clamped width instead of getting stuck on it
+    qtMock.fireShortcut("cycle-preset-widths");
+    Assert.equal(width(), width50);
 });
 
 tests.register("Preset Widths cycle forgets the index after another resize", 1, () => {
