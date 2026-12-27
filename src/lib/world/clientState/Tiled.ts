@@ -486,7 +486,7 @@ namespace ClientState {
             }
         }
 
-        private static moveWindowToGrid(window: Window, grid: Grid) {
+        public static moveWindowToGrid(window: Window, grid: Grid) {
             if (grid === window.column.grid) {
                 // window already on the given grid
                 return;
