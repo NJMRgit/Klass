@@ -67,6 +67,15 @@ https://github.com/user-attachments/assets/342bb514-54cb-48e0-abaf-cfb898287a96
 
 https://github.com/user-attachments/assets/83d9cef7-8400-4344-859e-ecc1ecabc809
 
+### Veil and context menus
+
+The optional **Veil** focus blur dims and desaturates the rest of the screen around an active prompt, KRunner, or
+child popup, while **context menus and Plasma flyouts** grow out of the pointer with a small spring and close with the
+reverse motion. Enable Veil under **Appearance → Focus blur** (including child popups for menus), and the menu
+animation under **Animations → Menus and flyouts**.
+
+https://github.com/user-attachments/assets/26432764-b02c-4bfb-a7c9-a39f9533539a
+
 ### Resizing and repositioning windows
 
 Windows live in resizable columns that move past each other while the strip scrolls to follow focus.
