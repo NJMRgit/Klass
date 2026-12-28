@@ -32,7 +32,7 @@ check-config-ui:
 
 # pure/isolated theme checks: no running Plasma/KWin session needed
 theme-test:
-	sh ./tools/test-theme-kde.sh
+	bash ./tools/test-theme-kde.sh
 	python3 ./tools/test-theme-gtk.py
 	python3 ./tools/test-theme-integrate.py
 	python3 ./tools/test-theme-design.py

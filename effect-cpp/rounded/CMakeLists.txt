@@ -4,9 +4,6 @@ set(QT_MAJOR_VERSION 6)
 
 find_package(KF6 REQUIRED COMPONENTS ConfigWidgets I18n KCMUtils)
 find_package(Qt6 REQUIRED COMPONENTS DBus)
-if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
-    find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
-endif()
 find_package(epoxy REQUIRED)
 find_package(XCB REQUIRED COMPONENTS XCB)
 find_package(KWinDBusInterface CONFIG REQUIRED)
@@ -41,7 +38,6 @@ target_link_libraries(kwin4_effect_shapecorners
     Qt6::DBus
     KF6::ConfigGui
     KWin::kwin
-    Qt6::CorePrivate
 )
 
 string(REPLACE "." ";" _kwin_ver_list "${KWIN_VERSION}")

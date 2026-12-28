@@ -49,7 +49,7 @@ jobs:
       - run: nix flake check
       - run: nix develop -c make package
 
-  # the KWin 6.6 code path (KIRI_KWIN_66 and KIRI_KWIN_OLD in effect-cpp), as shipped by Kubuntu 26.04 LTS
+  # the KWin 6.6 code path (KLASS_KWIN_66 and KLASS_KWIN_OLD in effect-cpp), as shipped by Kubuntu 26.04 LTS
   effects-kwin66:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
@@ -69,7 +69,7 @@ jobs:
       - name: Configure
         run: cmake -S effect-cpp -B effect-cpp/build -DCMAKE_BUILD_TYPE=Release
       - name: Check that KWin 6.6 was found
-        run: grep -E '^KWin_VERSION|^KWin_DIR' effect-cpp/build/CMakeCache.txt; grep -rl KIRI_KWIN_66 effect-cpp/build --include=flags.make | head -1 | grep -q .
+        run: grep -E '^KWin_VERSION|^KWin_DIR' effect-cpp/build/CMakeCache.txt; grep -rl KLASS_KWIN_66 effect-cpp/build --include=flags.make | head -1 | grep -q .
       - name: Build
         run: cmake --build effect-cpp/build -j"$(nproc)"
       # c++ tests that need qt6 (the plain build job has none)
