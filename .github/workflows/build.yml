@@ -62,7 +62,7 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git build-essential cmake extra-cmake-modules \
             kwin-dev libkdecorations3-dev libkf6config-dev libkf6configwidgets-dev libkf6kcmutils-dev \
             libkf6coreaddons-dev libkf6globalaccel-dev libkf6xmlgui-dev libepoxy-dev libdrm-dev libvulkan-dev \
-            libxcb-shape0-dev pkgconf qt6-base-dev qt6-tools-dev
+            libxcb-shape0-dev libplasma-dev pkgconf qt6-base-dev qt6-tools-dev
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.ref }}
