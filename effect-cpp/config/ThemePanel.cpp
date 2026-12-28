@@ -116,6 +116,24 @@ QString escape(const QString &s)
     return v;
 }
 
+// The theme script stores wallpaper paths as shell values ("$HOME/..." in tools/klass), while
+// Qt file APIs and the preview helpers need a real path. Expand only a leading ~ or $HOME so a
+// path saved from the settings page is written back as an absolute path (escape() would turn
+// "$HOME" into a literal \$HOME otherwise).
+QString expandUserPath(const QString &path)
+{
+    if (path == QLatin1String("~") || path.startsWith(QLatin1String("~/"))) {
+        return QDir::homePath() + path.mid(1);
+    }
+    if (path == QLatin1String("$HOME") || path.startsWith(QLatin1String("$HOME/"))) {
+        return QDir::homePath() + path.mid(5);
+    }
+    if (path == QLatin1String("${HOME}") || path.startsWith(QLatin1String("${HOME}/"))) {
+        return QDir::homePath() + path.mid(7);
+    }
+    return path;
+}
+
 // Mode names become both script variable prefixes and (in tools/klass) shell identifiers: allow only the parser's
 // exact shape so no other shell metacharacter can ever be written.
 bool validScriptKey(const QString &key)
@@ -656,8 +674,9 @@ WallpaperPreview::WallpaperPreview(QWidget *parent)
     });
 }
 
-void WallpaperPreview::setWallpaper(const QString &path)
+void WallpaperPreview::setWallpaper(const QString &rawPath)
 {
+    const QString path = expandUserPath(rawPath);
     if (path == m_path) {
         return;
     }
@@ -883,22 +902,23 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
                                const QColor &outlineActive, const QColor &outlineInactive, bool outlineOn,
                                const QColor &shadow, bool shadowOn, const ThemePreviewOptions &options)
 {
-    if (m_name == name && m_wallpaperPath == wallpaper && m_tint == tint && m_opaqueWindow == opaqueWindow
+    const QString resolvedWallpaper = expandUserPath(wallpaper);
+    if (m_name == name && m_wallpaperPath == resolvedWallpaper && m_tint == tint && m_opaqueWindow == opaqueWindow
         && m_glassOn == glassOn && m_outlineActive == outlineActive && m_outlineInactive == outlineInactive
         && m_outlineOn == outlineOn && m_shadow == shadow && m_shadowOn == shadowOn
         && samePreviewOptions(m_options, options)) {
         return;
     }
     m_name = name;
-    if (wallpaper != m_wallpaperPath) {
-        m_wallpaperPath = wallpaper;
+    if (resolvedWallpaper != m_wallpaperPath) {
+        m_wallpaperPath = resolvedWallpaper;
         ++m_wallpaperRequest;
         m_wallpaper = QPixmap();
         m_scaled = QPixmap();
         m_wallpaperPending = false;
         const QSize previewSize(kModePreviewWidth, kModePreviewHeight);
-        if (!wallpaper.isEmpty() && QFile::exists(wallpaper)) {
-            const QString cacheFile = wallpaperCacheFile(wallpaper, previewSize);
+        if (!resolvedWallpaper.isEmpty() && QFile::exists(resolvedWallpaper)) {
+            const QString cacheFile = wallpaperCacheFile(resolvedWallpaper, previewSize);
             if (QFileInfo::exists(cacheFile)) {
                 const QImage cached(cacheFile);
                 if (!cached.isNull()) {
@@ -909,20 +929,20 @@ void ThemeModePreview::setMode(const QString &name, const QString &wallpaper, co
                 m_wallpaperPending = true;
                 const quint64 request = m_wallpaperRequest;
                 const QPointer<ThemeModePreview> guard(this);
-                QThreadPool::globalInstance()->start(QRunnable::create([guard, wallpaper, previewSize, request] {
-                    const QImage image = loadWallpaperImage(wallpaper, previewSize);
+                QThreadPool::globalInstance()->start(QRunnable::create([guard, resolvedWallpaper, previewSize, request] {
+                    const QImage image = loadWallpaperImage(resolvedWallpaper, previewSize);
                     QCoreApplication *app = QCoreApplication::instance();
                     if (!app) {
                         return;
                     }
                     QMetaObject::invokeMethod(
                         app,
-                        [guard, wallpaper, image, request] {
+                        [guard, resolvedWallpaper, image, request] {
                             ThemeModePreview *preview = guard.data();
                             if (!preview) {
                                 return;
                             }
-                            if (preview->m_wallpaperPath != wallpaper || preview->m_wallpaperRequest != request) {
+                            if (preview->m_wallpaperPath != resolvedWallpaper || preview->m_wallpaperRequest != request) {
                                 return;
                             }
                             preview->m_wallpaperPending = false;
@@ -2007,7 +2027,7 @@ ThemePanel::ThemePanel(QObject *parent)
     connect(sections, &QListWidget::currentRowChanged, this, [this](int) { setEditMode(false); });
     m_widget->installEventFilter(this);
     auto chooseWallpaper = [this] {
-        const QString path = QFileDialog::getOpenFileName(m_widget, tr("Choose wallpaper"), m_fields[Wallpaper]->text());
+        const QString path = QFileDialog::getOpenFileName(m_widget, tr("Choose wallpaper"), expandUserPath(m_fields[Wallpaper]->text()));
         if (!path.isEmpty()) {
             m_fields[Wallpaper]->setText(path);
             storeCurrentFields();
@@ -2212,7 +2232,8 @@ void ThemePanel::readScript()
         for (int f = 0; f < FieldCount; ++f) {
             const QString key = modeKey(mode, static_cast<Field>(f));
             if (raw.contains(key)) {
-                m_vars.insert(key, raw.value(key));
+                const QString value = (static_cast<Field>(f) == Wallpaper) ? expandUserPath(raw.value(key)) : raw.value(key);
+                m_vars.insert(key, value);
             }
         }
         for (const char *extra : extras) {
@@ -2274,7 +2295,9 @@ void ThemePanel::storeCurrentFields()
     }
     for (int i = 0; i < FieldCount; ++i) {
         if (m_fields[i]) {
-            setValue(mode, static_cast<Field>(i), m_fields[i]->text());
+            const Field field = static_cast<Field>(i);
+            const QString text = m_fields[i]->text();
+            setValue(mode, field, field == Wallpaper ? expandUserPath(text) : text);
         }
     }
     if (m_glassToggle) {
@@ -3360,7 +3383,8 @@ void ThemePanel::generateFromWallpaper()
     if (m_generateProcess && m_generateProcess->state() != QProcess::NotRunning) {
         return;
     }
-    const QString path = m_fields[Wallpaper]->text();
+    const QString rawPath = m_fields[Wallpaper]->text();
+    const QString path = expandUserPath(rawPath);
     if (path.isEmpty()) {
         QMessageBox::information(m_widget, tr("Theme"), tr("Choose a wallpaper first."));
         return;
@@ -3368,13 +3392,13 @@ void ThemePanel::generateFromWallpaper()
     const QString method = m_generateMethod ? m_generateMethod->currentData().toString() : QStringLiteral("dominant");
     const QString selectedMode = m_modeCombo ? m_modeCombo->currentData().toString() : QString();
     const QPointer<ThemePanel> guard(this);
-    const auto finishWithAccent = [guard, selectedMode, path](const QColor &accent) {
+    const auto finishWithAccent = [guard, selectedMode, rawPath](const QColor &accent) {
         ThemePanel *self = guard.data();
         if (!self) {
             return;
         }
         const bool staleMode = self->m_modeCombo && self->m_modeCombo->currentData().toString() != selectedMode;
-        const bool staleWallpaper = !self->m_fields[Wallpaper] || self->m_fields[Wallpaper]->text() != path;
+        const bool staleWallpaper = !self->m_fields[Wallpaper] || self->m_fields[Wallpaper]->text() != rawPath;
         self->setGenerateBusy(false);
         if (staleMode || staleWallpaper) {
             return;
