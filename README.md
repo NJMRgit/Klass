@@ -9,7 +9,6 @@ It is inspired by
 
 See [`docs/design.md`](docs/design.md) for the shared design tokens, pointer glow, KRunner focus blur and motion extensions.
 
-
 ## Gallery
 
 ### Glass or opaque, light or dark
@@ -141,7 +140,11 @@ make package      # build the release tarball and KDE Store .kwinscript
 Klass is forked from [Kiri](https://github.com/SeniorMatt/kiri) by Senior Matthew, which in turn is based on
 [Karousel](https://github.com/peterfajdiga/karousel) by Peter Fajdiga. The scrolling tiling model and many
 interaction details are inspired by [niri](https://github.com/YaLTeR/niri) by Ivan Molodetskikh. The bundled Dorkly
-style is a fork of [Darkly](https://github.com/Bali10050/Darkly) by Bali10050.
+style is a fork of [Darkly](https://github.com/Bali10050/Darkly) by Bali10050. 
+
+## Disclaimer
+
+Klass is built with AI using open source tools and open weight models
 
 ## License
 
