@@ -41,6 +41,20 @@
 
 namespace
 {
+// KWin 6.6/6.7 only offered addRepaint(int, int, int, int) (with QRectF geometry) while 6.8 takes RectF.
+void repaintExpanded(KWin::EffectWindow *window)
+{
+    if (!window) {
+        return;
+    }
+#ifdef KLASS_KWIN_OLD
+    const auto geometry = window->expandedGeometry();
+    window->addRepaint(qRound(geometry.x()), qRound(geometry.y()), qRound(geometry.width()), qRound(geometry.height()));
+#else
+    window->addRepaint(window->expandedGeometry());
+#endif
+}
+
 struct BreezeOutlineValues
 {
     QString outlineIntensity;
@@ -309,7 +323,7 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
         if (!m_animatingWindows.contains(ptr)) {
             m_animatingWindows.append(ptr);
         }
-        kwindow->addRepaint(kwindow->expandedGeometry());
+        repaintExpanded(kwindow);
     } else if (!m_animatingWindows.isEmpty()) {
         m_animatingWindows.removeAll(QPointer<Window>(window));
     }
@@ -395,9 +409,7 @@ void ShapeCorners::Effect::postPaintScreen()
             it = m_animatingWindows.erase(it);
             continue;
         }
-        if (window->w) {
-            window->w->addRepaint(window->w->expandedGeometry());
-        }
+        repaintExpanded(window->w);
         ++it;
     }
 }
