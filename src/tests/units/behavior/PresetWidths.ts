@@ -24,6 +24,14 @@ tests.register("PresetWidths", 1, () => {
         { str: "1e999px", error: true },
         { str: "", error: true },
         { str: " ", error: true },
+        { str: "Infinity", error: true },
+        { str: "Infinity px", error: true },
+        { str: "Infinity%", error: true },
+        { str: "1e999", error: true },
+        { str: "NaN", error: true },
+        { str: "1000000000px", error: true },
+        { str: "1000000000%", error: true },
+        { str: "0.1, Infinity, 0.5", error: true },
     ];
 
     function assertWidths(presetWidths: PresetWidths, expectedWidths: number[]) {

@@ -73,7 +73,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     manager.connect(Workspace.windowRemoved, (kwinClient: KwinClient) => {
         world.onWindowRemoved(kwinClient);
         world.do((clientManager, desktopManager) => {
-            const wasTiled = clientManager.findTiledWindow(kwinClient) !== null;
+            const wasTiled = clientManager.findOwnTiledWindow(kwinClient) !== null;
             clientManager.removeClient(kwinClient, FocusPassing.Type.Immediate, true);
             if (wasTiled && !clientManager.hasClosedSlot()) {
                 world.holdArrangeForClose();
@@ -122,6 +122,9 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     manager.connect(Workspace.screensChanged, () => {
         world.do((clientManager, desktopManager) => {
             desktopManager.onScreensChanged();
+            // monitor hotplug squeezes windows before they settle: mark every desktop as settling and keep the delayed
+            // resize pass so a squeezed frame width is not adopted as the column width
+            world.onScreenResized(true);
         });
     });
 
@@ -134,6 +137,7 @@ function initWorkspaceSignalHandlers(world: World, focusPasser: FocusPassing.Pas
     manager.connect(Workspace.desktopsChanged, () => {
         world.do((clientManager, desktopManager) => {
             desktopManager.updateDesktops();
+            clientManager.pruneClosedSlots();
         });
     });
 

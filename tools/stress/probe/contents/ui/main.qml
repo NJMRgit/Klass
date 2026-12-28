@@ -2,7 +2,9 @@
 //   STFT  ...  event-loop stall stats twice a second (a 4 ms timer: how late the main thread ran it)
 //   STGEO ...  every geometry change of a normal window, with the wall clock
 //   STINV ...  JSON of every window / desktop every 500 ms (STSAME when nothing changed)
-// and runs JS the harness writes to /tmp/stwork/cmd.js (needs QML_XHR_ALLOW_FILE_READ=1 in KWin's environment).
+// and runs JS the harness writes to its per-run private work/cmd.js (path in kwinrc [Script-stprobe] cmdFile,
+// needs QML_XHR_ALLOW_FILE_READ=1 in KWin's environment). TEST ONLY: install only in a disposable test container,
+// never into a live desktop profile. The protocol requires a //<sequence> header from the trusted harness.
 import QtQuick
 import org.kde.kwin
 Item {
@@ -18,6 +20,22 @@ Item {
     property string lastDumpText: ""
     property string lastCmd: ""
     property int tickN: 0
+    property string cmdFilePath: {
+        let p = "";
+        try {
+            if (typeof KWin !== "undefined" && KWin && typeof KWin.readConfig === "function") {
+                p = String(KWin.readConfig("cmdFile", "") || "");
+            }
+        } catch (e) {}
+        if (!p) {
+            try {
+                if (typeof readConfig === "function") p = String(readConfig("cmdFile", "") || "");
+            } catch (e) {}
+        }
+        // Only accept the harness's private mktemp work directory file.
+        if (!p || p.indexOf("/klass-stress.") === -1 || !/\/work\/cmd\.js$/.test(p)) return "";
+        return p;
+    }
 
     Timer { interval: 4; repeat: true; running: true
         onTriggered: {
@@ -56,11 +74,12 @@ Item {
         t.triggered.connect(() => { if (t.i >= n) { t.stop(); t.destroy(); return; } try { fn(t.i); } catch (e) { console.log("STCMDERR " + e); } t.i++; });
     }
     function pollCmd() {
+        if (!cmdFilePath) return;
         const x = new XMLHttpRequest();
-        x.open("GET", "file:///tmp/stwork/cmd.js", false);
+        x.open("GET", "file://" + cmdFilePath, false);
         try { x.send(); } catch (e) { return; }
         const t = x.responseText;
-        if (!t || t === lastCmd) return;
+        if (!t || t === lastCmd || !/^\/\/\d+\n/.test(t)) return;
         lastCmd = t;
         try { var workspace = Workspace; eval(t); } catch (e) { console.log("STCMDERR " + e); console.log("STCMD done-error"); }
     }

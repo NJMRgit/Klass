@@ -3,13 +3,56 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$ROOT/tools/install_helper.py"
+WITH_ZEN_INTERNET_BRIDGE=0
+PROFILE_ARG=""
+
+usage() {
+  cat <<EOF
+Usage: $0 [--with-zen-internet-bridge] [ZEN_PROFILE]
+
+Installs the Klass Zen extension, profile customisations and native host.
+Extension signature enforcement stays enabled by default.
+
+  --with-zen-internet-bridge
+      Explicit opt-in (not recommended): also patch the installed Zen Internet
+      XPI with the pause/restore bridge. This modifies a signed third-party
+      extension and requires disabling extension signature checks in this
+      profile's user.js until uninstall.sh restores the original XPI.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --with-zen-internet-bridge) WITH_ZEN_INTERNET_BRIDGE=1 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      if [ -n "$PROFILE_ARG" ]; then
+        echo "Too many profile arguments" >&2
+        usage >&2
+        exit 2
+      fi
+      PROFILE_ARG="$1"
+      ;;
+  esac
+  shift
+done
+if [ $# -gt 0 ]; then
+  if [ -n "$PROFILE_ARG" ] || [ $# -gt 1 ]; then
+    echo "Too many profile arguments" >&2
+    usage >&2
+    exit 2
+  fi
+  PROFILE_ARG="$1"
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "python3 is required" >&2
   exit 1
 fi
 
-PROFILE="${1:-$(python3 "$HELPER" profile)}"
+PROFILE="${PROFILE_ARG:-$(python3 "$HELPER" profile)}"
 if [ ! -f "$PROFILE/prefs.js" ]; then
   echo "Not a Zen profile: $PROFILE" >&2
   exit 1
@@ -22,18 +65,26 @@ mkdir -p "$PROFILE/extensions"
 cp "$XPI" "$PROFILE/extensions/klass-zen@local.xpi"
 echo "Installed extension -> $PROFILE/extensions/klass-zen@local.xpi"
 
-python3 "$HELPER" apply-profile "$PROFILE"
-echo "Updated userChrome.css and user.js in profile"
-
-python3 "$HELPER" patch-extensions "$PROFILE"
-echo "Prepared Zen Internet bridge"
-
-python3 "$HELPER" install-watch "$PROFILE" >/dev/null
-if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
-  systemctl --user daemon-reload >/dev/null 2>&1 || true
-  systemctl --user enable --now klass-zen-extension-watch.path >/dev/null 2>&1 || true
+if [ "$WITH_ZEN_INTERNET_BRIDGE" = 1 ]; then
+  echo "WARNING: --with-zen-internet-bridge rewrites the signed Zen Internet XPI and" >&2
+  echo "         disables extension signature checks in this profile (user.js)." >&2
+  echo "         Run uninstall.sh to restore the original XPI and remove those prefs." >&2
+  python3 "$HELPER" apply-profile "$PROFILE" --allow-unsigned
+  echo "Updated userChrome.css and user.js in profile"
+  python3 "$HELPER" patch-extensions "$PROFILE"
+  echo "Prepared Zen Internet bridge (re-run patch-extensions after Zen Internet updates)"
+else
+  python3 "$HELPER" apply-profile "$PROFILE"
+  echo "Updated userChrome.css and user.js in profile"
+  # Clean up artifacts from older installers that patched Zen Internet and
+  # installed a systemd watcher, and keep signature enforcement enabled.
+  python3 "$HELPER" unpatch-extensions "$PROFILE" >/dev/null 2>&1 || true
+  python3 "$HELPER" uninstall-watch >/dev/null 2>&1 || true
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
+    systemctl --user disable --now klass-zen-extension-watch.path >/dev/null 2>&1 || true
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
 fi
-echo "Installed extension update watcher"
 
 # The Rust native-messaging host is tiny and stays at a couple of MB RSS while Zen is running.
 # There are no crate dependencies, so building works offline; without a Rust toolchain the Python

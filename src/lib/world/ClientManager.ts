@@ -104,7 +104,7 @@ class ClientManager {
         if (this.isFloating(kwinClient)) {
             return true;
         }
-        const window = this.findTiledWindow(kwinClient);
+        const window = this.findOwnTiledWindow(kwinClient);
         return window === null || window.column.getWindowToFocus() === window;
     }
 
@@ -115,7 +115,8 @@ class ClientManager {
         }
         const desktop = this.findTiledWindow(kwinClient)?.column.grid.desktop ?? this.desktopManager.getDesktopForClient(kwinClient);
         const column = desktop?.grid.getLastFocusedColumn() ?? null;
-        return column !== null && column.getWindowToFocus().client.kwinClient === kwinClient;
+        const focused = column === null ? null : column.getWindowToFocus();
+        return focused !== null && focused.client.kwinClient === kwinClient;
     }
 
     public addClient(kwinClient: KwinClient, existing = false, outputName?: string) {
@@ -254,6 +255,10 @@ class ClientManager {
             const frame = this.restoredFrames.get(id);
             if (frame !== undefined) {
                 this.floatingFrames.set(kwinClient, frame);
+                // a full-screen window is kept by KWin in its full-screen frame
+                if (this.restoredFloating.has(id) && !kwinClient.fullScreen) {
+                    client.place(frame.x, frame.y, frame.width, frame.height);
+                }
             }
         }
         if (slot !== null && tiling) {
@@ -280,7 +285,7 @@ class ClientManager {
         if (!existing && Workspace.activeWindow === kwinClient) {
             // KWin activated it before the script heard of it
             this.desktopManager.setForcedOutput(null);
-            const tiled = this.findTiledWindow(kwinClient);
+            const tiled = this.findOwnTiledWindow(kwinClient);
             if (tiled !== null) {
                 this.desktopManager.rememberFocusedOutput(tiled.column.grid.desktop.outputName);
             }
@@ -349,7 +354,7 @@ class ClientManager {
         const height = Math.min(frame.height.round(), area.height);
         const place = ClientManager.centerInArea(area, width, height);
         client.place(place.x, place.y, width, height);
-        kwinClient.keepAbove = true;
+        client.setKeepAbove(true);
         KlassFocus.mark(kwinClient);
         activateWindow(kwinClient, "settings window");
     }
@@ -478,7 +483,7 @@ class ClientManager {
         client.setRuleOpacity(opacity);
         setWindowDecorations(String(client.kwinClient.internalId), style);
         if (limitsChanged) {
-            const window = this.findTiledWindow(client.kwinClient);
+            const window = this.findOwnTiledWindow(client.kwinClient);
             if (window !== null) {
                 window.column.setWidth(window.column.getRegularWidth(), false, true);
                 window.column.resizeWindows();
@@ -542,7 +547,7 @@ class ClientManager {
             this.remapTimer.stop();
             this.world.releaseArrangeHold();
         }
-        const window = this.findTiledWindow(kwinClient);
+        const window = this.findOwnTiledWindow(kwinClient);
         if (window === null) {
             return;
         }
@@ -609,7 +614,24 @@ class ClientManager {
         return this.closedSlot !== null;
     }
 
+    // drop remembered close slots that can no longer be used (expired, or their desktop was removed) so they do not keep
+    // Grid/Column/Window objects alive
+    public pruneClosedSlots() {
+        const now = Date.now();
+        for (const [key, slot] of this.restartSlots) {
+            if (now - slot.time > restartHoldMs || !Workspace.desktops.includes(slot.grid.desktop.kwinDesktop)) {
+                this.restartSlots.delete(key);
+            }
+        }
+        if (this.closedSlot !== null && !Workspace.desktops.includes(this.closedSlot.grid.desktop.kwinDesktop)) {
+            this.closedSlot = null;
+            this.remapTimer.stop();
+            this.world.releaseArrangeHold();
+        }
+    }
+
     public expireClosedSlot() {
+        this.pruneClosedSlots();
         const slot = this.closedSlot;
         this.closedSlot = null;
         this.remapTimer.stop();
@@ -694,9 +716,16 @@ class ClientManager {
         if (this.gestureDragState !== null && this.gestureDragState.client === client) {
             this.gestureDragAbandon(this.gestureDragState);
         }
+        if (this.drag !== null && this.drag.client === client) {
+            this.drag.stop();
+        }
+        if (this.dragPending !== null && this.dragPending.client === client) {
+            this.dragPending = null;
+        }
         if (this.overviewDragSlot !== null && this.overviewDragSlot.client === client) {
             this.overviewDragSlot = null; // a window that closed while it was held must not be put back
         }
+        this.world.onClientRemovedFromManager(kwinClient);
         // KWin may have dropped the focus already; a neighbour must get it
         const focusLost = Workspace.activeWindow === null || Workspace.activeWindow === kwinClient;
         // KWin's own pick right before the close is reported does not count, only a click does
@@ -705,7 +734,7 @@ class ClientManager {
             passFocus = FocusPassing.Type.None;
         }
         if (kwinPicked) {
-            const window = this.findTiledWindow(kwinClient);
+            const window = this.findOwnTiledWindow(kwinClient);
             if (window !== null) {
                 window.column.onWindowFocused(window);
             }
@@ -723,21 +752,25 @@ class ClientManager {
         }
         const held = mayReturn && this.rememberClosed(kwinClient, client, kwinPicked);
         Grid.closingWindow = true;
+        let destroyFailure: unknown = null;
         try {
             client.destroy(held ? FocusPassing.Type.None : passFocus);
+        } catch (error: any) {
+            destroyFailure = error;
+            log("failed to destroy a client:", error, error?.stack);
         } finally {
             Grid.closingWindow = false;
             // the window is gone from KWin whatever went wrong: no stale entry
             this.clientMap.delete(kwinClient);
+            this.toggledManually.delete(kwinClient);
+            this.focusStamps.delete(kwinClient);
+            this.marks = this.marks.filter(marked => marked !== kwinClient);
+            this.floatingFrames.delete(kwinClient);
+            this.floatingPresetIndex.width.delete(kwinClient);
+            this.floatingPresetIndex.height.delete(kwinClient);
+            this.floatingFocusOrder = this.floatingFocusOrder.filter(c => c !== kwinClient);
+            setVisualPosition(String(kwinClient.internalId), null);
         }
-        this.toggledManually.delete(kwinClient);
-        this.focusStamps.delete(kwinClient);
-        this.marks = this.marks.filter(marked => marked !== kwinClient);
-        this.floatingFrames.delete(kwinClient);
-        this.floatingPresetIndex.width.delete(kwinClient);
-        this.floatingPresetIndex.height.delete(kwinClient);
-        this.floatingFocusOrder = this.floatingFocusOrder.filter(c => c !== kwinClient);
-        setVisualPosition(String(kwinClient.internalId), null);
         if (shellClosed) {
             this.returnFocusFromShell();
         }
@@ -745,10 +778,15 @@ class ClientManager {
             this.focusAfterFloatingClose(kwinClient, floatingDesktop, kwinPicked, closedStamp);
         }
         if (held) {
-            const slot = this.closedSlot!;
-            slot.grid.desktop.setScroll(slot.scrollX, true);
-            this.world.holdArrange();
-            this.remapTimer.run();
+            const slot = this.closedSlot;
+            if (slot !== null) {
+                slot.grid.desktop.setScroll(slot.scrollX, true);
+                this.world.holdArrange();
+                this.remapTimer.run();
+            }
+        }
+        if (destroyFailure !== null) {
+            throw destroyFailure;
         }
     }
 
@@ -820,7 +858,7 @@ class ClientManager {
                 for (const [other, restamped] of this.focusStamps) {
                     // KWin's pick got a new stamp when it was activated: its old one counts
                     const stamp = other === this.lastFocusedClient ? this.lastPickStamp : restamped;
-                    const candidate = this.findTiledWindow(other);
+                    const candidate = this.findOwnTiledWindow(other);
                     if (candidate !== null && candidate.column.grid === desktop.grid && stamp < closedStamp && stamp > bestStamp) {
                         window = candidate;
                         bestStamp = stamp;
@@ -869,7 +907,7 @@ class ClientManager {
         }
         if (client.stateManager.getState() instanceof ClientState.Tiled) {
             const passFocus = kwinClient === this.lastFocusedClient ? FocusPassing.Type.Immediate : FocusPassing.Type.None;
-            const window = this.findTiledWindow(kwinClient);
+            const window = this.findOwnTiledWindow(kwinClient);
             const savedWidth = window === null ? null : window.column.captureWidth();
             const slot = window === null ? null : {
                 grid: window.column.grid,
@@ -936,6 +974,8 @@ class ClientManager {
         setVisualPosition(String(kwinClient.internalId), null);
         setInsertHint(null, String(kwinClient.internalId));
         if (!(client.stateManager.getState() instanceof ClientState.Floating)) {
+            // dragging a tiled window out floats it as the user asked: persist it like toggleFloatingClient
+            this.toggledManually.add(kwinClient);
             // niri never shows a title bar while dragging
             client.keepTitlebarHidden = true;
             try {
@@ -943,6 +983,7 @@ class ClientManager {
             } finally {
                 client.keepTitlebarHidden = false;
             }
+            this.captureFloatingFrame(kwinClient);
         }
         this.startDrag(client, floating);
     }
@@ -955,11 +996,27 @@ class ClientManager {
         const id = String(kwinClient.internalId);
         const manager = new SignalManager();
         let edgeScroll: DndEdgeScroll | null = null;
-        const drag: ClientManager.Drag = { client: client, floating: floating, apply: () => {} };
+        let stopped = false;
+        const drag: ClientManager.Drag = { client: client, floating: floating, apply: () => {}, stop: () => {} };
         const update = () => this.world.do(() => this.updateInsertHint(kwinClient));
         const stopEdgeScroll = () => {
             edgeScroll?.stop();
             edgeScroll = null;
+        };
+        drag.stop = () => {
+            if (stopped) {
+                return;
+            }
+            stopped = true;
+            stopEdgeScroll();
+            manager.destroy();
+            if (this.drag === drag) {
+                this.drag = null;
+            }
+            if (!fadedByEffect) {
+                kwinClient.opacity = opacityBefore;
+            }
+            setInsertHint(null);
         };
         drag.apply = () => {
             if (drag.floating) {
@@ -1001,20 +1058,13 @@ class ClientManager {
             }
         });
         manager.connect(kwinClient.interactiveMoveResizeFinished, () => {
-            stopEdgeScroll();
-            manager.destroy();
-            if (this.drag === drag) {
-                this.drag = null;
-            }
-            if (!fadedByEffect) {
-                kwinClient.opacity = opacityBefore;
-            }
-            setInsertHint(null);
+            drag.stop();
             if (this.config.dropToTile && !drag.floating) {
                 this.world.do(() => this.dropTile(kwinClient));
             }
             if (!(client.stateManager.getState() instanceof ClientState.Tiled)) {
                 client.restoreTitlebar();
+                this.captureFloatingFrame(kwinClient);
             }
         });
     }
@@ -1070,14 +1120,16 @@ class ClientManager {
             const windows = columns[columnIndex].getWindows();
             if (columns[columnIndex].isTabbed()) {
                 const active = columns[columnIndex].getWindowToFocus();
-                const index = windows.indexOf(active);
-                const top = active.client.kwinClient.frameGeometry.y - gapV / 2;
-                const bottom = top + active.height + gapV;
-                const topDistance = tileGapDistance(columnIndex, index, Math.abs(top - cursor.y));
-                const bottomDistance = tileGapDistance(columnIndex, index + 1, Math.abs(bottom - cursor.y));
-                tileGap = topDistance <= bottomDistance ?
-                    { windowIndex: index, distance: topDistance, y: top + gapV / 2 } :
-                    { windowIndex: index + 1, distance: bottomDistance, y: bottom - gapV / 2 };
+                if (active !== null) {
+                    const index = windows.indexOf(active);
+                    const top = active.client.kwinClient.frameGeometry.y - gapV / 2;
+                    const bottom = top + active.height + gapV;
+                    const topDistance = tileGapDistance(columnIndex, index, Math.abs(top - cursor.y));
+                    const bottomDistance = tileGapDistance(columnIndex, index + 1, Math.abs(bottom - cursor.y));
+                    tileGap = topDistance <= bottomDistance ?
+                        { windowIndex: index, distance: topDistance, y: top + gapV / 2 } :
+                        { windowIndex: index + 1, distance: bottomDistance, y: bottom - gapV / 2 };
+                }
             } else {
                 let y = area.y - gapV / 2;
                 for (let j = 0; j <= windows.length; j++) {
@@ -1150,7 +1202,7 @@ class ClientManager {
         const columns = grid.getColumns();
         const target = this.insertTarget(desktop, columns, Workspace.cursorPos, this.lastInsert);
         this.tileClient(client, grid);
-        const window = this.findTiledWindow(kwinClient);
+        const window = this.findOwnTiledWindow(kwinClient);
         if (window === null || target === null || columns.length === 0) {
             return;
         }
@@ -1220,7 +1272,7 @@ class ClientManager {
 
     private gestureDragCarries(drag: ClientManager.GestureDrag) {
         const kwinClient = drag.client.kwinClient;
-        return this.clientMap.get(kwinClient) === drag.client && (drag.window === null || this.findTiledWindow(kwinClient) === drag.window);
+        return this.clientMap.get(kwinClient) === drag.client && (drag.window === null || this.findOwnTiledWindow(kwinClient) === drag.window);
     }
 
     // the carried window closed or was tiled or floated by something else: the drag ends, and the fingers' remaining
@@ -1368,10 +1420,25 @@ class ClientManager {
             return null;
         }
         const frame = active.frameGeometry;
+        const state = client.stateManager.getState();
+        let tiledWindow: Window | null = null;
+        let desktop: Desktop | undefined;
+        if (state instanceof ClientState.Tiled) {
+            tiledWindow = this.findOwnTiledWindow(active);
+            if (tiledWindow === null) {
+                return null;
+            }
+            desktop = tiledWindow.column.grid.desktop;
+            if (desktop === undefined) {
+                return null;
+            }
+        } else if (!(state instanceof ClientState.Floating) || active.fullScreen) {
+            return null;
+        }
         const drag: ClientManager.GestureDrag = {
             id: id,
             client: client,
-            window: null,
+            window: tiledWindow,
             startFrame: Qt.rect(frame.x, frame.y, frame.width, frame.height),
             startX: frame.x + frame.width / 2,
             startY: frame.y + frame.height / 2,
@@ -1400,26 +1467,14 @@ class ClientManager {
                 ticking = false;
             }
         });
-        const state = client.stateManager.getState();
-        if (state instanceof ClientState.Tiled) {
-            const window = this.findTiledWindow(active);
-            if (window === null) {
-                return null;
-            }
-            drag.window = window;
-            const desktop = window.column.grid.desktop;
+        if (tiledWindow !== null) {
             drag.edgeScroll = new DndEdgeScroll(
                 this.config,
                 () => ({ x: drag.x, y: drag.y }),
                 () => this.desktopManager.getDesktopForClient(active),
                 () => this.world.do(() => this.updateGestureHint(drag)),
             );
-            if (desktop === undefined) {
-                return null;
-            }
             drag.edgeScroll.start();
-        } else if (!(state instanceof ClientState.Floating) || active.fullScreen) {
-            return null;
         }
         this.gestureDragState = drag;
         swipeCall("drag", { id: id, ok: true, w: String(active.internalId) });
@@ -1474,7 +1529,7 @@ class ClientManager {
             return;
         }
         const desktop: Desktop | undefined = window.column.grid.desktop; // where the window is now: a shortcut may have sent it to another grid
-        if (desktop === undefined || this.findTiledWindow(window.client.kwinClient) !== window) {
+        if (desktop === undefined || this.findOwnTiledWindow(window.client.kwinClient) !== window) {
             return;
         }
         const columns = desktop.grid.getColumns();
@@ -1530,7 +1585,7 @@ class ClientManager {
     // under way: the slot the window would go to, worked out with the same insert target
     public gestureHintPreview(kind: string) {
         const active = Workspace.activeWindow;
-        const window = active === null ? null : this.findTiledWindow(active);
+        const window = active === null ? null : this.findOwnTiledWindow(active);
         if (kind === "clear" || active === null || window === null) {
             setInsertHint(null);
             return;
@@ -1604,12 +1659,12 @@ class ClientManager {
         if (client === undefined) {
             return;
         }
-        if (client.getMaximizedMode() !== MaximizedMode.Unmaximized) {
+        if ((client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Unmaximized) {
             // the client is not really kwin-tiled, just maximized
             kwinClient.tile = null;
             return;
         }
-        client.stateManager.setState(() => new ClientState.Pinned(this.world, this.pinManager, this.desktopManager, kwinClient, this.config), FocusPassing.Type.None);
+        client.stateManager.setState(() => new ClientState.Pinned(this.world, this.pinManager, this.desktopManager, client, this.config), FocusPassing.Type.None);
         this.pinManager.addClient(kwinClient);
         for (const desktop of this.desktopManager.getDesktopsForClient(kwinClient)) {
             desktop.onPinsChanged();
@@ -1693,10 +1748,23 @@ class ClientManager {
         this.rememberedColumns[key] = saved;
     }
 
+    private captureFloatingFrame(kwinClient: KwinClient) {
+        const frame = kwinClient.frameGeometry;
+        this.floatingFrames.set(kwinClient, {
+            x: frame.x.round(),
+            y: frame.y.round(),
+            width: frame.width.round(),
+            height: frame.height.round(),
+        });
+
+    }
+
     public prepareRestore(floating: string[], manual: string[], frames: { id: string, x: number, y: number, width: number, height: number }[]) {
         this.restoredFloating = new Set(floating);
         this.restoredManual = new Set(manual);
-        this.restoredFrames = new Map(frames.map(f => [f.id, { x: f.x, y: f.y, width: f.width, height: f.height }]));
+        this.restoredFrames = new Map(frames.filter(f => f !== null && typeof f === "object" && typeof f.id === "string" &&
+            Number.isFinite(f.x) && Number.isFinite(f.y) && Number.isFinite(f.width) && Number.isFinite(f.height))
+            .map(f => [f.id, { x: f.x, y: f.y, width: f.width, height: f.height }]));
     }
 
     public captureFloating() {
@@ -1755,6 +1823,7 @@ class ClientManager {
                 const { x, y } = ClientManager.clampFloatingPosition(area, saved.x, saved.y, saved.width, saved.height);
                 client.place(x, y, saved.width, saved.height);
             }
+            this.captureFloatingFrame(kwinClient);
         }
     }
 
@@ -1764,7 +1833,7 @@ class ClientManager {
 
     // where a tiled window ends up (niri warps to it), null while Klass has not placed it yet
     public getWarpFrame(kwinClient: KwinClient) {
-        const window = this.findTiledWindow(kwinClient);
+        const window = this.findOwnTiledWindow(kwinClient);
         return window === null ? undefined : window.client.getPlacement();
     }
 
@@ -1894,7 +1963,7 @@ class ClientManager {
             if (kwinClient.activities.length !== 0 || !(client.stateManager.getState() instanceof ClientState.Tiled)) {
                 continue;
             }
-            const window = this.findTiledWindow(kwinClient);
+            const window = this.findOwnTiledWindow(kwinClient);
             if (window === null) {
                 continue;
             }
@@ -2211,14 +2280,23 @@ class ClientManager {
         return true;
     }
 
-    // the overview drag ended (cancelled or dropped): the window goes back to its place in the column
-    public overviewDragEnd() {
+    private finishOverviewDrag(tile: boolean) {
         const slot = this.overviewDragSlot;
         if (slot === null) {
             return;
         }
         this.overviewDragSlot = null;
-        if (!(slot.client.stateManager.getState() instanceof ClientState.Floating)) {
+        const state = slot.client.stateManager.getState();
+        if (!tile) {
+            if (!(state instanceof ClientState.Tiled)) {
+                slot.client.restoreTitlebar();
+            }
+            return;
+        }
+        if (!(state instanceof ClientState.Floating)) {
+            if (!(state instanceof ClientState.Tiled)) {
+                slot.client.restoreTitlebar();
+            }
             return;
         }
         // the window may have changed desktops while it was held, or its desktop may be gone
@@ -2227,6 +2305,7 @@ class ClientManager {
         if (desktop === undefined) {
             // on several desktops or activities now: like any tiled window, it is tiled again once that settles
             slot.client.stateManager.setState(() => new ClientState.Floating(this.world, slot.client, this.config, false, false, true), FocusPassing.Type.None);
+            slot.client.restoreTitlebar();
             return;
         }
         if (desktop.grid === slot.grid) {
@@ -2236,11 +2315,25 @@ class ClientManager {
         }
     }
 
+    // the overview drag ended (cancelled or dropped): the window goes back to its place in the column
+    public overviewDragEnd() {
+        this.finishOverviewDrag(true);
+    }
+
+    // the overview drag ended on a floating drop: drop the slot without tiling the window back
+    public overviewDragDiscard() {
+        this.finishOverviewDrag(false);
+    }
+
     // a tiled window dropped in the overview: `columnIndex` and `tile` count the target's columns without the dragged window
     public overviewDrop(kwinClient: KwinClient, kwinDesktop: KwinDesktop, columnIndex: number, tile: number, outputName?: string) {
         const window = kwinClient.transientFor === null ? this.findTiledWindow(kwinClient) : null;
         const desktop = this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, outputName);
         if (window === null || desktop === undefined) {
+            return;
+        }
+        if (!Number.isInteger(columnIndex) || !Number.isInteger(tile)) {
+            log("overview drop: invalid column or tile index", columnIndex, tile);
             return;
         }
         const grid = desktop.grid;
@@ -2287,6 +2380,7 @@ class ClientManager {
         if (client === undefined || !this.isFloating(kwinClient) || !Number.isFinite(x) || !Number.isFinite(y)) {
             return;
         }
+        this.finishOverviewDrag(false);
         const area = Workspace.clientArea(ClientAreaOption.PlacementArea, output ?? kwinClient.output, kwinDesktop);
         const g = kwinClient.frameGeometry;
         const nx = Math.max(area.x, Math.min(x, area.x + area.width - g.width));
@@ -2297,9 +2391,31 @@ class ClientManager {
             kwinClient.desktops = [kwinDesktop];
         }
         client.place(Math.round(nx), Math.round(ny), g.width, g.height);
+        client.restoreTitlebar();
+        // a window left floating in the overview stays floating and keeps this place over a reload
+        this.toggledManually.add(kwinClient);
+        this.floatingFrames.set(kwinClient, {
+            x: Math.round(nx),
+            y: Math.round(ny),
+            width: g.width.round(),
+            height: g.height.round(),
+        });
         activateWindow(kwinClient, "client-manager");
     }
 
+    // the tiled window of this client itself; a floating transient dialog has none (only focus semantics follow the
+    // parent through transientFor, see findTiledWindow below)
+    public findOwnTiledWindow(kwinClient: KwinClient) {
+        const client = this.clientMap.get(kwinClient);
+        if (client === undefined) {
+            return null;
+        }
+        const clientState = client.stateManager.getState();
+        return clientState instanceof ClientState.Tiled ? clientState.window : null;
+    }
+
+    // the tiled window this client belongs to, following transientFor for focus semantics (a dialog's column is its
+    // parent's); state/removal/placement decisions must use findOwnTiledWindow instead
     public findTiledWindow(kwinClient: KwinClient) {
         const client = this.clientMap.get(kwinClient);
         if (client === undefined) {
@@ -2327,7 +2443,16 @@ class ClientManager {
                 client.scriptStopping = true;
                 client.reloading = forReload;
             }
-            this.removeClient(kwinClient, FocusPassing.Type.None);
+            try {
+                this.removeClient(kwinClient, FocusPassing.Type.None);
+            } catch (error: any) {
+                log("failed to remove a client while tearing down:", error, error?.stack);
+                // make sure a client whose destruction threw is not left in the map
+                this.clientMap.delete(kwinClient);
+                this.toggledManually.delete(kwinClient);
+                this.focusStamps.delete(kwinClient);
+                this.floatingFrames.delete(kwinClient);
+            }
         }
     }
 
@@ -2338,6 +2463,15 @@ class ClientManager {
     }
 
     public destroy(forReload = false) {
+        if (this.gestureDragState !== null) {
+            this.gestureDragAbandon(this.gestureDragState);
+        }
+        if (this.drag !== null) {
+            this.drag.stop();
+        }
+        this.dragPending = null;
+        this.overviewDragSlot = null;
+        this.closedSlot = null;
         this.remapTimer.destroy();
         this.startupTimer?.destroy();
         this.restartSlots.clear();
@@ -2377,6 +2511,7 @@ namespace ClientManager {
         client: ClientWrapper;
         floating: boolean;
         apply: () => void;
+        stop: () => void;
     }
 
     export interface Config {

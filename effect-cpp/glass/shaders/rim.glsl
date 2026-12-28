@@ -65,10 +65,12 @@ vec3 glassOutline(vec2 position, GlassFragment s, vec3 untinted)
         float pointLight = max(1.0 - smoothstep(0.0, 1.0, distance(n, lightPos)),
                                1.0 - smoothstep(0.0, 1.0, distance(n, -lightPos)));
         float lightWeight = mix(horizontalEdge, pointLight, abs(glowOffset));
-        float falloff = exp(s.dist / (2.0 * width));
+        float falloff = exp(s.dist / (2.0 * max(width, 0.1)));
         if (rimAdaptToRefraction == 1) {
-            float edge = 1.0 - clamp(-s.dist / edgeBand, 0.0, 1.0);
-            falloff = 1.0 - sqrt(1.0 - pow(smoothstep(0.0, 1.0, edge), refractionNormalPow));
+            float edge = 1.0 - clamp(-s.dist / max(edgeBand, 0.1), 0.0, 1.0);
+            float refractionExponent = clamp(refractionNormalPow, 1.0, 16.0);
+            float refractionBase = clamp(smoothstep(0.0, 1.0, edge), 0.0, 1.0);
+            falloff = 1.0 - sqrt(clamp(1.0 - pow(refractionBase, refractionExponent), 0.0, 1.0));
         }
         float glowMask = glowStrength * lightWeight * falloff;
         vec3 tint = rimGlowColorMix == 1 ? glowTintFromBackdrop(glowColor, untinted) : glowColor;

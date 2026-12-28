@@ -227,3 +227,47 @@ tests.register("A window with a fixed height opens floating, rules can change th
     // min-height and max-height rules count: they can make a window fixed in height
     Assert.equal(new WindowRuleEnforcer([{ appId: "dialog", minHeight: 200, maxHeight: 200 }], true).shouldTile(free), false);
 });
+
+tests.register("Malformed window rules are ignored instead of throwing or matching everything", 1, () => {
+    screen = new MockQmlRect(0, 0, 800, 600);
+    Workspace = new MockWorkspace();
+    const rules: any[] = [
+        null,
+        42,
+        [],
+        { class: "app", focusRing: null },
+        { class: "app", border: 5 },
+        { class: "app", shadow: [] },
+        { class: "app", appId: 123, tile: false }, // a numeric matcher used to match every window
+        { class: "app", title: { pattern: "x" }, tile: false },
+        { class: "app", exclude: [{ title: 7 }], tile: false },
+        { class: "app", exclude: "nope", tile: false },
+        { class: "app", tile: "false" },
+        { class: "app", opacity: "0.5" },
+        { class: "app", width: 100 },
+        { class: "app", columnDisplay: "grid" },
+        { class: "app", floatingPosition: { x: 1, y: "2" } },
+        { class: "app", focusRing: { width: "wide" } },
+        { class: "app", tile: false }, // the one valid rule
+    ];
+    const enforcer = new WindowRuleEnforcer(rules, true);
+    Assert.equal(enforcer.shouldTile(ruleClient("app")), false);
+    Assert.equal(enforcer.shouldTile(ruleClient("other")), true);
+    // resolving the malformed entries must not throw either
+    Assert.equal(enforcer.resolve(ruleClient("other")).style.focusRing, undefined);
+});
+
+tests.register("Window rule regexes reject unsafe patterns and limit window text", 1, () => {
+    const enforcer = new WindowRuleEnforcer([
+        { class: "(a+)+$", caption: undefined, tile: false },
+        { appId: "(a*)*", tile: false },
+        { class: "ok", caption: undefined, tile: false },
+    ], true);
+    const longCaption = ruleClient("ok", "a".repeat(RustRegex.MAX_TEXT_LENGTH + 1));
+    // ok rule matches the class, but an oversized caption is not fed to the regex at all
+    Assert.equal(enforcer.shouldTile(longCaption), true);
+    Assert.equal(enforcer.shouldTile(ruleClient("a".repeat(RustRegex.MAX_TEXT_LENGTH + 1), "c")), true);
+    Assert.equal(enforcer.shouldTile(ruleClient("ok", "c")), false);
+    const huge = new WindowRuleEnforcer([{ class: "x".repeat(RustRegex.MAX_PATTERN_LENGTH + 1), caption: undefined, tile: false }], true);
+    Assert.equal(huge.shouldTile(ruleClient("x")), true);
+});

@@ -53,8 +53,9 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
 3. Native messaging host (`native/zen_klass_host.rs`, `.py` fallback) reports live
    Klass palette and follows `<MODE>_GLASS_ENABLED` from `~/.local/bin/klass`
    (falling back to kwinrc Glass state).
-4. Zen Internet bridge (patched into its XPI) pauses/restores Zen Internet styling
-   so Klass and Zen Internet do not stack.
+4. Zen Internet bridge is an explicit opt-in (`install.sh --with-zen-internet-bridge`)
+   that patches its XPI; the default install keeps signature enforcement on and does
+   not touch third-party XPIs.
 
 ### Files
 
@@ -76,8 +77,8 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
   - temporarily disables `#zeninternet-styles` via `CSSStyleSheet.disabled`
     while reading computed styles, so Zen Internet transparency CSS does not make
     Klass think surfaces are transparent;
-  - processes chunks synchronously in hidden/background tabs to avoid timer
-    throttling;
+  - processes each full theme pass synchronously (no chunking) so the read/write
+    pair does not flicker;
   - `klassWaitSettled` runtime message resolves once current storage state is
     applied/settled;
   - `clearTheme()` restores saved inline style values and removes injected style.
@@ -92,17 +93,17 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
 - `tools/install_helper.py`:
   - packages extension (no MT files);
   - applies profile `userChrome.css` / `user.js` blocks;
-  - patches Zen Internet XPI: adds bridge file + manifest background script,
-    removes META-INF (unsigned), and patches `content-script.js` `getOrCreateStyleEl`
-    so newly created style nodes are attached (fixes detached style bug);
-  - backs up original ZI XPI; unpatches on uninstall;
-  - installs watcher helper files under `~/.local/lib/zen-klass/tools`, cleans
-    stale bridge files, writes/enables watcher units;
-  - subcommands: `profile`, `package`, `apply-profile`, `undo-profile`,
-    `patch-extensions`, `unpatch-extensions`, `install-watch`, `uninstall-watch`,
-    `register-host`, `unregister-host`.
-- `install.sh` / `uninstall.sh`: install extension, profile files, ZI patch,
-  watcher, native host; uninstall removes those and restores ZI XPI.
+  - default profile setup writes only safe userChrome/user.js prefs (signature
+    enforcement stays on) and cleans legacy watcher/patch artifacts;
+  - opt-in bridge commands: patches Zen Internet XPI (bridge + manifest, removes
+    META-INF), backs up/restores original XPI, and can install explicitly requested
+    watcher units with safely quoted paths;
+  - subcommands: `profile`, `package`, `apply-profile [--allow-unsigned]`,
+    `undo-profile`, `patch-extensions`, `unpatch-extensions`, `install-watch`,
+    `uninstall-watch`, `register-host`, `unregister-host`.
+- `install.sh` / `uninstall.sh`: default install sets up extension, profile files and
+  native host and cleans legacy ZI patch/watcher; `--with-zen-internet-bridge` opts in
+  to the legacy ZI patch. Uninstall removes those and restores ZI XPI if patched.
 - `native/zen_klass_host.rs` + Cargo.toml, `native/zen_klass_host.py`: palette/host.
 - `userChrome.css`: opaque window override block.
 
@@ -131,7 +132,7 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
 ## Important bugs already fixed (do not regress)
 
 1. ML old integration removed completely; no ML dependency/patch/watcher.
-2. Custom engine performance: batch read/write, skip media, chunked; avoids ML
+2. Custom engine performance: batch read/write, skip media; avoids ML
    layout thrashing/delays.
 3. Video player boxes: video player subtree and ambient mode are skipped/hidden.
 4. Links: use palette link hue/sat with contrast relative to element bg; no
@@ -148,12 +149,11 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
 
 ## Known caveats / things to watch
 
-- Zen Internet XPI is modified/unsigned; `xpinstall.signatures.required=false` and
-  `extensions.autoDisableScopes=0` are in managed `user.js`. Watcher re-patches on
-  ZI updates, but if ZI changes its content script structure the
-  `patch_zen_internet_content_script` replacement in `install_helper.py` may be
-  skipped (message notes "content patch skipped"); re-check then.
-- If Zen Internet is not installed/patched, `zenInternetBridge` becomes unavailable;
+- By default Zen Internet is not modified and signature enforcement is unchanged.
+  Only `install.sh --with-zen-internet-bridge` patches it and writes
+  `xpinstall.signatures.required=false` / `extensions.autoDisableScopes=0` to the
+  managed `user.js` block; re-run `patch-extensions` after ZI updates (no automatic
+  watcher is installed). Without the opt-in, `zenInternetBridge` is unavailable;
   Klass engine still works and styles all pages itself.
 - If user enables `themeWhenTransparent`, ZI is paused in glass too.
 - Current installed extension mtime ~22:44; running Zen process may predate it.
@@ -162,7 +162,7 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
   `~/Projects/zen-klass` was manually synced; keep both in sync if editing.
 - Temp test artifacts under `/tmp/opencode` were cleaned. Bootstrapping headless
   tests: copy profile, run Zen with `--headless --no-remote --marionette`, fake
-  `HOME` with `.config/kwinrc`, `.klass-schedule`, `.local/bin/klass`, and
+  `HOME` with `.config/kwinrc`, `.local/state/klass/schedule`, `.local/bin/klass`, and
   `.mozilla/native-messaging-hosts/zen_klass.json`, then use Marionette to
   navigate and toggle `GLASS_ENABLED` in fake `klass` script.
 
@@ -170,7 +170,7 @@ Klass Zen no longer uses Midnight Lizard. `midnight.js` and
 
 ```bash
 cd /home/nick/Projects/kiri && git status --short extras/zen
-cat ~/.klass-schedule; cat ~/.local/state/klass/zen-transparency
+cat ~/.local/state/klass/schedule; cat ~/.local/state/klass/zen-transparency
 systemctl --user status klass-zen-extension-watch.path --no-pager
 node --check /home/nick/Projects/kiri/extras/zen/content.js
 node --check /home/nick/Projects/kiri/extras/zen/background.js

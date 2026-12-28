@@ -16,7 +16,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 TOOL = REPO / "tools" / "theme-gtk.py"
-BASE = Path(tempfile.mkdtemp(prefix="klass-gtk-test-"))
+_TEMP_DIR = tempfile.TemporaryDirectory(prefix="klass-gtk-test-")
+BASE = Path(_TEMP_DIR.name)
 FAILS = []
 
 
@@ -269,7 +270,7 @@ def main():
     check("restore: previous gtk-theme-name and other keys preserved",
           "gtk-theme-name=We10X-round-grey-Dark-compact" in settings and "gtk-font-name=Noto Sans,  10" in settings, settings)
 
-    shutil.rmtree(BASE, ignore_errors=True)
+    _TEMP_DIR.cleanup()
     if FAILS:
         print(f"\n{len(FAILS)} failure(s): {', '.join(FAILS)}")
         return 1

@@ -1,10 +1,35 @@
 #include "settings.h"
 #include "blurconfig.h"
 
+#include <QColor>
 #include <algorithm>
+#include <cmath>
 
 namespace KWin
 {
+namespace
+{
+// kwinrc can be edited by hand: reject NaN/Infinity and clamp every numeric setting to a sane shader range.
+float finiteClamped(double value, double lo, double hi, double fallback)
+{
+    if (!std::isfinite(value)) {
+        value = fallback;
+    }
+    return static_cast<float>(std::clamp(value, lo, hi));
+}
+
+int clampedInt(int value, int lo, int hi)
+{
+    return std::clamp(value, lo, hi);
+}
+
+QString validColorOr(const QString &value, const QString &fallback)
+{
+    const QColor color(value);
+    return color.isValid() ? color.name(QColor::HexArgb) : fallback;
+}
+} // namespace
+
 
 QStringList parseWindowClasses(const QString &input)
 {
@@ -42,15 +67,15 @@ void BlurSettings::read()
 {
     BlurConfig::self()->read();
 
-    general.blurStrength = BlurConfig::blurStrength() - 1;
-    general.noiseStrength = BlurConfig::noiseStrength();
-    general.decorationBlurStrength = BlurConfig::decorationBlurStrength() - 1;
-    general.decorationNoiseStrength = BlurConfig::decorationNoiseStrength();
-    general.dockBlurStrength = BlurConfig::dockBlurStrength() - 1;
-    general.dockNoiseStrength = BlurConfig::dockNoiseStrength();
-    general.brightness = BlurConfig::brightness();
-    general.saturation = BlurConfig::saturation();
-    general.contrast = BlurConfig::contrast();
+    general.blurStrength = clampedInt(BlurConfig::blurStrength(), 1, 15) - 1;
+    general.noiseStrength = clampedInt(BlurConfig::noiseStrength(), 0, 64);
+    general.decorationBlurStrength = clampedInt(BlurConfig::decorationBlurStrength(), 1, 15) - 1;
+    general.decorationNoiseStrength = clampedInt(BlurConfig::decorationNoiseStrength(), 0, 64);
+    general.dockBlurStrength = clampedInt(BlurConfig::dockBlurStrength(), 1, 15) - 1;
+    general.dockNoiseStrength = clampedInt(BlurConfig::dockNoiseStrength(), 0, 64);
+    general.brightness = finiteClamped(BlurConfig::brightness(), 0.0, 10.0, 1.0);
+    general.saturation = finiteClamped(BlurConfig::saturation(), 0.0, 10.0, 1.0);
+    general.contrast = finiteClamped(BlurConfig::contrast(), 0.0, 10.0, 1.0);
     general.oklabSaturation = BlurConfig::oklabSaturation();
 
     const auto finetuneScale = [](int finetune) {
@@ -62,30 +87,30 @@ void BlurSettings::read()
     general.dockUpsampleOffset = general.dockBlurRadius;
     general.saturationCompensation = BlurConfig::blurSaturationCompensation();
 
-    general.tintColor = BlurConfig::tintColor();
+    general.tintColor = validColorOr(BlurConfig::tintColor(), QStringLiteral("#00000000"));
     general.useWindowPaletteTint = BlurConfig::useWindowPaletteTint();
     general.autoTintAlpha = BlurConfig::autoTintAlpha();
-    const float autoTintAlphaMin = std::clamp(BlurConfig::autoTintAlphaMin(), 0, 100) / 100.0f;
-    const float autoTintAlphaMax = std::clamp(BlurConfig::autoTintAlphaMax(), 0, 100) / 100.0f;
+    const float autoTintAlphaMin = clampedInt(BlurConfig::autoTintAlphaMin(), 0, 100) / 100.0f;
+    const float autoTintAlphaMax = clampedInt(BlurConfig::autoTintAlphaMax(), 0, 100) / 100.0f;
     general.autoTintAlphaMin = std::min(autoTintAlphaMin, autoTintAlphaMax);
     general.autoTintAlphaMax = std::max(autoTintAlphaMin, autoTintAlphaMax);
-    general.glowColor = BlurConfig::glowColor();
+    general.glowColor = validColorOr(BlurConfig::glowColor(), QStringLiteral("#FFFFFFFF"));
     general.rimGlow = BlurConfig::rimGlow();
-    general.glowOffset = std::clamp(BlurConfig::glowOffset(), -100, 100) / 100.0f;
+    general.glowOffset = clampedInt(BlurConfig::glowOffset(), -100, 100) / 100.0f;
     general.rimGlowColorMix = BlurConfig::rimGlowColorMix();
     general.rimSpecular = BlurConfig::rimSpecular();
-    general.rimSpecularScale = std::clamp(BlurConfig::rimSpecularScale(), 0, 20) / 10.0f;
-    general.rimWidth = std::clamp(BlurConfig::rimWidth(), 10, 40) / 10.0f;
+    general.rimSpecularScale = clampedInt(BlurConfig::rimSpecularScale(), 0, 20) / 10.0f;
+    general.rimWidth = clampedInt(BlurConfig::rimWidth(), 10, 40) / 10.0f;
     general.rimSpecularTopLeft = BlurConfig::rimSpecularTopLeft();
     general.rimSpecularTopRight = BlurConfig::rimSpecularTopRight();
     general.rimSpecularBottomLeft = BlurConfig::rimSpecularBottomLeft();
     general.rimSpecularBottomRight = BlurConfig::rimSpecularBottomRight();
-    general.rimSpecularTopLeftColor = BlurConfig::rimSpecularTopLeftColor();
-    general.rimSpecularTopRightColor = BlurConfig::rimSpecularTopRightColor();
-    general.rimSpecularBottomLeftColor = BlurConfig::rimSpecularBottomLeftColor();
-    general.rimSpecularBottomRightColor = BlurConfig::rimSpecularBottomRightColor();
+    general.rimSpecularTopLeftColor = validColorOr(BlurConfig::rimSpecularTopLeftColor(), QStringLiteral("#FFFFFFFF"));
+    general.rimSpecularTopRightColor = validColorOr(BlurConfig::rimSpecularTopRightColor(), QStringLiteral("#FFFFFFFF"));
+    general.rimSpecularBottomLeftColor = validColorOr(BlurConfig::rimSpecularBottomLeftColor(), QStringLiteral("#FFFFFFFF"));
+    general.rimSpecularBottomRightColor = validColorOr(BlurConfig::rimSpecularBottomRightColor(), QStringLiteral("#FFFFFFFF"));
     general.rimAdaptToRefraction = BlurConfig::rimAdaptToRefraction();
-    general.rimAdaptMultiplier = std::clamp(BlurConfig::rimAdaptMultiplier(), 0, 20) / 10.0f;
+    general.rimAdaptMultiplier = clampedInt(BlurConfig::rimAdaptMultiplier(), 0, 20) / 10.0f;
     general.edgeLighting = BlurConfig::edgeLighting();
     general.edgeLightingDock = BlurConfig::edgeLightingDock();
     general.edgeLightingTooltip = BlurConfig::edgeLightingTooltip();
@@ -103,10 +128,10 @@ void BlurSettings::read()
     forceBlur.blurMenus = BlurConfig::blurMenus();
     forceBlur.blurDocks = BlurConfig::blurDocks();
 
-    roundedCorners.windowTopRadius = BlurConfig::topCornerRadius();
-    roundedCorners.windowBottomRadius = BlurConfig::bottomCornerRadius();
-    roundedCorners.menuRadius = BlurConfig::menuCornerRadius();
-    roundedCorners.dockRadius = BlurConfig::dockCornerRadius();
+    roundedCorners.windowTopRadius = finiteClamped(BlurConfig::topCornerRadius(), 0.0, 1000.0, 0.0);
+    roundedCorners.windowBottomRadius = finiteClamped(BlurConfig::bottomCornerRadius(), 0.0, 1000.0, 0.0);
+    roundedCorners.menuRadius = finiteClamped(BlurConfig::menuCornerRadius(), 0.0, 1000.0, 0.0);
+    roundedCorners.dockRadius = finiteClamped(BlurConfig::dockCornerRadius(), 0.0, 1000.0, 0.0);
     roundedCorners.useDeclaredCornerRadius = BlurConfig::useDeclaredCornerRadius();
     roundedCorners.ignoreContentBlurRegion = BlurConfig::ignoreContentBlurRegion();
     roundedCorners.roundMaximized = BlurConfig::roundCornersOfMaximizedWindows();
@@ -116,16 +141,16 @@ void BlurSettings::read()
     roundedCorners.dynamicCornersExcludeTooltips = BlurConfig::dynamicCornersExcludeTooltips();
     roundedCorners.dynamicCornersExcludeMenus = BlurConfig::dynamicCornersExcludeMenus();
 
-    refraction.edgeSizePixels = BlurConfig::refractionEdgeSize() * 10;
-    refraction.refractionStrength = BlurConfig::refractionStrength() / 20.0;
-    refraction.refractionNormalPow = BlurConfig::refractionNormalPow() / 2.0;
-    refraction.refractionRGBFringing = BlurConfig::refractionRGBFringing() / 20.0;
-    refraction.refractionOffsetStrength = BlurConfig::refractionOffsetStrength() / 2.0;
-    refraction.refractionBevelIntensity = BlurConfig::refractionBevelIntensity() / 10.0;
+    refraction.edgeSizePixels = finiteClamped(BlurConfig::refractionEdgeSize(), 0.0, 100.0, 20.0) * 10.0f;
+    refraction.refractionStrength = finiteClamped(BlurConfig::refractionStrength(), 0.0, 20.0, 0.0) / 20.0f;
+    refraction.refractionNormalPow = finiteClamped(BlurConfig::refractionNormalPow(), 2.0, 22.0, 2.0) / 2.0f;
+    refraction.refractionRGBFringing = finiteClamped(BlurConfig::refractionRGBFringing(), 0.0, 20.0, 0.0) / 20.0f;
+    refraction.refractionOffsetStrength = finiteClamped(BlurConfig::refractionOffsetStrength(), 0.0, 20.0, 8.0) / 2.0f;
+    refraction.refractionBevelIntensity = clampedInt(BlurConfig::refractionBevelIntensity(), 0, 20) / 10.0f;
     refraction.physicallyBased = BlurConfig::physicallyBasedRefraction();
     refraction.bodyRefraction = BlurConfig::bodyRefraction();
-    refraction.bodyRefractionReach = std::clamp(BlurConfig::bodyRefractionReach(), 0, 80);
-    refraction.bodyRefractionStrength = std::clamp(BlurConfig::bodyRefractionStrength(), 0, 100) / 100.0f;
+    refraction.bodyRefractionReach = static_cast<float>(clampedInt(BlurConfig::bodyRefractionReach(), 0, 80));
+    refraction.bodyRefractionStrength = clampedInt(BlurConfig::bodyRefractionStrength(), 0, 100) / 100.0f;
     refraction.excludeWindows = BlurConfig::refractionExcludeWindows();
     refraction.excludeWidgets = BlurConfig::refractionExcludeWidgets();
     refraction.excludeDocks = BlurConfig::refractionExcludeDocks();

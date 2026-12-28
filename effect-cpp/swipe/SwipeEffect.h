@@ -23,6 +23,7 @@
 
 #include "../common/AnimConfig.h"
 #include "../common/NiriAnim.h"
+#include "../config/KlassTestHooks.h"
 #include <QPair>
 #include <QColor>
 #include <functional>
@@ -86,8 +87,8 @@ public:
 
 public Q_SLOTS:
     // tools/test-mode.sh: the animation setting this effect has loaded (a kwinrc key such as animWindowOpen), and its time factor
-    Q_SCRIPTABLE QString debugAnim(const QString &key) { return NiriAnim::debugAnim(key); }
-    Q_SCRIPTABLE double debugTimeFactor() { return NiriAnim::timeFactor(); }
+    Q_SCRIPTABLE QString debugAnim(const QString &key) { return KlassTestHooks::enabled() ? NiriAnim::debugAnim(key) : QString(); }
+    Q_SCRIPTABLE double debugTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::timeFactor() : 0.0; }
     // {"id":<swipe number>,"f":<fingers>,"phase":"i|p|h|v","end":<bool>,"ev":[[ms, dx or dy], ...]}; drains the queue.
     // i idle (no 3-finger swipe), p pending (axis not chosen yet), h horizontal, v vertical.
     Q_SCRIPTABLE QString poll();

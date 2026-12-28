@@ -660,10 +660,11 @@ def test_glass_opaque_round_trip():
           off_kitty.count("# BEGIN KLASS GLASS") == 1 and "background_opacity 1.0" in off_kitty
           and "font_family monospace" in off_kitty and "background_opacity 0.4" in off_kitty
           and off_quick.count("# BEGIN KLASS GLASS") == 1 and "font_size 11" in off_quick)
-    check("roundtrip: opaque switch updates GTK/Steam/Plasma and keeps Zen palette",
+    check("roundtrip: opaque switch updates GTK/Steam/Plasma and makes Zen palette opaque",
           off_gtk_css != glass_gtk_css and off_steam_css != glass_steam_css
           and off_steam_state.get("glass") is False and off_plasma.get("glass") == "off"
-          and off_zen_palette == glass_zen_palette)
+          and off_zen_palette != glass_zen_palette
+          and "--klass-frost-tint:" in off_zen_palette and "1.000)" in off_zen_palette)
     check("roundtrip: opaque Yapfast layout selects Klass at 0%",
           off_layout.get("theme") == off_state.get("yapfast", {}).get("opaque_id")
           and off_layout.get("see_through", {}).get("amount") == 0

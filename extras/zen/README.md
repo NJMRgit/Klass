@@ -68,8 +68,10 @@ The engine is designed to be fast on large pages:
 - only elements that actually need overrides are changed;
 - text colours are only written when an element overrides its parent colour;
 - media and video-player subtrees are skipped;
-- work is chunked so pages stay responsive, and a lightweight MutationObserver
-  handles elements added later.
+- later DOM changes (elements added or attributes changed) are handled by a
+  MutationObserver, with theme swathes coalesced through a debounced drain;
+- a full theme pass reads and writes synchronously in one pass so a palette
+  change never flashes native styles between clear and re-apply.
 
 While Zen is **opaque**, the extension pauses Zen Internet's page styling so
 the two do not stack and the Klass engine themes every page. While Zen is
@@ -87,17 +89,40 @@ The installer:
 1. packages the extension and copies it to the active Zen profile's
    `extensions/klass-zen@local.xpi`;
 2. adds the extension's managed block to `chrome/userChrome.css`;
-3. adds required prefs to `user.js` (including side-loading prefs for the
-   unsigned extension);
-4. adds the small external-message bridge script to the installed Zen Internet
-   XPI (keeping the original XPI in `~/.local/share/klass-zen/extension-backups/`
-   so `uninstall.sh` can restore it), and installs the
-   `klass-zen-extension-watch.path` systemd user path unit so the patch is
-   automatically reapplied when Zen Internet updates;
-5. builds the small Rust native-messaging host (`native/zen_klass_host.rs`, no crate
+3. adds the required theme/transparency prefs to `user.js`. Extension signature
+   enforcement stays enabled; userChrome.css customisations require Zen's
+   `toolkit.legacyUserProfileCustomizations.stylesheets` pref, and loading the
+   locally built extension may require Zen's normal developer/side-loading
+   opt-in;
+4. builds the small Rust native-messaging host (`native/zen_klass_host.rs`, no crate
    dependencies, works offline) and installs it as `~/.local/lib/zen-klass/zen_klass_host`;
    if no Rust toolchain is available it falls back to the Python bridge `zen_klass_host.py`;
-6. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
+5. registers the `zen_klass` native messaging host in `~/.mozilla/native-messaging-hosts/`.
+
+If an older version of this installer left a patched Zen Internet XPI, a systemd
+watcher unit or the old `xpinstall.signatures.required` / `extensions.autoDisableScopes`
+prefs in the managed `user.js` block, a normal install restores the original XPI,
+removes the watcher and rewrites the managed block without those prefs.
+
+### Optional Zen Internet bridge (explicit opt-in)
+
+Pausing Zen Internet's own page styling while Klass's page engine runs previously
+relied on rewriting Zen Internet's signed XPI. That is no longer done by default
+because it disables extension signature verification in the whole profile and
+silently modifies third-party signed code. If you explicitly want the old
+behaviour, run:
+
+    ./install.sh --with-zen-internet-bridge
+
+This opt-in patches the installed Zen Internet XPI in place (adding the bridge
+and removing its `META-INF` signatures), writes
+`xpinstall.signatures.required=false` and `extensions.autoDisableScopes=0` into
+the profile's managed `user.js` block, and keeps the original XPI in
+`~/.local/share/klass-zen/extension-backups/` so `uninstall.sh` can restore it.
+No systemd watcher is installed; re-run
+`python3 tools/install_helper.py patch-extensions <profile>` after Zen Internet
+updates. Without this opt-in, Klass's built-in page engine still themes pages and
+the Zen Internet bridge is simply reported unavailable.
 
 Restart Zen after installation. Then click the toolbar icon or press
 `Alt+Shift+T` to enable or disable Klass Zen. Options (page engine toggle,
@@ -107,8 +132,9 @@ transparent mode theming, bridge status) are in the extension's options page.
 
     ./uninstall.sh
 
-Removes the extension, managed config blocks, native host, watcher, and restores
-the original Zen Internet XPI from the backup directory. Restart Zen afterwards.
+Removes the extension, managed config blocks, native host and any legacy
+watcher, and restores the original Zen Internet XPI from the backup directory if
+it was patched. Restart Zen afterwards.
 
 ## Klass integration
 

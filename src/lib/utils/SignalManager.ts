@@ -11,9 +11,14 @@ class SignalManager {
     }
 
     public destroy() {
-        for (const connection of this.connections) {
-            connection.signal.disconnect(connection.handler);
-        }
+        const connections = this.connections;
         this.connections = [];
+        for (const connection of connections) {
+            try {
+                connection.signal.disconnect(connection.handler);
+            } catch (error: any) {
+                log("disconnect failed:", error);
+            }
+        }
     }
 }

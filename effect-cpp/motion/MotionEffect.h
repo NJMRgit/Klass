@@ -26,6 +26,7 @@
 
 #include "AnimConfig.h"
 #include "NiriAnim.h"
+#include "../config/KlassTestHooks.h"
 #include <QStringList>
 #include <QList>
 
@@ -131,8 +132,8 @@ public:
     // debugFrames(true) and is read and cleared with debugFrames(false)
 public Q_SLOTS:
     // tools/test-mode.sh: the animation setting this effect has loaded (a kwinrc key such as animWindowOpen), and its time factor
-    Q_SCRIPTABLE QString debugAnim(const QString &key) { return NiriAnim::debugAnim(key); }
-    Q_SCRIPTABLE double debugTimeFactor() { return NiriAnim::timeFactor(); }
+    Q_SCRIPTABLE QString debugAnim(const QString &key) { return KlassTestHooks::enabled() ? NiriAnim::debugAnim(key) : QString(); }
+    Q_SCRIPTABLE double debugTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::timeFactor() : 0.0; }
     Q_SCRIPTABLE QString debugFrames(bool start);
     // how many windows are animating (move, resize, open, close) now, for tools/test-mode.sh
     Q_SCRIPTABLE int debugBusy() const

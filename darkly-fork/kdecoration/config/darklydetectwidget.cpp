@@ -67,6 +67,20 @@ DetectDialog::DetectDialog(QWidget *parent)
 }
 
 //_________________________________________________________
+DetectDialog::~DetectDialog()
+{
+    if (m_grabber) {
+        m_grabber->removeEventFilter(this);
+        delete m_grabber;
+        m_grabber = nullptr;
+    }
+    if (m_cursorOverridden && qApp) {
+        qApp->restoreOverrideCursor();
+        m_cursorOverridden = false;
+    }
+}
+
+//_________________________________________________________
 void DetectDialog::detect(WId window)
 {
     if (window == 0)
@@ -100,6 +114,12 @@ void DetectDialog::readWindow(WId window)
 //_________________________________________________________
 void DetectDialog::selectWindow()
 {
+    if (m_grabber) {
+        m_grabber->removeEventFilter(this);
+        delete m_grabber;
+        m_grabber = nullptr;
+    }
+
     // use a dialog, so that all user input is blocked
     // use WX11BypassWM and moving away so that it's not actually visible
     // grab only mouse, so that keyboard can be used e.g. for switching windows
@@ -108,8 +128,17 @@ void DetectDialog::selectWindow()
     m_grabber->setModal(true);
     m_grabber->show();
 
+    connect(m_grabber, &QObject::destroyed, this, [this] {
+        m_grabber = nullptr;
+        if (m_cursorOverridden && qApp) {
+            qApp->restoreOverrideCursor();
+            m_cursorOverridden = false;
+        }
+    });
+
     // need to explicitly override cursor for Qt5
     qApp->setOverrideCursor(Qt::CrossCursor);
+    m_cursorOverridden = true;
     m_grabber->grabMouse(Qt::CrossCursor);
     m_grabber->installEventFilter(this);
 }
@@ -118,17 +147,22 @@ void DetectDialog::selectWindow()
 bool DetectDialog::eventFilter(QObject *o, QEvent *e)
 {
     // check object and event type
-    if (o != m_grabber)
+    if (!m_grabber || o != m_grabber.data())
         return false;
     if (e->type() != QEvent::MouseButtonRelease)
         return false;
 
-    // need to explicitly release cursor for Qt5
-    qApp->restoreOverrideCursor();
-
-    // delete old m_grabber
-    delete m_grabber;
+    QDialog *grabber = m_grabber.data();
     m_grabber = nullptr;
+    if (m_cursorOverridden && qApp) {
+        qApp->restoreOverrideCursor();
+        m_cursorOverridden = false;
+    }
+
+    // Delete asynchronously: we are inside this widget's event filter.
+    grabber->removeEventFilter(this);
+    grabber->releaseMouse();
+    grabber->deleteLater();
 
     // check button
     if (static_cast<QMouseEvent *>(e)->button() != Qt::LeftButton)

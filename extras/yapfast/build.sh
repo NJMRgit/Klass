@@ -54,12 +54,26 @@ mkdir -p "$NATIVE"
 
 fetch() {
     local url=$1 sha=$2 out=$3
+    if [ -f "$out" ] && ! echo "$sha  $out" | sha256sum -c - >/dev/null 2>&1; then
+        echo "checksum mismatch for $(basename "$out"), re-downloading" >&2
+        rm -f "$out"
+    fi
     if [ ! -f "$out" ]; then
         echo "fetching $(basename "$out")"
-        curl -fL --retry 3 --retry-delay 2 -o "$out.part" "$url"
+        if ! curl -fL --retry 3 --retry-delay 2 -o "$out.part" "$url"; then
+            rm -f "$out.part"
+            echo "build.sh: download failed: $url" >&2
+            return 1
+        fi
+        if ! echo "$sha  $out.part" | sha256sum -c -; then
+            rm -f "$out.part"
+            echo "build.sh: checksum mismatch for $(basename "$out")" >&2
+            return 1
+        fi
         mv "$out.part" "$out"
+    else
+        echo "$sha  $out" | sha256sum -c -
     fi
-    echo "$sha  $out" | sha256sum -c -
 }
 
 fetch "$WEBRTC_URL" "$WEBRTC_SHA" "$NATIVE/webrtc.zip"

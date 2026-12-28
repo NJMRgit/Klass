@@ -20,7 +20,11 @@ class SizeChange {
         if (!/^[+-]?\d+(\.\d+)?$/.test(str) || (!percent && str.includes("."))) {
             return undefined;
         }
-        return new SizeChange(percent, str.startsWith("+") || str.startsWith("-"), parseFloat(str));
+        const value = parseFloat(str);
+        if (!Number.isFinite(value) || Math.abs(value) > 100000) {
+            return undefined;
+        }
+        return new SizeChange(percent, str.startsWith("+") || str.startsWith("-"), value);
     }
 
     // a comma-separated list; an entry that does not parse stays in its place as undefined, so the numbering of the

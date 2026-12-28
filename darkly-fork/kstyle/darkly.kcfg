@@ -332,14 +332,20 @@
     <!-- transparency -->
     <entry name="MenuOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <entry name="DolphinSidebarOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <entry name="DolphinViewOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <!-- paint the translucent areas above fully opaque while their window is inactive -->
@@ -354,19 +360,27 @@
 
     <entry name="MenuBarOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <entry name="ToolBarOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <entry name="TabBarOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <!-- Dolphin alternative rows -->
     <entry name="DolphinAltRowOpacity" type="Int">
       <default>100</default>
+      <min>0</min>
+      <max>100</max>
     </entry>
 
     <entry name="AdjustToDarkThemes" type="Bool">

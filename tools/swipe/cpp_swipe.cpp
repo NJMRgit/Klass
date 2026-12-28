@@ -6,6 +6,8 @@
 // (filter-touchpad.c, filter.c) forward, which is what KWin hands to the effect, then the effect's Unaccelerate.
 #include "../../effect-cpp/common/NiriSwipe.h"
 
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -17,21 +19,49 @@
 struct Ev { double t, x, y; };
 struct Trace { std::string name; int desks = 4, startDesk = 1; bool natural = false; std::vector<Ev> ev; double end = 0; std::vector<std::string> header; };
 
-static Trace parse(const char *path)
+static bool parse(const char *path, Trace &t)
 {
-    Trace t; std::ifstream f(path); std::string line;
+    if (!path) return false;
+    std::ifstream f(path); std::string line;
+    if (!f) return false;
     while (std::getline(f, line)) {
         std::istringstream s(line); std::string k; s >> k;
-        if (k == "e") { Ev e; s >> e.t >> e.x >> e.y; t.ev.push_back(e); }
-        else if (k == "end") s >> t.end;
-        else {
+        if (k == "e") {
+            Ev e;
+            if (!(s >> e.t >> e.x >> e.y)) return false;
+            if (!std::isfinite(e.t) || !std::isfinite(e.x) || !std::isfinite(e.y)) return false;
+            t.ev.push_back(e);
+        } else if (k == "end") {
+            if (!(s >> t.end) || !std::isfinite(t.end)) return false;
+        } else {
             t.header.push_back(line);
-            if (k == "name") s >> t.name;
-            else if (k == "desks") s >> t.desks >> t.startDesk;
-            else if (k == "natural") { int n; s >> n; t.natural = n; }
+            if (k == "name") { s >> std::ws; std::getline(s, t.name); }
+            else if (k == "desks") { if (!(s >> t.desks >> t.startDesk) || t.desks <= 0) return false; }
+            else if (k == "natural") { int n; if (!(s >> n)) return false; t.natural = n; }
         }
     }
-    return t;
+    if (t.desks <= 0 || t.startDesk < 0 || t.startDesk >= t.desks) return false;
+    return true;
+}
+
+static std::string json_escape(const std::string &in)
+{
+    std::string out;
+    for (unsigned char c : in) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\b': out += "\\b"; break;
+        case '\f': out += "\\f"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out += b; }
+            else out += static_cast<char>(c);
+        }
+    }
+    return out;
 }
 
 // libinput's trackers (filter.c), speeds in mm/ms
@@ -101,7 +131,12 @@ static int runCheck(const std::vector<const char *> &paths, bool flat, double sp
 {
     double worstTotal = 0, worstNet = 0; int bad = 0;
     for (const char *p : paths) {
-        Trace t = parse(p);
+        Trace t;
+        if (!parse(p, t)) {
+            std::fprintf(stderr, "cpp_swipe: cannot read trace %s\n", p ? p : "(null)");
+            bad++;
+            continue;
+        }
         Li::Filter lf; lf.reset(t.ev.empty() ? 0 : t.ev[0].t - 8);
         NiriSwipe::Unaccelerate un; un.setProfile(flat, speed);
         double sumTrue = 0, sumErr = 0, net = 0, netTrue = 0;
@@ -129,7 +164,10 @@ static int runCheck(const std::vector<const char *> &paths, bool flat, double sp
 // the effect's Unaccelerate, given only the accelerated ones, has to find the unaccelerated ones again.
 static int runCheckReal(const char *path)
 {
-    std::ifstream f(path); std::string line; NiriSwipe::Unaccelerate un; un.setProfile(false, 0.0);
+    if (!path) { std::fprintf(stderr, "cpp_swipe: missing trace path\n"); return 1; }
+    std::ifstream f(path);
+    if (!f) { std::fprintf(stderr, "cpp_swipe: cannot read trace %s\n", path); return 1; }
+    std::string line; NiriSwipe::Unaccelerate un; un.setProfile(false, 0.0);
     double err = 0, travel = 0, net = 0, netTrue = 0; int swipes = 0;
     auto flush = [&]() { net = 0; netTrue = 0; };
     double worstNet = 0; double sumNetErr = 0; double sumTravel = 0;
@@ -144,8 +182,10 @@ static int runCheckReal(const char *path)
             const double n = std::fabs(net - netTrue); worstNet = std::max(worstNet, n); sumNetErr += n; sumTravel += std::fabs(netTrue);
         }
     }
-    std::printf("real swipes: %d, per-event error %.3f of the travel, net error per swipe up to %.1f units (%.3f of the net travel)\n", swipes, err / travel, worstNet, sumNetErr / std::max(sumTravel, 1.0));
-    return (err / travel > 0.04 || sumNetErr / std::max(sumTravel, 1.0) > 0.03) ? 1 : 0;
+    const double relErr = travel > 0 ? err / travel : 0.0;
+    const double netRel = sumTravel > 0 ? sumNetErr / sumTravel : 0.0;
+    std::printf("real swipes: %d, per-event error %.3f of the travel, net error per swipe up to %.1f units (%.3f of the net travel)\n", swipes, relErr, worstNet, netRel);
+    return (relErr > 0.04 || netRel > 0.03) ? 1 : 0;
 }
 
 int main(int argc, char **argv)
@@ -163,7 +203,9 @@ int main(int argc, char **argv)
         else { path = argv[i]; paths.push_back(argv[i]); }
     }
     if (check) return runCheck(paths, flat, speed);
-    Trace t = parse(path);
+    if (!path) { std::fprintf(stderr, "usage: cpp_swipe [--events|--check|...] TRACE\n"); return 2; }
+    Trace t;
+    if (!parse(path, t)) { std::fprintf(stderr, "cpp_swipe: cannot read trace %s\n", path); return 1; }
     Li::Filter lf; lf.reset(t.ev.empty() ? 0 : t.ev[0].t - 8);
     NiriSwipe::Unaccelerate un; un.setEnabled(unaccel); un.setProfile(flat, speed);
     std::vector<Ev> out; double maxrel = 0;
@@ -193,7 +235,7 @@ int main(int argc, char **argv)
         cx += dx; cy += dy;
         if (cx * cx + cy * cy >= 256) { lock = int(i); horizontal = std::fabs(cx) > std::fabs(cy); break; }
     }
-    std::cout << "{\"name\":\"" << t.name << "\",";
+    std::cout << "{\"name\":\"" << json_escape(t.name) << "\",";
     if (lock < 0 || horizontal) { std::cout << "\"kind\":\"" << (lock < 0 ? "none" : "h") << "\",\"frames\":[]}\n"; return 0; }
     NiriSwipe::WorkspaceGesture g; g.begin(t.startDesk, t.startDesk, t.desks);
     std::cout << "\"kind\":\"v\",\"lock\":" << lock << ",\"frames\":[";

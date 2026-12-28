@@ -56,6 +56,27 @@ bool MirrorEffect::blocksDirectScanout() const
     return !m_casts.isEmpty() && !KlassFullScreen::active(effects->activeWindow());
 }
 
+MirrorEffect::~MirrorEffect()
+{
+    // the mirror textures/framebuffers and the optional GL timestamp queries belong to the compositor's GL context
+    effects->makeOpenGLContextCurrent();
+    for (Probe &p : m_probes) {
+        if (p.begin) {
+            glDeleteQueries(1, &p.begin);
+            p.begin = 0;
+        }
+        if (p.end) {
+            glDeleteQueries(1, &p.end);
+            p.end = 0;
+        }
+        p.pending = false;
+    }
+    m_mirrors.clear();
+    m_casts.clear();
+    m_view = nullptr;
+    m_probe = nullptr;
+}
+
 static bool isOutputView(RenderView *view)
 {
     // the view of the output itself has a backend output; a screencast's has none

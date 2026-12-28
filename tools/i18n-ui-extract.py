@@ -26,8 +26,15 @@ def c_string(text):
 s_property = {}
 
 
-def strings(path):
-    root = ET.parse(path).getroot()
+def strings(root):
+    """Yield translatable <string> elements from one parsed XML root.
+
+    The root must stay the same object between passes so the Element-keyed
+    ``s_property`` metadata remains valid (re-parsing produced new element
+    objects and made placeholder filtering silently fail).
+    """
+    if not hasattr(root, "iter"):
+        root = ET.parse(root).getroot()
     for prop in root.iter("property"):
         if prop.get("name") in PROPS:
             for s in prop.findall("string"):
@@ -36,6 +43,7 @@ def strings(path):
     for attr in root.iter("attribute"):
         if attr.get("name") in ("title", "toolTip"):
             for s in attr.findall("string"):
+                s_property[s] = attr.get("name")
                 yield s
 
 
@@ -49,8 +57,9 @@ def template(text):
 
 
 def main(path):
+    root = ET.parse(path).getroot()
     texts = []
-    for s in strings(path):
+    for s in strings(root):
         texts.append(s.text or "")
     variants = {}
     for t in texts:
@@ -59,7 +68,7 @@ def main(path):
             variants.setdefault(tpl, set()).add(NUMBER.search(t).group(0))
     numbered = {tpl for tpl, digits in variants.items() if len(digits) >= 5}
     seen = set()
-    for s in strings(path):
+    for s in strings(root):
         text = s.text or ""
         name = s_property.get(s, "")
         if name == "placeholderText" and text not in PLACEHOLDER_WORDS:

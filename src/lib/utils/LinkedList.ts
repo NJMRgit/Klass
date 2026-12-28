@@ -36,6 +36,9 @@ class LinkedList<T> {
     }
 
     private insert(item: T, prevNode: LinkedList.Node<T>|null, nextNode: LinkedList.Node<T>|null) {
+        if (this.itemMap.has(item)) {
+            throw new Error("item already in list");
+        }
         const node = new LinkedList.Node(item);
         this.itemMap.set(item, node);
         this.insertNode(node, prevNode, nextNode);
@@ -85,6 +88,9 @@ class LinkedList<T> {
     }
 
     public getItemAtIndex(index: number) {
+        if (!Number.isInteger(index) || index < 0) {
+            return null;
+        }
         let node = this.firstNode;
         if (node === null) {
             return null;
@@ -152,11 +158,14 @@ class LinkedList<T> {
 
     public move(item: T, prevItem: T|null) {
         const node = this.getNode(item);
+        if (prevItem === item) {
+            return; // moving an item after itself is a no-op, never a self-loop
+        }
+        const prevNode = prevItem === null ? null : this.getNode(prevItem);
         this.removeNode(node);
-        if (prevItem === null) {
+        if (prevNode === null) {
             this.insertNode(node, null, this.firstNode);
         } else {
-            const prevNode = this.getNode(prevItem);
             this.insertNode(node, prevNode, prevNode.next);
         }
     }

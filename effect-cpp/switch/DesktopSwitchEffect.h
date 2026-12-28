@@ -20,6 +20,7 @@
 #include "input_event_spy.h"
 #include "../common/NiriSwipe.h"
 #include "../common/AnimConfig.h"
+#include "../config/KlassTestHooks.h"
 #include "effect/timeline.h"
 
 #include <QObject>
@@ -184,8 +185,8 @@ public:
 
 public Q_SLOTS:
     // tools/test-mode.sh: the animation setting this effect has loaded (a kwinrc key such as animWindowOpen), and its time factor
-    Q_SCRIPTABLE QString debugAnim(const QString &key) { return NiriAnim::debugAnim(key); }
-    Q_SCRIPTABLE double debugTimeFactor() { return NiriAnim::timeFactor(); }
+    Q_SCRIPTABLE QString debugAnim(const QString &key) { return KlassTestHooks::enabled() ? NiriAnim::debugAnim(key) : QString(); }
+    Q_SCRIPTABLE double debugTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::timeFactor() : 0.0; }
     // debug interface (nested KWin has no touchpad): debugGesture, debugRelease and debugPosition drive the gesture by hand
     Q_SCRIPTABLE void debugGesture(double x, double y);
     Q_SCRIPTABLE void debugRelease();
@@ -193,6 +194,9 @@ public Q_SLOTS:
     // the vertical position of the desktops at every painted frame, [ms, row] (the tests of the gesture release)
     Q_SCRIPTABLE QString debugPositionTrace(bool start)
     {
+        if (!KlassTestHooks::enabled()) {
+            return QStringLiteral("[]");
+        }
         if (start) {
             g_switchTrace.clear();
             g_switchTraceOn = true;
@@ -214,11 +218,14 @@ private Q_SLOTS:
 private:
     friend class DesktopSwitchScreen;
     void finishedSwitching(bool releaseFullScreen = true);
+    void animSettingsChanged();
     bool eventFilter(QObject *watched, QEvent *event) override;
     DesktopSwitchScreen *getDesktopSwitchScreen(LogicalOutput *screen);
     void swipeFinish(std::chrono::microseconds time);
     void swipeApplyRelease();
     void swipeUpdateScreen(double row);
+    void scheduleSwipeRelease(int delayMs);
+    void cancelSwipe();
 
     QPointer<QObject> m_swipeObject;
     bool m_swipeActive = false;
@@ -233,6 +240,7 @@ private:
     bool m_swipeNatural = false;
     NiriSwipe::WorkspaceGesture::Release m_swipeRelease{};
     bool m_swipeReleasePending = false;
+    quint64 m_swipeReleaseGeneration = 0;
     KConfigWatcher::Ptr m_animWatch;
     bool m_swipePointer = false;
 

@@ -8,14 +8,31 @@
 # 6.8.80 in the 2026-12-11 image, with its headers, cmake and g++ in /usr) and nothing else. About 10 GB of disk (during the build up to 40 GB: the import copies the tree twice); the ISO and
 # the extracted tree are deleted at the end (KLASS_KEEP_DL=1 keeps them).
 # The PGP signature SHA256SUMS.gpg is not checked (KDE's signing key is on no key server); the sums file comes from the same bucket.
-set -e
+set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-work=${KLASS_KDL_WORK:-$HOME/.local/state/klass-wt/kdl-dl}
+base=${KLASS_KDL_WORK-${HOME:?HOME is not set}/.local/state/klass-wt/kdl-dl}
+case $base in
+    '' | / | . | .. | /*..* | *'/../'* | *'/..' | *'/./'* | *'/.' | *'//'*)
+        echo "kdelinux.sh: unsafe KLASS_KDL_WORK '$base' (need a dedicated work directory)" >&2
+        exit 1 ;;
+esac
+case $base in
+    /*) ;;
+    *) echo "kdelinux.sh: KLASS_KDL_WORK must be an absolute path" >&2; exit 1 ;;
+esac
+while [ "${base%/}" != "$base" ] && [ "$base" != / ]; do base=${base%/}; done
+work=$base/klass-kdl
+case $work in '' | / | /root | /root/*) echo "kdelinux.sh: refusing unsafe work directory '$work'" >&2; exit 1 ;; esac
 bucket=https://kde-linux-images.s3.kde.org/testing
+ubuntu_base=docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+tarfile=
+cleanup() { if [ -n "${tarfile:-}" ]; then rm -f -- "$tarfile"; fi; }
+trap cleanup EXIT
 mkdir -p "$work/root"
 cd "$work"
 curl -fsS -o SHA256SUMS "$bucket/SHA256SUMS"
 ver=${1:-$(sed -n 's/.*kde-linux_\([0-9]*\)\.iso$/\1/p' SHA256SUMS | sort -n | tail -1)}
+case $ver in '' | *[!0-9]*) echo "kdelinux.sh: invalid KDE Linux version '$ver'" >&2; exit 1 ;; esac
 iso=kde-linux_$ver.iso
 want=$(awk -v f="$iso" '$2 == f { print $1 }' SHA256SUMS)
 [ -n "$want" ] || { echo "no $iso in SHA256SUMS" >&2; exit 1; }
@@ -37,18 +54,23 @@ for _ in range(n):
 PY
 )
 [ -n "$off" ] || { echo "no KDELinuxLive partition in $iso" >&2; exit 1; }
-rm -rf root/r
-podman run --rm --ulimit core=0 --cpus=3 -v "$work:/dl" docker.io/library/ubuntu:26.04 sh -c "
+rm -rf -- "$work/root/r"
+podman run --rm --ulimit core=0 --cpus=3 -v "$work:/dl" "$ubuntu_base" sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq erofs-utils >/dev/null &&
     mkdir -p /dl/root/r && fsck.erofs --offset=$off --extract=/dl/root/r --preserve --overwrite /dl/$iso"
 # the tree holds files of the container's subuids: work on it from inside the user namespace. Drop what a test never needs
 # (4 GB of preinstalled flatpaks, firmware, kernel modules, wallpapers, container and Rust tooling): 15 GB become 9 GB
-podman unshare sh -c 'cd root/r && rm -rf usr/share/factory/var/lib/flatpak usr/lib/firmware usr/lib/modules usr/lib/rustlib usr/lib/incus usr/lib/docker usr/share/wallpapers'
-podman unshare tar --numeric-owner -C root/r -cf - . | podman import --change 'ENV LANG=C.UTF-8' --change 'CMD ["/bin/sh"]' - localhost/klass-kdelinux:base
+podman unshare sh -c 'cd "$1" && rm -rf usr/share/factory/var/lib/flatpak usr/lib/firmware usr/lib/modules usr/lib/rustlib usr/lib/incus usr/lib/docker usr/share/wallpapers' sh "$work/root/r"
+tarfile=$work/root.tar
+rm -f -- "$tarfile"
+podman unshare tar --numeric-owner -C "$work/root/r" -cf "$tarfile" .
+podman import --change 'ENV LANG=C.UTF-8' --change 'CMD ["/bin/sh"]' "$tarfile" localhost/klass-kdelinux:base
+rm -f -- "$tarfile"
+tarfile=
 podman build --ulimit core=0 -t localhost/klass-kdelinux:latest -f "$here/Containerfile.kdelinux" "$here"
-if [ -z "$KLASS_KEEP_DL" ]; then
-    podman unshare rm -rf root
-    rm -f "$iso"
+if [ -z "${KLASS_KEEP_DL:-}" ]; then
+    podman unshare rm -rf -- "$work/root" || rm -rf -- "$work/root"
+    rm -f -- "$work/$iso"
     podman rmi localhost/klass-kdelinux:base >/dev/null 2>&1 || true
 fi
 podman run --rm --ulimit core=0 localhost/klass-kdelinux:latest sh -c '. /etc/os-release; echo "$PRETTY_NAME $VERSION_ID"; kwin_wayland --version'

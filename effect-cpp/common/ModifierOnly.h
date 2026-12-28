@@ -7,6 +7,11 @@
     launcher pop up when Meta was released. GlobalShortcutsManager::cancelModiferOnlySequence() (what KWin itself calls for
     tablet buttons) is not exported, so the member it works on is reached through an explicit instantiation (which is
     exempt from access checks) and the same call is made here.
+
+    This is an intentional, narrow ABI dependency. It is only used with KWin 6.6/6.7 (KLASS_KWIN_OLD, the
+    KGlobalAccelInterface member) and KWin 6.8 (the KGlobalAccelD member), and KwinVersion.h's strict build/running
+    version match refuses to load the effects into anything else. The dlsym/vtable checks below are fail-closed: if the
+    symbol or the vtable's library cannot be confirmed to belong to KGlobalAccelD, nothing is called.
 */
 #pragma once
 
@@ -68,13 +73,22 @@ inline void cancel()
     // neither links the library (no second copy, no header package needed) nor calls anything else of it. The object is only
     // used if its vtable lies in that library, so a KWin whose class layout differs does nothing instead of crashing.
     static void (*reset)(void *) = reinterpret_cast<void (*)(void *)>(dlsym(RTLD_DEFAULT, "_ZN13KGlobalAccelD22resetModifierOnlyStateEv"));
+    if (!reset) {
+        return;
+    }
     const auto &accel = manager->*steal(ManagerTag{});
-    if (reset && accel) {
-        void *const *vtable = *reinterpret_cast<void *const *const *>(accel.get());
-        Dl_info info;
-        if (vtable && dladdr(vtable[0], &info) && info.dli_fname && QByteArray(info.dli_fname).contains("KGlobalAccelD")) {
-            reset(accel.get());
-        }
+    if (!accel) {
+        return;
+    }
+    Dl_info functionInfo;
+    if (!dladdr(reinterpret_cast<void *>(reset), &functionInfo) || !functionInfo.dli_fname ||
+        !QByteArray(functionInfo.dli_fname).contains("KGlobalAccelD")) {
+        return; // the exported symbol is not from KWin's KGlobalAccelD copy: fail closed
+    }
+    void *const *vtable = *reinterpret_cast<void *const *const *>(accel.get());
+    Dl_info info;
+    if (vtable && dladdr(vtable[0], &info) && info.dli_fname && QByteArray(info.dli_fname).contains("KGlobalAccelD")) {
+        reset(accel.get());
     }
 #endif
 #endif

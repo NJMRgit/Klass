@@ -177,4 +177,76 @@
         Assert.equal(result.settings["hotkeyOverlayEntries"], JSON.stringify({ "window-close": "Bye", "focus-left": null, "column-toggle-tabbed": "Tabs" }));
         Assert.equal(NiriImport.parse("binds { Mod+Q { close-window; } }").settings["hotkeyOverlayEntries"], undefined);
     });
+
+    tests.register("Hotkey overlay: collect finishes after a timeout and never calls done twice", 1, () => {
+        init(getDefaultConfig());
+        const originalCall = kglobalaccel.call;
+        const pending: ((value: any) => void)[] = [];
+        kglobalaccel.call = ((path: any, iface: any, member: any, types: any, args: any, resolve: any) => {
+            pending.push(resolve); // never answers until the test resolves it
+        }) as any;
+        MockQmlTimer.deferred = true;
+        let doneCount = 0;
+        let rowsResult: any[] | null = null;
+        try {
+            HotkeyOverlay.collect(false, "", (rows) => {
+                doneCount++;
+                rowsResult = rows;
+            });
+            Assert.equal(doneCount, 0);
+            MockQmlTimer.flush(); // the collect timeout fires
+            Assert.equal(doneCount, 1);
+            Assert.assert(Array.isArray(rowsResult), { message: "done gets a row list" });
+            // late replies after the timeout are ignored
+            for (const resolve of pending) {
+                resolve(["/component/klass"]);
+                resolve(undefined);
+            }
+            Assert.equal(doneCount, 1);
+        } finally {
+            kglobalaccel.call = originalCall;
+            MockQmlTimer.deferred = false;
+        }
+    });
+
+    tests.register("Hotkey overlay: collect survives allComponents and component failures", 1, () => {
+        init(getDefaultConfig());
+        const originalCall = kglobalaccel.call;
+        let doneCount = 0;
+        try {
+            kglobalaccel.failing.add("allComponents");
+            HotkeyOverlay.collect(false, "", () => { doneCount++; });
+            Assert.equal(doneCount, 1);
+            Assert.equal(kglobalaccel.failing.size, 1);
+            kglobalaccel.failing.clear();
+
+            // one component answers undefined: it is left out and the rest still finish
+            let finished = 0;
+            kglobalaccel.call = ((path: any, iface: any, member: any, types: any, args: any, resolve: any) => {
+                if (member === "allComponents") {
+                    resolve(["/component/klass", "/component/broken"]);
+                    resolve(["/component/klass", "/component/broken"]); // double reply
+                } else if (path === "/component/broken") {
+                    resolve(undefined);
+                } else if (path === "/component/klass") {
+                    resolve([
+                        info("klass", "Klass", "focus-left", "Focus: column left", [key("Meta+H")]),
+                    ]);
+                } else {
+                    resolve([]);
+                }
+            }) as any;
+            HotkeyOverlay.collect(false, "", () => { finished++; });
+            Assert.equal(finished, 1);
+            // a throwing D-Bus call is treated like a missing reply
+            let thrownFinished = 0;
+            kglobalaccel.call = (() => { throw new Error("no bus"); }) as any;
+            HotkeyOverlay.collect(false, "", () => { thrownFinished++; });
+            Assert.equal(thrownFinished, 1);
+        } finally {
+            kglobalaccel.failing.clear();
+            kglobalaccel.call = originalCall;
+        }
+    });
+
 }

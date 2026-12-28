@@ -15,14 +15,31 @@ inline bool klassVersionMatches(const QString &running, const QString &built)
 }
 
 #ifndef KLASS_KWIN_BUILT
-#define KLASS_KWIN_BUILT ""
+#error "KLASS_KWIN_BUILT must be defined to the KWin version the effect is built against"
 #endif
+
+namespace klass_kwin_version_detail
+{
+constexpr bool nonEmpty(const char *value)
+{
+    return value != nullptr && value[0] != '\0';
+}
+static_assert(nonEmpty(KLASS_KWIN_BUILT),
+              "KLASS_KWIN_BUILT must be set to the KWin version the effect is built against");
+} // namespace klass_kwin_version_detail
 
 inline bool klassKwinMatches()
 {
     static const bool ok = [] {
-        const QString running = QCoreApplication::applicationVersion();
-        const QString built = QStringLiteral(KLASS_KWIN_BUILT);
+        const QString running = QCoreApplication::applicationVersion().trimmed();
+        const QString built = QStringLiteral(KLASS_KWIN_BUILT).trimmed();
+        // KWin did not report its version: keep the intentional fail-open behaviour, but make it visible in the log.
+        if (running.isEmpty()) {
+            qWarning("klass: running KWin version is unknown (applicationVersion is empty); "
+                     "skipping the KWin version check for built version %s",
+                     qPrintable(built));
+            return true;
+        }
         const bool match = klassVersionMatches(running, built);
         if (!match) {
             qWarning("klass: effect built for KWin %s, KWin %s is running: not loading it (log out and in)",

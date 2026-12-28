@@ -48,6 +48,8 @@ namespace KWin
 
 // niri: "Threshold copied from GNOME Shell."
 static constexpr double AxisLockDistance = 16.0;
+// cap the debug frame recording so a forgotten debugVisual(true) cannot grow memory without bound
+static constexpr int MaxRecordedFrames = 20000;
 // klass_decorations paints a parked full-screen X11 window (see its setParkedPositions) somewhere else than its real
 // place and
 // publishes the offset as window data; the swipe moves the window from where it is painted
@@ -515,12 +517,15 @@ void SwipeEffect::checkRelayout()
 
 SwipeEffect::~SwipeEffect()
 {
-    if (m_visual != Visual::Off) {
-        effects->setProperty("klassSwipeVisual", false);
-        effects->setProperty("klassSwipeSettling", false);
-        effects->addRepaintFull();
+    // a reload builds the new instance before this one is deleted: only clear the published state if it is still ours
+    if (effects->property("klassSwipeObject").value<QObject *>() == this) {
+        if (m_visual != Visual::Off || m_settlingFlag) {
+            effects->setProperty("klassSwipeVisual", false);
+            effects->setProperty("klassSwipeSettling", false);
+            effects->addRepaintFull();
+        }
+        effects->setProperty("klassSwipeObject", QVariant());
     }
-    effects->setProperty("klassSwipeObject", QVariant());
     input()->uninstallInputEventSpy(this);
     input()->uninstallInputEventFilter(m_filter.get());
     input()->uninstallInputEventFilter(m_gestureFilter.get());
@@ -1108,10 +1113,11 @@ QPointF SwipeEffect::previewOffset(EffectWindow *w) const
 }
 
 // a rounded rectangle as a closed outline of points, clockwise from the end of the top-left corner
-static QList<QPointF> roundedOutline(const QRectF &r, double radius)
+static QList<QPointF> roundedOutline(const QRectF &r, double radius, int segments)
 {
-    radius = std::clamp(radius, 0.0, std::min(r.width(), r.height()) / 2);
-    const int segments = radius > 0 ? 10 : 1;
+    const double maxRadius = std::max(0.0, std::min(r.width(), r.height()) / 2);
+    radius = std::clamp(radius, 0.0, maxRadius);
+    segments = std::max(1, segments);
     QList<QPointF> points;
     const QPointF centers[4] = {{r.right() - radius, r.top() + radius}, {r.right() - radius, r.bottom() - radius}, {r.left() + radius, r.bottom() - radius}, {r.left() + radius, r.top() + radius}};
     for (int corner = 0; corner < 4; corner++) {
@@ -1131,7 +1137,8 @@ void SwipeEffect::drawRounded(const QRectF &device, double radius, double inset,
     }
     GLShader *shader = ShaderManager::instance()->getBoundShader();
     shader->setUniform(GLShader::ColorUniform::Color, QVector4D(m_accent.redF() * alpha, m_accent.greenF() * alpha, m_accent.blueF() * alpha, alpha));
-    const QList<QPointF> outer = roundedOutline(device, radius);
+    const int segments = radius > 0 ? 10 : 1;
+    const QList<QPointF> outer = roundedOutline(device, radius, segments);
     std::vector<QVector2D> vertices;
     if (inset <= 0) {
         const QPointF c = device.center();
@@ -1140,7 +1147,12 @@ void SwipeEffect::drawRounded(const QRectF &device, double radius, double inset,
             vertices.insert(vertices.end(), {QVector2D(c), QVector2D(a), QVector2D(b)});
         }
     } else {
-        const QList<QPointF> inner = roundedOutline(device.adjusted(inset, inset, -inset, -inset), std::max(radius - inset, 0.0));
+        const QRectF innerRect = device.adjusted(inset, inset, -inset, -inset);
+        if (innerRect.width() <= 0 || innerRect.height() <= 0) {
+            // a tiny zone has no inside for the outline band: leave it empty rather than build an inverted rect
+            return;
+        }
+        const QList<QPointF> inner = roundedOutline(innerRect, std::max(radius - inset, 0.0), segments);
         for (int i = 0; i < outer.size(); i++) {
             const int j = (i + 1) % outer.size();
             vertices.insert(vertices.end(), {QVector2D(outer[i]), QVector2D(outer[j]), QVector2D(inner[i]), QVector2D(inner[i]), QVector2D(outer[j]), QVector2D(inner[j])});
@@ -1155,6 +1167,28 @@ void SwipeEffect::drawRounded(const QRectF &device, double radius, double inset,
 // one drawing session: the colour shader bound, blending on
 void SwipeEffect::drawAccent(const RenderTarget &renderTarget, const RenderViewport &viewport, const std::function<void()> &draw)
 {
+    // save the GL blend state: other effects and KWin's own painting share it
+    const GLboolean blendWasEnabled = glIsEnabled(GL_BLEND);
+    GLint srcRgb = GL_ONE, dstRgb = GL_ZERO, srcAlpha = GL_ONE, dstAlpha = GL_ZERO;
+    glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb);
+    glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+    struct BlendRestore
+    {
+        GLboolean enabled;
+        GLint srcRgb, dstRgb, srcAlpha, dstAlpha;
+        ~BlendRestore()
+        {
+            glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+            if (enabled) {
+                glEnable(GL_BLEND);
+            } else {
+                glDisable(GL_BLEND);
+            }
+        }
+    } restore{blendWasEnabled, srcRgb, dstRgb, srcAlpha, dstAlpha};
+
     ShaderManager *manager = ShaderManager::instance();
     manager->pushShader(ShaderTrait::UniformColor);
     GLShader *shader = manager->getBoundShader();
@@ -1163,7 +1197,6 @@ void SwipeEffect::drawAccent(const RenderTarget &renderTarget, const RenderViewp
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     draw();
-    glDisable(GL_BLEND);
     manager->popShader();
 }
 
@@ -2085,12 +2118,12 @@ KLASS_PAINT_RET SwipeEffect::paintWindow(const RenderTarget &renderTarget, const
         data.setYTranslation(data.yTranslation() - parkLift(w));
     }
     const bool result = KLASS_CALL(effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data));
-    if (m_recording && m_drag.state != DragVis::State::Off && w == m_drag.window) {
+    if (m_recording && m_recorded.size() < MaxRecordedFrames && m_drag.state != DragVis::State::Off && w == m_drag.window) {
         const QPointF o = dragOffset(w);
         const double v = m_drag.state == DragVis::State::Carry ? 1.0 : std::clamp(m_drag.spring.value((m_frameTime - m_drag.since) * m_speed), 0.0, 1.0);
         m_recorded << QStringLiteral("[%1,\"%2\",%3,%4,%5,%6]").arg(m_frameTime, 0, 'f', 4).arg(QLatin1Char(m_drag.state == DragVis::State::Carry ? 'd' : 'k')).arg(v, 0, 'f', 5).arg(v, 0, 'f', 5).arg(o.x(), 0, 'f', 2).arg(o.y(), 0, 'f', 2);
     }
-    if (m_recording && preview && w == m_tile.window) {
+    if (m_recording && m_recorded.size() < MaxRecordedFrames && preview && w == m_tile.window) {
         const QPointF o = previewOffset(w);
         m_recorded << QStringLiteral("[%1,\"%2\",%3,%4,%5,%6]").arg(m_frameTime, 0, 'f', 4).arg(QLatin1Char(m_tile.state == Tile::State::Drag ? 'd' : (m_tile.state == Tile::State::Commit ? 'c' : 'k'))).arg(tileValue(), 0, 'f', 5).arg(tileLean(), 0, 'f', 5).arg(o.x(), 0, 'f', 2).arg(o.y(), 0, 'f', 2);
     }
@@ -2099,7 +2132,7 @@ KLASS_PAINT_RET SwipeEffect::paintWindow(const RenderTarget &renderTarget, const
 
 void SwipeEffect::postPaintScreen()
 {
-    if (m_recording && m_began && m_visual != Visual::Off) {
+    if (m_recording && m_recorded.size() < MaxRecordedFrames && m_began && m_visual != Visual::Off) {
         // the columns' view (the strip's shift) of the horizontal swipe, for the tests of the release (debugVisual)
         const char phase = m_visual == Visual::Drag ? 'd' : m_visual == Visual::Settle ? 'h' : 'f';
         m_recorded << QStringLiteral("[%1,\"%2\",%3,%3,0,0]").arg(m_frameTime, 0, 'f', 4).arg(QLatin1Char(phase)).arg(shift(), 0, 'f', 3);
@@ -2141,6 +2174,9 @@ static QHash<int, int> &probeHits()
 
 int SwipeEffect::debugProbeHits()
 {
+    if (!KlassTestHooks::enabled()) {
+        return 0;
+    }
     int total = 0;
     for (int hit : std::as_const(probeHits())) {
         total += hit;
@@ -2280,17 +2316,26 @@ QString SwipeEffect::debugRun(bool pinch, int fingers, const QString &spec, int 
 
 QString SwipeEffect::debugSwipe(int fingers, const QString &spec, int modifiers)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     return debugRun(false, fingers, spec, modifiers);
 }
 
 QString SwipeEffect::debugPinch(int fingers, const QString &spec, int modifiers)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     return debugRun(true, fingers, spec, modifiers);
 }
 
 // one event at a time, stamped now: lets the compositor paint frames in between (the smoothness checks)
 QString SwipeEffect::debugGesture(const QString &kind, const QString &phase, int fingers, const QString &value, int modifiers)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     const bool pinch = kind == QLatin1String("pinch");
     if (phase == QLatin1String("begin")) {
         debugProbes(fingers);
@@ -2306,6 +2351,9 @@ QString SwipeEffect::debugGesture(const QString &kind, const QString &phase, int
 
 void SwipeEffect::debugKey(int key, bool pressed, int modifiers, int keysym, const QString &text)
 {
+    if (!KlassTestHooks::enabled()) {
+        return;
+    }
     static quint32 scan = 0;
     static QHash<int, quint32> down;
     if (pressed) {
@@ -2326,11 +2374,15 @@ void SwipeEffect::debugKey(int key, bool pressed, int modifiers, int keysym, con
 
 QString SwipeEffect::debugVisual(bool start)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     if (start) {
         m_recording = true;
         m_recorded.clear();
         return QStringLiteral("[]");
     }
+    m_recording = false;
     const QString out = QLatin1Char('[') + m_recorded.join(QLatin1Char(',')) + QLatin1Char(']');
     m_recorded.clear();
     return out;
@@ -2338,6 +2390,9 @@ QString SwipeEffect::debugVisual(bool start)
 
 QString SwipeEffect::debugLive()
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     QJsonObject out;
     out[QStringLiteral("on")] = m_live.on;
     out[QStringLiteral("p")] = m_live.p;

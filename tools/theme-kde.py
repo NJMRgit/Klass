@@ -72,6 +72,7 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -128,6 +129,14 @@ def _abs_path(path):
     return Path(os.path.abspath(os.path.expanduser(str(path))))
 
 
+def _finite_float(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def clamp(value, low, high):
     return max(low, min(high, value))
 
@@ -137,10 +146,10 @@ def parse_color(value, fallback=None):
     if value is None or value == "":
         return fallback
     if isinstance(value, (tuple, list)):
-        try:
-            return tuple(clamp(int(round(float(x))), 0, 255) for x in value[:3])
-        except Exception:
+        vals = [_finite_float(x) for x in value[:3]]
+        if any(v is None for v in vals):
             return fallback
+        return tuple(clamp(int(round(x)), 0, 255) for x in vals)
     text = str(value).strip()
     if not text:
         return fallback
@@ -158,10 +167,10 @@ def parse_color(value, fallback=None):
             return fallback
     parts = [p.strip() for p in text.split(",")]
     if len(parts) >= 3:
-        try:
-            return tuple(clamp(int(round(float(x))), 0, 255) for x in parts[:3])
-        except Exception:
+        vals = [_finite_float(x) for x in parts[:3]]
+        if any(v is None for v in vals):
             return fallback
+        return tuple(clamp(int(round(x)), 0, 255) for x in vals)
     return fallback
 
 
@@ -170,7 +179,10 @@ def fmt_rgb(rgb):
 
 
 def mix(a, b, amount):
-    amount = clamp(float(amount), 0.0, 1.0)
+    value = _finite_float(amount)
+    if value is None:
+        value = 0.0
+    amount = clamp(value, 0.0, 1.0)
     return tuple(int(round(a[i] * (1.0 - amount) + b[i] * amount)) for i in range(3))
 
 
@@ -193,9 +205,12 @@ def contrast_ratio(a, b):
 def resolve_lightness(light=False, lightness=None, mode="dark"):
     if lightness is None:
         return 100 if (light or mode == "light") else 0
+    value = _finite_float(lightness)
+    if value is None:
+        return 100 if (light or mode == "light") else 0
     try:
-        return clamp(int(round(float(lightness))), 0, 100)
-    except (TypeError, ValueError):
+        return clamp(int(round(value)), 0, 100)
+    except (TypeError, ValueError, OverflowError):
         return 100 if (light or mode == "light") else 0
 
 
@@ -294,23 +309,37 @@ def _ini_has_entries(path):
 
 
 def _atomic_write_text(path, text, mode=None):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    old_mode = None
+    target = Path(path).resolve(strict=False)
+    target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        old_mode = path.stat().st_mode & 0o777
+        old_stat = target.stat()
     except OSError:
-        pass
-    tmp = path.with_name(".%s.%d.%s.tmp" % (path.name, os.getpid(), os.urandom(3).hex()))
+        old_stat = None
+    if mode is None:
+        mode = (old_stat.st_mode & 0o7777) if old_stat is not None else 0o600
+    fd, tmp_name = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".tmp", dir=str(target.parent))
+    tmp = Path(tmp_name)
+    fd_owned = True
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        os.fchmod(fd, mode)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+            fd_owned = False
             f.write(text)
-        if mode is None:
-            mode = old_mode if old_mode is not None else 0o600
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
         tmp = None
     finally:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if tmp is not None:
             try:
                 tmp.unlink()
@@ -438,19 +467,26 @@ def _rgba_components(value):
     parts = [part.strip() for part in str(value).split(",")]
     if len(parts) not in (3, 4):
         return None
-    try:
-        vals = [clamp(int(round(float(part))), 0, 255) for part in parts]
-    except (TypeError, ValueError):
+    nums = [_finite_float(part) for part in parts]
+    if any(v is None for v in nums):
         return None
+    vals = [clamp(int(round(v)), 0, 255) for v in nums]
     if len(vals) == 3:
         vals.append(255)
     return tuple(vals)
 
 
 def _color_scheme_file(scheme):
-    if not scheme:
+    if not isinstance(scheme, str):
+        return None
+    scheme = scheme.strip()
+    if (not scheme or scheme in (".", "..")
+            or Path(scheme).name != scheme
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", scheme)):
         return None
     name = scheme if scheme.endswith(".colors") else scheme + ".colors"
+    if Path(name).name != name:
+        return None
     dirs = [xdg_data() / "color-schemes"]
     data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
     for raw in data_dirs.split(":"):
@@ -687,12 +723,16 @@ def load_state(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        if isinstance(data, dict) and isinstance(data.get("configs", {}), dict):
-            data.setdefault("version", SUPPORTED_THEME_VERSION)
-            data.setdefault("configs", {})
-            data.setdefault("papirus", {})
+        if isinstance(data, dict):
+            configs = data.get("configs")
+            papirus = data.get("papirus")
+            data["version"] = data.get("version", SUPPORTED_THEME_VERSION)
+            data["configs"] = configs if isinstance(configs, dict) else {}
+            data["papirus"] = papirus if isinstance(papirus, dict) else {}
+            if "mono" in data and not isinstance(data.get("mono"), dict):
+                data.pop("mono", None)
             return data
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         pass
     return {"version": SUPPORTED_THEME_VERSION, "configs": {}, "papirus": {}}
 
@@ -808,10 +848,11 @@ def wait_for_config_settle(kde_config=None, settle=0.0):
     intermediate state. The wait is capped so a continuously edited config
     cannot keep the unit running forever.
     """
-    if not settle or settle <= 0:
+    settle_value = _finite_float(settle)
+    if settle_value is None or settle_value <= 0:
         return
     config_path = _abs_path(kde_config if kde_config else default_kde_config())
-    settle = min(float(settle), 10.0)
+    settle = min(settle_value, 10.0)
     started = time.monotonic()
     deadline = started + settle + 10.0
     signature = _config_signature(config_path)
@@ -1380,6 +1421,11 @@ def _build_mono_from_template(template_dir, template_marker, tmp, color_hex, che
             dst = out_dir / name
             if name in (KLASS_MONO_MARKER, "icon-theme.cache"):
                 continue
+            if name == "index.theme":
+                # Copy metadata into a private inode; hardlinking it would let
+                # the later metadata rewrite mutate cached/sibling variants.
+                shutil.copy2(src, dst)
+                continue
             if src.is_symlink():
                 if not os.path.lexists(dst):
                     os.symlink(os.readlink(src), dst)
@@ -1452,11 +1498,14 @@ def _write_mono_metadata(tmp, source_marker):
                     out.append(line)
         if not saw_follows:
             out.append("FollowsColorScheme=true\n")
-        index_path.write_text("".join(out), encoding="utf-8")
+        _atomic_write_text(index_path, "".join(out))
     except OSError:
         pass
-    (tmp / KLASS_MONO_MARKER).write_text(
-        json.dumps(source_marker, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        _atomic_write_text(tmp / KLASS_MONO_MARKER,
+                           json.dumps(source_marker, indent=2, sort_keys=True) + "\n")
+    except OSError:
+        pass
 
 
 def _build_mono_variant_tmp(dest, source_root, source_marker, color_hex,
@@ -1566,6 +1615,63 @@ def _places_dirs(pack_root):
             yield Path(dirpath)
 
 
+def _icon_roots():
+    roots = [xdg_data() / "icons"]
+    for raw in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":"):
+        if raw:
+            roots.append(Path(raw) / "icons")
+    return [Path(root).resolve(strict=False) for root in roots]
+
+
+def _safe_pack_dir(entry, warnings, label="Papirus"):
+    raw = entry.get("dir") if isinstance(entry, dict) else None
+    if not isinstance(raw, str) or not raw:
+        warnings.append("%s state: missing pack directory" % label)
+        return None
+    try:
+        candidate = Path(raw).resolve(strict=False)
+    except OSError:
+        return None
+    if candidate.name not in PAPIRUS_THEMES:
+        warnings.append("%s state: unknown pack directory %s" % (label, candidate))
+        return None
+    if not any(candidate != root and candidate.is_relative_to(root) for root in _icon_roots()):
+        warnings.append("%s state: pack directory escapes icon roots: %s" % (label, candidate))
+        return None
+    return candidate
+
+
+def _safe_relative_entry(root, rel, allow_final_symlink=False):
+    if not isinstance(rel, str) or not rel or "\\" in rel:
+        return None
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    root_res = Path(root).resolve(strict=False)
+    target = root_res.joinpath(*parts)
+    try:
+        resolved = target.resolve(strict=False)
+    except OSError:
+        return None
+    if resolved == root_res or not resolved.is_relative_to(root_res):
+        return None
+    current = root_res
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            if current.is_symlink():
+                return None
+        except OSError:
+            return None
+    if not allow_final_symlink:
+        try:
+            if target.is_symlink():
+                return None
+        except OSError:
+            return None
+    return target
+
+
 def apply_papirus(accent, notify, existing_state, warnings):
     """Recolour installed Papirus packs and return their new state entries."""
     old_packs = existing_state.get("papirus") if isinstance(existing_state.get("papirus"), dict) else {}
@@ -1584,8 +1690,12 @@ def apply_papirus(accent, notify, existing_state, warnings):
         pack_root = Path(pack_root)
         handled_roots.add(pack_name)
         old_entry = old_packs.get(pack_name, {})
+        if not isinstance(old_entry, dict):
+            old_entry = {}
         old_links = old_entry.get("links", {}) if isinstance(old_entry.get("links"), dict) else {}
-        old_generated = set(old_entry.get("generated", [])) if isinstance(old_entry.get("generated"), list) else set()
+        old_generated = ({item for item in old_entry.get("generated", [])
+                          if isinstance(item, str)}
+                         if isinstance(old_entry.get("generated"), list) else set())
         links = {}
         generated = set()
 
@@ -1664,8 +1774,10 @@ def apply_papirus(accent, notify, existing_state, warnings):
         # Remove stale generated files from a previous apply that are no longer used.
         active_generated_basenames = {os.path.basename(rel) for rel in generated}
         for rel_gen in sorted(old_generated - generated):
-            gen_path = pack_root / rel_gen
-            if gen_path.is_file() and os.path.basename(rel_gen) not in active_generated_basenames:
+            gen_path = _safe_relative_entry(pack_root, rel_gen)
+            if gen_path is None:
+                continue
+            if gen_path.is_file() and not gen_path.is_symlink() and os.path.basename(rel_gen) not in active_generated_basenames:
                 try:
                     gen_path.unlink()
                     changed_any = True
@@ -1694,10 +1806,19 @@ def apply_papirus(accent, notify, existing_state, warnings):
 
 def _restore_pack_entry(entry, warnings):
     changed = False
-    pack_dir = Path(entry.get("dir", ""))
+    pack_dir = _safe_pack_dir(entry, warnings, label="Papirus restore")
+    if pack_dir is None:
+        return False
     links = entry.get("links", {}) if isinstance(entry.get("links"), dict) else {}
     for rel_link, original in sorted(links.items()):
-        path = pack_dir / rel_link
+        path = _safe_relative_entry(pack_dir, rel_link, allow_final_symlink=True)
+        if path is None:
+            warnings.append("Papirus restore: unsafe link path %r" % (rel_link,))
+            continue
+        if (not isinstance(original, str) or not original or original in (".", "..")
+                or "/" in original or "\\" in original):
+            warnings.append("Papirus restore %s: unsafe link target %r" % (path, original))
+            continue
         if not os.path.islink(path):
             continue
         try:
@@ -1715,7 +1836,10 @@ def _restore_pack_entry(entry, warnings):
         # A link the user changed by hand is left alone.
     generated = entry.get("generated", []) if isinstance(entry.get("generated"), list) else []
     for rel_gen in generated:
-        path = pack_dir / rel_gen
+        path = _safe_relative_entry(pack_dir, rel_gen)
+        if path is None:
+            warnings.append("Papirus restore: unsafe generated path %r" % (rel_gen,))
+            continue
         if not path.is_file() or path.is_symlink():
             continue
         # Keep the generated file if a remaining symlink in its directory uses it.
@@ -2120,11 +2244,29 @@ def restore_all(kde_config=None, state_path=None, notify=True):
             return result
 
         configs = state.get("configs", {})
+        if not isinstance(configs, dict):
+            configs = {}
+        config_home_res = xdg_config().resolve(strict=False)
         if kde_config:
             wanted = str(_abs_path(kde_config))
             keys = [wanted] if wanted in configs else []
         else:
-            keys = list(configs.keys())
+            keys = []
+            for config_key in list(configs.keys()):
+                if not isinstance(config_key, str) or not Path(config_key).is_absolute():
+                    warnings.append("restore: unsafe config path %r" % (config_key,))
+                    configs.pop(config_key, None)
+                    continue
+                try:
+                    resolved = Path(config_key).resolve(strict=False)
+                except OSError:
+                    configs.pop(config_key, None)
+                    continue
+                if resolved == config_home_res or not resolved.is_relative_to(config_home_res):
+                    warnings.append("restore: config path escapes config home: %s" % config_key)
+                    configs.pop(config_key, None)
+                    continue
+                keys.append(config_key)
         icon_dirs = set()
         for config_key in keys:
             entry = configs.get(config_key)
@@ -2145,13 +2287,23 @@ def restore_all(kde_config=None, state_path=None, notify=True):
         mono_state = state.pop("mono", None)
         if isinstance(mono_state, dict):
             mono_dir = mono_state.get("dir")
-            if mono_dir:
-                mono_path = Path(mono_dir)
-                if mono_path.is_dir() and (mono_path / KLASS_MONO_MARKER).is_file():
+            if isinstance(mono_dir, str) and mono_dir:
+                icons_root = (xdg_data() / "icons").resolve(strict=False)
+                try:
+                    mono_path = Path(mono_dir).resolve(strict=False)
+                except OSError:
+                    mono_path = None
+                if (mono_path is not None
+                        and mono_path.name.startswith(KLASS_MONO_NAME + "-")
+                        and mono_path.parent == icons_root
+                        and mono_path.is_dir() and not mono_path.is_symlink()
+                        and (mono_path / KLASS_MONO_MARKER).is_file()):
                     try:
                         shutil.rmtree(mono_path)
                     except OSError as exc:
                         warnings.append("Klass Mono restore %s: %s" % (mono_path, exc))
+                else:
+                    warnings.append("Klass Mono restore: unsafe directory %r" % (mono_dir,))
         _cleanup_mono_dirs(None)
 
         papirus_state = state.get("papirus", {})
@@ -2191,7 +2343,8 @@ def status(kde_config=None, state_path=None):
         "accent_format_valid": bool(re.match(r"^\d+,\d+,\d+$", current_accent or "")),
         "icon_theme": current_theme if had_theme else None,
         "families": {},
-        "state_papirus": sorted(state.get("papirus", {}).keys()),
+        "state_papirus": sorted((state.get("papirus") or {}).keys())
+        if isinstance(state.get("papirus"), dict) else [],
     }
     for family, pack in ICON_PACKS.items():
         variants = {name: name in installed for name in pack["themes"]}
@@ -2267,9 +2420,12 @@ def _parse_mode_lightness(text):
         return 100
     if value in ("false", "no", "off", ""):
         return 0
+    number = _finite_float(value)
+    if number is None:
+        return 0
     try:
-        return max(0, min(100, int(round(float(value)))))
-    except (TypeError, ValueError):
+        return max(0, min(100, int(round(number))))
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
@@ -2466,6 +2622,10 @@ def main(argv=None):
     parser.add_argument("--state", default=None)
     parser.add_argument("--no-notify", action="store_true")
     args = parser.parse_args(argv)
+    if args.lightness is not None and not math.isfinite(args.lightness):
+        parser.error("--lightness must be a finite number")
+    if args.settle is not None and not math.isfinite(args.settle):
+        parser.error("--settle must be a finite number")
 
     try:
         if args.status:

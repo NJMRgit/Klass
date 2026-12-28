@@ -216,7 +216,17 @@ Where
 is.
 .TP
 .B XDG_RUNTIME_DIR
-Where the lock file lives that keeps two switches apart.
+Base for the private
+.I klass-mode
+directory (mode 700) with the lock file and generated desktop-switch scripts.
+If it is unset or not private, the state directory is used instead.
+.TP
+.B XDG_STATE_HOME
+Base of the private state directory (default
+.IR ~/.local/state/klass )
+used for the lock and temporary scripts when
+.B XDG_RUNTIME_DIR
+is unavailable.
 .SH EXAMPLES
 Switch to the other mode:
 .PP

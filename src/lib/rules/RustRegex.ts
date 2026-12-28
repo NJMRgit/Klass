@@ -4,6 +4,9 @@
 // What JavaScript cannot express (class intersection, \b{start}, flags that apply to a part of the pattern only) throws
 // or, for flags, applies to the whole pattern.
 namespace RustRegex {
+    export const MAX_PATTERN_LENGTH = 4096;
+    export const MAX_TEXT_LENGTH = 4096;
+
     const jsSyntax = "^$\\.*+?()[]{}|/";
 
     const posixClasses: Record<string, string> = {
@@ -114,13 +117,236 @@ namespace RustRegex {
         return match === null ? null : { on: match[1], off: match[2] ?? "", end: match[3], length: match[0].length };
     }
 
+    // Checks a JavaScript regex source for constructs that make the backtracking engine take exponential time on
+    // window-controlled text: a quantified group that itself contains a quantifier ((a+)+) or an alternation
+    // ((a|aa)+). Rust's regex crate guarantees linear time; rejecting these keeps Klass from freezing KWin's main thread.
+    function assertSafeSource(source: string) {
+        if (source.length > MAX_PATTERN_LENGTH * 4) {
+            throw new Error("pattern is too long");
+        }
+        let i = 0;
+        const n = source.length;
+
+        function readQuantifier(): string | null {
+            if (i >= n) {
+                return null;
+            }
+            const c = source[i];
+            if (c === "*" || c === "+" || c === "?") {
+                i++;
+                if (source[i] === "?") {
+                    i++;
+                }
+                return c;
+            }
+            if (c === "{") {
+                const match = /^\{(\d+)(?:,(\d*))?\}/.exec(source.substring(i));
+                if (match !== null) {
+                    i += match[0].length;
+                    if (source[i] === "?") {
+                        i++;
+                    }
+                    return match[0];
+                }
+            }
+            return null;
+        }
+
+        function skipClass(): boolean {
+            i++; // [
+            if (source[i] === "^") {
+                i++;
+            }
+            if (source[i] === "]") {
+                i++;
+            }
+            while (i < n && source[i] !== "]") {
+                if (source[i] === "\\") {
+                    i += 2;
+                } else {
+                    i++;
+                }
+            }
+            if (i >= n) {
+                throw new Error("unclosed class");
+            }
+            i++; // ]
+            return readQuantifier() !== null;
+        }
+
+        function skipEscape(): boolean {
+            i++; // backslash
+            if (i >= n) {
+                throw new Error("trailing backslash");
+            }
+            const c = source[i];
+            if ((c === "p" || c === "P" || c === "u" || c === "x" || c === "{") && source[i + 1] === "{") {
+                const end = source.indexOf("}", i + 2);
+                if (end < 0) {
+                    throw new Error("unclosed escape");
+                }
+                i = end + 1;
+            } else {
+                i++;
+            }
+            return readQuantifier() !== null;
+        }
+
+        function parseGroup(depth: number): { hasQuantifier: boolean, hasAlternation: boolean } {
+            if (depth > 100) {
+                throw new Error("regex is nested too deeply");
+            }
+            // the caller has consumed "("
+            if (source[i] === "?") {
+                i++;
+                if (source[i] === ":" || source[i] === "=" || source[i] === "!") {
+                    i++;
+                } else if (source[i] === "<" && (source[i + 1] === "=" || source[i + 1] === "!")) {
+                    i += 2;
+                } else if (source[i] === "<") {
+                    const end = source.indexOf(">", i + 2);
+                    if (end < 0) {
+                        throw new Error("unclosed group name");
+                    }
+                    i = end + 1;
+                } else {
+                    throw new Error("unsupported group");
+                }
+            }
+            let hasQuantifier = false;
+            let hasAlternation = false;
+            let closed = false;
+            while (i < n) {
+                const c = source[i];
+                if (c === "|") {
+                    hasAlternation = true;
+                    i++;
+                    continue;
+                }
+                if (c === ")") {
+                    i++;
+                    closed = true;
+                    break;
+                }
+                if (c === "(") {
+                    i++;
+                    const inner = parseGroup(depth + 1);
+                    if (inner.hasQuantifier) {
+                        hasQuantifier = true;
+                    }
+                    if (inner.hasAlternation) {
+                        hasAlternation = true;
+                    }
+                    const q = readQuantifier();
+                    if (q !== null) {
+                        if (inner.hasQuantifier) {
+                            throw new Error("nested quantifier is not supported (can backtrack exponentially)");
+                        }
+                        if (inner.hasAlternation) {
+                            throw new Error("a quantified alternation is not supported (can backtrack exponentially)");
+                        }
+                        hasQuantifier = true;
+                    }
+                    continue;
+                }
+                if (c === "[") {
+                    if (skipClass()) {
+                        hasQuantifier = true;
+                    }
+                    continue;
+                }
+                if (c === "\\") {
+                    if (skipEscape()) {
+                        hasQuantifier = true;
+                    }
+                    continue;
+                }
+                if (c === "*" || c === "+" || c === "?" || c === "{") {
+                    i++;
+                    continue;
+                }
+                i++;
+                if (readQuantifier() !== null) {
+                    hasQuantifier = true;
+                }
+            }
+            if (!closed) {
+                throw new Error("unclosed group");
+            }
+            return { hasQuantifier, hasAlternation };
+        }
+
+        while (i < n) {
+            const c = source[i];
+            if (c === "|") {
+                i++;
+                continue;
+            }
+            if (c === ")") {
+                throw new Error("unmatched )");
+            }
+            if (c === "(") {
+                i++;
+                const group = parseGroup(1);
+                const q = readQuantifier();
+                if (q !== null) {
+                    if (group.hasQuantifier) {
+                        throw new Error("nested quantifier is not supported (can backtrack exponentially)");
+                    }
+                    if (group.hasAlternation) {
+                        throw new Error("a quantified alternation is not supported (can backtrack exponentially)");
+                    }
+                }
+                continue;
+            }
+            if (c === "[") {
+                skipClass();
+                continue;
+            }
+            if (c === "\\") {
+                skipEscape();
+                continue;
+            }
+            if (c === "*" || c === "+" || c === "?" || c === "{") {
+                i++;
+                continue;
+            }
+            i++;
+            readQuantifier();
+        }
+    }
+
+    // Compiles a JavaScript-syntax regex after checking its length and backtracking safety.
+    export function compileJs(source: string, flags = ""): RegExp {
+        if (typeof source !== "string") {
+            throw new Error("pattern must be a string");
+        }
+        if (source.length > MAX_PATTERN_LENGTH) {
+            throw new Error("pattern is too long");
+        }
+        assertSafeSource(source);
+        return new RegExp(source, flags);
+    }
+
+    // whether a string is short enough to be handed to a matcher
+    export function isSafeText(text: string) {
+        return typeof text === "string" && text.length <= MAX_TEXT_LENGTH;
+    }
+
     export function translate(pattern: string): { source: string, flags: string } {
+        if (typeof pattern !== "string") {
+            throw new Error("pattern must be a string");
+        }
+        if (pattern.length > MAX_PATTERN_LENGTH) {
+            throw new Error("pattern is too long");
+        }
         let flags = "u";
         let verbose = false;
         let out = "";
         let i = 0;
         const n = pattern.length;
         let inClass = false;
+        let bodyStarted = false;
         while (i < n) {
             const c = pattern[i];
             if (c === "\\") {
@@ -161,31 +387,49 @@ namespace RustRegex {
                     i++;
                 }
             } else if (c === "(" && pattern[i + 1] === "?") {
-                const flagGroup = readFlags(pattern, i);
-                if (flagGroup !== null) {
-                    for (const flag of flagGroup.on) {
-                        if (flag === "i" || flag === "m" || flag === "s") {
-                            if (!flags.includes(flag)) {
-                                flags += flag;
-                            }
-                        } else if (flag === "x") {
-                            verbose = true;
-                        }
-                    }
-                    out += flagGroup.end === ":" ? "(?:" : "";
-                    i += flagGroup.length;
-                } else if (pattern.startsWith("(?P<", i) || (pattern.startsWith("(?<", i) && pattern[i + 3] !== "=" && pattern[i + 3] !== "!")) {
-                    const nameEnd = pattern.indexOf(">", i);
-                    if (nameEnd < 0) {
-                        throw new Error("unclosed group name");
-                    }
-                    out += "("; // names are only for lookups, which a match test never does
-                    i = nameEnd + 1;
-                } else if (pattern.startsWith("(?:", i)) {
+                if (pattern.startsWith("(?:", i)) {
+                    bodyStarted = true;
                     out += "(?:";
                     i += 3;
                 } else {
-                    throw new Error("unsupported group " + pattern.substr(i, 4));
+                    const flagGroup = readFlags(pattern, i);
+                    if (flagGroup !== null) {
+                        if (flagGroup.end === ":" && (flagGroup.on !== "" || flagGroup.off !== "")) {
+                            throw new Error("scoped flags are not supported");
+                        }
+                        if (flagGroup.off !== "") {
+                            throw new Error("flags that turn off (-) are not supported");
+                        }
+                        if (flagGroup.end === ":") {
+                            // "(?:" was handled above; an empty flag group cannot be scoped
+                            throw new Error("scoped flags are not supported");
+                        }
+                        if (bodyStarted) {
+                            throw new Error("inline flags must be at the start of the pattern");
+                        }
+                        for (const flag of flagGroup.on) {
+                            if (flag === "i" || flag === "m" || flag === "s") {
+                                if (!flags.includes(flag)) {
+                                    flags += flag;
+                                }
+                            } else if (flag === "x") {
+                                verbose = true;
+                            } else if (flag === "U" || flag === "R") {
+                                throw new Error("unsupported flag " + flag);
+                            }
+                        }
+                        i += flagGroup.length;
+                    } else if (pattern.startsWith("(?P<", i) || (pattern.startsWith("(?<", i) && pattern[i + 3] !== "=" && pattern[i + 3] !== "!")) {
+                        bodyStarted = true;
+                        const nameEnd = pattern.indexOf(">", i);
+                        if (nameEnd < 0) {
+                            throw new Error("unclosed group name");
+                        }
+                        out += "("; // names are only for lookups, which a match test never does
+                        i = nameEnd + 1;
+                    } else {
+                        throw new Error("unsupported group " + pattern.substr(i, 4));
+                    }
                 }
             } else if (verbose && /\s/.test(c)) {
                 i++;
@@ -193,6 +437,7 @@ namespace RustRegex {
                 const end = pattern.indexOf("\n", i);
                 i = end < 0 ? n : end + 1;
             } else {
+                bodyStarted = true;
                 out += c;
                 i++;
             }
@@ -205,7 +450,17 @@ namespace RustRegex {
 
     // The pattern as a RegExp for a search anywhere in a string (never global, so `test` keeps no state)
     export function compile(pattern: string): RegExp {
+        if (typeof pattern !== "string") {
+            throw new Error("pattern must be a string");
+        }
+        if (pattern.length > MAX_PATTERN_LENGTH) {
+            throw new Error("pattern is too long");
+        }
         const { source, flags } = translate(pattern);
+        if (source.length > MAX_PATTERN_LENGTH * 4) {
+            throw new Error("pattern is too long");
+        }
+        assertSafeSource(source);
         return new RegExp(source, flags);
     }
 }

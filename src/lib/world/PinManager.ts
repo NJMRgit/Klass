@@ -28,7 +28,7 @@ class PinManager {
             lots = newLots;
         }
 
-        let largestLot = baseLot;
+        let largestLot: PinManager.Lot | null = null;
         let largestArea = 0;
         for (const lot of lots) {
             const area = lot.area();
@@ -37,7 +37,8 @@ class PinManager {
                 largestLot = lot;
             }
         }
-        return largestLot;
+        // every part of the work area is covered by pinned windows: there is no room for a tiled column
+        return largestLot ?? new PinManager.Lot(screen.y, screen.y, screen.x, screen.x);
     }
 }
 
@@ -60,17 +61,25 @@ namespace PinManager {
                 return;
             }
 
-            if (obstacle.y - this.top >= Lot.minHeight) {
-                destLots.push(new Lot(this.top, obstacle.y, this.left, this.right));
-            }
-            if (this.bottom - rectBottom(obstacle) >= Lot.minHeight) {
-                destLots.push(new Lot(rectBottom(obstacle), this.bottom, this.left, this.right));
-            }
-            if (obstacle.x - this.left >= Lot.minWidth) {
-                destLots.push(new Lot(this.top, this.bottom, this.left, obstacle.x));
-            }
-            if (this.right - rectRight(obstacle) >= Lot.minWidth) {
-                destLots.push(new Lot(this.top, this.bottom, rectRight(obstacle), this.right));
+            // Clip the obstacle to this lot and partition the lot into disjoint rectangles around it: overlapping
+            // leftovers would multiply with every further obstacle (up to 4^n lots).
+            const obstacleLeft = Math.max(this.left, obstacle.x);
+            const obstacleRight = Math.min(this.right, rectRight(obstacle));
+            const obstacleTop = Math.max(this.top, obstacle.y);
+            const obstacleBottom = Math.min(this.bottom, rectBottom(obstacle));
+            const width = this.right - this.left;
+            const sideHeight = obstacleBottom - obstacleTop;
+
+            const push = (top: number, bottom: number, left: number, right: number) => {
+                if (bottom - top >= Lot.minHeight && right - left >= Lot.minWidth) {
+                    destLots.push(new Lot(top, bottom, left, right));
+                }
+            };
+            push(this.top, obstacleTop, this.left, this.right);
+            push(obstacleBottom, this.bottom, this.left, this.right);
+            if (width >= Lot.minWidth && sideHeight >= Lot.minHeight) {
+                push(obstacleTop, obstacleBottom, this.left, obstacleLeft);
+                push(obstacleTop, obstacleBottom, obstacleRight, this.right);
             }
         }
 

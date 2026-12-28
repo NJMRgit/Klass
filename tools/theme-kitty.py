@@ -103,9 +103,11 @@ Colours may be written as `R,G,B` or `#RRGGBB`.  Python stdlib only.
 """
 import argparse
 import json
+import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -211,13 +213,21 @@ def parse_hex(text):
         return None
 
 
+def _finite_float(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def parse_rgb(value, fallback=None):
     """Accept an (r, g, b) tuple/list, '#rrggbb' or 'r,g,b'."""
     if isinstance(value, (tuple, list)) and len(value) >= 3:
-        try:
-            return clamp_rgb([float(v) for v in value[:3]])
-        except (TypeError, ValueError):
+        vals = [_finite_float(v) for v in value[:3]]
+        if any(v is None for v in vals):
             return fallback
+        return clamp_rgb(vals)
     if isinstance(value, str):
         text = value.strip()
         if text.startswith("#"):
@@ -225,10 +235,10 @@ def parse_rgb(value, fallback=None):
             return parsed if parsed is not None else fallback
         parts = [p.strip() for p in text.split(",")]
         if len(parts) >= 3:
-            try:
-                return clamp_rgb([float(x) for x in parts[:3]])
-            except ValueError:
+            vals = [_finite_float(x) for x in parts[:3]]
+            if any(v is None for v in vals):
                 return fallback
+            return clamp_rgb(vals)
     return fallback
 
 
@@ -346,9 +356,12 @@ def push_ansi(colour, background, target):
 def resolve_lightness(lightness=None, light=False):
     if lightness is None:
         return 100 if light else 0
+    value = _finite_float(lightness)
+    if value is None:
+        return 100 if light else 0
     try:
-        return max(0, min(100, int(round(float(lightness)))))
-    except (TypeError, ValueError):
+        return max(0, min(100, int(round(value))))
+    except (TypeError, ValueError, OverflowError):
         return 100 if light else 0
 
 
@@ -803,30 +816,44 @@ def render_s2udio_theme(template, colours):
 
 def read_text(path):
     try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+        return Path(path).read_text(encoding="utf-8", errors="surrogateescape")
+    except (OSError, UnicodeError):
         return None
 
 
-def atomic_write(path, text):
-    """Atomically replace `path`, preserving its permission bits."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+def atomic_write(path, text, mode=None):
+    """Atomically replace `path` (following symlinks), preserving its mode/owner."""
+    target = Path(path).resolve(strict=False)
+    target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        mode = path.stat().st_mode & 0o7777
+        old_stat = target.stat()
     except OSError:
-        mode = 0o644
-    fd, tmp_name = tempfile.mkstemp(prefix="." + path.name + ".klass-", suffix=".tmp", dir=str(path.parent))
+        old_stat = None
+    if mode is None:
+        mode = stat.S_IMODE(old_stat.st_mode) if old_stat is not None else 0o644
+    fd, tmp_name = tempfile.mkstemp(prefix="." + target.name + ".klass-", suffix=".tmp", dir=str(target.parent))
     tmp = Path(tmp_name)
+    fd_owned = True
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        os.fchmod(fd, mode)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            fd_owned = False
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        os.replace(tmp, target)
         tmp = None
     finally:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if tmp is not None:
             try:
                 tmp.unlink()
@@ -1075,7 +1102,10 @@ def desaturate_colour(colour, amount):
     """Approximate s2udio's accent muting (mix toward Rec.601 luma)."""
     if colour is None:
         return None
-    amount = max(0.0, min(1.0, float(amount or 0.0)))
+    value = _finite_float(amount or 0.0)
+    if value is None:
+        value = 0.0
+    amount = max(0.0, min(1.0, value))
     luma = 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2]
     return mix(colour, (luma, luma, luma), amount)
 
@@ -1097,8 +1127,17 @@ def read_s2udio_info(s2udio_dir=None, kdeglobals_path=None, home=None):
     source_match = re.search(r"(?m)^\s*source\s*:\s*([A-Za-z0-9_]+)", block)
     desat_match = re.search(r"(?m)^\s*desaturate\s*:\s*([0-9.]+)", block)
     config_source = source_match.group(1).lower() if source_match else "auto"
-    desaturate = float(desat_match.group(1)) if desat_match else 0.4
-    sttm_schedule = _expand_home(_ron_string_field(block, "sttm_schedule", "~/.klass-schedule"), home)
+    desaturate = 0.4
+    if desat_match:
+        parsed_desat = _finite_float(desat_match.group(1))
+        if parsed_desat is not None:
+            desaturate = parsed_desat
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state"))
+    default_schedule = _first_existing([
+        state_home / "klass" / "schedule",
+        home / ".klass-schedule",
+    ]) or str(state_home / "klass" / "schedule")
+    sttm_schedule = _expand_home(_ron_string_field(block, "sttm_schedule", default_schedule), home)
     sttm_script = _expand_home(_ron_string_field(block, "sttm_script", "~/.local/bin/klass"), home)
     matugen_json = _expand_home(_ron_string_field(block, "matugen_json", None), home)
     kdeglobals = _expand_home(_ron_string_field(block, "kdeglobals", "~/.config/kdeglobals"), home)
@@ -1552,7 +1591,7 @@ def _save_s2udio_backup(data):
         except OSError:
             pass
         return
-    atomic_write(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    atomic_write(path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode=0o600)
 
 
 def _upsert_s2udio_backup(backup, key, original, modified):
@@ -1659,6 +1698,52 @@ def apply_s2udio(active=None, inactive=None, lightness=0, glass=None, s2udio_dir
     return results
 
 
+S2UDIO_BACKUP_FILES = {
+    ("config.ron",),
+    ("state.ron",),
+    ("themes", "klass.ron"),
+}
+
+
+def _s2udio_backup_target(key, cfg_dir):
+    """Resolve a backup key to a known s2udio file contained in cfg_dir.
+
+    Returns None for absolute paths outside cfg_dir, sibling-prefix paths,
+    traversal components, symlinked path components or unknown files.
+    """
+    if not isinstance(key, str) or not key:
+        return None
+    cfg_root = Path(cfg_dir).resolve(strict=False)
+    raw = Path(key)
+    if raw.is_absolute():
+        resolved = raw.resolve(strict=False)
+        try:
+            rel = resolved.relative_to(cfg_root)
+        except ValueError:
+            return None
+    else:
+        if any(part in ("", ".", "..") for part in key.split("/")):
+            return None
+        rel = raw
+    if tuple(rel.parts) not in S2UDIO_BACKUP_FILES:
+        return None
+    target = cfg_root / rel
+    try:
+        if target.resolve(strict=False) != target or not target.resolve(strict=False).is_relative_to(cfg_root):
+            return None
+    except OSError:
+        return None
+    current = cfg_root
+    for part in rel.parts:
+        current = current / part
+        try:
+            if current.is_symlink():
+                return None
+        except OSError:
+            return None
+    return target
+
+
 def restore_s2udio(s2udio_dir=None, dry_run=False):
     """Restore s2udio files from the saved originals when still safe.
 
@@ -1671,16 +1756,19 @@ def restore_s2udio(s2udio_dir=None, dry_run=False):
     if not backup["files"]:
         return results
     for key, entry in list(backup["files"].items()):
-        path = Path(key)
-        if not str(path).startswith(str(cfg_dir)):
-            candidate = cfg_dir / path.name
-            if path.parent.name == "themes":
-                candidate = cfg_dir / "themes" / path.name
-            if candidate.exists() or path.parent.name != "themes":
-                path = candidate
+        path = _s2udio_backup_target(key, cfg_dir)
+        if path is None or not isinstance(entry, dict):
+            results[str(key)] = "skipped: unsafe backup path"
+            if not dry_run:
+                backup["files"].pop(key, None)
+            continue
         current = read_text(path)
         original = entry.get("original")
         patched = entry.get("patched")
+        if original is not None and not isinstance(original, str):
+            original = None
+        if patched is not None and not isinstance(patched, str):
+            patched = None
         if original is None:
             if current is None:
                 results[str(path)] = "already restored"
@@ -1838,6 +1926,10 @@ def main(argv=None):
                         help="deprecated; ignored (s2udio theme uses explicit Klass colours)")
     parser.add_argument("--kdeglobals", default=None, help="kdeglobals path for s2udio check")
     args = parser.parse_args(argv)
+    if args.lightness is not None and not math.isfinite(args.lightness):
+        parser.error("--lightness must be a finite number")
+    if args.s2udio_desaturate is not None and not math.isfinite(args.s2udio_desaturate):
+        parser.error("--s2udio-desaturate must be a finite number")
 
     did_something = False
     if args.restore:

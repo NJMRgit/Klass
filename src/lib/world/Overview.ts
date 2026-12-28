@@ -23,6 +23,7 @@ class Overview {
     private openedAt = 0;
     // the window being dragged out of a column: the layout keeps showing it in its place
     private dragged: { id: string, desktop: Desktop, col: number, index: number, win: any } | null = null;
+    private dragSession = false;
 
     constructor(
         private readonly world: World,
@@ -34,6 +35,14 @@ class Overview {
         return this.open;
     }
 
+    // a window being dragged out of a column disappeared (closed): do not keep drawing it in the layout
+    public onWindowRemoved(kwinClient: KwinClient) {
+        if (this.dragged !== null && this.dragged.id === String(kwinClient.internalId)) {
+            this.dragged = null;
+            this.dragSession = false;
+        }
+    }
+
     public toggle() {
         if (!overviewEffectLoaded()) {
             return false;
@@ -41,6 +50,9 @@ class Overview {
         if (this.gesture !== null) {
             this.gestureCut = this.gesture.id;
             this.gesture = null;
+        }
+        if (this.open) {
+            this.endDrag();
         }
         this.lastLayout = this.buildLayout();
         this.layoutDirty = false;
@@ -157,10 +169,20 @@ class Overview {
         return { screen: screen, current: current, active: activeId, desktops: desktops };
     }
 
-    private endDrag() {
-        if (this.dragged !== null) {
-            this.dragged = null;
-            this.world.do(clientManager => clientManager.overviewDragEnd());
+    // `tile`: the dragged window goes back into its column (cancel/drop); false for a drop as floating, which keeps
+    // the window floating and only clears the drag state
+    private endDrag(tile = true) {
+        const hadDrag = this.dragged !== null || this.dragSession;
+        this.dragged = null;
+        this.dragSession = false;
+        if (hadDrag) {
+            this.world.do(clientManager => {
+                if (tile) {
+                    clientManager.overviewDragEnd();
+                } else {
+                    clientManager.overviewDragDiscard();
+                }
+            });
         }
     }
 
@@ -175,36 +197,43 @@ class Overview {
 
 
     public poll(json: string) {
-        let answer: { open: boolean, run?: boolean, p: number, events: any[] };
+        let raw: unknown;
         try {
-            answer = JSON.parse(json);
+            raw = JSON.parse(json);
         } catch (error: any) {
             return;
         }
-        if (answer === null || typeof answer !== "object") {
+        if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
             return;
         }
-        let changed = false;
+        const answer = raw as Record<string, any>;
+        const open = typeof answer.open === "boolean" ? answer.open : this.open;
+        const run = answer.run === true;
+        const progress = typeof answer.p === "number" && Number.isFinite(answer.p) ? answer.p : null;
+        if (answer.events !== undefined && !Array.isArray(answer.events)) {
+            log("overview: malformed event list", answer.events);
+        }
         const events: any[] = Array.isArray(answer.events) ? answer.events : [];
+        let changed = false;
         for (const [i, event] of events.entries()) {
             if (isSupersededScroll(event, events[i + 1])) {
                 continue;
             }
             changed = this.apply(event) || changed;
         }
-        this.polledProgress = answer.run === true && typeof answer.p === "number" ? answer.p : null;
+        this.polledProgress = run && progress !== null ? progress : null;
         const wasOpen = this.open;
         if (this.gesture === null) {
-            this.open = answer.open;
+            this.open = open;
         }
-        if (this.open || changed || answer.run === true) {
+        if (this.open || changed || run) {
             if (changed) {
                 // an event can change the layout after its world.do (the dragged window is set after it)
                 this.layoutDirty = true;
             }
             this.sendLayout();
         }
-        if (!answer.open && answer.run !== true && answer.p < 0.005 && this.gesture === null && Date.now() - this.openedAt > 400) {
+        if (!open && !run && progress !== null && progress < 0.005 && this.gesture === null && Date.now() - this.openedAt > 400) {
             this.open = false;
             setOverviewPolling(false);
         }
@@ -239,12 +268,16 @@ class Overview {
     }
 
     private apply(event: { t: string, [key: string]: any }) {
-        if (event === null || typeof event !== "object") {
+        if (event === null || typeof event !== "object" || Array.isArray(event) || typeof event.t !== "string") {
             return false;
         }
         const output = this.eventOutput(event);
         switch (event.t) {
         case "activate": {
+            if (typeof event.w !== "string") {
+                log("overview: malformed activate event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
             if (kwinClient === undefined) {
                 return false;
@@ -258,6 +291,10 @@ class Overview {
             return true;
         }
         case "goto": {
+            if (!Number.isInteger(event.i)) {
+                log("overview: malformed goto event", event);
+                return false;
+            }
             const kwinDesktop = Workspace.desktops[event.i];
             if (kwinDesktop !== undefined && kwinDesktop !== currentDesktopOn(output)) {
                 gotoDesktop(kwinDesktop, "overview-desktop", output);
@@ -265,6 +302,10 @@ class Overview {
             return true;
         }
         case "remove": {
+            if (typeof event.d !== "string") {
+                log("overview: malformed remove event", event);
+                return false;
+            }
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             if (kwinDesktop === undefined || !this.world.dynamicDesktops.hasNoWindows(kwinDesktop) ||
                 this.world.dynamicDesktops.isPersistent(kwinDesktop)) {
@@ -274,6 +315,10 @@ class Overview {
             return true;
         }
         case "scroll": {
+            if (typeof event.d !== "string" || typeof event.x !== "number" || !Number.isFinite(event.x)) {
+                log("overview: malformed scroll event", event);
+                return false;
+            }
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             const desktop = kwinDesktop === undefined ? undefined : this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, output.name);
             if (desktop === undefined) {
@@ -283,6 +328,10 @@ class Overview {
             return true;
         }
         case "focuscol": {
+            if (typeof event.d !== "string" || typeof event.dir !== "number" || !Number.isFinite(event.dir)) {
+                log("overview: malformed focuscol event", event);
+                return false;
+            }
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             const desktop = kwinDesktop === undefined ? undefined : this.desktopManager.getDesktopInCurrentActivity(kwinDesktop, output.name);
             if (kwinDesktop === undefined || desktop === undefined) {
@@ -299,7 +348,10 @@ class Overview {
             }
             this.world.do(() => {
                 if (kwinDesktop === currentDesktopOn(output)) {
-                    target.getWindowToFocus().focus();
+                    const window = target.getWindowToFocus();
+                    if (window !== null) {
+                        window.focus();
+                    }
                 } else {
                     grid.setActiveColumn(target);
                     desktop.scrollToColumn(target, true, column);
@@ -308,8 +360,12 @@ class Overview {
             return true;
         }
         case "dragstart": {
+            if (typeof event.w !== "string") {
+                log("overview: malformed dragstart event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
-            const window = kwinClient === undefined ? null : this.clientManager.findTiledWindow(kwinClient);
+            const window = kwinClient === undefined ? null : this.clientManager.findOwnTiledWindow(kwinClient);
             if (kwinClient === undefined || window === null) {
                 return false;
             }
@@ -328,8 +384,11 @@ class Overview {
             }
             let started = false;
             this.world.do(clientManager => { started = clientManager.overviewDragStart(kwinClient); });
-            if (started && win !== undefined) {
-                this.dragged = { id: id, desktop: column.grid.desktop, col: col, index: index, win: win };
+            if (started) {
+                this.dragSession = true;
+                if (win !== undefined) {
+                    this.dragged = { id: id, desktop: column.grid.desktop, col: col, index: index, win: win };
+                }
             }
             return started;
         }
@@ -338,6 +397,10 @@ class Overview {
             return true;
         }
         case "drop": {
+            if (typeof event.w !== "string" || typeof event.d !== "string" || !Number.isInteger(event.c) || event.c < 0 || !Number.isInteger(event.i) || event.i < -1) {
+                log("overview: malformed drop event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             if (kwinClient === undefined || kwinDesktop === undefined) {
@@ -351,23 +414,32 @@ class Overview {
             return true;
         }
         case "dropf": {
+            if (typeof event.w !== "string" || typeof event.d !== "string" || typeof event.x !== "number" || !Number.isFinite(event.x) || typeof event.y !== "number" || !Number.isFinite(event.y)) {
+                log("overview: malformed dropf event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
             const kwinDesktop = Workspace.desktops.find(d => d.id === event.d);
             if (kwinClient === undefined || kwinDesktop === undefined) {
                 return false;
             }
+            this.endDrag(false);
             this.lastLayout = "";
             this.layoutDirty = true;
             this.world.do(clientManager => clientManager.overviewDropFloating(kwinClient, kwinDesktop, event.x, event.y, output));
             return true;
         }
         case "dropnew": {
+            if (typeof event.w !== "string" || typeof event.e !== "number" || !Number.isFinite(event.e)) {
+                log("overview: malformed dropnew event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
             if (kwinClient === undefined) {
                 return false;
             }
             this.endDrag();
-            if (this.clientManager.findTiledWindow(kwinClient) === null) {
+            if (this.clientManager.findOwnTiledWindow(kwinClient) === null) {
                 return false;
             }
             this.lastLayout = "";
@@ -386,10 +458,15 @@ class Overview {
             return true;
         }
         case "dropfnew": {
+            if (typeof event.w !== "string" || typeof event.e !== "number" || !Number.isFinite(event.e) || typeof event.x !== "number" || !Number.isFinite(event.x) || typeof event.y !== "number" || !Number.isFinite(event.y)) {
+                log("overview: malformed dropfnew event", event);
+                return false;
+            }
             const kwinClient = this.clientManager.findClientById(event.w);
             if (kwinClient === undefined || !this.clientManager.isFloating(kwinClient)) {
                 return false;
             }
+            this.endDrag(false);
             this.lastLayout = "";
             this.layoutDirty = true;
             this.world.do(clientManager => {
@@ -412,7 +489,7 @@ class Overview {
 
     // niri's overview gesture: 300 units of vertical finger travel per progress; the release velocity decides open or closed
     public gestureUpdate(events: number[][], id?: number) {
-        if (events.length === 0 || (id !== undefined && id === this.gestureCut)) {
+        if (!Array.isArray(events) || events.length === 0 || (id !== undefined && id === this.gestureCut)) {
             return;
         }
         if (this.gesture === null) {
@@ -430,6 +507,10 @@ class Overview {
         }
         const gesture = this.gesture;
         for (const event of events) {
+            if (!Array.isArray(event) || event.length < 2 || !Number.isFinite(event[0]) || !Number.isFinite(event[1])) {
+                log("overview: malformed gesture event", event);
+                continue;
+            }
             const delta = -event[1];
             gesture.pos += delta;
             gesture.history.push({ delta: delta, time: event[0] });

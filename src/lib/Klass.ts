@@ -53,7 +53,11 @@ function flushEffectChannels() {
     const sends = Array.from(dirtyChannels);
     dirtyChannels.clear();
     for (const send of sends) {
-        send();
+        try {
+            send();
+        } catch (error: any) {
+            log("failed to send an effect channel:", error, error?.stack);
+        }
     }
 }
 
@@ -724,14 +728,18 @@ class Klass {
         this.edgeScroll = this.makeEdgeScroll(config);
     }
 
+    private makeFocusFollowsMouse(config: Config, world: World) {
+        return config.focusFollowsMouse ? new FocusFollowsMouse(() => world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => world.focusOutputAtPointer(from), config.followMinVisiblePercent, config.focusFollowsMouseShortcutDelay) : null;
+    }
+
     private setFocusFollowsMouse(config: Config) {
         this.focusFollowsMouse?.destroy();
-        this.focusFollowsMouse = config.focusFollowsMouse ? new FocusFollowsMouse(() => this.world.isScrollBusy(), config.focusFollowsMouseMaxScroll, config.focusFollowsMouseModifier, from => this.world.focusOutputAtPointer(from), config.followMinVisiblePercent, config.focusFollowsMouseShortcutDelay) : null;
+        this.focusFollowsMouse = this.makeFocusFollowsMouse(config, this.world);
         this.world.focusFollowsMouse = this.focusFollowsMouse;
     }
 
-    private makeEdgeScroll(config: Config) {
-        return config.edgeScroll ? new EdgeScroll(dx => this.world.edgeScrollStep(dx), () => this.world.isScrollBusy(), config.edgeScrollDelay, config.edgeScrollRepeat, config.edgeScrollInner, config.focusFollowsMouseModifier) : null;
+    private makeEdgeScroll(config: Config, world: World = this.world) {
+        return config.edgeScroll ? new EdgeScroll(dx => world.edgeScrollStep(dx), () => world.isScrollBusy(), config.edgeScrollDelay, config.edgeScrollRepeat, config.edgeScrollInner, config.focusFollowsMouseModifier) : null;
     }
 
     public gestureScroll(amount: number) {
@@ -776,34 +784,89 @@ class Klass {
         }
         log("settings changed, reloading");
 
-        const layout = this.world.captureLayout();
-        let keyBindings: KeyBindings|null = this.world.releaseKeyBindings();
-        if (JSON.stringify(config.shortcutKeys) !== JSON.stringify(this.config.shortcutKeys)) {
+        const oldConfig = this.config;
+        const oldConfigJson = this.configJson;
+        const oldWorld = this.world;
+        const oldFocusFollowsMouse = this.focusFollowsMouse;
+        const oldEdgeScroll = this.edgeScroll;
+        const layout = oldWorld.captureLayout();
+        let keyBindings: KeyBindings|null = oldWorld.releaseKeyBindings();
+        if (JSON.stringify(config.shortcutKeys) !== JSON.stringify(oldConfig.shortcutKeys)) {
             keyBindings.destroy();
             keyBindings = null;
-            const removed = Object.keys(this.config.shortcutKeys).filter(name => !(name in config.shortcutKeys));
+            const removed = Object.keys(oldConfig.shortcutKeys).filter(name => !(name in config.shortcutKeys));
             KeyBindings.resetToDefaultKeys(removed);
         }
-        this.world.destroy(true);
-        let built: World | null = null;
+        let nextWorld: World | null = null;
+        let nextFocusFollowsMouse: FocusFollowsMouse | null = null;
+        let nextEdgeScroll: EdgeScroll | null = null;
         try {
-            built = new World(config, keyBindings, layout);
-            this.world = built;
+            // the old world has to be gone (its signal handlers too) before the replacement registers its own
+            oldWorld.destroy(true);
+            nextWorld = new World(config, keyBindings, layout);
+            nextFocusFollowsMouse = this.makeFocusFollowsMouse(config, nextWorld);
+            nextEdgeScroll = this.makeEdgeScroll(config, nextWorld);
+            setRingConfig(config);
+            // everything succeeded: commit the new configuration and objects together
+            this.world = nextWorld;
             this.config = config;
             this.configJson = configJson;
-            this.setFocusFollowsMouse(config);
-            this.edgeScroll?.destroy();
-            this.edgeScroll = this.makeEdgeScroll(config);
-            setRingConfig(config);
+            oldFocusFollowsMouse?.destroy();
+            this.focusFollowsMouse = nextFocusFollowsMouse;
+            nextWorld.focusFollowsMouse = nextFocusFollowsMouse;
+            oldEdgeScroll?.destroy();
+            this.edgeScroll = nextEdgeScroll;
         } catch (error: any) {
-            log("failed to apply the new settings, going back to the old ones:", error, error.stack);
-            if (built !== null) {
-                // it is running (its signals are connected): stop it before the old settings get a new world
-                keyBindings = built.releaseKeyBindings();
-                built.destroy(true);
+            log("failed to apply the new settings, going back to the old ones:", error, error?.stack);
+            nextFocusFollowsMouse?.destroy();
+            nextEdgeScroll?.destroy();
+            if (nextWorld !== null) {
+                try {
+                    nextWorld.destroy(true);
+                } catch (destroyError: any) {
+                    log("failed to clean up the replacement world:", destroyError, destroyError?.stack);
+                }
             }
-            this.world = new World(this.config, keyBindings, layout);
-            this.world.focusFollowsMouse = this.focusFollowsMouse;
+            try {
+                setRingConfig(oldConfig);
+            } catch (ringError: any) {
+                log("failed to restore the ring config:", ringError, ringError?.stack);
+            }
+            // restore the old configuration and objects consistently
+            this.config = oldConfig;
+            this.configJson = oldConfigJson;
+            let fallbackWorld: World | null = null;
+            let fallbackFocus: FocusFollowsMouse | null = null;
+            let fallbackEdge: EdgeScroll | null = null;
+            try {
+                fallbackWorld = new World(oldConfig, keyBindings, layout);
+                fallbackFocus = this.makeFocusFollowsMouse(oldConfig, fallbackWorld);
+                fallbackEdge = this.makeEdgeScroll(oldConfig, fallbackWorld);
+                oldFocusFollowsMouse?.destroy();
+                oldEdgeScroll?.destroy();
+                this.world = fallbackWorld;
+                this.focusFollowsMouse = fallbackFocus;
+                fallbackWorld.focusFollowsMouse = fallbackFocus;
+                this.edgeScroll = fallbackEdge;
+            } catch (fallbackError: any) {
+                log("failed to rebuild the previous world:", fallbackError, fallbackError?.stack);
+                fallbackFocus?.destroy();
+                fallbackEdge?.destroy();
+                oldFocusFollowsMouse?.destroy();
+                oldEdgeScroll?.destroy();
+                // leave a usable world in place even if optional helpers could not be created
+                if (fallbackWorld !== null) {
+                    this.world = fallbackWorld;
+                    fallbackWorld.focusFollowsMouse = null;
+                } else {
+                    this.world = nextWorld ?? oldWorld;
+                    if (this.world.focusFollowsMouse !== null) {
+                        this.world.focusFollowsMouse = null;
+                    }
+                }
+                this.focusFollowsMouse = null;
+                this.edgeScroll = null;
+            }
         }
         return true;
     }
@@ -823,24 +886,138 @@ class Klass {
         return JSON.stringify(this.world.captureLayout(atExit ? Date.now() : 0));
     }
 
+    private static isStateObject(value: unknown): value is Record<string, any> {
+        return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    private static finiteNumber(value: unknown): value is number {
+        return typeof value === "number" && Number.isFinite(value);
+    }
+
+    private static validFrame(value: unknown): boolean {
+        return Array.isArray(value) && value.length === 4 && value.every(item => Klass.finiteNumber(item));
+    }
+
     public static parseState(json: string): World.Layout | null {
         if (typeof json !== "string" || json === "") {
             return null;
         }
         try {
-            const data = JSON.parse(json);
-            if (data === null || typeof data !== "object" || !Array.isArray(data.columns)) {
+            const data: unknown = JSON.parse(json);
+            if (!Klass.isStateObject(data) || !Array.isArray(data.columns)) {
                 return null;
             }
+            const columns: World.Layout["columns"] = [];
+            for (const rawColumn of data.columns) {
+                if (!Klass.isStateObject(rawColumn) || !Array.isArray(rawColumn.windows)) {
+                    continue;
+                }
+                const windows: World.Layout["columns"][number]["windows"] = [];
+                for (const rawWindow of rawColumn.windows) {
+                    if (!Klass.isStateObject(rawWindow) || typeof rawWindow.id !== "string" || rawWindow.id === "") {
+                        continue;
+                    }
+                    const maximizedMode = Number.isInteger(rawWindow.maximizedMode) && rawWindow.maximizedMode >= MaximizedMode.Unmaximized && rawWindow.maximizedMode <= MaximizedMode.Maximized
+                        ? rawWindow.maximizedMode as MaximizedMode
+                        : MaximizedMode.Unmaximized;
+                    const window: World.Layout["columns"][number]["windows"][number] = {
+                        id: rawWindow.id,
+                        fullScreen: rawWindow.fullScreen === true,
+                        windowedFullScreen: rawWindow.windowedFullScreen === true,
+                        maximizedMode: maximizedMode,
+                    };
+                    if (rawWindow.fixedHeight === null || (Klass.finiteNumber(rawWindow.fixedHeight) && rawWindow.fixedHeight > 0)) {
+                        window.fixedHeight = rawWindow.fixedHeight;
+                    }
+                    if (rawWindow.presetHeightIndex === null || (Number.isInteger(rawWindow.presetHeightIndex) && rawWindow.presetHeightIndex >= 0)) {
+                        window.presetHeightIndex = rawWindow.presetHeightIndex;
+                    }
+                    if (Klass.finiteNumber(rawWindow.heightWeight) && rawWindow.heightWeight > 0) {
+                        window.heightWeight = rawWindow.heightWeight;
+                    }
+                    windows.push(window);
+                }
+                if (windows.length === 0) {
+                    continue;
+                }
+                const heightRatios = Array.isArray(rawColumn.heightRatios) &&
+                    rawColumn.heightRatios.every((ratio: unknown) => Klass.finiteNumber(ratio) && ratio > 0)
+                    ? rawColumn.heightRatios.slice() as number[]
+                    : [];
+                let width: World.Layout["columns"][number]["width"];
+                if (Klass.isStateObject(rawColumn.width)) {
+                    const rawWidth = rawColumn.width;
+                    if (Klass.finiteNumber(rawWidth.width) && typeof rawWidth.fixed === "boolean" && typeof rawWidth.setByUser === "boolean" &&
+                        Klass.finiteNumber(rawWidth.areaWidth) && Klass.finiteNumber(rawWidth.gap)) {
+                        width = {
+                            width: rawWidth.width,
+                            fixed: rawWidth.fixed,
+                            setByUser: rawWidth.setByUser,
+                            areaWidth: rawWidth.areaWidth,
+                            gap: rawWidth.gap,
+                        };
+                        if (Klass.finiteNumber(rawWidth.beforeMaximize)) {
+                            width.beforeMaximize = rawWidth.beforeMaximize;
+                        }
+                        if (Number.isInteger(rawWidth.presetIndex) && rawWidth.presetIndex >= 0) {
+                            width.presetIndex = rawWidth.presetIndex;
+                        }
+                        if (Number.isInteger(rawWidth.presetOrderIndex) && rawWidth.presetOrderIndex >= 0) {
+                            width.presetOrderIndex = rawWidth.presetOrderIndex;
+                        }
+                    }
+                }
+                columns.push({
+                    output: typeof rawColumn.output === "string" ? rawColumn.output : undefined,
+                    windows: windows,
+                    heightRatios: heightRatios,
+                    tabbed: rawColumn.tabbed === true,
+                    width: width,
+                });
+            }
+            const floating = Array.isArray(data.floating)
+                ? data.floating.filter((id: unknown): id is string => typeof id === "string")
+                : [];
+            const manual = Array.isArray(data.manual)
+                ? data.manual.filter((id: unknown): id is string => typeof id === "string")
+                : [];
+            const floatingFrames: World.Layout["floatingFrames"] = [];
+            if (Array.isArray(data.floatingFrames)) {
+                for (const frame of data.floatingFrames) {
+                    if (Klass.isStateObject(frame) && typeof frame.id === "string" &&
+                        Klass.finiteNumber(frame.x) && Klass.finiteNumber(frame.y) &&
+                        Klass.finiteNumber(frame.width) && Klass.finiteNumber(frame.height)) {
+                        floatingFrames.push({ id: frame.id, x: frame.x, y: frame.y, width: frame.width, height: frame.height });
+                    }
+                }
+            }
+            const views: World.Layout["views"] = [];
+            if (Array.isArray(data.views)) {
+                for (const view of data.views) {
+                    if (Klass.isStateObject(view) && typeof view.desktop === "string" &&
+                        Klass.finiteNumber(view.scrollX) && (view.focused === null || typeof view.focused === "string")) {
+                        views.push({ desktop: view.desktop, scrollX: view.scrollX, focused: view.focused });
+                    }
+                }
+            }
+            const ownFrames: World.Layout["ownFrames"] = [];
+            if (Array.isArray(data.ownFrames)) {
+                for (const frame of data.ownFrames) {
+                    if (Klass.isStateObject(frame) && typeof frame.id === "string" &&
+                        Klass.validFrame(frame.own) && Klass.validFrame(frame.tile) && Klass.finiteNumber(frame.at)) {
+                        ownFrames.push({ id: frame.id, own: frame.own.slice(), tile: frame.tile.slice(), at: frame.at });
+                    }
+                }
+            }
             return {
-                columns: data.columns,
-                floating: Array.isArray(data.floating) ? data.floating : [],
-                manual: Array.isArray(data.manual) ? data.manual : [],
-                floatingFrames: Array.isArray(data.floatingFrames) ? data.floatingFrames : [],
-                views: Array.isArray(data.views) ? data.views : [],
-                namedDesktops: Array.isArray(data.namedDesktops) ? data.namedDesktops.filter((id: unknown) => typeof id === "string") : [],
+                columns: columns,
+                floating: floating,
+                manual: manual,
+                floatingFrames: floatingFrames,
+                views: views,
+                namedDesktops: Array.isArray(data.namedDesktops) ? data.namedDesktops.filter((id: unknown): id is string => typeof id === "string") : [],
                 previousDesktop: typeof data.previousDesktop === "string" ? data.previousDesktop : undefined,
-                ownFrames: Array.isArray(data.ownFrames) ? data.ownFrames.filter((f: any) => f !== null && typeof f.id === "string" && Array.isArray(f.own) && Array.isArray(f.tile) && typeof f.at === "number") : [],
+                ownFrames: ownFrames,
                 rememberedColumns: Klass.parseRememberedColumns(data.rememberedColumns),
             };
         } catch (error: any) {

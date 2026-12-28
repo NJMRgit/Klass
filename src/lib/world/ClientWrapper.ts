@@ -20,6 +20,10 @@ class ClientWrapper {
     public readonly createdAt = Date.now();
     public x11 = false;
     public windowedFullScreen = false;
+    // the user's own keepAbove, kept across Klass's temporary layering changes (floatingKeepAbove, maximized outside
+    // the grid, tiled keepBelow) so leaving tiled/floating restores exactly what the user had
+    public ownKeepAbove: boolean;
+    private writingKeepAbove = false;
     // a window that opened full-screen with a default (or rule) column width: niri gives its column that width, so the
     // size KWin restores when it leaves full-screen is not taken as the column's, until the window has settled
     private holdDefaultWidth = false;
@@ -66,6 +70,7 @@ class ClientWrapper {
         this.kwinClient = kwinClient;
         this.transientFor = transientFor;
         this.transients = [];
+        this.ownKeepAbove = kwinClient.keepAbove;
         this.fullScreenSeen = kwinClient.fullScreen;
         this.signalManager = ClientWrapper.initSignalManager(this);
         this.rulesSignalManager = rulesSignalManager;
@@ -382,6 +387,32 @@ class ClientWrapper {
         Workspace.raiseWindow(this.kwinClient);
     }
 
+    // Klass changing the layering of a window; the change is not a user preference
+    public setKeepAbove(keepAbove: boolean) {
+        if (this.kwinClient.keepAbove === keepAbove) {
+            return;
+        }
+        this.writingKeepAbove = true;
+        try {
+            this.kwinClient.keepAbove = keepAbove;
+        } finally {
+            this.writingKeepAbove = false;
+        }
+    }
+
+    // keepBelow and keepAbove are exclusive in KWin: setting keepBelow may clear keepAbove and fire its signal
+    public setKeepBelow(keepBelow: boolean) {
+        if (this.kwinClient.keepBelow === keepBelow) {
+            return;
+        }
+        this.writingKeepAbove = true;
+        try {
+            this.kwinClient.keepBelow = keepBelow;
+        } finally {
+            this.writingKeepAbove = false;
+        }
+    }
+
     // maximized-to-edges requested while the window is full-screen: niri keeps it and shows it when the window leaves
     // full-screen (KWin itself ignores the request)
     private maximizeAfterFullScreen: { horizontally: boolean, vertically: boolean } | null = null;
@@ -528,37 +559,74 @@ class ClientWrapper {
             return;
         }
         const frame = roundQtRect(this.kwinClient.frameGeometry);
-        if (frame.x < screenSize.x) {
-            this.place(screenSize.x, frame.y, frame.width, frame.height);
-        } else if (rectRight(frame) > rectRight(screenSize)) {
-            this.place(rectRight(screenSize) - frame.width, frame.y, frame.width, frame.height);
+        let { x, y, width, height } = frame;
+        if (screenSize.width > 0) {
+            width = Math.min(width, screenSize.width);
+        }
+        if (screenSize.height > 0) {
+            height = Math.min(height, screenSize.height);
+        }
+        if (x < screenSize.x) {
+            x = screenSize.x;
+        } else if (x + width > rectRight(screenSize)) {
+            x = Math.max(screenSize.x, rectRight(screenSize) - width);
+        }
+        if (y < screenSize.y) {
+            y = screenSize.y;
+        } else if (y + height > rectBottom(screenSize)) {
+            y = Math.max(screenSize.y, rectBottom(screenSize) - height);
+        }
+        if (x !== frame.x || y !== frame.y || width !== frame.width || height !== frame.height) {
+            this.place(x, y, width, height);
         }
     }
 
     public destroy(passFocus: FocusPassing.Type) {
-        this.partialCommitDelayer.destroy();
-        Clients.setOwnNoBorder(this.kwinClient, null);
-        this.stateManager.destroy(passFocus);
-        if (this.opacityApplied && this.kwinClient.opacity !== 1 && !this.isGone()) {
-            this.kwinClient.opacity = 1; // a rule's opacity must not outlive the script
-        }
-        this.signalManager.destroy();
+        let failure: unknown = null;
+        const step = (what: string, f: () => void) => {
+            try {
+                f();
+            } catch (error: any) {
+                if (failure === null) {
+                    failure = error;
+                }
+                log(`failed to clean up ${what}:`, error, error?.stack);
+            }
+        };
+        step("the commit timer", () => this.partialCommitDelayer.destroy());
+        step("the client state", () => this.stateManager.destroy(passFocus));
+        // a title bar Klass hid (a drag or reload may have interrupted the transition) goes back to the window's own
+        step("the titlebar", () => this.restoreTitlebar());
+        step("the border record", () => Clients.setOwnNoBorder(this.kwinClient, null));
+        step("the opacity", () => {
+            if (this.opacityApplied && this.kwinClient.opacity !== 1 && !this.isGone()) {
+                this.kwinClient.opacity = 1; // a rule's opacity must not outlive the script
+            }
+        });
+        step("the client signals", () => this.signalManager.destroy());
         if (this.rulesSignalManager !== null) {
-            this.rulesSignalManager.destroy();
+            step("the rule signals", () => this.rulesSignalManager?.destroy());
         }
-        if (this.transientFor !== null) {
-            this.transientFor.removeTransient(this);
-        }
-        for (const transient of this.transients) {
-            transient.transientFor = null;
-        }
+        step("the transient link", () => {
+            if (this.transientFor !== null) {
+                this.transientFor.removeTransient(this);
+            }
+        });
+        step("the transient children", () => {
+            for (const transient of this.transients) {
+                transient.transientFor = null;
+            }
+        });
         // last: handing the focus on (above) re-applies the rules of the windows that are still known, this one included
-        setParkedPosition(String(this.kwinClient.internalId), null);
-        setWindowOutput(String(this.kwinClient.internalId), null);
-        setWindowOpacity(String(this.kwinClient.internalId), null);
-        setWindowUrgent(String(this.kwinClient.internalId), false);
-        setWindowDecorations(String(this.kwinClient.internalId), null);
-        setWindowFloating(String(this.kwinClient.internalId), false);
+        step("the parked position", () => setParkedPosition(String(this.kwinClient.internalId), null));
+        step("the window output", () => setWindowOutput(String(this.kwinClient.internalId), null));
+        step("the window opacity", () => setWindowOpacity(String(this.kwinClient.internalId), null));
+        step("the urgent flag", () => setWindowUrgent(String(this.kwinClient.internalId), false));
+        step("the window decorations", () => setWindowDecorations(String(this.kwinClient.internalId), null));
+        step("the floating flag", () => setWindowFloating(String(this.kwinClient.internalId), false));
+        if (failure !== null) {
+            throw failure;
+        }
     }
 
     private static initSignalManager(client: ClientWrapper) {
@@ -584,6 +652,12 @@ class ClientWrapper {
         const noteUrgent = () => setWindowUrgent(String(client.kwinClient.internalId), client.kwinClient.demandsAttention === true);
         manager.connect(client.kwinClient.demandsAttentionChanged, noteUrgent);
         noteUrgent();
+
+        manager.connect(client.kwinClient.keepAboveChanged, () => {
+            if (!client.writingKeepAbove) {
+                client.ownKeepAbove = client.kwinClient.keepAbove;
+            }
+        });
 
         manager.connect(client.kwinClient.maximizedAboutToChange, (mode: MaximizedMode) => {
             client.lastAnswer = null;

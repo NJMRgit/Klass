@@ -88,6 +88,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -647,14 +648,27 @@ def _build_core(active, lightness, glass):
     }
 
 
+def _finite_float(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def build_palette(active, inactive=None, lightness=0.0, glass=True, radius=8, inactive_radius=None):
     active = clamp_rgb(active)
     inactive = clamp_rgb(inactive if inactive is not None else active)
-    lightness = max(0.0, min(100.0, float(lightness)))
-    radius = int(max(0, min(32, round(float(radius)))))
+    level = _finite_float(lightness)
+    if level is None:
+        level = 0.0
+    lightness = max(0.0, min(100.0, level))
+    rad = _finite_float(radius)
+    radius = int(max(0, min(32, round(rad if rad is not None else 8))))
     if inactive_radius is None:
         inactive_radius = radius
-    inactive_radius = int(max(0, min(32, round(float(inactive_radius)))))
+    irad = _finite_float(inactive_radius)
+    inactive_radius = int(max(0, min(32, round(irad if irad is not None else radius))))
 
     core = _build_core(active, lightness, glass)
     rgb = core["rgb"]
@@ -1951,9 +1965,61 @@ _BASE_VISUAL_PROPERTY = re.compile(
     r"-gtk-outline-radius|text-decoration-color)$"
 )
 
+# Only explicitly safe structural/layout declarations are carried over from a
+# base theme.  This is intentionally an allowlist: a full GTK CSS parser is not
+# available, so anything unexpected (including escaped ``\75rl()`` and unknown
+# functions) is dropped instead of trying to sanitise arbitrary CSS.
+_BASE_SAFE_PROPERTY = re.compile(
+    r"^(?:(?:padding|margin)(?:-(?:top|right|bottom|left|start|end|inline|block))?|"
+    r"(?:min|max)-(?:width|height)|"
+    r"(?:row|column)-spacing|spacing|"
+    r"font(?:-(?:family|size|style|weight|variant|stretch))?|"
+    r"line-height|letter-spacing|"
+    r"text-align|text-transform|white-space|word-wrap|overflow(?:-[a-z-]+)?|"
+    r"transition(?:-[a-z-]+)?|"
+    r"-gtk-icon-transform|-gtk-icon-style|"
+    r"border-spacing|outline-offset|"
+    r"background-(?:size|position|repeat|origin|clip))$"
+)
+_ALLOWED_CSS_FUNCTIONS = {"calc", "cubic-bezier", "steps", "min", "max", "clamp"}
+
 
 def _strip_css_comments(text):
-    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    out = []
+    i = 0
+    n = len(text)
+    quote = None
+    escaped = False
+    while i < n:
+        ch = text[i]
+        if escaped:
+            out.append(ch)
+            escaped = False
+            i += 1
+            continue
+        if ch == "\\":
+            out.append(ch)
+            escaped = True
+            i += 1
+            continue
+        if quote:
+            out.append(ch)
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _split_declarations(body):
@@ -1961,7 +2027,16 @@ def _split_declarations(body):
     buf = []
     depth = 0
     quote = None
+    escaped = False
     for ch in body:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            buf.append(ch)
+            escaped = True
+            continue
         if quote:
             buf.append(ch)
             if ch == quote:
@@ -1986,6 +2061,78 @@ def _split_declarations(body):
     return decls
 
 
+def _css_functions(value):
+    """Return lowercase function names in value, or None on escapes/unclosed quotes."""
+    funcs = []
+    i = 0
+    n = len(value)
+    quote = None
+    while i < n:
+        ch = value[i]
+        if ch == "\\":
+            return None
+        if quote:
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            continue
+        if ch.isalpha() or ch in "-_":
+            start = i
+            i += 1
+            while i < n and (value[i].isalnum() or value[i] in "-_"):
+                i += 1
+            name = value[start:i].lower()
+            j = i
+            while j < n and value[j].isspace():
+                j += 1
+            if j < n and value[j] == "(":
+                funcs.append(name)
+            continue
+        i += 1
+    if quote is not None:
+        return None
+    return funcs
+
+
+def _safe_base_value(value):
+    if "\\" in value or "\x00" in value:
+        return False
+    if any(ord(ch) < 0x20 and ch not in "\t\n\r" for ch in value):
+        return False
+    if re.search(r"url\s*\(", value, flags=re.I):
+        return False
+    funcs = _css_functions(value)
+    if funcs is None:
+        return False
+    return all(name in _ALLOWED_CSS_FUNCTIONS for name in funcs)
+
+
+def _safe_define_color(prelude):
+    if "\\" in prelude or "url" in prelude.lower() or ";" in prelude:
+        return False
+    match = re.fullmatch(
+        r"@define-color\s+([A-Za-z_][A-Za-z0-9_-]*)\s+(.+)", prelude, flags=re.I)
+    if not match:
+        return False
+    value = match.group(2).strip()
+    if not value or any(ch in value for ch in '{}"\''):
+        return False
+    if re.fullmatch(r"#[0-9A-Fa-f]{3,8}", value):
+        return True
+    if re.fullmatch(r"[A-Za-z]+", value):
+        return True
+    if re.fullmatch(r"@[A-Za-z_][A-Za-z0-9_-]*", value):
+        return True
+    fn = re.fullmatch(r"(rgba?|hsla?|mix)\((.*)\)", value, flags=re.I)
+    if fn:
+        return re.fullmatch(r"[0-9A-Za-z.%,\s/@_-]+", fn.group(2)) is not None
+    return False
+
+
 def _sanitize_rules(text):
     out = []
     i = 0
@@ -1994,8 +2141,17 @@ def _sanitize_rules(text):
         # Find the next top-level '{' or ';'
         start = i
         quote = None
+        escaped = False
         while i < n:
             ch = text[i]
+            if escaped:
+                escaped = False
+                i += 1
+                continue
+            if ch == "\\":
+                escaped = True
+                i += 1
+                continue
             if quote:
                 if ch == quote:
                     quote = None
@@ -2009,15 +2165,24 @@ def _sanitize_rules(text):
         prelude = text[start:i].strip()
         if text[i] == ";":
             i += 1
-            if prelude.startswith("@define-color"):
+            if prelude.lower().startswith("@define-color") and _safe_define_color(prelude):
                 out.append(prelude + ";")
             continue
         # Matching closing brace (handles nested blocks such as @keyframes).
         depth = 0
         j = i
         quote = None
+        escaped = False
         while j < n:
             ch = text[j]
+            if escaped:
+                escaped = False
+                j += 1
+                continue
+            if ch == "\\":
+                escaped = True
+                j += 1
+                continue
             if quote:
                 if ch == quote:
                     quote = None
@@ -2037,13 +2202,15 @@ def _sanitize_rules(text):
         low = prelude.lower()
         if low.startswith("@keyframes") or low.startswith("@-webkit-keyframes") or low.startswith("@font-face"):
             continue
-        if low.startswith("@media") or low.startswith("@supports"):
+        if re.fullmatch(r"@(?:media|supports)\b[^{};]*", prelude, flags=re.I):
             inner = _sanitize_rules(body)
             if inner.strip():
                 out.append(prelude + " {\n" + inner + "\n}")
             continue
         if prelude.startswith("@"):
             # Unknown at-rule (e.g. @define-color with block, unlikely): drop.
+            continue
+        if "\\" in prelude:
             continue
         kept = []
         selector = " ".join(prelude.split())
@@ -2057,7 +2224,9 @@ def _sanitize_rules(text):
                 continue
             if _BASE_VISUAL_PROPERTY.match(prop_low):
                 continue
-            if "url(" in value.lower():
+            if not _BASE_SAFE_PROPERTY.match(prop_low):
+                continue
+            if not _safe_base_value(value):
                 continue
             kept.append("%s: %s;" % (prop.strip(), value))
         if kept:
@@ -2069,10 +2238,11 @@ def sanitize_base_css(text):
     """Reduce a base theme stylesheet to structure/layout only.
 
     Colours, backgrounds, borders, shadows, outlines, radii, icons and any
-    `url()` graphics are removed.  What remains are useful structural hints
-    (padding, minimum sizes, typography, transitions, Gtk* sizing properties)
-    for widgets our own layer does not mention, so there is no dependency on
-    the base theme's assets and no colour or shape can leak through.
+    ``url()`` graphics are removed.  Only whitelisted structural declarations
+    and validated ``@define-color``/`@media`/`@supports` rules are kept.  CSS
+    backslash escapes and functions outside the small allowlist are rejected
+    outright; GTK CSS has no full parser in the standard library, so this
+    errs on the side of dropping declarations.
     """
     cleaned = _strip_css_comments(text)
     cleaned = "\n".join(line for line in cleaned.splitlines()
@@ -2314,33 +2484,48 @@ def theme_roots():
 
 def atomic_write(path, data, mode=None):
     """Write bytes atomically; skip when the file already has identical content."""
-    path = Path(path)
+    original = Path(path)
     try:
-        if path.read_bytes() == data:
+        if original.read_bytes() == data:
             return False
     except OSError:
         pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    target = original.resolve(strict=False)
+    target.parent.mkdir(parents=True, exist_ok=True)
     try:
+        old_stat = target.stat()
+    except OSError:
+        old_stat = None
+    if mode is None:
+        mode = stat.S_IMODE(old_stat.st_mode) if old_stat is not None else 0o644
+    fd, tmp_name = tempfile.mkstemp(prefix="." + target.name + ".", dir=str(target.parent))
+    tmp = Path(tmp_name)
+    fd_owned = True
+    try:
+        os.fchmod(fd, mode)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
         with os.fdopen(fd, "wb") as handle:
+            fd_owned = False
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        if mode is not None:
-            os.chmod(tmp, mode)
-        elif path.exists():
+        os.replace(tmp, target)
+        tmp = None
+    finally:
+        if fd_owned:
             try:
-                os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
+                os.close(fd)
             except OSError:
                 pass
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
     return True
 
 
@@ -2423,10 +2608,10 @@ def parse_rgb(text, fallback=None):
             return tuple(max(0, min(255, int(part))) for part in parts[:3])
         return fallback
     if len(parts) >= 3:
-        try:
-            return tuple(max(0, min(255, int(float(part)))) for part in parts[:3])
-        except (TypeError, ValueError):
+        nums = [_finite_float(part) for part in parts[:3]]
+        if any(v is None for v in nums):
             return fallback
+        return tuple(max(0, min(255, int(v))) for v in nums)
     return fallback
 
 
@@ -2451,18 +2636,16 @@ def kwin_defaults(kwinrc=None):
     for key in ("Size", "ActiveCornerRadius", "CornerRadius"):
         raw = corner.get(key)
         if raw:
-            try:
-                radius = int(round(float(raw)))
+            num = _finite_float(raw)
+            if num is not None:
+                radius = int(round(num))
                 break
-            except ValueError:
-                pass
     inactive_radius = None
     raw = corner.get("InactiveCornerRadius")
     if raw:
-        try:
-            inactive_radius = int(round(float(raw)))
-        except ValueError:
-            pass
+        num = _finite_float(raw)
+        if num is not None:
+            inactive_radius = int(round(num))
     if radius is None:
         radius = 8
     if inactive_radius is None:
@@ -2772,17 +2955,76 @@ def plan_theme_writes(theme_dir, files, assets, manifest_prev):
     return plan, obsolete
 
 
+def _safe_theme_entry(theme_dir, rel, allow_final_symlink=False):
+    if not isinstance(rel, str) or not rel or "\\" in rel:
+        return None
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    root = Path(theme_dir).resolve(strict=False)
+    target = root.joinpath(*parts)
+    try:
+        resolved = target.resolve(strict=False)
+    except OSError:
+        return None
+    if resolved == root or not resolved.is_relative_to(root):
+        return None
+    current = root
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            if current.is_symlink():
+                return None
+        except OSError:
+            return None
+    if not allow_final_symlink:
+        try:
+            if target.is_symlink():
+                return None
+        except OSError:
+            return None
+    return target
+
+
+def _allowed_theme_roots():
+    return [Path(root).resolve(strict=False) for root in theme_roots()]
+
+
+def _removable_theme_dir(theme_dir):
+    theme_dir = Path(theme_dir)
+    try:
+        if theme_dir.is_symlink():
+            return None
+        resolved = theme_dir.resolve(strict=False)
+    except OSError:
+        return None
+    if not resolved.name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", resolved.name):
+        return None
+    if not any(resolved != root and resolved.is_relative_to(root)
+               for root in _allowed_theme_roots()):
+        return None
+    if not is_generated_theme_dir(resolved):
+        return None
+    return resolved
+
+
 def write_theme(theme_dir, files, assets, obsolete):
     changed = []
     for rel in sorted(files):
+        target = _safe_theme_entry(theme_dir, rel)
+        if target is None:
+            continue
         src_mode = None
         try:
             src_mode = stat.S_IMODE((assets[rel]).stat().st_mode) if rel in assets else None
         except OSError:
             pass
-        if atomic_write(theme_dir / rel, files[rel], mode=src_mode or 0o644):
+        if atomic_write(target, files[rel], mode=src_mode or 0o644):
             changed.append(rel)
     for rel in sorted(assets):
+        target = _safe_theme_entry(theme_dir, rel)
+        if target is None:
+            continue
         src = assets[rel]
         try:
             data = src.read_bytes()
@@ -2793,13 +3035,13 @@ def write_theme(theme_dir, files, assets, obsolete):
             mode = stat.S_IMODE(src.stat().st_mode)
         except OSError:
             pass
-        if atomic_write(theme_dir / rel, data, mode=mode):
+        if atomic_write(target, data, mode=mode):
             changed.append(rel)
     # Remove stale files listed by a previous manifest (only inside theme_dir).
     for rel in obsolete:
-        if rel.startswith("/") or ".." in Path(rel).parts:
+        target = _safe_theme_entry(theme_dir, rel, allow_final_symlink=True)
+        if target is None:
             continue
-        target = theme_dir / rel
         try:
             if target.is_file() or target.is_symlink():
                 target.unlink()
@@ -2820,10 +3062,10 @@ def write_theme(theme_dir, files, assets, obsolete):
 
 
 def remove_theme_dir(theme_dir):
-    theme_dir = Path(theme_dir)
-    if not is_generated_theme_dir(theme_dir):
+    resolved = _removable_theme_dir(theme_dir)
+    if resolved is None:
         return False
-    shutil.rmtree(theme_dir, ignore_errors=True)
+    shutil.rmtree(resolved, ignore_errors=True)
     return True
 
 
@@ -2886,8 +3128,9 @@ def apply_theme(args, palette):
         settings_path = config_home / ("gtk-" + version) / "settings.ini"
         try:
             existed = settings_path.exists()
-            old_text = settings_path.read_text(encoding="utf-8") if existed else ""
-        except OSError:
+            old_text = (settings_path.read_text(encoding="utf-8", errors="surrogateescape")
+                        if existed else "")
+        except (OSError, UnicodeError):
             existed = False
             old_text = ""
         entry = _state_entry_for(state, version)
@@ -2901,7 +3144,7 @@ def apply_theme(args, palette):
             "gtk-application-prefer-dark-theme": prefer_dark,
         })
         mode = stat.S_IMODE(settings_path.stat().st_mode) if existed else 0o644
-        if atomic_write(settings_path, new_text.encode("utf-8"), mode=mode):
+        if atomic_write(settings_path, new_text.encode("utf-8", errors="surrogateescape"), mode=mode):
             changed_settings.append(str(settings_path))
         entry["applied_theme_name"] = theme_name
         entry["applied_prefer_dark"] = prefer_dark
@@ -2971,23 +3214,39 @@ def read_manifest(theme_dir):
 
 
 def restore_theme(args):
+    dry_run = bool(getattr(args, "dry_run", False))
     state_file = Path(args.state).expanduser() if args.state else default_state_file()
     state = load_state(state_file)
     if not state:
         return {"restored": False, "reason": "no state", "state_file": str(state_file)}
-    theme_name = state.get("theme_name") or args.theme_name
+    theme_name = state.get("theme_name")
+    if (not isinstance(theme_name, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", theme_name)
+            or theme_name in (".", "..")):
+        theme_name = args.theme_name
     config_home = xdg_config()
+    config_home_res = config_home.resolve(strict=False)
     changed_settings = []
-    gtk_state = state.get("gtk") or {}
+    gtk_state = state.get("gtk")
+    if not isinstance(gtk_state, dict):
+        gtk_state = {}
     for version in ("3.0", "4.0"):
-        entry = gtk_state.get(version) or {}
+        entry = gtk_state.get(version)
+        if not isinstance(entry, dict):
+            entry = {}
         settings_path = Path(entry.get("settings") or (config_home / ("gtk-" + version) / "settings.ini"))
+        try:
+            resolved_settings = settings_path.resolve(strict=False)
+        except OSError:
+            continue
+        if resolved_settings == config_home_res or not resolved_settings.is_relative_to(config_home_res):
+            continue
         if not settings_path.exists():
             continue
         try:
-            text = settings_path.read_text(encoding="utf-8")
+            text = settings_path.read_text(encoding="utf-8", errors="surrogateescape")
             mode = stat.S_IMODE(settings_path.stat().st_mode)
-        except OSError:
+        except (OSError, UnicodeError):
             continue
         updates = {}
         cur_theme = read_ini_value(text, "Settings", "gtk-theme-name")
@@ -3001,51 +3260,77 @@ def restore_theme(args):
         if updates:
             new_text = edit_settings_ini(text, updates)
             if not entry.get("existed", True) and not settings_has_keys(new_text):
-                try:
-                    settings_path.unlink()
-                    changed_settings.append(str(settings_path) + " (removed)")
-                except OSError:
-                    pass
-            elif atomic_write(settings_path, new_text.encode("utf-8"), mode=mode):
-                changed_settings.append(str(settings_path))
+                if dry_run:
+                    changed_settings.append(str(settings_path) + " (would remove)")
+                else:
+                    try:
+                        settings_path.unlink()
+                        changed_settings.append(str(settings_path) + " (removed)")
+                    except OSError:
+                        pass
+            elif new_text != text:
+                if dry_run:
+                    changed_settings.append(str(settings_path) + " (dry-run)")
+                elif atomic_write(settings_path, new_text.encode("utf-8", errors="surrogateescape"), mode=mode):
+                    changed_settings.append(str(settings_path))
 
-    gs = state.get("gsettings") or {}
+    gs = state.get("gsettings")
+    if not isinstance(gs, dict):
+        gs = {}
     changed_gsettings = False
     if not args.no_gsettings and gs.get("changed"):
         current = gsettings_get_theme()
         previous = gs.get("previous")
         applied = gs.get("applied") or theme_name
         if current == applied and previous and previous != applied:
-            if gsettings_set_theme(previous):
+            if dry_run:
+                changed_gsettings = True
+            elif gsettings_set_theme(previous):
                 changed_gsettings = True
 
     removed_dirs = []
-    for recorded in state.get("theme_dirs") or []:
-        if remove_theme_dir(Path(recorded)):
+    recorded_dirs = state.get("theme_dirs")
+    if not isinstance(recorded_dirs, list):
+        recorded_dirs = []
+    for recorded in recorded_dirs:
+        if not isinstance(recorded, str):
+            continue
+        if dry_run:
+            if _removable_theme_dir(Path(recorded)) is not None:
+                removed_dirs.append(recorded)
+        elif remove_theme_dir(Path(recorded)):
             removed_dirs.append(recorded)
     # Also remove the currently configured theme dir if it carries our marker.
-    current_dir = Path(args.output_dir).expanduser() / (state.get("theme_name") or args.theme_name)
-    if str(current_dir) not in removed_dirs and remove_theme_dir(current_dir):
-        removed_dirs.append(str(current_dir))
+    current_dir = Path(args.output_dir).expanduser() / theme_name
+    if str(current_dir) not in removed_dirs:
+        if dry_run:
+            if _removable_theme_dir(current_dir) is not None:
+                removed_dirs.append(str(current_dir))
+        elif remove_theme_dir(current_dir):
+            removed_dirs.append(str(current_dir))
 
-    # Drop our records but keep anything else saved in the state file.
-    for key in ("gtk", "gsettings", "applied", "theme_dirs", "theme_name", "version"):
-        state.pop(key, None)
-    if state:
-        save_state(state_file, state)
-    else:
-        try:
-            state_file.unlink()
-        except OSError:
-            pass
+    if not dry_run:
+        # Drop our records but keep anything else saved in the state file.
+        for key in ("gtk", "gsettings", "applied", "theme_dirs", "theme_name", "version"):
+            state.pop(key, None)
+        if state:
+            save_state(state_file, state)
+        else:
+            try:
+                state_file.unlink()
+            except OSError:
+                pass
     return {
         "restored": True,
+        "dry_run": dry_run,
         "state_file": str(state_file),
         "changed_settings": changed_settings,
         "changed_gsettings": changed_gsettings,
         "removed_dirs": removed_dirs,
         "restored_theme_name": {
-            ver: (gtk_state.get(ver) or {}).get("theme_name") for ver in ("3.0", "4.0")
+            ver: (gtk_state.get(ver) or {}).get("theme_name")
+            if isinstance(gtk_state.get(ver), dict) else None
+            for ver in ("3.0", "4.0")
         },
     }
 
@@ -3060,7 +3345,7 @@ def load_state(path):
 
 def save_state(path, state):
     text = json.dumps(state, indent=2, sort_keys=True) + "\n"
-    return atomic_write(Path(path), text.encode("utf-8"), mode=0o644)
+    return atomic_write(Path(path), text.encode("utf-8"), mode=0o600)
 
 
 # ---------------------------------------------------------------------------
@@ -3118,7 +3403,8 @@ def resolve_cli_palette(args):
     if inactive is None:
         inactive = active
     if args.lightness is not None:
-        lightness = float(args.lightness)
+        level = _finite_float(args.lightness)
+        lightness = 0.0 if level is None else level
     elif args.mode is not None:
         lightness = 0.0 if args.mode == "dark" else 100.0
     else:
@@ -3168,6 +3454,8 @@ def main(argv=None):
         args.output_dir = str(xdg_data() / "themes")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.theme_name) or args.theme_name in (".", ".."):
         parser.error("--theme-name must be a simple directory name (letters, digits, '.', '_', '-')")
+    if args.lightness is not None and not math.isfinite(args.lightness):
+        parser.error("--lightness must be a finite number")
 
     if args.restore:
         result = restore_theme(args)
@@ -3175,13 +3463,16 @@ def main(argv=None):
             print(json.dumps(result, indent=2, sort_keys=True))
         elif not args.quiet:
             if result.get("restored"):
-                print("Restored GTK theme settings (state: %s)" % result["state_file"])
+                prefix = "Would restore" if result.get("dry_run") else "Restored"
+                print("%s GTK theme settings (state: %s)" % (prefix, result["state_file"]))
                 if result.get("changed_settings"):
-                    print("  settings updated: %s" % ", ".join(result["changed_settings"]))
+                    print("  settings %s: %s" % ("that would change" if result.get("dry_run") else "updated",
+                                                ", ".join(result["changed_settings"])))
                 if result.get("removed_dirs"):
-                    print("  removed theme dirs: %s" % ", ".join(result["removed_dirs"]))
+                    print("  %s theme dirs: %s" % ("would remove" if result.get("dry_run") else "removed",
+                                                   ", ".join(result["removed_dirs"])))
                 if result.get("changed_gsettings"):
-                    print("  gsettings gtk-theme restored")
+                    print("  gsettings gtk-theme %s" % ("would be restored" if result.get("dry_run") else "restored"))
             else:
                 print("Nothing to restore (%s)." % result.get("reason", "no state"))
         return 0

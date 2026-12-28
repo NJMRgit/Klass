@@ -396,9 +396,9 @@ class DesktopManager {
     }
 
     private destroyDesktop(activity: string, kwinDesktop: KwinDesktop) {
-        const prefix = activity + "|" + kwinDesktop.id + "|";
+        // KWin has already deleted a removed desktop, so its id must not be read: match the objects themselves
         for (const [key, desktop] of Array.from(this.desktops)) {
-            if (key.startsWith(prefix)) {
+            if (desktop.kwinDesktop === kwinDesktop && key.startsWith(activity + "|")) {
                 desktop.destroy();
                 this.desktops.delete(key);
             }
@@ -428,9 +428,9 @@ class DesktopManager {
     }
 
     public *getOutputDesktops(activity: string, kwinDesktop: KwinDesktop) {
-        const prefix = activity + "|" + kwinDesktop.id + "|";
+        // match by object identity: a desktop KWin removed may already have lost its id
         for (const [key, desktop] of this.desktops) {
-            if (key.startsWith(prefix)) {
+            if (desktop.kwinDesktop === kwinDesktop && key.startsWith(activity + "|")) {
                 yield desktop;
             }
         }

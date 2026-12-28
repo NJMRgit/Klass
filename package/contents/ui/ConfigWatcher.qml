@@ -2,7 +2,9 @@ import QtQuick
 import Qt.labs.folderlistmodel
 import Qt.labs.platform
 
-// Emits `changed` when kwinrc is written (by the settings dialog, kwriteconfig6, ...)
+// Emits `changed` when kwinrc is written (by the settings dialog, kwriteconfig6, ...).
+// This only watches the file; main.qml compares Klass's [Script-klass] values via reloadConfig()
+// before doing anything, so unrelated kwinrc writes never reload Klass or all KWin scripts.
 Item {
     id: watcher
 

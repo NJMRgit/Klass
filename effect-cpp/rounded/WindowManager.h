@@ -54,6 +54,11 @@ namespace ShapeCorners
         explicit WindowManager();
 
         /**
+         * @brief Unregisters the D-Bus object/service owned by this instance and clears the singleton.
+         */
+        ~WindowManager() override;
+
+        /**
          * Singleton instance access method.
          * @return instance of WindowManager.
          */

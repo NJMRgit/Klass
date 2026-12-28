@@ -18,11 +18,17 @@ lint: npm-install
 lint-fix: npm-install
 	pnpm exec eslint ./src --fix
 
-test: theme-test
+test: theme-test check-config-ui
 	./run-ts.sh ./src/tests "${PATTERN}"
 	sh ./tools/test-version.sh
 	sh ./tools/test-store-ui.sh
 	sh ./tools/test-color.sh
+
+# config.ui is generated from the definitions; fail if the checked-in page drifted
+check-config-ui:
+	@tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
+	python3 tools/gen_config_ui.py "$$tmp" >/dev/null; \
+	diff -u package/contents/ui/config.ui "$$tmp"
 
 # pure/isolated theme checks: no running Plasma/KWin session needed
 theme-test:
@@ -51,7 +57,7 @@ package: build
 	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/theme-colorscheme.py ./tools/theme-integrate.py ./tools/theme-effective.py ./tools/theme-kitty.py ./tools/theme-desktoptheme.py ./tools/theme-kde.py ./tools/theme-gtk.py ./tools/theme-tokens.py ./tools/glass-yapfast-theme.json ./tools/steam-theme.css ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	cp -r ./tools/systemd ./tools/man ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	rm -rf ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/effect-cpp/build ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/darkly-fork/build
-	tar -czf ./klass_${subst .,_,${VERSION}}.tar.gz -C ./klass-pkg-tmp klass_${subst .,_,${VERSION}}
+	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C ./klass-pkg-tmp -cf - klass_${subst .,_,${VERSION}} | gzip -9n > ./klass_${subst .,_,${VERSION}}.tar.gz
 	rm -rf ./klass-pkg-tmp
 	rm -f ./klass_${subst .,_,${VERSION}}.kwinscript
 	# the .kwinscript (KDE Store) has no compiled settings page, so it uses KWin's generic one, like install.sh does
@@ -65,7 +71,8 @@ package: build
 	grep -q 'bool light: true' ./klass-pkg-tmp/contents/ui/Edition.qml
 	mkdir -p ./klass-pkg-tmp/contents/tools
 	cp ./tools/light/install-full.sh ./klass-pkg-tmp/contents/tools/install-full.sh
-	cd ./klass-pkg-tmp && zip -qr ../klass_${subst .,_,${VERSION}}.kwinscript .
+	find ./klass-pkg-tmp -exec touch -h -d '1980-01-01 00:00:00 UTC' {} +
+	(cd ./klass-pkg-tmp && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort | zip -X -q -@ ../klass_${subst .,_,${VERSION}}.kwinscript)
 	rm -rf ./klass-pkg-tmp
 
 # builds and installs everything on this machine, including the compiled effects

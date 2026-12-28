@@ -33,6 +33,14 @@
 namespace KWin
 {
 
+QStringList EffectsModel::defaultExcludeEffects()
+{
+    // KWin's own animation effects handled in kcm_animations, plus the bundled effects Klass toggles in Appearance.
+    return {QStringLiteral("fadingpopups"), QStringLiteral("slidingnotifications"), QStringLiteral("slidingpopups"),
+            QStringLiteral("login"), QStringLiteral("logout"), QStringLiteral("glassfix"),
+            QStringLiteral("kwin4_effect_shapecorners")};
+}
+
 static QString translatedCategory(const QString &category)
 {
     static const QList<QString> knownCategories = {
@@ -443,6 +451,8 @@ void EffectsModel::load(LoadOptions options)
 
             const QList<bool> supportedValues = reply.value();
             if (supportedValues.count() != effectNames.count()) {
+                qWarning() << "areEffectsSupported reply count mismatch:" << supportedValues.count() << "expected" << effectNames.count();
+                commit();
                 return;
             }
 

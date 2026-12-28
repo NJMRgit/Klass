@@ -11,12 +11,15 @@ circle of its own colour at its centre).
 import subprocess, os, re, sys, time, json, random, signal, threading
 
 ST = os.environ.get('ST', '/st')
-XR = '/tmp/xdgst'
-TMP = '/tmp/stwork'
+XR = os.environ.get('XDG_RUNTIME_DIR', '')
+TMP = os.environ.get('KLASS_STRESS_WORK', '')
+HOME = os.environ.get('HOME', '')
+if not XR or not TMP or not HOME:
+    raise SystemExit('stress.py: run through start.sh (missing private XDG_RUNTIME_DIR/HOME/KLASS_STRESS_WORK)')
 LOG = ST + '/kwin.log'
-env = dict(os.environ, XDG_RUNTIME_DIR=XR, HOME='/tmp/sthome', PATH=os.environ['PATH'] + ':' + ST)
-env['WAYLAND_DISPLAY'] = subprocess.run(['sh', '-c', 'ls %s | grep -m1 "^wayland-[0-9]*$"' % XR], capture_output=True, text=True).stdout.strip()
-os.makedirs(TMP, exist_ok=True)
+env = dict(os.environ, XDG_RUNTIME_DIR=XR, HOME=HOME, PATH=os.environ['PATH'] + ':' + ST)
+env['WAYLAND_DISPLAY'] = subprocess.run(['sh', '-c', 'ls "$1" | grep -m1 "^wayland-[0-9]*$"', 'sh', XR], capture_output=True, text=True).stdout.strip()
+os.makedirs(TMP, mode=0o700, exist_ok=True)
 
 codes = {}
 for l in open('/usr/include/linux/input-event-codes.h'):
@@ -225,7 +228,7 @@ class Harness:
 
     # ---------------------------------------------------------------- setup
     def load_keys(self):
-        rc = HOME_RC = '/tmp/sthome/.config/kglobalshortcutsrc'
+        rc = HOME_RC = os.path.join(HOME, '.config', 'kglobalshortcutsrc')
         sec = None
         try:
             for l in open(rc):
@@ -1194,7 +1197,7 @@ def klass_loaded():
 
 
 def load_klass():
-    qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadDeclarativeScript', '/tmp/sthome/.local/share/kwin/scripts/klass/contents/ui/main.qml', 'klass')
+    qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadDeclarativeScript', os.path.join(HOME, '.local/share/kwin/scripts/klass/contents/ui/main.qml'), 'klass')
     qd('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.start')
 
 

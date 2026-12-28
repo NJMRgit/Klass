@@ -11,6 +11,9 @@
 #include <algorithm>
 #include <cmath>
 #include <QList>
+#include <QElapsedTimer>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
@@ -121,11 +124,141 @@ public:
     };
     static Passes passes(bool decoration)
     {
+        // Overview/decoration queries ask for both the content and decoration passes on every paint. Cache the parsed
+        // settings for both variants; poll kwinrc's mutation stamp at most every 2 s (and immediately when the loaded
+        // blur effect changes), exactly like blurs() does for its class cache. Never reparseConfiguration() per frame.
+        struct Cache
+        {
+            QMutex mutex;
+            QElapsedTimer timer;
+            qint64 stamp = -1;
+            QString effect;
+            QString group;
+            bool loaded = false;
+            Passes content;
+            Passes decoration;
+        };
+        static Cache cache;
+        QMutexLocker locker(&cache.mutex);
+        const QString effect = loadedEffect();
+        const QString group = configGroup(effect);
+        const bool effectChanged = !cache.loaded || effect != cache.effect || group != cache.group;
+        const bool pollDue = !cache.loaded || !cache.timer.isValid() || cache.timer.elapsed() > 2000;
+        if (pollDue || effectChanged) {
+            if (effectChanged || !cache.loaded) {
+                cache.timer.start();
+            } else {
+                cache.timer.restart();
+            }
+            const QFileInfo info(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                 + QStringLiteral("/kwinrc"));
+            const qint64 stamp = info.exists() ? info.lastModified().toMSecsSinceEpoch() * 4099 + info.size() : 0;
+            if (effectChanged || stamp != cache.stamp) {
+                cache.effect = effect;
+                cache.group = group;
+                cache.stamp = stamp;
+                cache.loaded = true;
+                const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
+                config->reparseConfiguration();
+                const KConfigGroup cfgGroup = config->group(group);
+                cache.content = readPasses(cfgGroup, effect, false);
+                cache.decoration = readPasses(cfgGroup, effect, true);
+            }
+        }
+        return decoration ? cache.decoration : cache.content;
+    }
+
+    // Whether the client asked for blur behind its content (a surface blur region), rather than the blur
+    // effect force-blurring the window's decorations. Glass renders such windows with its content blur settings.
+    static bool contentBlurRequested(EffectWindow *w)
+    {
+        if (!w) {
+            return false;
+        }
+#ifdef KLASS_SURFACE_BLUR
+#ifdef KLASS_KWIN_66
+        // 6.6: the surface has a blur object while the client asks for blur (an empty region means all of it)
+        if (const auto *surface = w->surface(); surface && surface->blur()) {
+            return true;
+        }
+#else
+        if (const auto *surface = w->surface(); surface && !surface->blurRegion().isEmpty()) {
+            return true;
+        }
+#endif
+#endif
+        return false;
+    }
+
+    bool usesContentBlur(EffectWindow *w) const
+    {
+        if (!w) {
+            return false;
+        }
         const QString effect = loadedEffect();
         const bool glass = effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
-        const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
-        config->reparseConfiguration();
-        const KConfigGroup group = config->group(configGroup(effect));
+        return glass && contentBlurRequested(w);
+    }
+
+    bool blurs(EffectWindow *w)
+    {
+        const QString effect = loadedEffect();
+        if (effect.isEmpty()) {
+            return false;
+        }
+        const bool forceMatch = effect == QLatin1String("better_blur_dx") || effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
+        if (contentBlurRequested(w)) {
+            return true;
+        }
+        if (!forceMatch || !w->window()) {
+            return false;
+        }
+        const QString groupName = configGroup(effect);
+        // kwinrc is looked at every 2 s at most, and read again only when it changed: the file is not touched while the
+        // overview animates (parsing it on the compositor thread, from a disk a compile is busy with, took many frames)
+        if (!m_read.isValid() || m_read.elapsed() > 2000) {
+            m_read.start();
+            const QFileInfo info(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kwinrc"));
+            const qint64 stamp = info.exists() ? info.lastModified().toMSecsSinceEpoch() * 4099 + info.size() : 0;
+            if (m_loaded && stamp == m_stamp && groupName == m_group) {
+                return m_force && matchesWindow(w);
+            }
+            m_stamp = stamp;
+            m_loaded = true;
+            m_group = groupName;
+            const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
+            config->reparseConfiguration();
+            const KConfigGroup group = config->group(groupName);
+            m_classes.clear();
+            m_patterns.clear();
+            for (const QString &line : group.readEntry("WindowClasses", QString()).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                if (line.length() >= 2 && line.startsWith(QLatin1Char('/')) && line.endsWith(QLatin1Char('/'))) {
+                    const QRegularExpression regex(line.sliced(1, line.length() - 2));
+                    if (regex.isValid()) {
+                        m_patterns.append(regex);
+                    }
+                } else {
+                    m_classes.append(line == QLatin1String("$blank") ? QString() : line);
+                }
+            }
+            if (effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched")) {
+                // Glass has two force-blur modes, like its settings page: only the listed classes, or all but them
+                const bool matching = group.readEntry("BlurMatching", false);
+                const bool nonMatching = group.readEntry("BlurNonMatching", false);
+                m_force = matching || nonMatching;
+                m_whitelist = matching;
+            } else {
+                m_force = true;
+                m_whitelist = group.readEntry("BlurMatching", true);
+            }
+        }
+        return m_force && matchesWindow(w);
+    }
+
+private:
+    static Passes readPasses(const KConfigGroup &group, const QString &effect, bool decoration)
+    {
+        const bool glass = effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
         // Glass uses its content blur settings for windows with a client content-blur region and its
         // decoration blur settings for the rest (forced blur over the window/decorations), e.g. Dolphin
         // asks for blur behind its view and sidebar while ordinary windows are only force-blurred.
@@ -214,98 +347,14 @@ public:
         return result;
     }
 
-    // Whether the client asked for blur behind its content (a surface blur region), rather than the blur
-    // effect force-blurring the window's decorations. Glass renders such windows with its content blur settings.
-    static bool contentBlurRequested(EffectWindow *w)
-    {
-        if (!w) {
-            return false;
-        }
-#ifdef KLASS_SURFACE_BLUR
-#ifdef KLASS_KWIN_66
-        // 6.6: the surface has a blur object while the client asks for blur (an empty region means all of it)
-        if (const auto *surface = w->surface(); surface && surface->blur()) {
-            return true;
-        }
-#else
-        if (const auto *surface = w->surface(); surface && !surface->blurRegion().isEmpty()) {
-            return true;
-        }
-#endif
-#endif
-        return false;
-    }
-
-    bool usesContentBlur(EffectWindow *w) const
-    {
-        if (!w) {
-            return false;
-        }
-        const QString effect = loadedEffect();
-        const bool glass = effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
-        return glass && contentBlurRequested(w);
-    }
-
-    bool blurs(EffectWindow *w)
-    {
-        const QString effect = loadedEffect();
-        if (effect.isEmpty()) {
-            return false;
-        }
-        const bool forceMatch = effect == QLatin1String("better_blur_dx") || effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched");
-        if (contentBlurRequested(w)) {
-            return true;
-        }
-        if (!forceMatch || !w->window()) {
-            return false;
-        }
-        const QString groupName = configGroup(effect);
-        // kwinrc is looked at every 2 s at most, and read again only when it changed: the file is not touched while the
-        // overview animates (parsing it on the compositor thread, from a disk a compile is busy with, took many frames)
-        if (!m_read.isValid() || m_read.elapsed() > 2000) {
-            m_read.start();
-            const QFileInfo info(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kwinrc"));
-            const qint64 stamp = info.exists() ? info.lastModified().toMSecsSinceEpoch() * 4099 + info.size() : 0;
-            if (m_loaded && stamp == m_stamp && groupName == m_group) {
-                return m_force && matchesWindow(w);
-            }
-            m_stamp = stamp;
-            m_loaded = true;
-            m_group = groupName;
-            const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
-            config->reparseConfiguration();
-            const KConfigGroup group = config->group(groupName);
-            m_classes.clear();
-            m_patterns.clear();
-            for (const QString &line : group.readEntry("WindowClasses", QStringLiteral("class1\nclass2\nclass3")).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-                if (line.length() >= 2 && line.startsWith(QLatin1Char('/')) && line.endsWith(QLatin1Char('/'))) {
-                    const QRegularExpression regex(line.sliced(1, line.length() - 2));
-                    if (regex.isValid()) {
-                        m_patterns.append(regex);
-                    }
-                } else {
-                    m_classes.append(line == QLatin1String("$blank") ? QString() : line);
-                }
-            }
-            if (effect == QLatin1String("glass") || effect == QLatin1String("glassfix") || effect == QLatin1String("glasspatched")) {
-                // Glass has two force-blur modes, like its settings page: only the listed classes, or all but them
-                const bool matching = group.readEntry("BlurMatching", false);
-                const bool nonMatching = group.readEntry("BlurNonMatching", false);
-                m_force = matching || nonMatching;
-                m_whitelist = matching;
-            } else {
-                m_force = true;
-                m_whitelist = group.readEntry("BlurMatching", true);
-            }
-        }
-        return m_force && matchesWindow(w);
-    }
-
-private:
     bool matchesWindow(EffectWindow *w) const
     {
-        const QString resourceClass = w->window()->resourceClass();
-        const QString resourceName = w->window()->resourceName();
+        const Window *window = w ? w->window() : nullptr;
+        if (!window) {
+            return false;
+        }
+        const QString resourceClass = window->resourceClass();
+        const QString resourceName = window->resourceName();
         bool matches = m_classes.contains(resourceClass) || m_classes.contains(resourceName);
         for (const QRegularExpression &regex : std::as_const(m_patterns)) {
             matches = matches || regex.match(resourceClass).hasMatch() || regex.match(resourceName).hasMatch();

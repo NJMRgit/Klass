@@ -30,6 +30,17 @@ namespace GestureBinds {
         errors: string[];
     }
 
+    // the actions that only the effects trigger, not meant to be bound
+    const INTERNAL_ACTIONS = new Set([
+        "gesture-hint-consume-left", "gesture-hint-consume-right", "gesture-hint-move-up", "gesture-hint-move-down",
+        "gesture-hint-clear", "window-drag-toggle-floating", "focus-output-at-pointer", "focus-under-pointer",
+        "pointer-shortcut", "view-scroll-pointer",
+    ]);
+
+    function isInternalAction(name: string) {
+        return name.startsWith("gesture-hint-") || INTERNAL_ACTIONS.has(name);
+    }
+
     let actionNames: Set<string> | null = null;
 
     export function validActions(): Set<string> {
@@ -37,11 +48,16 @@ namespace GestureBinds {
             const empty: any = {};
             actionNames = new Set<string>();
             for (const binding of getKeyBindings(empty, empty)) {
-                actionNames.add(binding.name);
+                if (!isInternalAction(binding.name)) {
+                    actionNames.add(binding.name);
+                }
             }
             for (const binding of getNumKeyBindings(empty, empty)) {
                 for (let i = 1; i <= (binding.count ?? 12); i++) {
-                    actionNames.add(binding.name.replace("{}", String(i)));
+                    const name = binding.name.replace("{}", String(i));
+                    if (!isInternalAction(name)) {
+                        actionNames.add(name);
+                    }
                 }
             }
         }
@@ -97,7 +113,8 @@ namespace GestureBinds {
                 errors.push(`${line}: unknown trigger "${trigger}"`);
                 continue;
             }
-            if (!/^[0-9]+$/.test(fingersText) || Number(fingersText) < 3 || Number(fingersText) > 5) {
+            const fingers = Number(fingersText);
+            if (!/^[0-9]+$/.test(fingersText) || !Number.isFinite(fingers) || fingers < 3 || fingers > 5) {
                 errors.push(`${line}: the finger count (3 to 5) must come right before ${trigger}`);
                 continue;
             }
@@ -117,11 +134,12 @@ namespace GestureBinds {
                     continue;
                 }
                 if (stepText !== "once") {
-                    if (!/^[0-9]+$/.test(stepText) || Number(stepText) < 1) {
+                    const stepValue = Number(stepText);
+                    if (!/^[0-9]+$/.test(stepText) || !Number.isFinite(stepValue) || stepValue < 1 || stepValue > 100000) {
                         errors.push(`${line}: the step after @ must be a number of units above 0 or "once"`);
                         continue;
                     }
-                    step = Number(stepText);
+                    step = stepValue;
                 }
             }
             if (continuous === null && !isAction(action)) {
@@ -141,13 +159,13 @@ namespace GestureBinds {
                 continue;
             }
             const sortedModifiers = MODIFIERS.filter(modifier => modifiers.includes(modifier));
-            const id = `${sortedModifiers.join("+")}+${fingersText}+${name === "" ? "Any" : name}`;
+            const id = `${sortedModifiers.join("+")}+${fingers}+${name === "" ? "Any" : name}`;
             if (seen.has(id)) {
-                errors.push(`${line}: ${fingersText}+${trigger} is bound twice, this line is ignored`);
+                errors.push(`${line}: ${fingers}+${trigger} is bound twice, this line is ignored`);
                 continue;
             }
             seen.add(id);
-            binds.push({ fingers: Number(fingersText), modifiers: sortedModifiers, trigger: name, action, continuous, step });
+            binds.push({ fingers: fingers, modifiers: sortedModifiers, trigger: name, action, continuous, step });
         }
         return { binds, errors };
     }

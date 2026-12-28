@@ -175,8 +175,8 @@ namespace ShapeCorners
         void windowAdded(KWin::EffectWindow *kwindow);
 
     private:
-        /// Timestamp of the last config reload.
-        std::chrono::system_clock::time_point lastConfigReloadTime = std::chrono::system_clock::time_point::min();
+        /// True while this instance participates in the shared Breeze outline disable state.
+        bool m_breezeConfigActive = false;
         /// Manages the shader used for rounded corners.
         Shader m_shaderManager;
         /// Manages the windows affected by the effect.

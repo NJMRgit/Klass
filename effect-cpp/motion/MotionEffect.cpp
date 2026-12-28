@@ -1638,16 +1638,24 @@ void Effect::stopPreview()
 
 void Effect::record(KWin::EffectWindow *w, double t, char phase, double zoom, double opacity, double x)
 {
+    static constexpr int MaxRecordedFrames = 20000;
+    if (m_frames.size() >= MaxRecordedFrames) {
+        return;
+    }
     m_frames << QStringLiteral("[%1,\"%2\",%3,%4,%5,\"%6\"]").arg(t, 0, 'f', 4).arg(QLatin1Char(phase)).arg(zoom, 0, 'f', 5).arg(opacity, 0, 'f', 5).arg(x, 0, 'f', 2).arg(w->caption().left(24).replace(QLatin1Char('"'), QLatin1Char('\'')));
 }
 
 QString Effect::debugFrames(bool start)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     if (start) {
         recording = true;
         m_frames.clear();
         return QStringLiteral("[]");
     }
+    recording = false;
     const QString out = QLatin1Char('[') + m_frames.join(QLatin1Char(',')) + QLatin1Char(']');
     m_frames.clear();
     return out;

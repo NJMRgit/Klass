@@ -275,33 +275,90 @@ namespace HotkeyOverlay {
     }
 
     // reads Klass's and every other component's shortcuts from kglobalaccel; `done` gets the model and the rows a search looks through (never fails: a
-    // component that does not answer is left out)
+    // component that does not answer or fails is left out, and a timeout finishes with what has been read)
     export function collect(hideNotBound: boolean, entries: string, done: (rows: HotkeyRow[], all: HotkeyRow[]) => void) {
-        const call = (path: string, member: string, resolve: (value: any) => void) =>
-            kglobalaccel.call(path, member === "allComponents" ? "org.kde.KGlobalAccel" : KGlobalAccel.componentIface, member, [], [], resolve);
-        call(KGlobalAccel.path, "allComponents", (paths: any) => {
+        const klassPath = "/component/" + KGlobalAccel.component;
+        const replies = new Map<string, ShortcutInfo[]>();
+        let componentPaths: string[] = [klassPath];
+        let pending = 0;
+        let componentsStarted = false;
+        let finished = false;
+        let timer: Delayer | null = null;
+
+        const finish = () => {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            if (timer !== null) {
+                timer.destroy();
+                timer = null;
+            }
+            const klassInfos = replies.get(klassPath) ?? [];
+            const others = componentPaths.filter(other => other !== klassPath).map(other => replies.get(other) ?? []);
+            let shown: HotkeyRow[] = [];
+            let all: HotkeyRow[] = [];
+            try {
+                shown = buildModel(klassInfos, others, hideNotBound, entries);
+                all = buildAll(klassInfos, shown);
+            } catch (error: any) {
+                log("hotkey overlay: could not build the model:", error);
+            }
+            done(shown, all);
+        };
+
+        const call = (path: string, member: string, iface: string, onValue: (value: any) => void) => {
+            let settled = false;
+            const settle = (value: any) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                onValue(value);
+            };
+            try {
+                kglobalaccel.call(path, iface, member, [], [], settle);
+            } catch (error: any) {
+                log("hotkey overlay: D-Bus call failed:", member, error);
+                settle(undefined);
+            }
+        };
+
+        const startComponents = (paths: any) => {
+            if (componentsStarted || finished) {
+                return;
+            }
+            componentsStarted = true;
             const list = plainValue(paths);
-            const componentPaths: string[] = Array.isArray(list) ? list.map(String) : [];
-            const klassPath = "/component/" + KGlobalAccel.component;
+            componentPaths = Array.isArray(list) ? list.map(String) : [];
             if (!componentPaths.includes(klassPath)) {
                 componentPaths.push(klassPath);
             }
-            const replies = new Map<string, ShortcutInfo[]>();
-            let pending = componentPaths.length;
+            pending = componentPaths.length;
             for (const path of componentPaths) {
-                call(path, "allShortcutInfos", (infos: any) => {
-                    const list = plainValue(infos);
-                    replies.set(path, Array.isArray(list) ? list.filter(Array.isArray) : []);
-                    pending--;
-                    if (pending > 0) {
+                call(path, "allShortcutInfos", KGlobalAccel.componentIface, (infos: any) => {
+                    if (finished) {
                         return;
                     }
-                    const others = componentPaths.filter(other => other !== klassPath).map(other => replies.get(other)!);
-                    const shown = buildModel(replies.get(klassPath)!, others, hideNotBound, entries);
-                    done(shown, buildAll(replies.get(klassPath)!, shown));
+                    const plain = plainValue(infos);
+                    replies.set(path, Array.isArray(plain) ? plain.filter(Array.isArray) : []);
+                    pending--;
+                    if (pending === 0) {
+                        finish();
+                    }
                 });
             }
+        };
+
+        call(KGlobalAccel.path, "allComponents", "org.kde.KGlobalAccel", (paths: any) => {
+            startComponents(paths);
         });
+        // arm the timeout after starting the calls, so synchronous replies (and the tests' immediate timers) are not
+        // cut off before they arrive
+        if (!finished && timer === null) {
+            timer = new Delayer(5000, () => finish());
+            timer.run();
+        }
     }
 
     // Shown at the start of the script: the very first time, and every start unless hotkeyOverlaySkipAtStartup

@@ -1,22 +1,29 @@
 // like niri's touchpad view gesture: the release spring and the choice of where the view comes to rest
 
 class NiriSpring implements NiriAnimation {
+    private readonly from: number;
+    private readonly to: number;
+    private readonly velocity: number;
     private readonly damping: number;
     private readonly stiffness: number;
     private readonly epsilon: number;
     public readonly duration: number;
 
     constructor(
-        private readonly from: number,
-        private readonly to: number,
-        private readonly velocity: number,
+        from: number,
+        to: number,
+        velocity: number,
         dampingRatio: number,
         stiffness: number,
         epsilon: number,
     ) {
-        this.stiffness = Math.max(stiffness, 0);
-        this.damping = Math.max(dampingRatio, 0) * 2 * Math.sqrt(this.stiffness);
-        this.epsilon = Math.max(epsilon, 0);
+        const finite = (value: number, fallback: number) => Number.isFinite(value) ? value : fallback;
+        this.from = finite(from, 0);
+        this.to = finite(to, 0);
+        this.velocity = finite(velocity, 0);
+        this.stiffness = Math.max(finite(stiffness, 0), 0);
+        this.damping = Math.max(finite(dampingRatio, 0), 0) * 2 * Math.sqrt(this.stiffness);
+        this.epsilon = Math.max(finite(epsilon, 0.0001), 0);
         this.duration = this.computeDuration();
     }
 
@@ -50,16 +57,24 @@ class NiriSpring implements NiriAnimation {
     private computeDuration() {
         const delta = 0.001;
         const beta = this.damping / 2;
-        if (beta <= 2.220446049250313e-16) {
-            return Infinity;
+        const finiteResult = (value: number) => Number.isFinite(value) && value >= 0 ? value : 0;
+        if (!Number.isFinite(beta) || beta <= 2.220446049250313e-16) {
+            return 0; // a spring that never decays would hold the animation forever
+        }
+        if (!Number.isFinite(this.stiffness) || this.stiffness <= 0 || !Number.isFinite(this.epsilon) ||
+            this.epsilon <= 0 || this.epsilon >= 1) {
+            return 0;
         }
         if (Math.abs(this.to - this.from) <= 2.220446049250313e-16) {
             return 0;
         }
         const omega0 = Math.sqrt(this.stiffness);
-        let x0 = -Math.log(this.epsilon) / beta;
+        const x0 = -Math.log(this.epsilon) / beta;
+        if (!Number.isFinite(x0)) {
+            return 0;
+        }
         if (Math.abs(beta - omega0) <= 1.1920929e-7 || beta < omega0) {
-            return x0;
+            return finiteResult(x0);
         }
         let y0 = this.oscillate(x0);
         let m = (this.oscillate(x0 + delta) - y0) / delta;
@@ -69,16 +84,16 @@ class NiriSpring implements NiriAnimation {
             if (i > 1000) {
                 return 0;
             }
-            x0 = x1;
+            const previousX1 = x1;
             y0 = y1;
-            m = (this.oscillate(x0 + delta) - y0) / delta;
-            x1 = (this.to - y0 + m * x0) / m;
+            m = (this.oscillate(previousX1 + delta) - y0) / delta;
+            x1 = (this.to - y0 + m * previousX1) / m;
             y1 = this.oscillate(x1);
-            if (!isFinite(y1)) {
-                return x0;
+            if (!Number.isFinite(y1)) {
+                return finiteResult(previousX1);
             }
         }
-        return x1;
+        return finiteResult(x1);
     }
 }
 
@@ -130,7 +145,8 @@ class NiriEasing implements NiriAnimation {
     private readonly curve: (x: number) => number;
 
     constructor(private readonly from: number, private readonly to: number, ms: number, curve: string, points: number[]) {
-        this.duration = Math.max(ms, 0) / 1000;
+        const duration = Number.isFinite(ms) ? Math.max(ms, 0) / 1000 : 0;
+        this.duration = Number.isFinite(duration) ? duration : 0;
         this.curve = niriCurve(curve, points);
     }
 
@@ -149,37 +165,60 @@ class NiriEasing implements NiriAnimation {
 // like niri's slowdown; text that is not understood leaves `fallback`
 function niriAnimation(text: string, fallback: string, from: number, to: number, velocity: number, timeFactor = 1): NiriAnimation {
     const parse = (value: string) => {
-        const words = value.trim().split(/\s+/);
-        return { kind: words[0], numbers: words.slice(1).map(word => parseFloat(word)) };
+        const words = value.trim().split(/\s+/).filter(word => word !== "");
+        const numbers = words.slice(1).map(word => {
+            if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(word)) {
+                return NaN;
+            }
+            const n = Number(word);
+            return Number.isFinite(n) ? n : NaN;
+        });
+        return { kind: words[0] ?? "", numbers: numbers };
     };
     let spec = parse(text);
+    const maxAnimationMs = 1000000;
     const known = (s: { kind: string, numbers: number[] }) => {
-        const valid = s.numbers.every(n => !isNaN(n));
-        return valid && (s.kind === "off" || (s.kind === "spring" && s.numbers.length === 3) ||
-            (s.kind === "cubic-bezier" && s.numbers.length === 5) ||
-            (["linear", "ease-out-quad", "ease-out-cubic", "ease-out-expo"].includes(s.kind) && s.numbers.length === 1));
+        if (!s.numbers.every(n => Number.isFinite(n))) {
+            return false;
+        }
+        if (s.kind === "off") {
+            return s.numbers.length === 0;
+        }
+        if (s.kind === "spring") {
+            return s.numbers.length === 3 && s.numbers[1] > 0;
+        }
+        if (s.kind === "cubic-bezier") {
+            return s.numbers.length === 5 && s.numbers[0] >= 0 && s.numbers[0] <= maxAnimationMs;
+        }
+        return ["linear", "ease-out-quad", "ease-out-cubic", "ease-out-expo"].includes(s.kind) &&
+            s.numbers.length === 1 && s.numbers[0] >= 0 && s.numbers[0] <= maxAnimationMs;
     };
     if (!known(spec)) {
         spec = parse(fallback);
     }
+    if (!known(spec)) {
+        spec = parse("off");
+    }
+    const factor = Number.isFinite(timeFactor) && timeFactor > 0 ? Math.min(timeFactor, 1000) : 1;
     const n = spec.numbers;
     if (spec.kind === "off") {
         return new NiriEasing(to, to, 0, "linear", []);
     }
     if (spec.kind === "spring") {
         // niri's limits: damping-ratio 0.1 to 10, stiffness at least 1, epsilon 0.00001 to 0.1
-        return new NiriSpring(from, to, velocity / timeFactor, clamp(n[0], 0.1, 10), Math.max(n[1], 1) / (timeFactor * timeFactor), clamp(n[2], 0.00001, 0.1));
+        return new NiriSpring(from, to, velocity / factor, clamp(n[0], 0.1, 10), Math.min(Math.max(n[1], 1), 1000000) / (factor * factor), clamp(n[2], 0.00001, 0.1));
     }
     if (spec.kind === "cubic-bezier") {
-        return new NiriEasing(from, to, n[0] * timeFactor, spec.kind, [clamp(n[1], 0, 1), n[2], clamp(n[3], 0, 1), n[4]]);
+        return new NiriEasing(from, to, n[0] * factor, spec.kind, [clamp(n[1], 0, 1), clamp(n[2], -100, 100), clamp(n[3], 0, 1), clamp(n[4], -100, 100)]);
     }
-    return new NiriEasing(from, to, n[0] * timeFactor, spec.kind, []);
+    return new NiriEasing(from, to, n[0] * factor, spec.kind, []);
 }
 
 // horizontal-view-movement (a spring 1.0 / 800 / 0.0001 by default), slowed down by the animations block (the global off switch does not touch it)
 function niriViewAnimation(config: { animHorizontalViewMovement: string, animationsOff: boolean, animationsSlowdown: number }, from: number, to: number, velocity: number): NiriAnimation {
     // the fingers' release is not an animation the off switch turns off: it ends the same with the animations on or off
-    return niriAnimation(config.animHorizontalViewMovement, "spring 1 800 0.0001", from, to, velocity, Math.max(config.animationsSlowdown, 0.001));
+    const slowdown = Number.isFinite(config.animationsSlowdown) ? Math.max(config.animationsSlowdown, 0.001) : 1;
+    return niriAnimation(config.animHorizontalViewMovement, "spring 1 800 0.0001", from, to, velocity, slowdown);
 }
 
 namespace NiriSnap {

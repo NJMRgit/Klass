@@ -9,7 +9,15 @@ class DesktopFilter {
         if (this.desktopRegex === null) {
             return true; // Work on all desktops
         }
-        return this.desktopRegex.test(kwinDesktop.name);
+        if (!RustRegex.isSafeText(kwinDesktop.name)) {
+            return false;
+        }
+        try {
+            return this.desktopRegex.test(kwinDesktop.name);
+        } catch (error: any) {
+            log("tiledDesktops regex failed:", error);
+            return true;
+        }
     }
 
     private static parseDesktopConfig(config: string): RegExp | null {
@@ -20,10 +28,11 @@ class DesktopFilter {
         }
 
         try {
-            return new RegExp(`^${trimmed}$`);
+            return RustRegex.compileJs(`^${trimmed}$`);
         } catch (e) {
             notificationInvalidTiledDesktops.sendEvent();
-            log(`Invalid regex pattern in tiledDesktops config: ${trimmed}. Working on all desktops.`);
+            const shown = trimmed.length > 120 ? trimmed.substring(0, 120) + "..." : trimmed;
+            log(`Invalid regex pattern in tiledDesktops config: ${shown}. Working on all desktops.`);
             return null; // Invalid regex means work on all desktops as fallback
         }
     }

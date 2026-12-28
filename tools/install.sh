@@ -23,6 +23,50 @@
 # ~/.local and klass-update is left out (KLASS_NIXOS=1 or 0 overrides the NixOS guess).
 set -e
 
+# KLASS-ESCAPE-HELPERS-BEGIN
+# Managed paths end up in systemd units, environment files and shell snippets: refuse control characters/newlines.
+reject_bad_path() {
+    case $1 in
+        *"$nl"* | *[[:cntrl:]]*) echo "install.sh: managed path contains control characters; refusing: $1" >&2; exit 1 ;;
+    esac
+}
+nl='
+'
+case ${HOME:-} in '' | /) echo "install.sh: HOME is not set to a usable directory" >&2; exit 1 ;; esac
+reject_bad_path "$HOME"
+for _p in "${XDG_DATA_HOME:-}" "${XDG_CONFIG_HOME:-}" "${XDG_CACHE_HOME:-}" "${XDG_STATE_HOME:-}"; do
+    [ -z "$_p" ] || reject_bad_path "$_p"
+done
+# single-quote for /bin/sh snippets (paths with spaces, quotes, $, ...)
+shell_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+# a value for systemd environment.d: plain when safe (keeps simple paths readable), quoted otherwise
+env_file_value() {
+    case $1 in
+        *[!A-Za-z0-9_./:@+-]*)
+            printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"$`]/\\&/g')" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+# one ExecStart argument for a systemd unit
+systemd_quote() {
+    printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/%/%%/g; s/[$]/$$/g')"
+}
+# a path value in a systemd unit (PathChanged=): escape specifier '%' characters
+unit_path() {
+    printf '%s' "$1" | sed 's/%/%%/g'
+}
+# a replacement string for sed s#...#...#
+sed_escape_repl() {
+    printf '%s' "$1" | sed 's/[\\&#]/\\&/g'
+}
+# a quoted argument in a Desktop Entry Exec line
+desktop_exec_arg() {
+    printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"`$]/\\&/g')"
+}
+# KLASS-ESCAPE-HELPERS-END
+
 
 nixos=false
 case ${KLASS_NIXOS:-auto} in
@@ -92,6 +136,7 @@ want_pillow=false
 want_openrgb=false
 want_we10x=false
 want_matugen=false
+we10x_commit=ee2475ecbd35bb5b9f28407a21ce1c005b4db663
 for arg in "$@"; do
     case $arg in
         --no-build) build=false; asked_no_build=true ;;
@@ -124,7 +169,10 @@ builddir=${XDG_CACHE_HOME:-$HOME/.cache}/klass-build
 log=$builddir/log.txt
 
 bar_clear() { if $bar; then printf '\r\033[K'; fi; return 0; }
-trap bar_clear EXIT
+sys_old_file=
+locale_tmp=
+release_tmp=
+trap 'bar_clear; [ -z "${sys_old_file:-}" ] || rm -f -- "$sys_old_file"; [ -z "${locale_tmp:-}" ] || rm -rf -- "$locale_tmp"; [ -z "${release_tmp:-}" ] || rm -rf -- "$release_tmp"' EXIT
 trap 'exit 130' INT TERM
 # bar_draw PERCENT LABEL: [#########...........]  45%  label
 bar_draw() {
@@ -254,23 +302,25 @@ pkg_owner() {
 }
 # effects and shaders of an older install in the system folders (removed once, with sudo; two copies would load twice)
 sys_old=
+sys_found=$(mktemp) || { echo "install.sh: cannot create temporary file" >&2; exit 1; }
 if ! $atomic && ! $nixos; then
-    sys_old=$(find "$sysplugindir/kwin/effects/plugins" "$sysplugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects /usr/lib64/qt6/plugins/kwin/effects /usr/lib/*/qt6/plugins/kwin/effects /usr/share/kwin/shaders /usr/local/share/kwin/shaders \( -name 'klass_*' -o -name 'kcm_klass.so' -o -name 'glassfix.so' -o -name 'kwin4_effect_shapecorners.so' -o -name 'kwin_glassfix_config.so' -o -name 'kwin_shapecorners_config.so' -o -name 'shapecorners.frag' -o -name 'shapecorners_core.frag' \) 2>/dev/null | sort -u) || sys_old=
+    find "$sysplugindir/kwin/effects/plugins" "$sysplugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects /usr/lib64/qt6/plugins/kwin/effects /usr/lib/*/qt6/plugins/kwin/effects /usr/share/kwin/shaders /usr/local/share/kwin/shaders \( -name 'klass_*' -o -name 'kcm_klass.so' -o -name 'glassfix.so' -o -name 'kwin4_effect_shapecorners.so' -o -name 'kwin_glassfix_config.so' -o -name 'kwin_shapecorners_config.so' -o -name 'shapecorners.frag' -o -name 'shapecorners_core.frag' \) 2>/dev/null | sort -u >"$sys_found" || true
 fi
 sys_pkgs=
-if [ -n "$sys_old" ]; then
-    unowned=
-    for f in $sys_old; do
+if [ -s "$sys_found" ]; then
+    sys_old_file=$(mktemp) || { rm -f "$sys_found"; echo "install.sh: cannot create temporary file" >&2; exit 1; }
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
         owner=$(pkg_owner "$f")
         if [ -n "$owner" ]; then
             case " $sys_pkgs " in *" $owner "*) ;; *) sys_pkgs="${sys_pkgs:+$sys_pkgs }$owner" ;; esac
         else
-            unowned="${unowned:+$unowned
-}$f"
+            printf '%s\n' "$f" >>"$sys_old_file"
         fi
-    done
-    sys_old=$unowned
+    done <"$sys_found"
+    sys_old=$(cat "$sys_old_file")
 fi
+rm -f "$sys_found"
 [ -z "$sys_pkgs" ] || echo "install.sh: Klass's effects are also installed by the package $sys_pkgs; they are left alone, remove the package so the effects don't load twice." >&2
 
 # which package manager line installs the build dependencies
@@ -370,35 +420,39 @@ if $atomic && $build && [ -d "$cpp" ]; then
     fi
 fi
 
-missing=
-if $atomic && $build && [ -d "$cpp" ]; then
-    [ -n "$KLASS_BUILD_CMD" ] && boxtool=custom
-    [ -n "$boxtool" ] || missing="$missing toolbox-or-distrobox"
-    [ -n "$boximage" ] || [ -n "$KLASS_BUILD_CMD" ] || missing="$missing a-known-distro-image"
-    [ -n "$kwinver" ] || missing="$missing the-KWin-version"
-elif $build && [ -d "$cpp" ] && $nixos; then
-    # nothing is in /usr: the nix shell has the build packages; an effect built for another KWin can crash it
-    command -v cmake >/dev/null 2>&1 || missing="$missing cmake"
-    command -v g++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || missing="$missing a-C++-compiler"
-    if [ -z "$nixkwin" ]; then
-        missing="$missing kwin-headers(run-it-in-nix-develop)"
-    else
-        running=$({ kwin_wayland --version 2>/dev/null; } | sed -n 's/^kwin[a-z_]* \([0-9][0-9.]*\).*/\1/p' | head -1)
-        [ -z "$running" ] || [ "$running" = "$kwinver" ] || missing="$missing a-shell-with-your-KWin($kwinver-in-the-shell,$running-running)"
+if [ -n "${KLASS_BUILD_CMD:-}" ]; then boxtool=custom; fi
+find_missing() {
+    _m=
+    if $atomic && $build && [ -d "$cpp" ]; then
+        [ -n "$boxtool" ] || _m="$_m toolbox-or-distrobox"
+        [ -n "$boximage" ] || [ -n "${KLASS_BUILD_CMD:-}" ] || _m="$_m a-known-distro-image"
+        [ -n "$kwinver" ] || _m="$_m the-KWin-version"
+    elif $build && [ -d "$cpp" ] && $nixos; then
+        # nothing is in /usr: the nix shell has the build packages; an effect built for another KWin can crash it
+        command -v cmake >/dev/null 2>&1 || _m="$_m cmake"
+        command -v g++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || _m="$_m a-C++-compiler"
+        if [ -z "$nixkwin" ]; then
+            _m="$_m kwin-headers(run-it-in-nix-develop)"
+        else
+            running=$({ kwin_wayland --version 2>/dev/null; } | sed -n 's/^kwin[a-z_]* \([0-9][0-9.]*\).*/\1/p' | head -1)
+            [ -z "$running" ] || [ "$running" = "$kwinver" ] || _m="$_m a-shell-with-your-KWin($kwinver-in-the-shell,$running-running)"
+        fi
+    elif $build && [ -d "$cpp" ]; then
+        command -v cmake >/dev/null 2>&1 || _m="$_m cmake"
+        command -v g++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || _m="$_m a-C++-compiler"
+        [ -d /usr/share/ECM ] || _m="$_m extra-cmake-modules"
+        [ -f /usr/include/kwin/effect/effecthandler.h ] || _m="$_m kwin-headers"
+        [ -f /usr/include/epoxy/gl.h ] || _m="$_m libepoxy"
+        # KWin 6.8's CMake files need the Vulkan headers
+        for c in /usr/lib*/cmake/KWin/KWinConfig.cmake /usr/lib/*/cmake/KWin/KWinConfig.cmake; do
+            [ -f "$c" ] || continue
+            grep -q Vulkan "$c" && [ ! -f /usr/include/vulkan/vulkan.h ] && _m="$_m vulkan-headers"
+            break
+        done
     fi
-elif $build && [ -d "$cpp" ]; then
-    command -v cmake >/dev/null 2>&1 || missing="$missing cmake"
-    command -v g++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1 || missing="$missing a-C++-compiler"
-    [ -d /usr/share/ECM ] || missing="$missing extra-cmake-modules"
-    [ -f /usr/include/kwin/effect/effecthandler.h ] || missing="$missing kwin-headers"
-    [ -f /usr/include/epoxy/gl.h ] || missing="$missing libepoxy"
-    # KWin 6.8's CMake files need the Vulkan headers
-    for c in /usr/lib*/cmake/KWin/KWinConfig.cmake /usr/lib/*/cmake/KWin/KWinConfig.cmake; do
-        [ -f "$c" ] || continue
-        grep -q Vulkan "$c" && [ ! -f /usr/include/vulkan/vulkan.h ] && missing="$missing vulkan-headers"
-        break
-    done
-fi
+    printf '%s\n' "$_m"
+}
+missing=$(find_missing)
 # effects of an earlier install: KWin keeps the loaded ones until the next login
 old_effects=$(find "$effectdir" -name 'klass_*.so' 2>/dev/null | head -1)
 [ -n "$sys_old" ] && old_effects=$sys_old
@@ -467,7 +521,7 @@ if ! $yes && $tty; then
         for d in "$HOME/.themes" "$data/themes" /usr/share/themes; do
             [ -d "$d" ] && ls "$d" 2>/dev/null | grep -qi we10x && have_we10x=true
         done
-        if ! $have_we10x; then
+        if ! $nosudo && ! $have_we10x; then
             printf 'Install the We10X GTK theme from GitHub? [Y/n] '
             read -r answer </dev/tty || answer=
             case $answer in [nN]*) ;; *) want_we10x=true ;; esac
@@ -497,7 +551,20 @@ if $build && [ -d "$cpp" ]; then
         if command -v pacman >/dev/null 2>&1; then
             bar_clear
             echo "Installing build tools and KWin headers (sudo pacman -S --needed) ..."
-            $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers kcolorscheme kiconthemes kirigami frameworkintegration
+            if ! $SUDO pacman -S --needed --noconfirm base-devel cmake extra-cmake-modules kwin kdecoration libepoxy qt6-base qt6-tools kconfig kconfigwidgets kcmutils kcoreaddons kglobalaccel kguiaddons ki18n kxmlgui kwindowsystem qt6-declarative wayland libdrm vulkan-headers kcolorscheme kiconthemes kirigami frameworkintegration; then
+                bar_clear
+                echo "install.sh: installing the build packages failed (sudo declined or package error); skipping the compiled effects." >&2
+                build=false
+            else
+                missing=$(find_missing)
+                if [ -n "$missing" ]; then
+                    bar_clear
+                    echo "Missing:$missing. Skipping the compiled effects; to build them, run" >&2
+                    echo "    $(dep_hint)" >&2
+                    echo "and then ./install.sh again." >&2
+                    build=false
+                fi
+            fi
         else
             bar_clear
             echo "Missing:$missing. Skipping the compiled effects; to build them, run" >&2
@@ -510,13 +577,18 @@ fi
 # make KWin and System Settings look in a plugin dir under your home: environment.d (read at login by Plasma's
 # systemd session) and Plasma's own env script as a second way; an existing QT_PLUGIN_PATH is kept
 use_plugin_path() {
+    _path=$1
+    reject_bad_path "$_path"
     envd=${XDG_CONFIG_HOME:-$HOME/.config}/environment.d
     mkdir -p "$envd" "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env"
+    _envval=$(env_file_value "$_path")
+    _sq=$(shell_quote "$_path")
+    _pat=$(shell_quote ":$_path:")
     # shellcheck disable=SC2016
-    printf 'QT_PLUGIN_PATH=%s${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}\n' "$1" >"$envd/klass.conf"
+    printf 'QT_PLUGIN_PATH=%s${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}\n' "$_envval" >"$envd/klass.conf"
     # shellcheck disable=SC2016
-    printf 'case ":$QT_PLUGIN_PATH:" in *":%s:"*) ;; *) export QT_PLUGIN_PATH="%s${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}" ;; esac\n' "$1" "$1" >"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/klass.sh"
-    case ":$QT_PLUGIN_PATH:" in *":$1:"*) ;; *) need_login=true ;; esac
+    printf 'case ":$QT_PLUGIN_PATH:" in *%s*) ;; *) QT_PLUGIN_PATH=%s${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}; export QT_PLUGIN_PATH ;; esac\n' "$_pat" "$_sq" >"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/klass.sh"
+    case ":$QT_PLUGIN_PATH:" in *":$_path:"*) ;; *) need_login=true ;; esac
 }
 need_login=false
 # Qt reads the org.kde.desktop and org.kde.breeze QML style from the C++ style plugins, which embed the QML
@@ -524,13 +596,18 @@ need_login=false
 # installed QML files and replacing only the popup backgrounds with Klass's opaque versions so QML menus stay
 # readable in Glass mode while normal QML windows keep using the translucent colour scheme.
 use_qml_import_path() {
+    _path=$1
+    reject_bad_path "$_path"
     envd=${XDG_CONFIG_HOME:-$HOME/.config}/environment.d
     mkdir -p "$envd" "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env"
+    _envval=$(env_file_value "$_path")
+    _sq=$(shell_quote "$_path")
+    _pat=$(shell_quote ":$_path:")
     # shellcheck disable=SC2016
-    printf 'QML_IMPORT_PATH=%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}\n' "$1" >"$envd/klass-qml.conf"
+    printf 'QML_IMPORT_PATH=%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}\n' "$_envval" >"$envd/klass-qml.conf"
     # shellcheck disable=SC2016
-    printf 'case ":$QML_IMPORT_PATH:" in *":%s:"*) ;; *) export QML_IMPORT_PATH="%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" ;; esac\n' "$1" "$1" >"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/klass-qml.sh"
-    case ":$QML_IMPORT_PATH:" in *":$1:"*) ;; *) need_login=true ;; esac
+    printf 'case ":$QML_IMPORT_PATH:" in *%s*) ;; *) QML_IMPORT_PATH=%s${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}; export QML_IMPORT_PATH ;; esac\n' "$_pat" "$_sq" >"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/klass-qml.sh"
+    case ":$QML_IMPORT_PATH:" in *":$_path:"*) ;; *) need_login=true ;; esac
 }
 install_qml_overrides() {
     src=$1
@@ -548,7 +625,8 @@ install_qml_overrides() {
         done
     fi
     [ -n "$qmlroot" ] || return 0
-    destroot=$data/lib/qt6/qml/org/kde
+    # Install into a Klass-owned shadow module tree, never over a user's existing ~/.local QML directories.
+    destroot=$data/klass/qml/org/kde
     mkdir -p "$destroot"
     installed=false
     for style in desktop breeze; do
@@ -557,26 +635,36 @@ install_qml_overrides() {
         [ -f "$sys/qmldir" ] || continue
         [ -d "$srcstyle" ] && [ -f "$src/KlassPopup.js" ] || continue
         dest=$destroot/$style
-        rm -rf "$dest"
-        mkdir -p "$dest"
+        stage=$(mktemp -d "$destroot/.${style}.XXXXXX") || { echo "install.sh: could not stage QML overrides for $style" >&2; return 1; }
+        if ! mkdir -p "$stage"; then rm -rf "$stage"; return 1; fi
+        ok=true
         for f in "$sys"/*.qml; do
             [ -f "$f" ] || continue
-            ln -s "$f" "$dest/$(basename "$f")"
+            ln -s "$f" "$stage/$(basename "$f")" || ok=false
         done
         for f in "$srcstyle"/*.qml; do
             [ -f "$f" ] || continue
-            name=$(basename "$f")
-            rm -f "$dest/$name"
-            install -m 644 "$f" "$dest/$name"
+            install -m 644 "$f" "$stage/$(basename "$f")" || ok=false
         done
-        install -m 644 "$src/KlassPopup.js" "$dest/KlassPopup.js"
+        install -m 644 "$src/KlassPopup.js" "$stage/KlassPopup.js" || ok=false
         # No plugin/prefer lines: the shadow module is plain QML, so its own
         # files (including the popup overrides) are loaded instead of the
         # resources embedded in the style plugin.
-        sed -e '/^prefer /d' -e '/^optional plugin /d' -e '/^classname /d' -e '/^typeinfo /d' -e '/^linktarget /d' "$sys/qmldir" > "$dest/qmldir"
-        installed=true
+        sed -e '/^prefer /d' -e '/^optional plugin /d' -e '/^classname /d' -e '/^typeinfo /d' -e '/^linktarget /d' "$sys/qmldir" > "$stage/qmldir" || ok=false
+        if $ok; then
+            if [ -L "$dest" ]; then rm -f "$dest"; else rm -rf "$dest"; fi
+            if mv "$stage" "$dest"; then
+                installed=true
+            else
+                rm -rf "$stage"
+                return 1
+            fi
+        else
+            rm -rf "$stage"
+            return 1
+        fi
     done
-    $installed && use_qml_import_path "$data/lib/qt6/qml"
+    $installed && use_qml_import_path "$data/klass/qml"
     return 0
 }
 
@@ -699,13 +787,15 @@ if $build && [ -d "$cpp" ]; then
         # Glass and Rounded Corners are built and installed by Klass too now (their plugin ids stay
         # glassfix and kwin4_effect_shapecorners so existing kwinrc/theme colours keep working).
         # They are not unloaded first: a running KWin keeps the old mapped copy until logout.
-        for f in "$effectdir"/klass_*.so \
-                 "$effectdir/glassfix.so" "$effectdir/kwin4_effect_shapecorners.so" \
+        if [ -d "$effectdir" ]; then
+            find "$effectdir" -maxdepth 1 -name 'klass_*.so' -exec mv -f -- {} "$builddir/old/" \; 2>/dev/null || true
+        fi
+        for f in "$effectdir/glassfix.so" "$effectdir/kwin4_effect_shapecorners.so" \
                  "$plugindir/kwin/effects/configs/kcm_klass.so" \
                  "$plugindir/kwin/effects/configs/kwin_glassfix_config.so" \
                  "$plugindir/kwin/effects/configs/kwin_shapecorners_config.so" \
                  "$kcmdir/kcm_kwin_effects.so"; do
-            [ -f "$f" ] && mv -f "$f" "$builddir/old/$(basename "$f")"
+            if [ -f "$f" ]; then mv -f -- "$f" "$builddir/old/$(basename "$f")"; fi
         done
         restore_old() {
             for f in "$builddir"/old/*.so; do
@@ -719,9 +809,12 @@ if $build && [ -d "$cpp" ]; then
             return 0
         }
         # a failing sudo (no terminal, no rights) must not leave the install half done
-        for f in $sys_old; do
-            $SUDO rm -f "$f" || echo "Could not remove $f; remove it yourself (sudo rm) or the effect loads twice." >&2
-        done
+        if [ -n "$sys_old_file" ] && [ -s "$sys_old_file" ]; then
+            while IFS= read -r f; do
+                [ -n "$f" ] || continue
+                $SUDO rm -f -- "$f" || echo "Could not remove $f; remove it yourself (sudo rm) or the effect loads twice." >&2
+            done <"$sys_old_file"
+        fi
         if $atomic; then
             mkdir -p "$HOME/.local"
             cp -a "$builddir/b/stage$HOME/.local/." "$HOME/.local/" || { restore_old; fail_log; exit 1; }
@@ -892,23 +985,37 @@ if ! $effects_only && ! $nixos && { $want_pillow || $want_openrgb || $want_we10x
             bar_clear; echo "Could not install Matugen automatically; install it with your package manager or cargo install matugen." >&2
         fi
     fi
-    if $want_we10x; then
+    if ! $nosudo && $want_we10x; then
         have_we10x=false
         for d in "$HOME/.themes" "$data/themes" /usr/share/themes; do
             [ -d "$d" ] && ls "$d" 2>/dev/null | grep -qi we10x && have_we10x=true
         done
         if $have_we10x; then
             bar_clear; echo "We10X GTK theme is already installed."
-        elif command -v git >/dev/null 2>&1 && git clone --depth=1 https://github.com/yeyushengfan258/We10X-gtk-theme.git "$builddir/We10X-gtk-theme" >>"$log" 2>&1 && [ -x "$builddir/We10X-gtk-theme/install.sh" ]; then
-            if ( cd "$builddir/We10X-gtk-theme" && ./install.sh -t grey -c dark -s compact -i arch --tweaks float round blur noborder ) >>"$log" 2>&1; then
-                for v in 3.0 4.0; do
-                    mkdir -p "$cfgdir/gtk-$v.0"
-                    kwriteconfig6 --file "$cfgdir/gtk-$v.0/settings.ini" --group Settings --key gtk-theme-name "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
-                done
-                command -v gsettings >/dev/null 2>&1 && gsettings set org.gnome.desktop.interface gtk-theme "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
-                bar_clear; echo "Installed the We10X GTK theme (We10X-round-grey-Dark-compact)."
+        elif command -v git >/dev/null 2>&1; then
+            we10x_dir=$builddir/We10X-gtk-theme
+            we10x_ready=false
+            if git init -q "$we10x_dir" >>"$log" 2>&1 &&
+                git -C "$we10x_dir" remote add origin https://github.com/yeyushengfan258/We10X-gtk-theme.git >>"$log" 2>&1 &&
+                git -C "$we10x_dir" fetch -q --depth 1 origin "$we10x_commit" >>"$log" 2>&1 &&
+                git -C "$we10x_dir" checkout -q --detach FETCH_HEAD >>"$log" 2>&1 &&
+                [ "$(git -C "$we10x_dir" rev-parse HEAD 2>/dev/null)" = "$we10x_commit" ] &&
+                [ -x "$we10x_dir/install.sh" ]; then
+                we10x_ready=true
+            fi
+            if $we10x_ready; then
+                if ( cd "$we10x_dir" && ./install.sh -t grey -c dark -s compact -i arch --tweaks float round blur noborder ) >>"$log" 2>&1; then
+                    for v in 3.0 4.0; do
+                        mkdir -p "$cfgdir/gtk-$v.0"
+                        kwriteconfig6 --file "$cfgdir/gtk-$v.0/settings.ini" --group Settings --key gtk-theme-name "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
+                    done
+                    command -v gsettings >/dev/null 2>&1 && gsettings set org.gnome.desktop.interface gtk-theme "We10X-round-grey-Dark-compact" >/dev/null 2>&1 || true
+                    bar_clear; echo "Installed the We10X GTK theme (We10X-round-grey-Dark-compact)."
+                else
+                    bar_clear; echo "Could not build the We10X GTK theme (is sassc installed?)." >&2
+                fi
             else
-                bar_clear; echo "Could not build the We10X GTK theme (is sassc installed?)." >&2
+                bar_clear; echo "Could not fetch the pinned We10X GTK theme (git/network missing)." >&2
             fi
         else
             bar_clear; echo "Could not install the We10X GTK theme (git/network missing)." >&2
@@ -922,23 +1029,88 @@ d() { kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete; }
 
 # ---- the script and the animation effect ---------------------------------------------------------------
 step 92 "Installing the Klass script"
-kpackagetool6 --type=KWin/Script --upgrade "$root/package" >/dev/null 2>&1 || qx kpackagetool6 --type=KWin/Script --install "$root/package"
+# keep the old package until the new one is really installed, so a failed install does not leave no Klass at all
+script_pkg_dir=$data/kwin/scripts/klass
+script_backup=$builddir/klass-script-old
+rm -rf "$script_backup"
+if [ -d "$script_pkg_dir" ]; then
+    if ! cp -a "$script_pkg_dir" "$script_backup"; then
+        fail_log
+        echo "install.sh: could not back up the installed Klass script; nothing was replaced." >&2
+        exit 1
+    fi
+fi
+restore_script_pkg() {
+    if [ -d "$script_backup" ]; then
+        rm -rf "$script_pkg_dir"
+        mkdir -p "$(dirname "$script_pkg_dir")"
+        cp -a "$script_backup" "$script_pkg_dir" || true
+    fi
+}
+install_script_failed=false
+if ! kpackagetool6 --type=KWin/Script --upgrade "$root/package" >/dev/null 2>&1; then
+    if ! kpackagetool6 --type=KWin/Script --install "$root/package" >/dev/null 2>&1; then
+        install_script_failed=true
+    fi
+fi
 # an upgrade that left the old files (System Settings then still shows the old version on the About page): reinstall
 want_version=$build_version
-have_version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$data/kwin/scripts/klass/metadata.json" 2>/dev/null | head -1)
-if [ -n "$want_version" ] && [ "$want_version" != "$have_version" ]; then
+have_version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$script_pkg_dir/metadata.json" 2>/dev/null | head -1)
+if ! $install_script_failed && [ -n "$want_version" ] && [ "$want_version" != "$have_version" ]; then
     kpackagetool6 --type=KWin/Script --remove klass >/dev/null 2>&1 || true
-    qx kpackagetool6 --type=KWin/Script --install "$root/package"
+    if ! kpackagetool6 --type=KWin/Script --install "$root/package" >/dev/null 2>&1; then
+        install_script_failed=true
+    fi
+fi
+if $install_script_failed; then
+    restore_script_pkg
+    fail_log
+    echo "install.sh: installing the Klass script failed; restored the previous script." >&2
+    exit 1
 fi
 # a git build shows 1.3+git.abc1234 on the About page; only the installed copy gets it
-set_script_version "$data/kwin/scripts/klass/metadata.json"
+set_script_version "$script_pkg_dir/metadata.json"
 # the settings page with reset buttons is a compiled plugin; without it KWin's generic page shows the same settings
-if [ -f "$data/kwin/scripts/klass/metadata.json" ]; then
+if [ -f "$script_pkg_dir/metadata.json" ]; then
     if [ ! -f "$plugindir/kwin/effects/configs/kcm_klass.so" ]; then
-        sed -i 's#kwin/effects/configs/kcm_klass#kwin/effects/configs/kcm_kwin4_genericscripted#' "$data/kwin/scripts/klass/metadata.json"
+        _kcm_module=kwin/effects/configs/kcm_kwin4_genericscripted
     else
+        reject_bad_path "$plugindir"
         # a full path, so System Settings finds the page even before QT_PLUGIN_PATH reaches the session
-        sed -i "s#\"kwin/effects/configs/kcm_klass\"#\"$plugindir/kwin/effects/configs/kcm_klass\"#" "$data/kwin/scripts/klass/metadata.json"
+        _kcm_module=$plugindir/kwin/effects/configs/kcm_klass
+    fi
+    if command -v python3 >/dev/null 2>&1 && python3 - "$script_pkg_dir/metadata.json" "$_kcm_module" <<'PY'
+import json, os, stat, sys, tempfile
+path, value = sys.argv[1], sys.argv[2]
+tmp = None
+try:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    data["X-KDE-ConfigModule"] = value
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    fd, tmp = tempfile.mkstemp(prefix=".metadata.", dir=os.path.dirname(path))
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=4, ensure_ascii=False)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+    tmp = None
+except (OSError, ValueError) as error:
+    print(f"install.sh: could not update {path}: {error}", file=sys.stderr)
+    if tmp:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    sys.exit(1)
+PY
+    then
+        :
+    else
+        _kcm_repl=$(sed_escape_repl "$_kcm_module")
+        sed -i "s#\"kwin/effects/configs/kcm_klass\"#\"$_kcm_repl\"#" "$script_pkg_dir/metadata.json" || true
     fi
 fi
 # System Settings > KWin Scripts deletes the whole [Script-klass] group when a script called klass is removed (the one from
@@ -1023,6 +1195,7 @@ if ! $effects_only; then
     locale_src=$root/locale
     if [ ! -d "$locale_src" ] && [ -d "$root/po" ] && command -v msgfmt >/dev/null 2>&1; then
         locale_src=$(mktemp -d)
+        locale_tmp=$locale_src
         for po in "$root"/po/*.po; do
             [ -f "$po" ] || continue
             l=$(basename "$po" .po)
@@ -1036,7 +1209,7 @@ if ! $effects_only; then
         mkdir -p "$data/locale/$l/LC_MESSAGES"
         install -m 644 "$mo" "$data/locale/$l/LC_MESSAGES/klass.mo"
     done
-    if [ "$locale_src" != "$root/locale" ]; then rm -rf "$locale_src"; fi
+    if [ "$locale_src" != "$root/locale" ]; then rm -rf "$locale_src"; locale_tmp=; fi
 fi
 
 # ---- the switch: klass-mode and its shortcut ------------------------------------------------------------------
@@ -1045,10 +1218,20 @@ step 98 "Adding the klass-mode command and its shortcut"
 shortcutrc=${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc
 if [ -f "$shortcutrc" ] && command -v python3 >/dev/null 2>&1; then
     python3 - "$shortcutrc" <<'PYEOF'
-import sys
+import os, shutil, stat, sys, tempfile
 from pathlib import Path
 path = Path(sys.argv[1])
-lines = path.read_text(encoding="utf-8").splitlines()
+def warn(message):
+    print(f"install.sh: {message}", file=sys.stderr)
+try:
+    original_text = path.read_bytes().decode("utf-8")
+except UnicodeDecodeError:
+    warn(f"skipping shortcut migration: {path} is not valid UTF-8")
+    sys.exit(0)
+except OSError as error:
+    warn(f"skipping shortcut migration: can't read {path}: {error}")
+    sys.exit(0)
+lines = original_text.splitlines()
 blocks = []
 current = []
 for line in lines:
@@ -1133,7 +1316,39 @@ if old_svc_i >= 0:
         blocks[old_svc_i][0] = "[services][klass-mode.desktop]"
     else:
         del blocks[old_svc_i]
-path.write_text("\n".join(line for block in blocks for line in block) + "\n", encoding="utf-8")
+new_text = "\n".join(line for block in blocks for line in block) + "\n"
+if new_text == original_text:
+    sys.exit(0)
+tmp = None
+try:
+    backup = path.with_name(path.name + ".bak")
+    shutil.copy2(path, backup)
+    mode = stat.S_IMODE(path.stat().st_mode)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+        handle.write(new_text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+    tmp = None
+    try:
+        dirfd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dirfd)
+        finally:
+            os.close(dirfd)
+    except OSError:
+        pass
+except OSError as error:
+    warn(f"could not update {path}: {error}")
+finally:
+    if tmp:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+sys.exit(0)
 PYEOF
 fi
 bin=$HOME/.local/bin
@@ -1163,16 +1378,18 @@ install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/
 install -m 755 "$(src_file klass)" "$bin/klass" 2>/dev/null || true
 # Meta+Ctrl+Shift+K, unless something else already has it (kglobalacceld takes the shortcut from a .desktop file with X-KDE-Shortcuts)
 shortcut=Meta+Ctrl+Shift+K
+reject_bad_path "$bin"
 if [ ! -f "$apps/klass-mode.desktop" ] && grep -rqs -- "$shortcut" "${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc"; then
     shortcut=
 fi
+_desktop_bin=$(desktop_exec_arg "$bin/klass-mode")
 cat >"$apps/klass-mode.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Switch Klass / Plasma
 Comment=Switch between Klass mode and Plasma mode
 Icon=klass
-Exec="$bin/klass-mode" toggle
+Exec=$_desktop_bin toggle
 Terminal=false
 StartupNotify=false
 Categories=Utility;
@@ -1185,10 +1402,13 @@ command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/
 if ! $effects_only; then
     cfg=${XDG_CONFIG_HOME:-$HOME/.config}
     mkdir -p "$cfg/environment.d" "$cfg/plasma-workspace/env"
+    _bin_env=$(env_file_value "$bin")
+    _bin_sq=$(shell_quote "$bin")
+    _bin_pat=$(shell_quote ":$bin:")
     # shellcheck disable=SC2016
-    printf 'PATH=%s${PATH:+:$PATH}\n' "$bin" >"$cfg/environment.d/klass-path.conf"
+    printf 'PATH=%s${PATH:+:$PATH}\n' "$_bin_env" >"$cfg/environment.d/klass-path.conf"
     # shellcheck disable=SC2016
-    printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH="%s${PATH:+:$PATH}" ;; esac\n' "$bin" "$bin" >"$cfg/plasma-workspace/env/klass-path.sh"
+    printf 'case ":$PATH:" in *%s*) ;; *) PATH=%s${PATH:+:$PATH}; export PATH ;; esac\n' "$_bin_pat" "$_bin_sq" >"$cfg/plasma-workspace/env/klass-path.sh"
 fi
 
 # ---- klass-update: daily release check, rebuild of the effects after a KWin update ----------------------------------
@@ -1205,7 +1425,9 @@ done
 watch=
 for c in "$(command -v kwin_wayland 2>/dev/null)" /usr/bin/kwin_wayland "$sysplugindir/kwin"; do
     [ -e "$c" ] || continue
-    printf '%s' "$watch" | grep -qxF "PathChanged=$c" || watch="${watch}PathChanged=$c
+    reject_bad_path "$c"
+    _watch_line="PathChanged=$(unit_path "$c")"
+    printf '%s' "$watch" | grep -qxF "$_watch_line" || watch="${watch}${_watch_line}
 "
 done
 cat >"$sysd/klass-update-kwin.path" <<UNIT
@@ -1224,14 +1446,15 @@ Description=Sync Klass Plasma style corners with the Rounded Corners radius
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/env python3 $data/klass/theme-desktoptheme.py --sync-radius --reload --quiet
+TimeoutStartSec=2min
+ExecStart=/usr/bin/env python3 $(systemd_quote "$data/klass/theme-desktoptheme.py") --sync-radius --reload --quiet
 UNIT
 cat >"$sysd/klass-theme-radius.path" <<UNIT
 [Unit]
 Description=Watch kwinrc for Klass Rounded Corners radius changes
 
 [Path]
-PathChanged=$cfgdir/kwinrc
+PathChanged=$(unit_path "$cfgdir/kwinrc")
 Unit=klass-theme-radius.service
 
 [Install]
@@ -1245,14 +1468,15 @@ Description=Repair Klass accent alpha values after KDE changes colors
 Type=oneshot
 Nice=15
 IOSchedulingClass=idle
-ExecStart=/usr/bin/env python3 $data/klass/theme-kde.py --repair --settle 0.8
+TimeoutStartSec=2min
+ExecStart=/usr/bin/env python3 $(systemd_quote "$data/klass/theme-kde.py") --repair --settle 0.8
 UNIT
 cat >"$sysd/klass-kde-repair.path" <<UNIT
 [Unit]
 Description=Watch kdeglobals for KDE accent rewrites of the Klass scheme
 
 [Path]
-PathChanged=$cfgdir/kdeglobals
+PathChanged=$(unit_path "$cfgdir/kdeglobals")
 Unit=klass-kde-repair.service
 
 [Install]
@@ -1265,7 +1489,7 @@ cat >"$sysd/klass-update-gone.path" <<UNIT
 Description=Remove the rest of Klass when its script is deleted
 
 [Path]
-PathChanged=$data/kwin/scripts
+PathChanged=$(unit_path "$data/kwin/scripts")
 Unit=klass-update-gone.service
 
 [Install]
@@ -1287,18 +1511,50 @@ done
 version=$build_version
 rel=$statedir/release
 if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
-    rm -rf "$rel.new"
-    mkdir -p "$rel.new/systemd"
-    cp -r "$root/package" "$root/effect" "$root/effect-cpp" "$rel.new/"
-    [ -d "$root/locale" ] && cp -r "$root/locale" "$rel.new/"
-    [ -d "$darkly" ] && cp -r "$darkly" "$rel.new/darkly-fork"
-    rm -rf "$rel.new/effect-cpp/build" "$rel.new/darkly-fork/build"
-    set_script_version "$rel.new/package/metadata.json"
-    cp -r "$(src_file man)" "$rel.new/man" 2>/dev/null || true
-    for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py theme-tokens.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do cp "$(src_file "$f")" "$rel.new/$f"; done
-    cp "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$rel.new/systemd/"
-    rm -rf "$rel"
-    mv "$rel.new" "$rel"
+    release_tmp=$rel.new
+    rm -rf "$release_tmp" 2>/dev/null || true
+    rel_ok=true
+    if ! mkdir -p "$release_tmp/systemd"; then rel_ok=false; fi
+    if $rel_ok; then
+        for _d in "$root/package" "$root/effect" "$root/effect-cpp"; do
+            [ -e "$_d" ] || continue
+            if ! cp -r "$_d" "$release_tmp/"; then rel_ok=false; break; fi
+        done
+    fi
+    if $rel_ok && [ -d "$root/locale" ]; then cp -r "$root/locale" "$release_tmp/" || rel_ok=false; fi
+    if $rel_ok && [ -d "$darkly" ]; then cp -r "$darkly" "$release_tmp/darkly-fork" || rel_ok=false; fi
+    if $rel_ok; then
+        rm -rf "$release_tmp/effect-cpp/build" "$release_tmp/darkly-fork/build"
+        set_script_version "$release_tmp/package/metadata.json"
+        cp -r "$(src_file man)" "$release_tmp/man" 2>/dev/null || true
+        for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py theme-tokens.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do
+            if ! cp "$(src_file "$f")" "$release_tmp/$f"; then rel_ok=false; break; fi
+        done
+    fi
+    if $rel_ok; then
+        for _u in klass-update.service klass-update.timer klass-update-kwin.service klass-update-login.service klass-update-gone.service; do
+            if ! cp "$sysd/$_u" "$release_tmp/systemd/$_u"; then rel_ok=false; break; fi
+        done
+    fi
+    if $rel_ok && { [ ! -f "$release_tmp/install.sh" ] || [ ! -f "$release_tmp/package/metadata.json" ]; }; then rel_ok=false; fi
+    if $rel_ok; then
+        rel_old=$rel.old
+        rm -rf "$rel_old" 2>/dev/null || true
+        if [ -d "$rel" ] && ! mv "$rel" "$rel_old"; then rel_ok=false; fi
+        if $rel_ok && mv "$release_tmp" "$rel"; then
+            release_tmp=
+            rm -rf "$rel_old" 2>/dev/null || true
+        else
+            if [ -d "$rel_old" ] && [ ! -e "$rel" ]; then mv "$rel_old" "$rel" 2>/dev/null || true; fi
+            rm -rf "$release_tmp" 2>/dev/null || true
+            release_tmp=
+            echo "install.sh: could not prepare the release copy for klass-update; the previous copy was kept." >&2
+        fi
+    else
+        rm -rf "$release_tmp" 2>/dev/null || true
+        release_tmp=
+        echo "install.sh: could not prepare the release copy for klass-update; the previous copy was kept." >&2
+    fi
 fi
 [ -n "$version" ] && echo "$version" >"$statedir/version"
 case $updates in

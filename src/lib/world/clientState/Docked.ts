@@ -11,7 +11,9 @@ namespace ClientState {
 
         public destroy(passFocus: FocusPassing.Type) {
             this.signalManager.destroy();
-            this.world.onScreenResized();
+            if (!this.world.isDestroying()) {
+                this.world.onScreenResized();
+            }
         }
 
         private static initSignalManager(world: World, kwinClient: KwinClient) {

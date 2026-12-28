@@ -5,20 +5,21 @@ function union<T>(array0: T[], array1: T[]) {
 
 function uniq(sortedArray: any[]) {
     const filtered = [];
-    let lastItem;
+    let hasLast = false;
+    let lastItem: any;
     for (const item of sortedArray) {
-        if (item !== lastItem) {
+        if (!hasLast || item !== lastItem) {
             filtered.push(item);
             lastItem = item;
+            hasLast = true;
         }
     }
     return filtered;
 }
 
 function mapGetOrInit<K, V>(map: Map<K, V>, key: K, defaultItem: V) {
-    const item = map.get(key);
-    if (item !== undefined) {
-        return item;
+    if (map.has(key)) {
+        return map.get(key) as V;
     } else {
         map.set(key, defaultItem);
         return defaultItem;

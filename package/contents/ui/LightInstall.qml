@@ -79,6 +79,7 @@ Item {
                     offer.open();
                 }
             } else {
+                offer.launching = false;
                 console.log("Klass: install-full.sh launch finished with " + data["exit code"] + " " + out);
             }
         }
@@ -95,16 +96,32 @@ Item {
         runner.connectSource(requestRead);
     }
 
+    property bool launching: false
+
     function onRequestValue(value) {
+        const text = String(value ?? "").trim().toLowerCase();
+        const normalized = text === "true" ? "true" : "false";
         if (lastRequest === "") {
-            lastRequest = value;
-        } else if (value !== lastRequest) {
-            lastRequest = value;
-            installFull();
+            lastRequest = normalized;
+            return;
+        }
+        if (normalized !== lastRequest) {
+            lastRequest = normalized;
+            // Only a fresh explicit positive request may launch the installer;
+            // clearing the key, "false", unknown values and same-value kwinrc
+            // rewrites fail closed. The store page button toggles the boolean,
+            // so its next press flips true -> false and does nothing.
+            if (normalized === "true") {
+                installFull();
+            }
         }
     }
 
     function installFull() {
+        if (launching || launcher === "") {
+            return;
+        }
+        launching = true;
         close();
         runner.connectSource("sh " + quote(launcher) + " launch");
     }

@@ -43,6 +43,7 @@
 #include "BlurMatch.h"
 #include "KlassColor.h"
 #include "KlassDBus.h"
+#include "../config/KlassTestHooks.h"
 
 #include <memory>
 
@@ -225,8 +226,8 @@ public:
 
 public Q_SLOTS:
     // tools/test-mode.sh: the animation setting this effect has loaded (a kwinrc key such as animWindowOpen), and its time factor
-    Q_SCRIPTABLE QString debugAnim(const QString &key) { return NiriAnim::debugAnim(key); }
-    Q_SCRIPTABLE double debugTimeFactor() { return NiriAnim::timeFactor(); }
+    Q_SCRIPTABLE QString debugAnim(const QString &key) { return KlassTestHooks::enabled() ? NiriAnim::debugAnim(key) : QString(); }
+    Q_SCRIPTABLE double debugTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::timeFactor() : 0.0; }
     Q_SCRIPTABLE void debugWheel(int i);
     Q_SCRIPTABLE void setTabGroups(const QString &json);
     // where Klass wants windows painted while KWin's interactive resize owns their real position: {"{uuid}": [x, y]}
@@ -250,9 +251,10 @@ public Q_SLOTS:
     Q_SCRIPTABLE int generation() { return m_generation; }
     // "config" once the script has sent its settings to this instance (for tests/test-mode.sh)
     // test hook: where the ring (or border) of the window with this internal id was last drawn ("x,y,w,h", logical px), "" if never
-    Q_SCRIPTABLE QString debugRing(const QString &id) const { const auto it = m_lastRing.constFind(QUuid::fromString(id)); return it == m_lastRing.constEnd() ? QString() : QStringLiteral("%1,%2,%3,%4").arg(it->x(), 0, 'f', 2).arg(it->y(), 0, 'f', 2).arg(it->width(), 0, 'f', 2).arg(it->height(), 0, 'f', 2); }
+    Q_SCRIPTABLE QString debugRing(const QString &id) const { if (!KlassTestHooks::enabled()) return QString(); const auto it = m_lastRing.constFind(QUuid::fromString(id)); return it == m_lastRing.constEnd() ? QString() : QStringLiteral("%1,%2,%3,%4").arg(it->x(), 0, 'f', 2).arg(it->y(), 0, 'f', 2).arg(it->width(), 0, 'f', 2).arg(it->height(), 0, 'f', 2); }
     // test hook: the insert hint now shown ("x,y,w,h"), "" when none
-    Q_SCRIPTABLE QString debugHint() const { return m_insertHint.isEmpty() ? QString() : QStringLiteral("%1,%2,%3,%4").arg(m_insertHint.x(), 0, 'f', 1).arg(m_insertHint.y(), 0, 'f', 1).arg(m_insertHint.width(), 0, 'f', 1).arg(m_insertHint.height(), 0, 'f', 1); }
+    Q_SCRIPTABLE QString debugHint() const { return !KlassTestHooks::enabled() ? QString() : (m_insertHint.isEmpty() ? QString() : QStringLiteral("%1,%2,%3,%4").arg(m_insertHint.x(), 0, 'f', 1).arg(m_insertHint.y(), 0, 'f', 1).arg(m_insertHint.width(), 0, 'f', 1).arg(m_insertHint.height(), 0, 'f', 1)); }
+    // read-only readiness check used by tools/klass-mode; kept available outside test mode
     Q_SCRIPTABLE QString debugState() { return m_haveConfig ? QStringLiteral("config") : QStringLiteral("none"); }
     // "<Qt::MouseButtons> <Qt::KeyboardModifiers>" as numbers: the buttons and the keys held now
     Q_SCRIPTABLE QString pointerState();
@@ -331,6 +333,7 @@ private:
     double m_reach = 12;
     QVariantMap m_config;
     bool m_haveConfig = false;
+    bool m_shadersReady = false;
     QVariantMap m_kwinrcMap;         // [Script-klass] as loadSettings last read it
     bool m_kwinrcEnabled = false;    // [Plugins] klassEnabled, likewise
     bool m_shapeCornersOn = true;    // [Plugins] kwin4_effect_shapecornersEnabled: Rounded Corners draws corners and outlines

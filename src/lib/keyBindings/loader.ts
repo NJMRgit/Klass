@@ -224,6 +224,9 @@ class KeyBindings {
                     if (pending === 0) {
                         this.initialising = false;
                         syncTwins(this.klassKeys, () => this.destroyed, () => {
+                            if (this.destroyed) {
+                                return;
+                            }
                             this.takePriority();
                             this.priorityDelayer.run();
                         });
@@ -508,10 +511,11 @@ function syncTwins(klassKeys: Map<string, number[]>, isDestroyed: () => boolean,
         }
         const record = readTwinRecord();
         const next = (i: number) => {
-            if (isDestroyed() || i >= pairs.length) {
-                if (!isDestroyed()) {
-                    writeTwinRecord(record);
-                }
+            if (isDestroyed()) {
+                return;
+            }
+            if (i >= pairs.length) {
+                writeTwinRecord(record);
                 done();
                 return;
             }

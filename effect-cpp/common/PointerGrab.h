@@ -22,15 +22,34 @@ namespace PointerGrab
 // niri: "Threshold copied from GTK 4."
 static constexpr double AxisLockDistance = 8.0;
 
-inline Qt::KeyboardModifier modifier()
+// Everything mayStart()/clickCommand() need, read from kwinrc in one reparse. The input path used to reparse the
+// file three times per middle click (modifier, enabled, pointerBinds); callers should read this once per event.
+struct Settings
+{
+    Qt::KeyboardModifier modifier = Qt::MetaModifier;
+    bool enabled = true;
+    QString pointerBinds;
+    QString clickCommand = QStringLiteral("toggle raise and lower");
+};
+
+inline Settings readSettings()
 {
     auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
-    const QString name = config->group(QStringLiteral("MouseBindings")).readEntry("CommandAllKey", QStringLiteral("Meta"));
-    if (name == QLatin1String("Alt")) {
-        return Qt::AltModifier;
-    }
-    return Qt::MetaModifier;
+    const KConfigGroup mouse = config->group(QStringLiteral("MouseBindings"));
+    const KConfigGroup script = config->group(QStringLiteral("Script-klass"));
+    Settings settings;
+    const QString name = mouse.readEntry("CommandAllKey", QStringLiteral("Meta"));
+    settings.modifier = name == QLatin1String("Alt") ? Qt::AltModifier : Qt::MetaModifier;
+    settings.enabled = script.readEntry("middleDragScroll", true);
+    settings.pointerBinds = script.readEntry("pointerBinds", QString());
+    settings.clickCommand = mouse.readEntry("CommandAll2", QStringLiteral("Toggle raise and lower")).toLower();
+    return settings;
+}
+
+inline Qt::KeyboardModifier modifier()
+{
+    return readSettings().modifier;
 }
 
 // niri checks the binds first: a MouseMiddle bind (Klass's `pointerBinds` setting) for exactly the modifiers held wins over
@@ -72,17 +91,14 @@ inline bool middleIsBound(const QString &binds, Qt::KeyboardModifiers held)
 
 inline bool middleIsBound(Qt::KeyboardModifiers held)
 {
-    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    config->reparseConfiguration();
-    return middleIsBound(config->group(QStringLiteral("Script-klass")).readEntry("pointerBinds", QString()), held);
+    const Settings settings = readSettings();
+    return middleIsBound(settings.pointerBinds, held);
 }
 
 // Klass's `middleDragScroll` setting (kwinrc [Script-klass], default on): off gives Mod+middle back to Plasma's window actions
 inline bool enabled()
 {
-    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    config->reparseConfiguration();
-    return config->group(QStringLiteral("Script-klass")).readEntry("middleDragScroll", true);
+    return readSettings().enabled;
 }
 
 // Klass's `touchscreenGestures` setting (kwinrc [Script-klass], default off: niri has no touchscreen swipes of its own):
@@ -97,20 +113,20 @@ inline bool touchscreenGestures()
 // the name of what Plasma does on Mod+middle click ([MouseBindings] CommandAll2)
 inline QString clickCommand()
 {
-    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    return config->group(QStringLiteral("MouseBindings")).readEntry("CommandAll2", QStringLiteral("Toggle raise and lower")).toLower();
+    return readSettings().clickCommand;
 }
 
 // niri starts it when no grab is going (a window being moved or resized is one) and the overview, the screenshot UI and
 // the lock screen are not up
 inline bool mayStart(Qt::KeyboardModifiers modifiers)
 {
-    // every middle click asks: the settings file is read only when Meta or Alt is held (the modifier is one of them)
+    // every middle click asks: the settings file is read only when Meta or Alt is held (the modifier is one of them),
+    // and then parsed once for all three lookups below.
     if (!(modifiers & (Qt::MetaModifier | Qt::AltModifier))) {
         return false;
     }
-    const Qt::KeyboardModifier mod = modifier();
-    if (!modifiers.testFlag(mod) || KWin::effects->isScreenLocked() || !enabled()) {
+    const Settings settings = readSettings();
+    if (!modifiers.testFlag(settings.modifier) || KWin::effects->isScreenLocked() || !settings.enabled) {
         return false;
     }
     if (KWin::effects->hasActiveFullScreenEffect()) {
@@ -124,7 +140,7 @@ inline bool mayStart(Qt::KeyboardModifiers modifiers)
             return false;
         }
     }
-    return !middleIsBound(modifiers);
+    return !middleIsBound(settings.pointerBinds, modifiers);
 }
 
 } // namespace PointerGrab

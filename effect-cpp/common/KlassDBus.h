@@ -9,40 +9,66 @@
 #include <QDBusConnection>
 #include <QDateTime>
 #include <QHash>
+#include <QMetaObject>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QObject>
+#include <QPointer>
 #include <QString>
+#include <atomic>
 
 namespace KlassDBus {
 
-inline QHash<QString, QObject *> &owners()
+// The bookkeeping is accessed from the compositor's main thread (and potentially from D-Bus/worker threads during
+// teardown), so guard the owner map with a mutex. Owners are QPointers: a destroyed effect cannot leave a dangling
+// owner behind if its destructor was skipped or raced.
+inline QMutex &mutex()
 {
-    static QHash<QString, QObject *> map;
+    static QMutex m;
+    return m;
+}
+
+inline QHash<QString, QPointer<QObject>> &owners()
+{
+    static QHash<QString, QPointer<QObject>> map;
     return map;
 }
 
 inline bool registerObject(const QString &path, QObject *object)
 {
+    QMutexLocker locker(&mutex());
     QDBusConnection bus = QDBusConnection::sessionBus();
+    // Replacing an existing path is intentional: a new instance may be built before the old one is destroyed.
+    owners().remove(path);
     bus.unregisterObject(path);
     const bool ok = bus.registerObject(path, object, QDBusConnection::ExportScriptableSlots);
     if (ok) {
-        owners().insert(path, object);
+        owners().insert(path, QPointer<QObject>(object));
+    } else {
+        // Never leave a stale owner behind after a failed registration.
+        owners().remove(path);
     }
     return ok;
 }
 
 inline void unregisterObject(const QString &path, QObject *object)
 {
-    if (owners().value(path) == object) {
-        owners().remove(path);
+    QMutexLocker locker(&mutex());
+    auto it = owners().find(path);
+    if (it != owners().end() && it.value().data() == object) {
+        owners().erase(it);
         QDBusConnection::sessionBus().unregisterObject(path);
     }
 }
 
-// differs between two instances of an effect: the time it was built, in milliseconds (fits an int)
+// differs between two instances of an effect: the time it was built in milliseconds combined with a monotonic
+// process-local counter so two instances built in the same millisecond do not collide (fits a positive int).
 inline int newGeneration()
 {
-    return int(QDateTime::currentMSecsSinceEpoch() & 0x3fffffff);
+    static std::atomic<quint64> counter{0};
+    const quint64 ms = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    const quint64 sequence = counter.fetch_add(1, std::memory_order_relaxed);
+    return static_cast<int>((ms * 1024ULL + sequence) & 0x3fffffffULL);
 }
 
 } // namespace KlassDBus

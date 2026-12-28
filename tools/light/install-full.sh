@@ -17,6 +17,45 @@ repo=NJMRgit/klass
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 page=https://github.com/$repo/releases
 
+valid_digest() {
+    [ "${#1}" -eq 64 ] || return 1
+    case $1 in *[!0-9a-f]*) return 1 ;; esac
+    return 0
+}
+# safe_extract ARCHIVE DEST: reject traversal, absolute paths and escaping links before tar unpacks it
+safe_extract() {
+    python3 -I - "$1" "$2" <<'PY'
+import posixpath, sys, tarfile
+archive = sys.argv[1]
+try:
+    with tarfile.open(archive, "r:gz") as tf:
+        for member in tf.getmembers():
+            name = member.name
+            if not name or name.startswith("/") or "\\" in name or "\0" in name:
+                raise ValueError("unsafe member path: %r" % (name,))
+            norm = posixpath.normpath(name)
+            if norm == ".":
+                if not member.isdir():
+                    raise ValueError("unsafe member path: %r" % (name,))
+                continue
+            if norm == ".." or norm.startswith("../") or norm.startswith("/"):
+                raise ValueError("unsafe member path: %r" % (name,))
+            if member.issym() or member.islnk():
+                link = member.linkname
+                if not link or link.startswith("/") or "\\" in link or "\0" in link:
+                    raise ValueError("unsafe link target: %r" % (link,))
+                base = posixpath.dirname(norm) if member.issym() else ""
+                target = posixpath.normpath(posixpath.join(base, link))
+                if target in (".", "..") or target.startswith("../") or target.startswith("/"):
+                    raise ValueError("escaping link: %r -> %r" % (name, link))
+            elif not (member.isfile() or member.isdir()):
+                raise ValueError("unsupported archive entry: %r" % (name,))
+except (tarfile.TarError, OSError, ValueError) as error:
+    print(error, file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 full_installed() {
     [ -e "$data/klass/release/install.sh" ] && return 0
     # the installer's place, then the system's (a distro or AUR package, Nix profiles)
@@ -30,23 +69,64 @@ status)
     ;;
 
 launch)
-    # the terminal the user chose in System Settings, then the usual ones; gnome-terminal and ptyxis take "--" for the command
+    # the terminal the user chose in System Settings, then the usual ones; gnome-terminal and ptyxis take "--" for the command.
+    # Keep all arguments of the configured terminal command (no shell word splitting).
     chosen=$(kreadconfig6 --file kdeglobals --group General --key TerminalApplication 2>/dev/null) || chosen=
+    if command -v python3 >/dev/null 2>&1; then
+        xdg_open_path=$(command -v xdg-open 2>/dev/null) || xdg_open_path=
+        python3 -I - "$chosen" "$here/install-full.sh" "$page" "$xdg_open_path" <<'PY'
+import os, shlex, shutil, subprocess, sys
+chosen, script, page, xdg_open = sys.argv[1:5]
+candidates = [chosen] + ["konsole", "x-terminal-emulator", "gnome-terminal", "ptyxis", "kitty",
+                         "alacritty", "xfce4-terminal", "xterm"]
+for candidate in candidates:
+    if not candidate:
+        continue
+    try:
+        parts = shlex.split(candidate)
+    except ValueError:
+        parts = candidate.split()
+    if not parts:
+        continue
+    exe = parts[0]
+    if not (shutil.which(exe) or (os.path.isabs(exe) and os.access(exe, os.X_OK))):
+        continue
+    flag = "--" if os.path.basename(exe) in ("gnome-terminal", "ptyxis") else "-e"
+    args = [exe] + parts[1:] + [flag, "sh", script, "run"]
+    try:
+        subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    except OSError:
+        continue
+    print("terminal " + os.path.basename(exe))
+    sys.exit(0)
+if xdg_open:
+    try:
+        subprocess.Popen([xdg_open, page], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        print("page " + page)
+        sys.exit(2)
+    except OSError:
+        pass
+print("none")
+sys.exit(1)
+PY
+        exit $?
+    fi
     term=
-    for c in "$chosen" konsole x-terminal-emulator gnome-terminal ptyxis kitty alacritty xfce4-terminal xterm; do
+    for c in "${chosen%%[[:space:]]*}" konsole x-terminal-emulator gnome-terminal ptyxis kitty alacritty xfce4-terminal xterm; do
         [ -n "$c" ] || continue
-        # shellcheck disable=SC2086
-        set -- $c
-        command -v "$1" >/dev/null 2>&1 && { term=$1; break; }
+        case $c in *" "*) continue ;; esac
+        command -v "$c" >/dev/null 2>&1 && { term=$c; break; }
     done
     if [ -n "$term" ]; then
-        case $term in gnome-terminal | ptyxis) flag=-- ;; *) flag=-e ;; esac
+        case $(basename "$term") in gnome-terminal | ptyxis) flag=-- ;; *) flag=-e ;; esac
         if command -v setsid >/dev/null 2>&1; then
             setsid -f "$term" "$flag" sh "$here/install-full.sh" run </dev/null >/dev/null 2>&1
         else
             nohup "$term" "$flag" sh "$here/install-full.sh" run </dev/null >/dev/null 2>&1 &
         fi
-        echo "terminal $term"
+        echo "terminal $(basename "$term")"
         exit 0
     fi
     # no terminal: the releases page, where the download and the steps are
@@ -63,8 +143,10 @@ run)
     pause() { printf '\nPress Enter to close. '; { read -r _ </dev/tty; } 2>/dev/null || read -r _ || true; }
     die() { echo "install-full: $*" >&2; pause; exit 1; }
     [ -n "$version" ] || die "can't read the version of this script"
+    command -v python3 >/dev/null 2>&1 || die "python3 is needed"
     tag=v$version
     asset=klass_$(printf '%s' "$version" | tr . _).tar.gz
+    case $asset in */* | *..* | .*) die "invalid release asset name $asset" ;; esac
     work=$(mktemp -d) || die "no temporary folder"
     trap 'rm -rf "$work"' EXIT
     echo "Klass $version, the full version"
@@ -77,48 +159,63 @@ run)
     echo "Nothing else is changed. Stop now with Ctrl+C."
     printf '\nPress Enter to go on. '
     { read -r _ </dev/tty; } 2>/dev/null || read -r _ || exit 1
+    url=
+    want=
     if [ -n "${KLASS_FULL_TARBALL:-}" ]; then
         cp "$KLASS_FULL_TARBALL" "$work/$asset" || die "can't read $KLASS_FULL_TARBALL"
         want=${KLASS_FULL_SHA256:-}
+        valid_digest "$want" || die "KLASS_FULL_SHA256 must be the 64-character sha256 of the tarball"
     else
         command -v curl >/dev/null 2>&1 || die "curl is needed"
-        command -v python3 >/dev/null 2>&1 || die "python3 is needed"
         echo "Looking up the release $tag ..."
         curl -fsS --max-time 30 -H 'Accept: application/vnd.github+json' -o "$work/release.json" \
             "https://api.github.com/repos/$repo/releases/tags/$tag" || die "can't find the release $tag on GitHub (offline? see $page)"
-        # prints the download URL and the sha256 of the asset (or - without one)
-        set -- $(python3 -I - "$work/release.json" "$asset" <<'PY'
-import json, sys
+        # validate the URL and digest in Python and write them one per line (no shell word splitting/globbing)
+        if ! python3 -I - "$work/release.json" "$asset" "$repo" >"$work/release.fields" <<'PY'
+import json, re, sys
+manifest, asset, repo = sys.argv[1:4]
 try:
-    d = json.load(open(sys.argv[1]))
-    for a in d.get("assets", []):
-        if a.get("name") == sys.argv[2]:
-            dg = a.get("digest") or ""
-            print(a.get("browser_download_url") or "-", dg[7:] if dg.startswith("sha256:") else "-")
+    data = json.load(open(manifest, encoding="utf-8"))
+    assets = data.get("assets", [])
+    if not isinstance(assets, list):
+        raise ValueError("assets is not a list")
+    found = None
+    for item in assets:
+        if isinstance(item, dict) and item.get("name") == asset:
+            found = item
             break
-    else:
-        print("- -")
-except (OSError, ValueError, AttributeError):
-    print("- -")
+    if found is None:
+        raise ValueError("release has no %s" % asset)
+    url = found.get("browser_download_url")
+    if not isinstance(url, str) or not url.startswith("https://github.com/" + repo + "/releases/download/"):
+        raise ValueError("unexpected download URL")
+    if not url.endswith("/" + asset) or ".." in url or any(ch.isspace() or ch in "\\\\" for ch in url):
+        raise ValueError("invalid download URL")
+    digest = found.get("digest") or ""
+    if not isinstance(digest, str) or not digest.startswith("sha256:"):
+        raise ValueError("release has no sha256 digest")
+    digest = digest[7:]
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("release has an invalid sha256 digest")
+    print(url)
+    print(digest)
+except (OSError, ValueError, AttributeError) as error:
+    print("install-full: %s" % error, file=sys.stderr)
+    sys.exit(1)
 PY
-        )
-        url=${1:--} want=${2:--}
-        [ "$url" != - ] || die "the release $tag has no $asset"
-        [ "$want" != - ] || want=
+        then
+            die "the release metadata for $tag is invalid or has no sha256 digest"
+        fi
+        { IFS= read -r url; IFS= read -r want; } <"$work/release.fields" || die "could not read the release metadata"
+        [ -n "$url" ] || die "the release $tag has no download URL for $asset"
+        valid_digest "$want" || die "the release has no valid sha256 digest"
         echo "Downloading $url ..."
         curl -fL --progress-bar --max-time 900 -o "$work/$asset" "$url" || die "the download failed"
     fi
-    got=$(sha256sum "$work/$asset" | cut -d' ' -f1)
-    if [ -n "$want" ]; then
-        [ "$got" = "$want" ] || die "the download does not match its sha256 (got $got, expected $want): not installing"
-        echo "sha256 ok: $got"
-    else
-        echo "GitHub lists no sha256 for this release; the download's is $got."
-        printf 'Install it anyway? [y/N] '
-        { read -r a </dev/tty; } 2>/dev/null || read -r a || a=
-        case $a in [yY]*) ;; *) echo "Nothing installed."; pause; exit 1 ;; esac
-    fi
-    mkdir "$work/x" && tar -xzf "$work/$asset" --no-same-owner -C "$work/x" || die "can't unpack $asset"
+    got=$(sha256sum "$work/$asset" | cut -d' ' -f1) || die "could not hash the download"
+    [ "$got" = "$want" ] || die "the download does not match its sha256 (got $got, expected $want): not installing"
+    echo "sha256 ok: $got"
+    mkdir "$work/x" && safe_extract "$work/$asset" "$work/x" && tar -xzf "$work/$asset" --no-same-owner --no-same-permissions -C "$work/x" || die "can't unpack $asset (unsafe or corrupt archive)"
     dir=$(find "$work/x" -mindepth 1 -maxdepth 1 -type d | head -1)
     [ -n "$dir" ] && [ -f "$dir/install.sh" ] || die "$asset has no install.sh"
     echo

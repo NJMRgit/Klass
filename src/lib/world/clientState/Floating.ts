@@ -4,15 +4,13 @@ namespace ClientState {
         private readonly config: ClientManager.Config;
         private readonly signalManager: SignalManager;
         private readonly recoverDelayer: Delayer | null = null;
-        private raisedKeepAbove = false; // Klass set keepAbove, so it takes it back
 
         constructor(world: World, client: ClientWrapper, config: ClientManager.Config, limitHeight: boolean, tileAfterFullScreen = false, recoverTiling = false) {
             this.client = client;
             this.config = config;
             setWindowFloating(String(client.kwinClient.internalId), true);
             if (config.floatingKeepAbove) {
-                this.raisedKeepAbove = !client.kwinClient.keepAbove;
-                client.kwinClient.keepAbove = true;
+                client.setKeepAbove(true);
             }
             if (limitHeight && client.kwinClient.tile === null) {
                 Floating.limitHeight(client);
@@ -38,9 +36,7 @@ namespace ClientState {
             setWindowFloating(String(this.client.kwinClient.internalId), false);
             this.signalManager.destroy();
             this.recoverDelayer?.destroy();
-            if (this.raisedKeepAbove) {
-                this.client.kwinClient.keepAbove = false;
-            }
+            this.client.setKeepAbove(this.client.ownKeepAbove);
         }
 
         // TODO: move to `Tiled.restoreClientAfterTiling`

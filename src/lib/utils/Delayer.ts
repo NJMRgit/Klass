@@ -1,5 +1,5 @@
 class Delayer {
-    private readonly timer: QmlTimer | null;
+    private timer: QmlTimer | null;
 
     constructor(delay: number, f: () => void) {
         this.timer = initQmlTimer();
@@ -10,18 +10,26 @@ class Delayer {
     }
 
     public run() {
-        this.timer?.restart();
+        if (this.timer !== null) {
+            this.timer.restart();
+        }
     }
 
     public stop() {
-        this.timer?.stop();
+        if (this.timer !== null) {
+            this.timer.stop();
+        }
     }
 
     public destroy() {
-        try {
-            this.timer?.destroy();
-        } catch (e) {
-            // the QML parent is already gone while the script unloads
+        const timer = this.timer;
+        this.timer = null;
+        if (timer !== null) {
+            try {
+                timer.destroy();
+            } catch (e) {
+                // the QML parent is already gone while the script unloads
+            }
         }
     }
 }

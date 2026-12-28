@@ -9,6 +9,16 @@ set -u
 
 PROG=klass-update
 
+# Never trust an unset HOME to point at a shared directory such as /tmp.
+if [ -z "${HOME:-}" ] || [ "${HOME:-}" = / ]; then
+    HOME=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6) || HOME=
+    if [ -z "$HOME" ] || [ "$HOME" = / ]; then
+        echo "klass-update: HOME is not set and the user's home directory could not be determined" >&2
+        exit 1
+    fi
+    export HOME
+fi
+
 # Texts shown in notifications are translated (po/, the "klass" domain, installed as klass.mo by install.sh):
 #   i18n "text"          the translation of text, or text itself when there is none (or no gettext)
 #   i18nf "text %1" ARG   the same with %1, %2 ... filled in (so a translation can put them anywhere)
@@ -110,7 +120,7 @@ ${B}Commands:${N}
 ${B}Options:${N}
   -y, --yes             Do not ask before installing (install, check).
   -q, --quiet           Print only errors.
-      --json            Print status as JSON.
+      --json            Print status as JSON (even with --quiet).
   -n, --lines=N         Number of lines for log.
       --color=WHEN      Colour the output: auto (default), always or never.
                         auto colours only a terminal and honours NO_COLOR.
@@ -463,34 +473,80 @@ yes_ok=false
 case $cmd in install | check) yes_ok=true ;; esac
 if $yes && ! $yes_ok; then usage_error "option '--yes' does not apply to '$cmd'"; fi
 
-mkdir -p "$state"
+mkdir -p "$state" || { echo "klass-update: cannot create state directory $state" >&2; exit 1; }
 
 say() { $quiet || echo "$*"; }
 err() { echo "klass-update: $*" >&2; }
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" 2>/dev/null >>"$logfile" || true; }
-[ -f "$logfile" ] && [ "$(wc -c <"$logfile")" -gt 200000 ] && tail -n 500 "$logfile" >"$logfile.tmp" && mv "$logfile.tmp" "$logfile"
+if [ -f "$logfile" ] && [ "$(wc -c <"$logfile")" -gt 200000 ]; then
+    _lt=$(mktemp "$state/log.XXXXXX") && tail -n 500 "$logfile" >"$_lt" && mv -f "$_lt" "$logfile" || rm -f "${_lt:-}"
+fi
 
-# one run at a time (the timer, the path unit and the login unit can overlap)
-lock() {
-    command -v flock >/dev/null 2>&1 || return 0
-    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-update.lock"
-    flock -n 9 || { say "klass-update: another run is going, nothing to do"; exit 0; }
+# One run at a time (the timer, the path unit and the login unit can overlap). Locks live in a private directory
+# (mode 700, owned by the user), never directly in a shared temp directory.
+lock_held=false
+lockfile=
+lock_dir() {
+    _base=
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ ! -L "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ] &&
+        [ "$(stat -c %a "$XDG_RUNTIME_DIR" 2>/dev/null)" = 700 ]; then
+        _base=$XDG_RUNTIME_DIR/klass-update
+    else
+        _base=${XDG_STATE_HOME:-$HOME/.local/state}/klass
+    fi
+    (umask 077; mkdir -p "$_base") 2>/dev/null || return 1
+    [ -d "$_base" ] && [ ! -L "$_base" ] && [ -O "$_base" ] || return 1
+    chmod 700 "$_base" 2>/dev/null || true
+    printf '%s\n' "$_base"
+}
+# lock_acquire [TIMEOUT]: 0 acquired (or flock unavailable: explicit no-lock fallback), 10 busy in a background run,
+# 1 busy/failed in an interactive run.
+lock_acquire() {
+    _timeout=${1:-20}
+    command -v flock >/dev/null 2>&1 || { lock_held=false; return 0; }
+    lock_held=false
+    _dir=$(lock_dir) || { err "could not prepare the lock directory"; return 1; }
+    lockfile=$_dir/update.lock
+    if [ -L "$lockfile" ]; then err "refusing symlinked lock file $lockfile"; return 1; fi
+    exec 9>"$lockfile" || { err "cannot open lock file $lockfile"; return 1; }
+    if flock -n 9; then lock_held=true; return 0; fi
+    if [ "$_timeout" -gt 0 ] 2>/dev/null && flock -w "$_timeout" 9; then lock_held=true; return 0; fi
+    exec 9>&- || true
+    if [ -n "$bg" ]; then say "klass-update: another run is going, nothing to do"; return 10; fi
+    err "another klass-update run is in progress (lock $lockfile); try again later"
+    return 1
+}
+lock_release() {
+    if $lock_held; then
+        flock -u 9 2>/dev/null || true
+        exec 9>&- || true
+        lock_held=false
+    fi
 }
 # notify TITLE BODY [ACTIONS]: prints the chosen action when ACTIONS is given: "actions" has the buttons Update and Later
 # (prints update/later); closing the notification prints nothing. Falls back to a plain notification if notify-send can't
-# do actions; in the background it waits for the desktop's notification service.
+# do actions; retries only quick failures, never an already timed-out 12-hour wait.
 notify() {
     title=$1 body=$2 actions=${3:-}
     log "notify: $title - $body"
     command -v notify-send >/dev/null 2>&1 || return 1
+    if [ -n "$actions" ] && notify-send --help 2>&1 | grep -q -- '--action'; then
+        tries=3
+        while [ "$tries" -gt 0 ]; do
+            rc=0
+            out=$(timeout "${KLASS_NOTIFY_TIMEOUT:-12h}" notify-send -a Klass -t 0 --wait \
+                -A "update=$(i18n "Update")" -A "later=$(i18n "Later")" "$title" "$body" 2>/dev/null) || rc=$?
+            if [ "$rc" -eq 0 ]; then printf '%s\n' "$out"; return 0; fi
+            [ "$rc" -eq 124 ] && return 1
+            tries=$((tries - 1))
+            [ "$tries" -gt 0 ] && sleep 15
+        done
+        return 1
+    fi
     tries=1
-    [ -n "$bg" ] && tries=8
+    [ -n "$bg" ] && tries=3
     while [ "$tries" -gt 0 ]; do
-        if [ -n "$actions" ] && notify-send --help 2>&1 | grep -q -- '--action'; then
-            out=$(timeout 12h notify-send -a Klass -t 0 --wait -A "update=$(i18n "Update")" -A "later=$(i18n "Later")" "$title" "$body" 2>/dev/null) && { echo "$out"; return 0; }
-        else
-            notify-send -a Klass "$title" "$body${actions:+ $(i18n "Run: klass-update install")}" 2>/dev/null && return 0
-        fi
+        notify-send -a Klass "$title" "$body${actions:+ $(i18n "Run: klass-update install")}" 2>/dev/null && return 0
         tries=$((tries - 1))
         [ "$tries" -gt 0 ] && sleep 15
     done
@@ -503,6 +559,60 @@ version_full() { cat "$state/version" 2>/dev/null || sed -n 's/.*"Version": *"\(
 version() { version_full | sed 's/+.*//'; }
 kwin_version() { kwin_wayland --version 2>/dev/null | sed -n 's/^kwin[a-z_]* \([0-9][0-9.]*\).*/\1/p' | head -1; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+
+valid_tag() {
+    case $1 in '' | .* | */* | *..* | *[!A-Za-z0-9._+-]*) return 1 ;; esac
+    return 0
+}
+valid_asset() {
+    case $1 in klass_*.tar.gz) ;; *) return 1 ;; esac
+    case $1 in .* | */* | *..* | *[!A-Za-z0-9._-]*) return 1 ;; esac
+    return 0
+}
+valid_digest() {
+    [ "${#1}" -eq 64 ] || return 1
+    case $1 in *[!0-9a-f]*) return 1 ;; esac
+    return 0
+}
+valid_url() {
+    case $1 in https://github.com/NJMRgit/klass/releases/download/*) ;; *) return 1 ;; esac
+    case $1 in *[[:space:]]* | *\\* | *..*) return 1 ;; esac
+    return 0
+}
+# safe_extract ARCHIVE DEST: reject traversal, absolute paths and escaping links before tar unpacks it
+safe_extract() {
+    python3 -I - "$1" "$2" <<'PY'
+import posixpath, sys, tarfile
+archive, dest = sys.argv[1], sys.argv[2]
+try:
+    with tarfile.open(archive, "r:gz") as tf:
+        members = tf.getmembers()
+        for m in members:
+            name = m.name
+            if not name or name.startswith("/") or "\\" in name or "\0" in name:
+                raise ValueError("unsafe member path: %r" % (name,))
+            norm = posixpath.normpath(name)
+            if norm == ".":
+                if not m.isdir():
+                    raise ValueError("unsafe member path: %r" % (name,))
+                continue
+            if norm == ".." or norm.startswith("../") or norm.startswith("/"):
+                raise ValueError("unsafe member path: %r" % (name,))
+            if m.issym() or m.islnk():
+                link = m.linkname
+                if not link or link.startswith("/") or "\\" in link or "\0" in link:
+                    raise ValueError("unsafe link target: %r" % (link,))
+                base = posixpath.dirname(norm) if m.issym() else ""
+                target = posixpath.normpath(posixpath.join(base, link))
+                if target in (".", "..") or target.startswith("../") or target.startswith("/"):
+                    raise ValueError("escaping link: %r -> %r" % (name, link))
+            elif not (m.isfile() or m.isdir()):
+                raise ValueError("unsupported archive entry: %r" % (name,))
+except (tarfile.TarError, OSError, ValueError) as error:
+    print(error, file=sys.stderr)
+    sys.exit(1)
+PY
+}
 
 # fetch_release: sets tag, url, digest, asset from the API (one request); fails quietly offline
 fetch_release() {
@@ -531,37 +641,48 @@ for a in assets if isinstance(assets, list) else []:
         dg = a.get("digest") or ""
         digest = dg[7:] if dg.startswith("sha256:") else "-"
         break
-print(tag.replace(" ", "") or "-", url.replace(" ", "%20"), digest, name.replace(" ", "_"))
+print(tag or "-", url or "-", digest or "-", name or "-")
 PY
     )
     rm -f "$json"
     tag=${1:--} url=${2:--} digest=${3:--} asset=${4:--}
-    date '+%F %T' >"$state/last-check"
-    [ "$tag" != - ] && [ "$url" != - ] || { log "release check: no usable release in the answer"; return 1; }
-    echo "$tag" >"$state/latest"
+    if ! valid_tag "$tag" || ! valid_url "$url" || ! valid_digest "$digest" || ! valid_asset "$asset" ||
+        [ "$url" = "${url%/$asset}" ]; then
+        log "release check: no usable release with a valid sha256 digest and GitHub URL in the answer"
+        return 1
+    fi
+    if ! { date '+%F %T' >"$state/last-check" && printf '%s\n' "$tag" >"$state/latest"; }; then
+        log "release check: could not record the answer"
+        return 1
+    fi
 }
 
 # do_update NOTIFY: download, verify, unpack, run its install.sh without sudo
 do_update() {
     nt=$1
+    if ! valid_tag "$tag" || ! valid_url "$url" || ! valid_digest "$digest" || ! valid_asset "$asset" ||
+        [ "$url" = "${url%/$asset}" ]; then
+        err "the release metadata is invalid or has no sha256 digest, not installing"
+        log "update failed: invalid release metadata"
+        return 1
+    fi
     work=$(mktemp -d) || return 1
     log "updating to $tag from $url"
     fail() {
         log "update failed: $1"
         err "$1"
-        [ "$nt" = 1 ] && notify "$(i18n "Klass update failed")" "$(i18nf "%1. Log: %2" "$1" "$logfile")"
+        [ "$nt" = 1 ] && notify "$(i18n "Klass update failed")" "$(i18nf "%1. Log: %2" "$1" "$logfile")" || true
         rm -rf "$work"; return 1
     }
     curl -fsSL --max-time 900 -o "$work/$asset" "$url" || fail "download failed ($url)" || return 1
-    if [ "$digest" != - ]; then
-        got=$(sha256sum "$work/$asset" | cut -d' ' -f1)
-        [ "$got" = "$digest" ] || fail "the download does not match its sha256 (got $got, expected $digest), not installing" || return 1
-    else
-        log "no sha256 digest in the release, skipping the check"
+    got=$(sha256sum "$work/$asset" | cut -d' ' -f1) || fail "could not hash the download" || return 1
+    valid_digest "$digest" || fail "the release has no valid sha256 digest, not installing" || return 1
+    [ "$got" = "$digest" ] || fail "the download does not match its sha256 (got $got, expected $digest), not installing" || return 1
+    if ! mkdir "$work/x" || ! safe_extract "$work/$asset" "$work/x" || ! tar -xzf "$work/$asset" --no-same-owner --no-same-permissions -C "$work/x"; then
+        fail "can't unpack $asset (unsafe or corrupt archive)" || return 1
     fi
-    mkdir "$work/x" && tar -xzf "$work/$asset" --no-same-owner -C "$work/x" || fail "can't unpack $asset" || return 1
-    dir=$(find "$work/x" -mindepth 1 -maxdepth 1 -type d | head -1)
-    [ -f "$dir/install.sh" ] || fail "$asset has no install.sh" || return 1
+    dir=$(find "$work/x" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -1)
+    [ -n "$dir" ] && [ -f "$dir/install.sh" ] || fail "$asset has no install.sh" || return 1
     rc=0
     if $quiet; then
         { sh "$dir/install.sh" --yes --no-sudo 2>&1; echo $? >"$work/rc"; } >>"$logfile"
@@ -570,17 +691,19 @@ do_update() {
     fi
     rc=$(cat "$work/rc" 2>/dev/null || echo 1)
     if [ "$rc" = 4 ]; then
-        mkdir -p "$cache"; rm -rf "$cache/klass_$tag"; mv "$dir" "$cache/klass_$tag"
-        msg="Klass $tag needs packages or a one-time cleanup that takes sudo. Run: cd $cache/klass_$tag && ./install.sh"
-        log "$msg"; err "$msg"
-        [ "$nt" = 1 ] && notify "$(i18nf "Klass %1 needs install.sh" "$tag")" "$(i18nf "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh" "$tag" "$cache/klass_$tag")"
-        rm -rf "$work"; return 4
+        if mkdir -p "$cache" && rm -rf "${cache:?}/klass_$tag" && mv "$dir" "$cache/klass_$tag"; then
+            msg="Klass $tag needs packages or a one-time cleanup that takes sudo. Run: cd $cache/klass_$tag && ./install.sh"
+            log "$msg"; err "$msg"
+            [ "$nt" = 1 ] && notify "$(i18nf "Klass %1 needs install.sh" "$tag")" "$(i18nf "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh" "$tag" "$cache/klass_$tag")" || true
+            rm -rf "$work"; return 4
+        fi
+        fail "could not save the unpacked release in $cache" || return 1
     fi
     [ "$rc" = 0 ] || fail "install.sh failed (exit $rc)" || return 1
     rm -rf "$work"
     log "updated to $tag"
     say "Klass $tag installed. Log out and in so KWin loads the new effects."
-    [ "$nt" = 1 ] && notify "$(i18n "Klass updated")" "$(i18nf "Klass %1 is installed. Log out and in so KWin loads the new effects." "$tag")"
+    [ "$nt" = 1 ] && notify "$(i18n "Klass updated")" "$(i18nf "Klass %1 is installed. Log out and in so KWin loads the new effects." "$tag")" || true
     return 0
 }
 
@@ -589,37 +712,48 @@ cmd_kwin() {
     # a package update replaces many files; wait until it is done
     $settle && sleep "${KLASS_SETTLE_SECS:-60}"
     $force || [ ! -e "$state/effects-off" ] || return 0 # installed with --no-build
+    lock_acquire 20; _lrc=$?
+    case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
+    if [ ! -d "$state/release" ]; then lock_release; return 0; fi
     cur=$(kwin_version)
-    [ -n "$cur" ] || return 0
-    [ "$(cat "$state/kwin-version" 2>/dev/null)" = "$cur" ] && return 0
-    if ! $force && [ "$(cat "$state/kwin-failed" 2>/dev/null)" = "$cur" ]; then return 0; fi
+    if [ -z "$cur" ]; then lock_release; return 0; fi
+    if [ "$(cat "$state/kwin-version" 2>/dev/null)" = "$cur" ]; then lock_release; return 0; fi
+    if ! $force && [ "$(cat "$state/kwin-failed" 2>/dev/null)" = "$cur" ]; then lock_release; return 0; fi
     log "KWin is $cur, the effects were built for $(cat "$state/kwin-version" 2>/dev/null || echo nothing): rebuilding"
+    rcf=$(mktemp "$state/rc.XXXXXX") || { lock_release; return 1; }
     rc=0
-    { sh "$state/release/install.sh" --yes --no-sudo --effects-only 2>&1; echo $? >"$state/rc.tmp"; } >>"$logfile"
-    rc=$(cat "$state/rc.tmp" 2>/dev/null || echo 1); rm -f "$state/rc.tmp"
+    { sh "$state/release/install.sh" --yes --no-sudo --effects-only 2>&1; echo $? >"$rcf"; } >>"$logfile"
+    rc=$(cat "$rcf" 2>/dev/null || echo 1); rm -f "$rcf"
     if [ "$rc" = 4 ]; then
-        echo "$cur" >"$state/kwin-failed"
-        notify "$(i18n "Klass's effects need a rebuild")" "$(i18nf "KWin %1 needs packages that take sudo. Run: %2" "$cur" "$state/release/install.sh")"
+        printf '%s\n' "$cur" >"$state/kwin-failed" 2>/dev/null || true
+        lock_release
+        notify "$(i18n "Klass's effects need a rebuild")" "$(i18nf "KWin %1 needs packages that take sudo. Run: %2" "$cur" "$state/release/install.sh")" || true
         err "the rebuild for KWin $cur needs sudo: run $state/release/install.sh"
         return 4
     elif [ "$rc" != 0 ]; then
-        echo "$cur" >"$state/kwin-failed"
-        notify "$(i18n "Klass's effects were not rebuilt")" "$(i18nf "Rebuilding for KWin %1 failed. Log: %2" "$cur" "$logfile")"
+        printf '%s\n' "$cur" >"$state/kwin-failed" 2>/dev/null || true
+        lock_release
+        notify "$(i18n "Klass's effects were not rebuilt")" "$(i18nf "Rebuilding for KWin %1 failed. Log: %2" "$cur" "$logfile")" || true
         err "rebuilding the effects for KWin $cur failed, see $logfile"
         return 1
     elif [ "$(cat "$state/kwin-version" 2>/dev/null)" != "$cur" ]; then
         # nothing to build for this KWin (older than 6.6)
-        echo "$cur" >"$state/kwin-failed"
+        printf '%s\n' "$cur" >"$state/kwin-failed" 2>/dev/null || true
+        lock_release
         return 0
     fi
+    lock_release
     say "Rebuilt Klass's effects for KWin $cur. Log out and in."
-    notify "$(i18n "Klass's effects were rebuilt")" "$(i18nf "Klass's effects were rebuilt for KWin %1, log out and in" "$cur")"
+    notify "$(i18n "Klass's effects were rebuilt")" "$(i18nf "Klass's effects were rebuilt for KWin %1, log out and in" "$cur")" || true
+    return 0
 }
 
 # gone: the Klass script is no longer in KWin's script folder while the rest of a full install is still here. System
 # Settings > KWin Scripts (and the KDE Store's "Get New" page) delete only that folder, so the effects, the timers and
 # the commands would stay for good: this runs the copy of uninstall.sh that install.sh keeps (settings are kept, as
 # without --purge). Run by klass-update-gone.path whenever the script folder changes, and by the daily check.
+gone_work=
+trap '[ -z "${gone_work:-}" ] || rm -rf -- "$gone_work"' EXIT
 cmd_gone() {
     sdir=$data/kwin/scripts/klass
     [ ! -e "$sdir/metadata.json" ] || return 0
@@ -627,77 +761,131 @@ cmd_gone() {
     # install.sh and an update remove the script and install it again: wait, and look again
     sleep "${KLASS_GONE_SECS:-300}"
     [ ! -e "$sdir/metadata.json" ] || return 0
+    lock_acquire 20; _lrc=$?
+    case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
+    if [ -e "$sdir/metadata.json" ] || [ ! -f "$state/release/uninstall.sh" ]; then lock_release; return 0; fi
     log "the Klass script was removed from $data/kwin/scripts: removing the rest of Klass"
+    lock_release
     notify "$(i18n "Klass was removed")" "$(i18n "Its script is gone, so Klass's effects, commands and updater are being removed too.")" || true
-    copy=$(mktemp) || return 1
-    cp "$state/release/uninstall.sh" "$copy" || { rm -f "$copy"; return 1; }
+    work=$(mktemp -d) || return 1
+    gone_work=$work
+    chmod 700 "$work" 2>/dev/null || true
+    copy=$work/uninstall.sh
+    gone_log=$work/uninstall.log
+    if ! cp "$state/release/uninstall.sh" "$copy"; then rm -rf "$work"; gone_work=; return 1; fi
     rc=0
-    sh "$copy" --yes >"${TMPDIR:-/tmp}/klass-gone-uninstall.log" 2>&1 || rc=$?
-    rm -f "$copy"
+    sh "$copy" --yes >"$gone_log" 2>&1 || rc=$?
     if [ "$rc" -ne 0 ]; then
-        notify "$(i18n "Klass could not be removed completely")" "$(i18nf "Run the uninstaller yourself. Log: %1" "${TMPDIR:-/tmp}/klass-gone-uninstall.log")" || true
+        report=$gone_log
+        if cp "$gone_log" "$state/gone-uninstall.log" 2>/dev/null; then
+            chmod 600 "$state/gone-uninstall.log" 2>/dev/null || true
+            report=$state/gone-uninstall.log
+        fi
+        notify "$(i18n "Klass could not be removed completely")" "$(i18nf "Run the uninstaller yourself. Log: %1" "$report")" || true
         return "$rc"
     fi
-    rm -f "${TMPDIR:-/tmp}/klass-gone-uninstall.log"
+    rm -rf "$work"; gone_work=
     notify "$(i18n "Klass was removed completely")" "$(i18n "Log out and in so KWin lets go of Klass's effects.")" || true
     return 0
 }
 
 cmd_check() {
+    rc=0
+    notify_needed=false
+    lock_acquire 20; _lrc=$?
+    case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
     if fetch_release; then
         cur=$(version)
         if [ -n "$cur" ] && newer "$tag" "$cur"; then
-            today=$(date +%F)
             if $yes; then
-                do_update 0
-                return $?
+                do_update 0; _urc=$?
+                lock_release
+                return "$_urc"
             fi
+            today=$(date +%F)
             if [ "$(cat "$state/notified" 2>/dev/null)" != "$tag $today" ]; then
-                echo "$tag $today" >"$state/notified"
-                answer=$(notify "$(i18nf "Klass %1 is out" "$tag")" "$(i18nf "You have Klass %1. Update now?" "$cur")" actions) || answer=
-                [ "$answer" = update ] && do_update 1
+                if printf '%s %s\n' "$tag" "$today" >"$state/notified"; then notify_needed=true; else rc=1; fi
             fi
         fi
+    else
+        rc=1
     fi
-    cmd_kwin
-    cmd_gone
-    return 0
+    lock_release
+    if $notify_needed; then
+        answer=$(notify "$(i18nf "Klass %1 is out" "$tag")" "$(i18nf "You have Klass %1. Update now?" "$cur")" actions) || answer=
+        if [ "$answer" = update ]; then
+            lock_acquire 20; _lrc=$?
+            case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
+            do_update 1; _urc=$?
+            lock_release
+            return "$_urc"
+        fi
+    fi
+    cmd_kwin || rc=1
+    cmd_gone || rc=1
+    return "$rc"
 }
 
 cmd_install() {
-    fetch_release || { err "can't reach the release server"; return 1; }
+    lock_acquire 20; _lrc=$?
+    case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
+    if ! fetch_release; then lock_release; err "can't reach the release server or it returned no usable release with a valid sha256 digest"; return 1; fi
     cur=$(version)
     if [ -n "$cur" ] && ! newer "$tag" "$cur"; then
+        lock_release
         say "Klass $cur is the newest release."
         return 0
     fi
+    lock_release
     if ! $yes && [ -t 0 ] && [ -t 1 ]; then
         printf 'Install Klass %s%s? [y/N] ' "$tag" "${cur:+ (you have $cur)}"
         read -r answer || answer=
         case $answer in [yY]*) ;; *) say "Not installed."; return 0 ;; esac
     fi
-    do_update 0
+    lock_acquire 20; _lrc=$?
+    case $_lrc in 0) ;; 10) return 0 ;; *) return 1 ;; esac
+    do_update 0; _urc=$?
+    lock_release
+    return "$_urc"
 }
 
 cmd_systemd() {
-    if [ "$1" = on ]; then rm -f "$state/updates-off"; else touch "$state/updates-off"; fi
-    if ! { command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; }; then err "no systemd user session here, the timers were not changed"; return 0; fi
-    case $1 in
+    _action=$1
+    _off_was=false
+    [ -e "$state/updates-off" ] && _off_was=true
+    if [ "$_action" = on ]; then
+        rm -f "$state/updates-off" || { err "could not change $state/updates-off"; return 1; }
+    else
+        : >"$state/updates-off" || { err "could not change $state/updates-off"; return 1; }
+    fi
+    if ! have_systemd; then err "no systemd user session here, the timers were not changed"; return 0; fi
+    _src=0
+    systemctl --user daemon-reload >/dev/null 2>&1 || _src=1
+    case $_action in
         on)
-            systemctl --user daemon-reload
-            systemctl --user enable --now klass-update.timer klass-update-kwin.path >/dev/null 2>&1
-            systemctl --user enable klass-update-login.service >/dev/null 2>&1 ;;
+            systemctl --user enable --now klass-update.timer klass-update-kwin.path >/dev/null 2>&1 || _src=1
+            systemctl --user enable klass-update-login.service >/dev/null 2>&1 || _src=1 ;;
         off)
             # shellcheck disable=SC2086
-            systemctl --user disable --now $units >/dev/null 2>&1 ;;
+            systemctl --user disable --now $units >/dev/null 2>&1 || _src=1 ;;
     esac
+    if [ "$_src" -ne 0 ]; then
+        if $_off_was; then : >"$state/updates-off" 2>/dev/null || true; else rm -f "$state/updates-off" 2>/dev/null || true; fi
+        err "systemctl --user failed; automatic updates were left as they were"
+        return 1
+    fi
     say "Automatic updates are now $1."
     return 0
 }
 
 have_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; }
-jstr() { # a JSON string or null
-    if [ -z "$1" ]; then printf null; else printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; fi
+jstr() { # a JSON string or null, escaped for JSON (newlines, tabs, control characters included)
+    if [ -z "${1:-}" ]; then printf null; return; fi
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -I -c 'import json, sys; sys.stdout.write(json.dumps(sys.argv[1], ensure_ascii=False))' "$1"
+    else
+        printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    fi
 }
 
 cmd_status() {
@@ -711,7 +899,6 @@ cmd_status() {
     [ -e "$state/updates-off" ] && auto=false
     current=false
     [ -n "$rec" ] && [ "$rec" = "$run" ] && current=true
-    $quiet && return 0
     if $json; then
         us=
         if have_systemd; then
@@ -725,6 +912,7 @@ cmd_status() {
             "$(jstr "$cur")" "$(jstr "$latest")" "$(jstr "$last")" "$(jstr "$rec")" "$(jstr "$run")" "$current" "$auto" "$us" "$(jstr "$logfile")"
         return 0
     fi
+    $quiet && return 0
     say "${B}Klass:${N}            ${cur:-not installed by install.sh}"
     say "${B}Newest seen:${N}     ${latest:-unknown} (last check: ${last:-never})"
     say "${B}Effects built for KWin:${N} ${rec:-none}; running KWin: ${run:-unknown}"
@@ -750,10 +938,10 @@ case $cmd in
     check|install|kwin|enable) if $nix; then nix_hint; exit 0; fi ;;
 esac
 case $cmd in
-    check) lock; cmd_check ;;
-    install) lock; cmd_install ;;
-    kwin) lock; cmd_kwin ;;
-    gone) lock; cmd_gone ;;
+    check) cmd_check ;;
+    install) cmd_install ;;
+    kwin) cmd_kwin ;;
+    gone) cmd_gone ;;
     enable) cmd_systemd on ;;
     disable) cmd_systemd off ;;
     status) cmd_status ;;

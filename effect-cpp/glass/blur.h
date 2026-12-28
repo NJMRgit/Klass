@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QVector3D>
 
+#include <map>
 #include <unordered_map>
 #include <Plasma/plasma_version.h>
 
@@ -180,7 +181,7 @@ private:
     void repaintDynamicCorners();
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const BlurRegion &deviceRegion, WindowPaintData &data);
     bool ensureBlurRenderTargets(BlurRenderData &renderInfo, const QSize &backgroundSize, GLenum textureFormat);
-    GLTexture *ensureNoiseTexture(int noiseStrength);
+    GLTexture *ensureNoiseTexture(int noiseStrength, qreal scale);
     QMatrix4x4 colorMatrix(const float &brightness, const float &saturation, const float &contrast) const;
     BlurPipelineSettings pipelineSettingsForStrength(int blurStrength, int noiseStrength) const;
 
@@ -261,9 +262,8 @@ private:
         int mvpMatrixLocation;
         int noiseTextureSizeLocation;
 
-        std::unique_ptr<GLTexture> noiseTexture;
-        qreal noiseTextureScale = 1.0;
-        int noiseTextureStength = 0;
+        // Keyed by (quantized output scale, noise strength): mixed-DPI outputs need different sized noise textures.
+        std::map<std::pair<int, int>, std::unique_ptr<GLTexture>> noiseTextures;
     } m_noisePass;
 
     BlurSettings m_settings;
@@ -322,7 +322,14 @@ private:
     QMap<EffectWindow *, QMetaObject::Connection> windowContrastChangedConnections;
 #endif
     QMap<EffectWindow *, QMetaObject::Connection> windowFrameGeometryChangedConnections;
+    QMap<EffectWindow *, QMetaObject::Connection> windowOpacityChangedConnections;
+    QMap<EffectWindow *, QMetaObject::Connection> windowDecorationChangedConnections;
+    QMap<EffectWindow *, QMetaObject::Connection> decorationBlurRegionConnections;
+    QMap<EffectWindow *, QObject *> decorationObjects;
     std::unordered_map<EffectWindow *, BlurEffectData> m_windows;
+#ifdef GLASS_KWIN_67
+    bool m_blurCapabilityAdded = false;
+#endif
 
 #if !defined(GLASS_X11) && !defined(GLASS_KWIN_67)
     static BlurManagerInterface *s_blurManager;

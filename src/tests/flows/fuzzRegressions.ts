@@ -24,7 +24,7 @@
         assertFocusedColumnInView(world, workspaceMock);
     });
 
-    tests.register("A script reload keeps a focused window that was not saved in view", 1, () => {
+    tests.register("A script reload keeps a dragged-out window floating and focused", 1, () => {
         const config = getDefaultConfig();
         const { workspaceMock, world } = init(config);
         const [a, b, c] = workspaceMock.createClientsWithWidths(400, 400, 400);
@@ -36,8 +36,9 @@
         world.do((clientManager) => Assert.assert(clientManager.isFloating(c), { message: "invalid test setup: the dragged window floats" }));
         const json = JSON.stringify(world.captureLayout());
         world.destroy();
-        const reloaded = new World(config, null, Klass.parseState(json)); // the dragged window is tiled again
-        assertFocusedColumnInView(reloaded, workspaceMock);
+        const reloaded = new World(config, null, Klass.parseState(json));
+        reloaded.do((clientManager) => Assert.assert(clientManager.isFloating(c), { message: "the dragged window stays floating" }));
+        Assert.assert(workspaceMock.activeWindow === c, { message: "the dragged window keeps the focus" });
         reloaded.destroy();
     });
 

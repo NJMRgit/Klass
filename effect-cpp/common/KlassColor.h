@@ -138,26 +138,46 @@ inline bool parse(const QString &text, QColor &out)
     }
     static const QRegularExpression func(QStringLiteral("^(rgba?|hsla?)\\((.*)\\)$"));
     if (const auto m = func.match(s); m.hasMatch()) {
-        static const QRegularExpression number(QStringLiteral("[\\d.]+%?"));
-        QList<double> values;
-        QList<bool> percent;
-        for (auto it = number.globalMatch(m.captured(2)); it.hasNext();) {
-            const QString n = it.next().captured(0);
-            percent.push_back(n.endsWith(QLatin1Char('%')));
-            values.push_back(QString(n).remove(QLatin1Char('%')).toDouble());
-        }
-        if (values.size() < 3) {
+        // Comma-separated functional notation: 3 or 4 tokens, each an optionally signed decimal with an optional
+        // percentage sign. Reject signs lost by the old [\d.]+ regex, extra components, malformed values and
+        // non-finite numbers instead of silently accepting them.
+        static const QRegularExpression tokenRe(
+            QStringLiteral("^\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*(%?)\\s*$"));
+        const QStringList parts = m.captured(2).split(QLatin1Char(','), Qt::KeepEmptyParts);
+        if (parts.size() != 3 && parts.size() != 4) {
             return false;
         }
-        double alpha = 1;
-        if (values.size() > 3) {
-            alpha = std::clamp(percent[3] ? values[3] / 100 : values[3], 0.0, 1.0);
+        QList<double> values;
+        QList<bool> percent;
+        for (const QString &part : parts) {
+            const auto token = tokenRe.match(part);
+            if (!token.hasMatch()) {
+                return false;
+            }
+            bool ok = false;
+            const double v = token.captured(1).toDouble(&ok);
+            if (!ok || !std::isfinite(v)) {
+                return false;
+            }
+            percent.push_back(!token.captured(2).isEmpty());
+            values.push_back(v);
+        }
+        double alpha = 1.0;
+        if (values.size() == 4) {
+            alpha = std::clamp(percent[3] ? values[3] / 100.0 : values[3], 0.0, 1.0);
+        }
+        if (!std::isfinite(alpha)) {
+            return false;
         }
         if (m.captured(1).startsWith(QLatin1String("rgb"))) {
-            auto channel = [&](int i) { return std::clamp(percent[i] ? values[i] * 2.55 : values[i], 0.0, 255.0); };
-            out = QColor::fromRgbF(channel(0) / 255, channel(1) / 255, channel(2) / 255, alpha);
+            auto channel = [&](int i) {
+                return std::clamp(percent[i] ? values[i] * 2.55 : values[i], 0.0, 255.0);
+            };
+            out = QColor::fromRgbF(channel(0) / 255.0, channel(1) / 255.0, channel(2) / 255.0, alpha);
         } else {
-            out = QColor::fromHslF(std::fmod(std::fmod(values[0], 360) + 360, 360) / 360, std::clamp(values[1] / 100, 0.0, 1.0), std::clamp(values[2] / 100, 0.0, 1.0), alpha);
+            out = QColor::fromHslF(std::fmod(std::fmod(values[0], 360.0) + 360.0, 360.0) / 360.0,
+                                   std::clamp(values[1] / 100.0, 0.0, 1.0),
+                                   std::clamp(values[2] / 100.0, 0.0, 1.0), alpha);
         }
         return true;
     }

@@ -1,6 +1,26 @@
 #include "KCM.h"
-#include "kwineffects_interface.h"
+#include "ReconfigureEffects.h"
 #include "ui_KCM.h"
+
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+
+namespace
+{
+QColor paletteColor(const QPalette &palette, QPalette::ColorGroup group, int role)
+{
+    if (role < 0 || role >= QPalette::NColorRoles) {
+        return {};
+    }
+    return palette.color(group, static_cast<QPalette::ColorRole>(role));
+}
+}
 
 ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args)
     : KCModule(parent, args), ui(new Ui::Form), config(KSharedConfig::openConfig(QStringLiteral("kwinrc")))
@@ -18,7 +38,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args)
     constexpr int size = 16;
     QPixmap       pix(size, size);
     for (int index = 0; index < ui->kcfg_ActiveOutlinePalette->count(); ++index) {
-        auto color = palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index));
+        auto color = paletteColor(palette(), QPalette::Active, index);
         pix.fill(color);
         const QIcon icon(pix);
         ui->kcfg_ActiveOutlinePalette->setItemIcon(index, icon);
@@ -26,7 +46,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args)
         ui->kcfg_ActiveOuterOutlinePalette->setItemIcon(index, icon);
         ui->kcfg_ActiveShadowPalette->setItemIcon(index, icon);
 
-        color = palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index));
+        color = paletteColor(palette(), QPalette::Inactive, index);
         pix.fill(color);
         const QIcon icon2(pix);
         ui->kcfg_InactiveOutlinePalette->setItemIcon(index, icon2);
@@ -194,17 +214,19 @@ void ShapeCorners::KCM::save()
     config.save();
     KCModule::save();
 
-    // Notify KWin to reload the effect configuration via DBus
-    const auto                 dbusName = QStringLiteral("kwin4_effect_shapecorners");
-    OrgKdeKwinEffectsInterface interface(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
-                                         QDBusConnection::sessionBus());
-    interface.reconfigureEffect(dbusName);
-
-    // It was expected that the Apply button would repaint the whole screen, but it doesn't.
-    // Even calling KWin::effects->addRepaintFull(); didn't do the trick.
-    // Maybe it is a bug on the KWin side. Need to check and delete these lines later.
-    interface.unloadEffect(dbusName);
-    interface.loadEffect(dbusName);
+    // Notify KWin asynchronously and in order: reload configuration, then the unload/load cycle that forces a
+    // full repaint (reconfigure alone leaves the screen stale in KWin). Never block the settings UI on D-Bus.
+    const auto dbusName = QStringLiteral("kwin4_effect_shapecorners");
+    const QList<QPair<QString, QString>> calls{
+        {QStringLiteral("reconfigureEffect"), dbusName},
+        {QStringLiteral("unloadEffect"), dbusName},
+        {QStringLiteral("loadEffect"), dbusName},
+    };
+    ReconfigureEffects::sendCalls(calls, [](bool ok, const QString &error) {
+        if (!ok) {
+            qWarning().noquote() << "ShapeCorners KCM: effect reload failed:" << error;
+        }
+    });
 
     // Reload UI to reflect saved settings
     load();
@@ -219,97 +241,113 @@ void ShapeCorners::KCM::update_colors()
     // Update active outline color preview
     checked = ui->kcfg_ActiveOutlineUsePalette->isChecked();
     index   = ui->kcfg_ActiveOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Active, index)
                       : ui->kcfg_OutlineColor->color();
     ui->kcfg_ActiveOutlineAlpha->setSecondColor(color);
 
     // Update inactive outline color preview
     checked = ui->kcfg_InactiveOutlineUsePalette->isChecked();
     index   = ui->kcfg_InactiveOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Inactive, index)
                       : ui->kcfg_InactiveOutlineColor->color();
     ui->kcfg_InactiveOutlineAlpha->setSecondColor(color);
 
     // Update active second outline color preview
     checked = ui->kcfg_ActiveSecondOutlineUsePalette->isChecked();
     index   = ui->kcfg_ActiveSecondOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Active, index)
                       : ui->kcfg_SecondOutlineColor->color();
     ui->kcfg_ActiveSecondOutlineAlpha->setSecondColor(color);
 
     // Update inactive second outline color preview
     checked = ui->kcfg_InactiveSecondOutlineUsePalette->isChecked();
     index   = ui->kcfg_InactiveSecondOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Inactive, index)
                       : ui->kcfg_InactiveSecondOutlineColor->color();
     ui->kcfg_InactiveSecondOutlineAlpha->setSecondColor(color);
 
     // Update active outer outline color preview
     checked = ui->kcfg_ActiveOuterOutlineUsePalette->isChecked();
     index   = ui->kcfg_ActiveOuterOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Active, index)
                       : ui->kcfg_OuterOutlineColor->color();
     ui->kcfg_ActiveOuterOutlineAlpha->setSecondColor(color);
 
     // Update inactive outer outline color preview
     checked = ui->kcfg_InactiveOuterOutlineUsePalette->isChecked();
     index   = ui->kcfg_InactiveOuterOutlinePalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Inactive, index)
                       : ui->kcfg_InactiveOuterOutlineColor->color();
     ui->kcfg_InactiveOuterOutlineAlpha->setSecondColor(color);
 
     // Update active shadow color preview
     checked = ui->kcfg_ActiveShadowUsePalette->isChecked();
     index   = ui->kcfg_ActiveShadowPalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Active, index)
                       : ui->kcfg_ShadowColor->color();
     ui->kcfg_ActiveShadowAlpha->setSecondColor(color);
 
     // Update inactive shadow color preview
     checked = ui->kcfg_InactiveShadowUsePalette->isChecked();
     index   = ui->kcfg_InactiveShadowPalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
+    color   = checked ? paletteColor(palette(), QPalette::Inactive, index)
                       : ui->kcfg_InactiveShadowColor->color();
     ui->kcfg_InactiveShadowAlpha->setSecondColor(color);
 }
 
-void ShapeCorners::KCM::update_windows() const
+void ShapeCorners::KCM::update_windows()
 {
-    QJsonArray array;
-    // Query the ShapeCorners effect for the list of open windows via DBus
-    if (const auto connection = QDBusConnection::sessionBus(); connection.isConnected()) {
-        if (QDBusInterface interface(QStringLiteral("org.kde.ShapeCorners"), QStringLiteral("/ShapeCornersEffect"));
-            interface.isValid()) {
-            if (const QDBusReply<QString> reply = interface.call(QStringLiteral("get_window_titles"));
-                reply.isValid()) {
-                const auto str = reply.value();
-                const auto doc = QJsonDocument::fromJson(str.toUtf8());
-                array          = doc.array();
-            }
-        }
-    }
-
-    // Clear and repopulate the window list table
     ui->currentWindowList->clear();
-    ui->currentWindowList->setRowCount(static_cast<int>(array.size()));
-    ui->currentWindowList->setColumnCount(3);
-    ui->currentWindowList->setHorizontalHeaderLabels(
-            {QStringLiteral("Class 1"), QStringLiteral("Class 2"), QStringLiteral("Caption")});
+    ui->currentWindowList->setRowCount(0);
 
-    // Fill the table with window class and caption data
-    for (int i = 0; i < array.size(); ++i) {
-        const auto obj         = array.at(i).toObject();
-        const auto windowClass = obj.value(QStringLiteral("class")).toString();
-        const auto caption     = obj.value(QStringLiteral("caption")).toString();
+    const auto populate = [this](const QJsonArray &array) {
+        // Clear and repopulate the window list table
+        ui->currentWindowList->clear();
+        ui->currentWindowList->setRowCount(static_cast<int>(array.size()));
+        ui->currentWindowList->setColumnCount(3);
+        ui->currentWindowList->setHorizontalHeaderLabels(
+                {QStringLiteral("Class 1"), QStringLiteral("Class 2"), QStringLiteral("Caption")});
 
-        const auto  windowClassSplit = windowClass.split(QChar(QChar::Space));
-        const auto &class1           = windowClassSplit.at(0);
-        const auto &class2           = windowClassSplit.at(1);
+        // Fill the table with window class and caption data
+        for (int i = 0; i < array.size(); ++i) {
+            const auto obj         = array.at(i).toObject();
+            const auto windowClass = obj.value(QStringLiteral("class")).toString();
+            const auto caption     = obj.value(QStringLiteral("caption")).toString();
 
-        ui->currentWindowList->setItem(i, 0, new QTableWidgetItem(class1));
-        ui->currentWindowList->setItem(i, 1, new QTableWidgetItem(class2));
-        ui->currentWindowList->setItem(i, 2, new QTableWidgetItem(caption));
+            const auto windowClassSplit = windowClass.split(QChar(QChar::Space));
+            const auto class1           = windowClassSplit.value(0);
+            const auto class2           = windowClassSplit.value(1);
+
+            ui->currentWindowList->setItem(i, 0, new QTableWidgetItem(class1));
+            ui->currentWindowList->setItem(i, 1, new QTableWidgetItem(class2));
+            ui->currentWindowList->setItem(i, 2, new QTableWidgetItem(caption));
+        }
+    };
+
+    // Query the ShapeCorners effect for the list of open windows without blocking the GUI thread.
+    const auto connection = QDBusConnection::sessionBus();
+    QCoreApplication *app = QCoreApplication::instance();
+    if (!connection.isConnected() || !app) {
+        populate({});
+        return;
     }
+    const QDBusMessage message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.ShapeCorners"), QStringLiteral("/ShapeCornersEffect"),
+        QString(), QStringLiteral("get_window_titles"));
+    const QDBusPendingCall pending = connection.asyncCall(message);
+    auto *watcher = new QDBusPendingCallWatcher(pending, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [populate](QDBusPendingCallWatcher *self) {
+        self->deleteLater();
+        const QDBusMessage reply = self->reply();
+        QJsonArray array;
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            qWarning().noquote() << "ShapeCorners KCM: get_window_titles failed:" << reply.errorMessage();
+        } else if (!reply.arguments().isEmpty()) {
+            const QString str = reply.arguments().constFirst().toString();
+            array = QJsonDocument::fromJson(str.toUtf8()).array();
+        }
+        populate(array);
+    });
 }
 
 void ShapeCorners::KCM::outline_group_toggled(const bool value) const

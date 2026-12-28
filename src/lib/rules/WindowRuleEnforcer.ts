@@ -22,6 +22,17 @@ class RuleMatcher {
         excludes: WindowMatch[],
         private readonly context: WindowRuleContext,
     ) {
+        if (typeof match !== "object" || match === null) {
+            throw new Error("window rule matcher is not an object");
+        }
+        for (const key of ["class", "caption", "appId", "title"] as const) {
+            if (match[key] !== undefined && typeof match[key] !== "string") {
+                throw new Error(key + " must be a string");
+            }
+        }
+        if (!Array.isArray(excludes)) {
+            throw new Error("exclude must be a list");
+        }
         this.matcher = match.class === undefined && match.caption === undefined ?
             null :
             new ClientMatcher(WindowRuleEnforcer.joinRegexes([WindowRuleEnforcer.getRuleString(match)]));
@@ -45,14 +56,26 @@ class RuleMatcher {
         return this.matcher !== null || this.appId !== null || this.title !== null || this.excludes.some(exclude => exclude.usesText());
     }
 
+    private testText(regex: RegExp, text: string) {
+        if (typeof text !== "string" || text === "" || !RustRegex.isSafeText(text)) {
+            return false;
+        }
+        try {
+            return regex.test(text);
+        } catch (error: any) {
+            log("window rule matcher failed:", error);
+            return false;
+        }
+    }
+
     // `opening`: niri evaluates the rules of a window that is being opened as if it were not focused, active, urgent or
     // floating
     public matches(kwinClient: KwinClient, opening = false): boolean {
         const match = this.match;
         const context = this.context;
         return (this.matcher === null || this.matcher.matches(kwinClient)) &&
-            (this.appId === null || (kwinClient.resourceClass !== "" && this.appId.test(kwinClient.resourceClass))) && // a window without an app id or title matches no regex, like niri
-            (this.title === null || (kwinClient.caption !== "" && this.title.test(kwinClient.caption))) &&
+            (this.appId === null || this.testText(this.appId, kwinClient.resourceClass)) &&
+            (this.title === null || this.testText(this.title, kwinClient.caption)) &&
             (match.isFloating === undefined || match.isFloating === (!opening && context.isFloating(kwinClient))) &&
             (match.isActive === undefined || match.isActive === (!opening && context.isActive(kwinClient))) &&
             (match.isFocused === undefined || match.isFocused === (!opening && context.isFocused(kwinClient))) &&
@@ -123,11 +146,17 @@ class WindowRuleEnforcer {
     ) {
         this.gapsInnerHorizontal = gapsInnerHorizontal;
         this.entries = [];
-        for (const rule of windowRules) {
+        const rules = Array.isArray(windowRules) ? windowRules : [];
+        for (const rawRule of rules) {
+            const rule = WindowRuleValidator.normalize(rawRule);
+            if (rule === null) {
+                log("invalid window rule:", JSON.stringify(rawRule));
+                continue;
+            }
             try {
                 this.entries.push({ matcher: new RuleMatcher(rule, rule.exclude ?? [], context), rule });
             } catch (error: any) {
-                log("invalid window rule:", JSON.stringify(rule), error);
+                log("invalid window rule:", JSON.stringify(rawRule), error);
             }
         }
         for (const entry of this.entries) {
@@ -202,7 +231,10 @@ class WindowRuleEnforcer {
     // niri's merge of a rule into the ones before it: a field replaces the same field, a colour replaces a gradient and
     // the other way round
     private static mergeLook(base: any, part: any) {
-        const merged = Object.assign({}, base);
+        const merged = Object.assign({}, base !== null && typeof base === "object" ? base : {});
+        if (part === null || typeof part !== "object" || Array.isArray(part)) {
+            return merged;
+        }
         for (const key of Object.keys(part)) {
             const paint = /^(active|inactive|urgent)(Color|Gradient)$/.exec(key);
             if (paint !== null) {
@@ -351,7 +383,8 @@ class WindowRuleEnforcer {
     // niri recomputes the rules when the title, app id or urgency changes; a rule that depends on the caption also moves
     // the window
     public initClientSignalManager(world: World, kwinClient: KwinClient) {
-        const follows = this.followCaption.test(kwinClient.resourceClass) || this.followCaption.test(kwinClient.resourceName);
+        const follows = (RustRegex.isSafeText(kwinClient.resourceClass) && this.followCaption.test(kwinClient.resourceClass)) ||
+            (RustRegex.isSafeText(kwinClient.resourceName) && this.followCaption.test(kwinClient.resourceName));
         if (!follows && !this.text && !this.dynamic) {
             return null;
         }
@@ -406,7 +439,12 @@ class WindowRuleEnforcer {
                 followCaptionRegexes.push(ruleClass);
             }
         }
-        return WindowRuleEnforcer.joinRegexes(followCaptionRegexes);
+        try {
+            return WindowRuleEnforcer.joinRegexes(followCaptionRegexes);
+        } catch (error: any) {
+            log("invalid window rule regex:", error);
+            return WindowRuleEnforcer.joinRegexes([]);
+        }
     }
 
     public static getRuleString(windowRule: WindowMatch) {
@@ -419,22 +457,32 @@ class WindowRuleEnforcer {
     private static parseRegex(rawRule: string | undefined) {
         if (rawRule === undefined || rawRule === "" || rawRule === ".*") {
             return ".*";
-        } else {
-            return rawRule;
         }
+        if (typeof rawRule !== "string") {
+            throw new Error("regex must be a string");
+        }
+        return rawRule;
     }
 
     public static joinRegexes(regexes: string[]) {
         if (regexes.length === 0) {
             return new RegExp("a^"); // match nothing
         }
+        for (const regex of regexes) {
+            if (typeof regex !== "string") {
+                throw new Error("regex must be a string");
+            }
+            if (regex.length > RustRegex.MAX_PATTERN_LENGTH) {
+                throw new Error("regex is too long");
+            }
+        }
 
         if (regexes.length === 1) {
-            return new RegExp("^(" + regexes[0] + ")$");
+            return RustRegex.compileJs("^(" + regexes[0] + ")$");
         }
 
         const joinedRegexes = regexes.map(WindowRuleEnforcer.wrapParens).join("|");
-        return new RegExp("^(" + joinedRegexes + ")$");
+        return RustRegex.compileJs("^(" + joinedRegexes + ")$");
     }
 
     private static wrapParens(str: string) {

@@ -16,8 +16,12 @@ light base with dark foregrounds); values between blend the surface palette cont
 import argparse
 import configparser
 import importlib.util
+import math
 import os
+import stat
 import sys
+import tempfile
+from pathlib import Path
 
 BASE_SURFACE = (35, 35, 35)
 LIGHT_BASE_SURFACE = (242, 242, 242)
@@ -51,9 +55,12 @@ def parse_color(text):
     parts = [p.strip() for p in text.split(",")]
     if len(parts) >= 3:
         try:
-            r, g, b = [int(round(float(x))) for x in parts[:3]]
-            a = int(round(float(parts[3]))) if len(parts) >= 4 else 255
-        except Exception:
+            vals = [float(x) for x in parts[:4 if len(parts) >= 4 else 3]]
+            if not all(math.isfinite(x) for x in vals):
+                return None
+            r, g, b = [int(round(x)) for x in vals[:3]]
+            a = int(round(vals[3])) if len(vals) >= 4 else 255
+        except (TypeError, ValueError, OverflowError):
             return None
         return (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), max(0, min(255, a)))
     h = text.lstrip("#")
@@ -146,8 +153,11 @@ def resolve_lightness(light=False, lightness=None):
     if lightness is None:
         return 100 if light else 0
     try:
-        return max(0, min(100, int(round(float(lightness)))))
-    except (TypeError, ValueError):
+        value = float(lightness)
+        if not math.isfinite(value):
+            raise ValueError("non-finite lightness")
+        return max(0, min(100, int(round(value))))
+    except (TypeError, ValueError, OverflowError):
         return 100 if light else 0
 
 
@@ -327,11 +337,45 @@ def generate(base_path, output_path, active, inactive, light=False, lightness=No
         out.set("General", "ColorScheme", "klass-opaque")
         out.set("General", "Name", "Klass Opaque")
 
-    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    tmp = output_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        out.write(f, space_around_delimiters=False)
-    os.replace(tmp, output_path)
+    target = Path(output_path).resolve(strict=False)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        old_stat = target.stat()
+    except OSError:
+        old_stat = None
+    data_text = []
+    import io
+    buf = io.StringIO()
+    out.write(buf, space_around_delimiters=False)
+    data_text = buf.getvalue().encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".tmp", dir=str(target.parent))
+    tmp = Path(tmp_name)
+    fd_owned = True
+    try:
+        os.fchmod(fd, stat.S_IMODE(old_stat.st_mode) if old_stat is not None else 0o644)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
+        with os.fdopen(fd, "wb") as f:
+            fd_owned = False
+            f.write(data_text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+        tmp = None
+    finally:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 def generate_dark(parser, out, active, inactive):
     background_amounts = {
@@ -416,6 +460,8 @@ def main():
 
     if args.command != "opaque":
         return 2
+    if args.lightness is not None and not math.isfinite(args.lightness):
+        parser.error("--lightness must be a finite number")
     active = parse_color(args.active)
     inactive = parse_color(args.inactive)
     if active is None or inactive is None:

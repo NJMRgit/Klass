@@ -23,13 +23,13 @@ msgstr "重置为外观默认值"
 msgid "Remove"
 msgstr "移除"
 
-#: KlassConfig.cpp:1188 ThemePanel.cpp:1191
+#: KlassConfig.cpp:1188 ThemePanel.cpp:1271
 #: effect-cpp/config/KlassConfig.cpp:723
 msgid "Search settings by name, description or key"
 msgstr "按名称、描述或键名搜索设置"
 
-#: KlassConfig.cpp:1205 ThemePanel.cpp:1391
-#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1519
+#: KlassConfig.cpp:1205 ThemePanel.cpp:1471
+#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1599
 msgid "Glass"
 msgstr "玻璃"
 
@@ -53,92 +53,92 @@ msgstr "没有匹配的设置"
 msgid "Window class or regular expression"
 msgstr "窗口类名或正则表达式"
 
-#: ThemePanel.cpp:597 ThemePanel.cpp:611 ThemePanel.cpp:641
-#: effect-cpp/config/ThemePanel.cpp:568
+#: ThemePanel.cpp:677 ThemePanel.cpp:691 ThemePanel.cpp:721
+#: effect-cpp/config/ThemePanel.cpp:648
 msgid "No Wallpaper Selected"
 msgstr "未选择壁纸"
 
-#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:782
+#: ThemePanel.cpp:971 effect-cpp/config/ThemePanel.cpp:862
 msgid "Click to edit this mode"
 msgstr "点击编辑此模式"
 
-#: ThemePanel.cpp:1216 effect-cpp/config/ThemePanel.cpp:1215
+#: ThemePanel.cpp:1296 effect-cpp/config/ThemePanel.cpp:1295
 msgid "Edit modes"
 msgstr "编辑模式"
 
-#: ThemePanel.cpp:1243 ThemePanel.cpp:1757
-#: effect-cpp/config/ThemePanel.cpp:1199
+#: ThemePanel.cpp:1323 ThemePanel.cpp:1837
+#: effect-cpp/config/ThemePanel.cpp:1279
 msgid "Mode"
 msgstr "模式"
 
-#: ThemePanel.cpp:1323 effect-cpp/config/ThemePanel.cpp:1322
+#: ThemePanel.cpp:1403 effect-cpp/config/ThemePanel.cpp:1402
 msgid "Pick accent colour…"
 msgstr "选取强调色…"
 
-#: ThemePanel.cpp:1363 effect-cpp/config/ThemePanel.cpp:1335
+#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1415
 msgid "Vibrant"
 msgstr "鲜艳"
 
-#: ThemePanel.cpp:1364 effect-cpp/config/ThemePanel.cpp:1352
+#: ThemePanel.cpp:1444 effect-cpp/config/ThemePanel.cpp:1432
 msgid "Smart"
 msgstr "智能"
 
-#: ThemePanel.cpp:1367 effect-cpp/config/ThemePanel.cpp:1333
+#: ThemePanel.cpp:1447 effect-cpp/config/ThemePanel.cpp:1413
 msgid "Dominant"
 msgstr "主色"
 
-#: ThemePanel.cpp:1400 ThemePanel.cpp:1548
+#: ThemePanel.cpp:1480 ThemePanel.cpp:1628
 #: effect-cpp/config/KlassConfig.cpp:1206
 msgid "Outlines"
 msgstr "轮廓"
 
-#: ThemePanel.cpp:1422 ThemePanel.cpp:3451
-#: effect-cpp/config/ThemePanel.cpp:1421
+#: ThemePanel.cpp:1502 ThemePanel.cpp:3546
+#: effect-cpp/config/ThemePanel.cpp:1501
 msgid "Pick a colour"
 msgstr "选择颜色"
 
-#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1350
+#: ThemePanel.cpp:1523 effect-cpp/config/ThemePanel.cpp:1430
 msgid "Dark"
 msgstr "深色"
 
-#: ThemePanel.cpp:1445 effect-cpp/config/ThemePanel.cpp:1351
+#: ThemePanel.cpp:1525 effect-cpp/config/ThemePanel.cpp:1431
 msgid "Light"
 msgstr "浅色"
 
-#: ThemePanel.cpp:1446 effect-cpp/config/ThemePanel.cpp:1399
+#: ThemePanel.cpp:1526 effect-cpp/config/ThemePanel.cpp:1479
 msgid "Light theme"
 msgstr "浅色主题"
 
-#: ThemePanel.cpp:1462 effect-cpp/config/KlassConfig.cpp:744
+#: ThemePanel.cpp:1542 effect-cpp/config/KlassConfig.cpp:744
 msgid "General"
 msgstr "通用"
 
-#: ThemePanel.cpp:1592 ThemePanel.cpp:1620
-#: effect-cpp/config/ThemePanel.cpp:1591 effect-cpp/config/ThemePanel.cpp:1621
+#: ThemePanel.cpp:1672 ThemePanel.cpp:1700
+#: effect-cpp/config/ThemePanel.cpp:1671 effect-cpp/config/ThemePanel.cpp:1701
 msgid "Reset to the default"
 msgstr "重置为默认值"
 
-#: ThemePanel.cpp:1652 effect-cpp/config/ThemePanel.cpp:1401
+#: ThemePanel.cpp:1732 effect-cpp/config/ThemePanel.cpp:1481
 msgid "Shadows"
 msgstr "阴影"
 
-#: ThemePanel.cpp:1759 effect-cpp/config/ThemePanel.cpp:1672
+#: ThemePanel.cpp:1839 effect-cpp/config/ThemePanel.cpp:1752
 msgid "Schedule"
 msgstr "计划"
 
-#: ThemePanel.cpp:2563 effect-cpp/config/ThemePanel.cpp:2562
+#: ThemePanel.cpp:2652 effect-cpp/config/ThemePanel.cpp:2651
 msgid "Add a new mode"
 msgstr "添加新模式"
 
-#: ThemePanel.cpp:3212 effect-cpp/config/ThemePanel.cpp:1305
+#: ThemePanel.cpp:3307 effect-cpp/config/ThemePanel.cpp:1385
 msgid "Generate"
 msgstr "生成"
 
-#: ThemePanel.cpp:4296 effect-cpp/config/ThemePanel.cpp:1953
+#: ThemePanel.cpp:4477 effect-cpp/config/ThemePanel.cpp:2033
 msgid "Location set: %1"
 msgstr "已设置位置: %1"
 
-#: ThemePanel.cpp:4448 effect-cpp/config/ThemePanel.cpp:4447
+#: ThemePanel.cpp:4637 effect-cpp/config/ThemePanel.cpp:4636
 msgid "Remove time"
 msgstr "移除时间"
 
@@ -234,43 +234,43 @@ msgstr "<p>每行指定一个窗口类。</p><p>使用 <code>$blank</code> 匹�
 msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
 msgstr "<p>玻璃模糊、折射与着色（修补版玻璃效果）。</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:642
+#: effect-cpp/config/EffectPanels.cpp:639
 msgid "Enable the Rounded Corners effect"
 msgstr "启用圆角效果"
 
-#: effect-cpp/config/EffectPanels.cpp:693
+#: effect-cpp/config/EffectPanels.cpp:690
 msgid "Urgent window outline"
 msgstr "紧急窗口轮廓"
 
-#: effect-cpp/config/EffectPanels.cpp:695
+#: effect-cpp/config/EffectPanels.cpp:692
 msgid "Use the urgent colour for windows that demand attention"
 msgstr "对需要注意的窗口使用紧急颜色"
 
-#: effect-cpp/config/EffectPanels.cpp:714
+#: effect-cpp/config/EffectPanels.cpp:711
 msgid "Urgent colour"
 msgstr "紧急颜色"
 
-#: effect-cpp/config/EffectPanels.cpp:715
+#: effect-cpp/config/EffectPanels.cpp:712
 msgid "Urgent transparency"
 msgstr "紧急透明度"
 
-#: effect-cpp/config/EffectPanels.cpp:717
+#: effect-cpp/config/EffectPanels.cpp:714
 msgid "Second colour"
 msgstr "第二种颜色"
 
-#: effect-cpp/config/EffectPanels.cpp:718
+#: effect-cpp/config/EffectPanels.cpp:715
 msgid "Gradient angle"
 msgstr "渐变角度"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Caption"
 msgstr "标题"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Class 1"
 msgstr "类 1"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Class 2"
 msgstr "类 2"
 
@@ -848,219 +848,231 @@ msgstr "名称"
 msgid "Remove this name"
 msgstr "移除此名称"
 
-#: effect-cpp/config/ThemePanel.cpp:891
+#: effect-cpp/config/ThemePanel.cpp:971
 msgid "Click the red cross to remove this mode"
 msgstr "点击红色叉号移除此模式"
 
-#: effect-cpp/config/ThemePanel.cpp:1206
+#: effect-cpp/config/ThemePanel.cpp:1286
 msgid "Auto"
 msgstr "自动"
 
-#: effect-cpp/config/ThemePanel.cpp:1220
+#: effect-cpp/config/ThemePanel.cpp:1300
 msgid "Set up schedule…"
 msgstr "设置计划…"
 
-#: effect-cpp/config/ThemePanel.cpp:1299
+#: effect-cpp/config/ThemePanel.cpp:1379
 msgid "Select wallpaper"
 msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:1329
+#: effect-cpp/config/ThemePanel.cpp:1409
 msgid "Colour method"
 msgstr "颜色方法"
 
-#: effect-cpp/config/ThemePanel.cpp:1332
+#: effect-cpp/config/ThemePanel.cpp:1412
 msgid "Method used when generating colours from the wallpaper"
 msgstr "从壁纸生成颜色的方法"
 
-#: effect-cpp/config/ThemePanel.cpp:1334
+#: effect-cpp/config/ThemePanel.cpp:1414
 msgid "Average"
 msgstr "平均值"
 
-#: effect-cpp/config/ThemePanel.cpp:1336
+#: effect-cpp/config/ThemePanel.cpp:1416
 msgid "Muted"
 msgstr "柔和"
 
-#: effect-cpp/config/ThemePanel.cpp:1337
+#: effect-cpp/config/ThemePanel.cpp:1417
 msgid "Matugen"
 msgstr "Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1355
+#: effect-cpp/config/ThemePanel.cpp:1435
 msgid "Tonal Spot"
 msgstr "色调强调"
 
-#: effect-cpp/config/ThemePanel.cpp:1356
+#: effect-cpp/config/ThemePanel.cpp:1436
 msgid "Content"
 msgstr "内容"
 
-#: effect-cpp/config/ThemePanel.cpp:1357
+#: effect-cpp/config/ThemePanel.cpp:1437
 msgid "Expressive"
 msgstr "表现力"
 
-#: effect-cpp/config/ThemePanel.cpp:1358
+#: effect-cpp/config/ThemePanel.cpp:1438
 msgid "Fidelity"
 msgstr "保真"
 
-#: effect-cpp/config/ThemePanel.cpp:1359
+#: effect-cpp/config/ThemePanel.cpp:1439
 msgid "Fruit Salad"
 msgstr "水果沙拉"
 
-#: effect-cpp/config/ThemePanel.cpp:1360
+#: effect-cpp/config/ThemePanel.cpp:1440
 msgid "Monochrome"
 msgstr "单色"
 
-#: effect-cpp/config/ThemePanel.cpp:1361
+#: effect-cpp/config/ThemePanel.cpp:1441
 msgid "Neutral"
 msgstr "中性"
 
-#: effect-cpp/config/ThemePanel.cpp:1362
+#: effect-cpp/config/ThemePanel.cpp:1442
 msgid "Rainbow"
 msgstr "彩虹"
 
-#: effect-cpp/config/ThemePanel.cpp:1368
+#: effect-cpp/config/ThemePanel.cpp:1448
 msgid "Saturation"
 msgstr "饱和度"
 
-#: effect-cpp/config/ThemePanel.cpp:1369
+#: effect-cpp/config/ThemePanel.cpp:1449
 msgid "Lightness"
 msgstr "亮度"
 
-#: effect-cpp/config/ThemePanel.cpp:1370
+#: effect-cpp/config/ThemePanel.cpp:1450
 msgid "Darkness"
 msgstr "暗度"
 
-#: effect-cpp/config/ThemePanel.cpp:1371
+#: effect-cpp/config/ThemePanel.cpp:1451
 msgid "Less saturation"
 msgstr "较低饱和度"
 
-#: effect-cpp/config/ThemePanel.cpp:1372
+#: effect-cpp/config/ThemePanel.cpp:1452
 msgid "Value"
 msgstr "明度"
 
-#: effect-cpp/config/ThemePanel.cpp:1379
+#: effect-cpp/config/ThemePanel.cpp:1459
 msgid "Matugen mode"
 msgstr "Matugen 模式"
 
-#: effect-cpp/config/ThemePanel.cpp:1380
+#: effect-cpp/config/ThemePanel.cpp:1460
 msgid "Matugen scheme"
 msgstr "Matugen 配色方案"
 
-#: effect-cpp/config/ThemePanel.cpp:1381
+#: effect-cpp/config/ThemePanel.cpp:1461
 msgid "Matugen source"
 msgstr "Matugen 源色"
 
-#: effect-cpp/config/ThemePanel.cpp:1382
+#: effect-cpp/config/ThemePanel.cpp:1462
 msgid "Matugen contrast"
 msgstr "Matugen 对比度"
 
-#: effect-cpp/config/ThemePanel.cpp:1398
+#: effect-cpp/config/ThemePanel.cpp:1478
 msgid "Generate a light opaque colour scheme and app theme when Glass is off"
 msgstr "玻璃关闭时生成浅色不透明配色方案和应用主题"
 
-#: effect-cpp/config/ThemePanel.cpp:1410
+#: effect-cpp/config/ThemePanel.cpp:1490
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "应用此模式的玻璃色调并启用玻璃效果"
 
-#: effect-cpp/config/ThemePanel.cpp:1411
+#: effect-cpp/config/ThemePanel.cpp:1491
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "应用此模式的轮廓颜色并启用轮廓效果"
 
-#: effect-cpp/config/ThemePanel.cpp:1412
+#: effect-cpp/config/ThemePanel.cpp:1492
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "将此模式的阴影颜色和设置应用到 Klass 的窗口阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:1413
+#: effect-cpp/config/ThemePanel.cpp:1493
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "显示玻璃、轮廓和阴影效果的所有选项"
 
-#: effect-cpp/config/ThemePanel.cpp:1478
+#: effect-cpp/config/ThemePanel.cpp:1558
 msgid "Fastfetch logo"
 msgstr "Fastfetch 标志"
 
-#: effect-cpp/config/ThemePanel.cpp:1479
+#: effect-cpp/config/ThemePanel.cpp:1559
 msgid "Fastfetch colour"
 msgstr "Fastfetch 颜色"
 
-#: effect-cpp/config/ThemePanel.cpp:1480
+#: effect-cpp/config/ThemePanel.cpp:1560
 msgid "OpenRGB profile"
 msgstr "OpenRGB 配置"
 
-#: effect-cpp/config/ThemePanel.cpp:1567
+#: effect-cpp/config/ThemePanel.cpp:1647
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "阴影几何参数和全局选项会应用到 Klass 的窗口阴影。每个模式的阴影颜色在“通用”选项卡中设置。"
 
-#: effect-cpp/config/ThemePanel.cpp:1636
+#: effect-cpp/config/ThemePanel.cpp:1716
 msgid "Draw shadows behind windows"
 msgstr "在窗口后方绘制阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:1638
+#: effect-cpp/config/ThemePanel.cpp:1718
 msgid "Show shadows under tiled windows"
 msgstr "在平铺窗口下方显示阴影"
 
-#: effect-cpp/config/ThemePanel.cpp:1675
+#: effect-cpp/config/ThemePanel.cpp:1755
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "模式按设置的时间切换。日出、日落和正午锚点会根据下方位置跟随太阳；其他计划模式保持它们之间的相对位置。"
 
-#: effect-cpp/config/ThemePanel.cpp:1693
+#: effect-cpp/config/ThemePanel.cpp:1773
 msgid "Search for a city or place…"
 msgstr "搜索城市或地点…"
 
-#: effect-cpp/config/ThemePanel.cpp:1695
+#: effect-cpp/config/ThemePanel.cpp:1775
 msgid "Search"
 msgstr "搜索"
 
-#: effect-cpp/config/ThemePanel.cpp:1699
+#: effect-cpp/config/ThemePanel.cpp:1779
 msgid "Search location"
 msgstr "搜索位置"
 
-#: effect-cpp/config/ThemePanel.cpp:1709
+#: effect-cpp/config/ThemePanel.cpp:1789
 msgid "Latitude"
 msgstr "纬度"
 
-#: effect-cpp/config/ThemePanel.cpp:1710
+#: effect-cpp/config/ThemePanel.cpp:1790
 msgid "Longitude"
 msgstr "经度"
 
-#: effect-cpp/config/ThemePanel.cpp:1716
+#: effect-cpp/config/ThemePanel.cpp:1796
 msgid "Sun times"
 msgstr "太阳时间"
 
-#: effect-cpp/config/ThemePanel.cpp:1725
+#: effect-cpp/config/ThemePanel.cpp:1805
 msgid "Add time"
 msgstr "添加时间"
 
-#: effect-cpp/config/ThemePanel.cpp:1930
+#: effect-cpp/config/ThemePanel.cpp:2010
 msgid "Choose wallpaper"
 msgstr "选择壁纸"
 
-#: effect-cpp/config/ThemePanel.cpp:3270
+#: effect-cpp/config/ThemePanel.cpp:2083
+msgid "Could not run the theme script: %1"
+msgstr "无法运行主题脚本: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:3106
+msgid "Could not save the theme script: %1"
+msgstr "无法保存主题脚本: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:3365
 msgid "Choose a wallpaper first."
 msgstr "请先选择壁纸。"
 
-#: effect-cpp/config/ThemePanel.cpp:3288
+#: effect-cpp/config/ThemePanel.cpp:3383
 msgid "Could not read colours from the wallpaper."
 msgstr "无法从壁纸读取颜色。"
 
-#: effect-cpp/config/ThemePanel.cpp:3296
+#: effect-cpp/config/ThemePanel.cpp:3391
 msgid "Matugen is not installed."
 msgstr "未安装 Matugen。"
 
-#: effect-cpp/config/ThemePanel.cpp:3414
+#: effect-cpp/config/ThemePanel.cpp:3509
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Klass 的壁纸颜色辅助程序缺失（klass/theme-palette.py）。"
 
-#: effect-cpp/config/ThemePanel.cpp:3438
+#: effect-cpp/config/ThemePanel.cpp:3533
 msgid "Accent colour"
 msgstr "强调色"
 
-#: effect-cpp/config/ThemePanel.cpp:3469
+#: effect-cpp/config/ThemePanel.cpp:3564
 msgid "Mode name:"
 msgstr "模式名称："
 
-#: effect-cpp/config/ThemePanel.cpp:3469
+#: effect-cpp/config/ThemePanel.cpp:3564
 msgid "New mode"
 msgstr "新模式"
 
-#: effect-cpp/config/ThemePanel.cpp:3610
+#: effect-cpp/config/ThemePanel.cpp:3580
+msgid "A mode name must start with a capital letter and contain only capital letters, digits or underscores, and must not collide with an existing mode. \"%1\" was not added."
+msgstr "模式名称必须以大写字母开头，且只能包含大写字母、数字或下划线，并且不能与现有模式冲突。未添加 \"%1\"。"
+
+#: effect-cpp/config/ThemePanel.cpp:3718
 msgid ""
 "The theme schedule is on. This manual theme change will only last until the settings are closed.\n"
 "\n"
@@ -1070,79 +1082,113 @@ msgstr ""
 "\n"
 "要禁用此警告，请在“高级”>“主题”中启用“禁用手动主题警告”。"
 
-#: effect-cpp/config/ThemePanel.cpp:3625
-msgid "The current theme script could not be found."
-msgstr "找不到当前主题脚本。"
+#: effect-cpp/config/ThemePanel.cpp:3734
+msgid "The current theme script could not be found or is not executable."
+msgstr "找不到当前主题脚本，或该脚本不可执行。"
 
-#: effect-cpp/config/ThemePanel.cpp:3836
+#: effect-cpp/config/ThemePanel.cpp:3945
 msgid "Schedule Off"
 msgstr "计划关闭"
 
-#: effect-cpp/config/ThemePanel.cpp:3837
+#: effect-cpp/config/ThemePanel.cpp:3946
 msgid "Schedule On"
 msgstr "计划开启"
 
-#: effect-cpp/config/ThemePanel.cpp:3846
+#: effect-cpp/config/ThemePanel.cpp:3955
 msgid "Automatic mode is off"
 msgstr "自动模式已关闭"
 
-#: effect-cpp/config/ThemePanel.cpp:3846
+#: effect-cpp/config/ThemePanel.cpp:3955
 msgid "Automatic mode is on"
 msgstr "自动模式已开启"
 
-#: effect-cpp/config/ThemePanel.cpp:3994
+#: effect-cpp/config/ThemePanel.cpp:4117
 msgid "Install a schedule that switches modes automatically?"
 msgstr "安装自动切换模式的计划吗？"
 
-#: effect-cpp/config/ThemePanel.cpp:4052
+#: effect-cpp/config/ThemePanel.cpp:4157
+msgid "Could not create the systemd user directory %1."
+msgstr "无法创建 systemd 用户目录 %1。"
+
+#: effect-cpp/config/ThemePanel.cpp:4179
+msgid ""
+"Could not write the schedule units:\n"
+"%1"
+msgstr "无法写入计划任务单元:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4203
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "自动模式需要开启 lingering 才能在注销后继续运行计时器。要启用吗？"
 
-#: effect-cpp/config/ThemePanel.cpp:4063
+#: effect-cpp/config/ThemePanel.cpp:4217
+msgid ""
+"Theme schedule was written, but some steps failed:\n"
+"%1"
+msgstr "主题计划已写入，但部分步骤失败:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4219
 msgid "Theme schedule installed."
 msgstr "主题计划已安装。"
 
-#: effect-cpp/config/ThemePanel.cpp:4087
+#: effect-cpp/config/ThemePanel.cpp:4229
+msgid "Could not read the existing crontab."
+msgstr "无法读取现有的 crontab。"
+
+#: effect-cpp/config/ThemePanel.cpp:4237
+msgid "Could not read the existing crontab (exit %1)."
+msgstr "无法读取现有的 crontab（退出码 %1）。"
+
+#: effect-cpp/config/ThemePanel.cpp:4263
+msgid ""
+"Could not install the cron schedule:\n"
+"%1"
+msgstr "无法安装 cron 计划:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4271
 msgid "Theme schedule installed via cron."
 msgstr "已通过 cron 安装主题计划。"
 
-#: effect-cpp/config/ThemePanel.cpp:4089
+#: effect-cpp/config/ThemePanel.cpp:4273
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "未找到 systemd 用户会话或 crontab；计划未安装。"
 
-#: effect-cpp/config/ThemePanel.cpp:4253
+#: effect-cpp/config/ThemePanel.cpp:4434
 msgid "Searching…"
 msgstr "正在搜索…"
 
-#: effect-cpp/config/ThemePanel.cpp:4264
+#: effect-cpp/config/ThemePanel.cpp:4445
 msgid "Location search failed: %1"
 msgstr "位置搜索失败: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:4300
+#: effect-cpp/config/ThemePanel.cpp:4481
 msgid "No locations found"
 msgstr "未找到地点"
 
-#: effect-cpp/config/ThemePanel.cpp:4434
+#: effect-cpp/config/ThemePanel.cpp:4591
+msgid "Could not save the theme schedule: %1"
+msgstr "无法保存主题计划: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:4623
 msgid "At time"
 msgstr "在指定时间"
 
-#: effect-cpp/config/ThemePanel.cpp:4435
+#: effect-cpp/config/ThemePanel.cpp:4624
 msgid "Sunrise"
 msgstr "日出"
 
-#: effect-cpp/config/ThemePanel.cpp:4436
+#: effect-cpp/config/ThemePanel.cpp:4625
 msgid "Sunset"
 msgstr "日落"
 
-#: effect-cpp/config/ThemePanel.cpp:4437
+#: effect-cpp/config/ThemePanel.cpp:4626
 msgid "Solar noon"
 msgstr "太阳正午"
 
-#: effect-cpp/config/ThemePanel.cpp:4616
+#: effect-cpp/config/ThemePanel.cpp:4805
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "日出 %1 · 太阳正午 %2 · 日落 %3"
 
-#: effect-cpp/config/ThemePanel.cpp:4624
+#: effect-cpp/config/ThemePanel.cpp:4813
 msgid "Effective: %1"
 msgstr "生效时间: %1"
 
@@ -1415,32 +1461,32 @@ msgid "No hotkeys"
 msgstr "没有快捷键"
 
 #. i18n: the title of the popup in the KDE Store version of Klass
-#: package/contents/ui/LightInstall.qml:151
+#: package/contents/ui/LightInstall.qml:168
 msgid "This is the light version of Klass"
 msgstr "这是 Klass 的轻量版"
 
 #. i18n: the popup of the KDE Store version; the full version has these effects, built for the user's KWin
-#: package/contents/ui/LightInstall.qml:160
+#: package/contents/ui/LightInstall.qml:177
 msgid "It has no overview, no touchpad gestures and no window decorations (focus ring, borders, rounded corners). The full version adds them."
 msgstr "它没有概览、没有触摸板手势，也没有窗口装饰（焦点环、边框、圆角）。完整版会提供这些功能。"
 
 #. i18n: the popup of the KDE Store version; %1 is a version number such as 1.3. A terminal opens, so the user sees every step
-#: package/contents/ui/LightInstall.qml:168
+#: package/contents/ui/LightInstall.qml:185
 msgid "A terminal opens that downloads Klass %1 from GitHub, checks it and runs its installer."
 msgstr "会打开一个终端，从 GitHub 下载 Klass %1，对其进行校验并运行其安装程序。"
 
 #. i18n: a button of the popup of the KDE Store version: install the full version now
-#: package/contents/ui/LightInstall.qml:177
+#: package/contents/ui/LightInstall.qml:194
 msgid "Install full version"
 msgstr "安装完整版"
 
 #. i18n: a button of the popup of the KDE Store version: close it, it comes back with the next version
-#: package/contents/ui/LightInstall.qml:183
+#: package/contents/ui/LightInstall.qml:200
 msgid "Not now"
 msgstr "暂不"
 
 #. i18n: a button of the popup of the KDE Store version: never show it again
-#: package/contents/ui/LightInstall.qml:188
+#: package/contents/ui/LightInstall.qml:205
 msgid "Don't ask again"
 msgstr "不再询问"
 
@@ -1689,6 +1735,18 @@ msgid "Column"
 msgstr "列"
 
 #: package/contents/ui/config.ui
+msgid "Column 10"
+msgstr "列 10"
+
+#: package/contents/ui/config.ui
+msgid "Column 11"
+msgstr "列 11"
+
+#: package/contents/ui/config.ui
+msgid "Column 12"
+msgstr "列 12"
+
+#: package/contents/ui/config.ui
 msgid "Column left"
 msgstr "列向左"
 
@@ -1731,6 +1789,42 @@ msgstr "列移到末尾，保持焦点"
 #: package/contents/ui/config.ui
 msgid "Column to end, keep the focus in place"
 msgstr "列移到末尾，保持焦点不动"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10"
+msgstr "列移到位置 10"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10, keep focus"
+msgstr "列移到位置 10，保持焦点"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10, keep the focus in place"
+msgstr "列移到位置 10，保持焦点不动"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11"
+msgstr "列移到位置 11"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11, keep focus"
+msgstr "列移到位置 11，保持焦点"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11, keep the focus in place"
+msgstr "列移到位置 11，保持焦点不动"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12"
+msgstr "列移到位置 12"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12, keep focus"
+msgstr "列移到位置 12，保持焦点"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12, keep the focus in place"
+msgstr "列移到位置 12，保持焦点不动"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -1779,6 +1873,10 @@ msgstr "向右并入或弹出窗口"
 #: package/contents/ui/config.ui
 msgid "Consume window into column"
 msgstr "将窗口并入列"
+
+#: package/contents/ui/config.ui
+msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
+msgstr "上下文菜单、子菜单和 Plasma 浮出面板先以较小尺寸快速淡入，然后从指针处展开，并在末尾带有轻微弹簧效果；关闭时按相反顺序执行相同步骤。这会取代它们单独的弹出淡入淡出效果。工具提示、combo-box 列表和通知保持不变"
 
 #: package/contents/ui/config.ui
 msgid "Corner radius"
@@ -2101,8 +2199,32 @@ msgid "Go back when switching to the current desktop"
 msgstr "切换到当前桌面时返回"
 
 #: package/contents/ui/config.ui
+msgid "Go to 10"
+msgstr "转到 10"
+
+#: package/contents/ui/config.ui
+msgid "Go to 11"
+msgstr "转到 11"
+
+#: package/contents/ui/config.ui
+msgid "Go to 12"
+msgstr "转到 12"
+
+#: package/contents/ui/config.ui
 msgid "Go to last used"
 msgstr "转到上次使用的"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 10"
+msgstr "转到命名桌面 10"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 11"
+msgstr "转到命名桌面 11"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 12"
+msgstr "转到命名桌面 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2125,6 +2247,10 @@ msgstr "转到 {}"
 #: package/contents/ui/config.ui
 msgid "Gradient"
 msgstr "渐变"
+
+#: package/contents/ui/config.ui
+msgid "Grow context menus and flyouts from the pointer"
+msgstr "从指针处展开上下文菜单和浮出面板"
 
 #: package/contents/ui/config.ui
 msgid "Header"
@@ -2483,6 +2609,10 @@ msgid "Max scroll"
 msgstr "最大滚动"
 
 #: package/contents/ui/config.ui
+msgid "Menus and flyouts"
+msgstr "菜单与浮出面板"
+
+#: package/contents/ui/config.ui
 msgid "Meta"
 msgstr "Meta"
 
@@ -2529,6 +2659,54 @@ msgstr "将列移至上一个"
 #: package/contents/ui/config.ui
 msgid "Move column right"
 msgstr "将列向右移动"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10"
+msgstr "将列移至 10"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10, stay here"
+msgstr "将列移至 10，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10, stay on this one"
+msgstr "将列移至 10，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11"
+msgstr "将列移至 11"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11, stay here"
+msgstr "将列移至 11，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11, stay on this one"
+msgstr "将列移至 11，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12"
+msgstr "将列移至 12"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12, stay here"
+msgstr "将列移至 12，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12, stay on this one"
+msgstr "将列移至 12，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 10"
+msgstr "将列移至命名桌面 10"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 11"
+msgstr "将列移至命名桌面 11"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 12"
+msgstr "将列移至命名桌面 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2599,6 +2777,18 @@ msgid "Move down"
 msgstr "向下移动"
 
 #: package/contents/ui/config.ui
+msgid "Move the current desktop to position 10"
+msgstr "将当前桌面移至位置 10"
+
+#: package/contents/ui/config.ui
+msgid "Move the current desktop to position 11"
+msgstr "将当前桌面移至位置 11"
+
+#: package/contents/ui/config.ui
+msgid "Move the current desktop to position 12"
+msgstr "将当前桌面移至位置 12"
+
+#: package/contents/ui/config.ui
 #, c++-format
 msgid "Move the current desktop to position {}"
 msgstr "将当前桌面移至位置 {}"
@@ -2612,6 +2802,18 @@ msgid "Move the view just enough to show the focused column (niri: never)"
 msgstr "仅移动视图到刚好能显示聚焦列的程度（niri: never）"
 
 #: package/contents/ui/config.ui
+msgid "Move this and later columns to 10"
+msgstr "将此列及后续列移至 10"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later columns to 11"
+msgstr "将此列及后续列移至 11"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later columns to 12"
+msgstr "将此列及后续列移至 12"
+
+#: package/contents/ui/config.ui
 msgid "Move this and later columns to next"
 msgstr "将此列及后续列移至下一个"
 
@@ -2623,6 +2825,18 @@ msgstr "将此列及后续列移至上一个"
 #, c++-format
 msgid "Move this and later columns to {}"
 msgstr "将此列及后续列移至 {}"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 10"
+msgstr "将此及后续移至 10"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 11"
+msgstr "将此及后续移至 11"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 12"
+msgstr "将此及后续移至 12"
 
 #: package/contents/ui/config.ui
 msgid "Move this and later to next"
@@ -2668,6 +2882,54 @@ msgstr "将窗口移至上一个"
 #: package/contents/ui/config.ui
 msgid "Move window right"
 msgstr "将窗口向右移动"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10"
+msgstr "将窗口移至 10"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10, stay here"
+msgstr "将窗口移至 10，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10, stay on this one"
+msgstr "将窗口移至 10，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11"
+msgstr "将窗口移至 11"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11, stay here"
+msgstr "将窗口移至 11，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11, stay on this one"
+msgstr "将窗口移至 11，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12"
+msgstr "将窗口移至 12"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12, stay here"
+msgstr "将窗口移至 12，留在此处"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12, stay on this one"
+msgstr "将窗口移至 12，留在当前桌面"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 10"
+msgstr "将窗口移至命名桌面 10"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 11"
+msgstr "将窗口移至命名桌面 11"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 12"
+msgstr "将窗口移至命名桌面 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2732,6 +2994,18 @@ msgstr "将窗口移至 {}，留在当前桌面"
 #: package/contents/ui/config.ui
 msgid "Move window up"
 msgstr "将窗口向上移动"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 10"
+msgstr "用名称 10 命名此桌面"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 11"
+msgstr "用名称 11 命名此桌面"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 12"
+msgstr "用名称 12 命名此桌面"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2917,6 +3191,18 @@ msgstr "将主题选项卡放在选项卡栏的最前面"
 #: package/contents/ui/config.ui
 msgid "Position"
 msgstr "位置"
+
+#: package/contents/ui/config.ui
+msgid "Preset 10"
+msgstr "预设 10"
+
+#: package/contents/ui/config.ui
+msgid "Preset 11"
+msgstr "预设 11"
+
+#: package/contents/ui/config.ui
+msgid "Preset 12"
+msgstr "预设 12"
 
 #: package/contents/ui/config.ui
 msgid "Preset heights"
@@ -3608,6 +3894,18 @@ msgid "Window"
 msgstr "窗口"
 
 #: package/contents/ui/config.ui
+msgid "Window 10 in column"
+msgstr "列中的窗口 10"
+
+#: package/contents/ui/config.ui
+msgid "Window 11 in column"
+msgstr "列中的窗口 11"
+
+#: package/contents/ui/config.ui
+msgid "Window 12 in column"
+msgstr "列中的窗口 12"
+
+#: package/contents/ui/config.ui
 msgid "Window Rules"
 msgstr "窗口规则"
 
@@ -3686,6 +3984,18 @@ msgstr "窗口状态"
 #: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr "窗口标题"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 10"
+msgstr "窗口移至列 10"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 11"
+msgstr "窗口移至列 11"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 12"
+msgstr "窗口移至列 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -3818,17 +4128,17 @@ msgid "window's own width"
 msgstr "窗口自身宽度"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1312
+#: package/contents/ui/main.qml:1305
 msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
 msgstr "你的平铺桌面正则表达式格式有误，请检查你的 Klass 配置"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1323
+#: package/contents/ui/main.qml:1316
 msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
 msgstr "你的窗口规则 JSON 格式有误，请检查你的 Klass 配置"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1334
+#: package/contents/ui/main.qml:1327
 msgid "Your preset widths are malformed, please review your Klass configuration"
 msgstr "你的预设宽度格式有误，请检查你的 Klass 配置"
 
@@ -4662,322 +4972,310 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "en"
 
-#: tools/klass-mode:1099
+#: tools/klass-mode:1211
 msgid "Klass mode"
 msgstr "Klass 模式"
 
-#: tools/klass-mode:1135
+#: tools/klass-mode:1247
 msgid "Plasma mode"
 msgstr "Plasma 模式"
 
-#: tools/klass-update:490
+#: tools/klass-update:538
 msgid "Later"
 msgstr "稍后"
 
-#: tools/klass-update:490
+#: tools/klass-update:538
 msgid "Update"
 msgstr "更新"
 
-#: tools/klass-update:492
+#: tools/klass-update:549
 msgid "Run: klass-update install"
 msgstr "运行: klass-update install"
 
-#: tools/klass-update:552
+#: tools/klass-update:674
 msgid "%1. Log: %2"
 msgstr "%1. 日志: %2"
 
-#: tools/klass-update:552
+#: tools/klass-update:674
 msgid "Klass update failed"
 msgstr "Klass 更新失败"
 
-#: tools/klass-update:576
+#: tools/klass-update:697
 msgid "Klass %1 needs install.sh"
 msgstr "Klass %1 需要 install.sh"
 
-#: tools/klass-update:576
+#: tools/klass-update:697
 msgid "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr "Klass %1 需要软件包或需要 sudo 的一次性清理。运行: cd %2 && ./install.sh"
 
-#: tools/klass-update:583
+#: tools/klass-update:706
 msgid "Klass %1 is installed. Log out and in so KWin loads the new effects."
 msgstr "Klass %1 已安装。请注销并重新登录，以便 KWin 加载新的特效。"
 
-#: tools/klass-update:583
+#: tools/klass-update:706
 msgid "Klass updated"
 msgstr "Klass 已更新"
 
-#: tools/klass-update:602
+#: tools/klass-update:730
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "KWin %1 需要安装需要 sudo 的软件包。运行: %2"
 
-#: tools/klass-update:602
+#: tools/klass-update:730
 msgid "Klass's effects need a rebuild"
 msgstr "Klass 的特效需要重新构建"
 
-#: tools/klass-update:607
+#: tools/klass-update:736
 msgid "Klass's effects were not rebuilt"
 msgstr "Klass 的特效未重新构建"
 
-#: tools/klass-update:607
+#: tools/klass-update:736
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "为 KWin %1 重新构建失败。日志: %2"
 
-#: tools/klass-update:616
+#: tools/klass-update:747
 msgid "Klass's effects were rebuilt"
 msgstr "Klass 的特效已重新构建"
 
-#: tools/klass-update:616
+#: tools/klass-update:747
 msgid "Klass's effects were rebuilt for KWin %1, log out and in"
 msgstr "Klass 的特效已为 KWin %1 重新构建，请注销并重新登录"
 
-#: tools/klass-update:631
+#: tools/klass-update:769
 msgid "Its script is gone, so Klass's effects, commands and updater are being removed too."
 msgstr "其脚本已不存在，因此 Klass 的特效、命令和更新器也将一并移除。"
 
-#: tools/klass-update:631
+#: tools/klass-update:769
 msgid "Klass was removed"
 msgstr "Klass 已被移除"
 
-#: tools/klass-update:638
+#: tools/klass-update:784
 msgid "Klass could not be removed completely"
 msgstr "Klass 未能完全移除"
 
-#: tools/klass-update:638
+#: tools/klass-update:784
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "请自行运行卸载程序。日志: %1"
 
-#: tools/klass-update:642
+#: tools/klass-update:788
 msgid "Klass was removed completely"
 msgstr "Klass 已完全移除"
 
-#: tools/klass-update:642
+#: tools/klass-update:788
 msgid "Log out and in so KWin lets go of Klass's effects."
 msgstr "请注销并重新登录，以便 KWin 释放 Klass 的特效。"
 
-#: tools/klass-update:657
+#: tools/klass-update:815
 msgid "Klass %1 is out"
 msgstr "Klass %1 已发布"
 
-#: tools/klass-update:657
+#: tools/klass-update:815
 msgid "You have Klass %1. Update now?"
 msgstr "你当前使用 Klass %1。要立即更新吗？"
 
-#: tools/niri2klass.py:231
+#: tools/niri2klass.py:240
 msgid "starts a program: a Plasma command shortcut (tools/niri2klass.py --apply makes them)"
 msgstr "启动程序: Plasma 命令快捷键 (由 tools/niri2klass.py --apply 生成)"
 
-#: tools/niri2klass.py:232 tools/niri2klass.py:1148
+#: tools/niri2klass.py:241 tools/niri2klass.py:1320
 msgid "screenshots are Spectacle's"
 msgstr "截图为 Spectacle 的"
 
-#: tools/niri2klass.py:233
+#: tools/niri2klass.py:242
 msgid "session and hardware actions are Plasma's"
 msgstr "会话和硬件操作属于 Plasma"
 
-#: tools/niri2klass.py:234
+#: tools/niri2klass.py:243
 msgid "keyboard layouts are Plasma's"
 msgstr "键盘布局属于 Plasma"
 
-#: tools/niri2klass.py:235
+#: tools/niri2klass.py:244
 msgid "KWin has its own shortcut inhibit key"
 msgstr "KWin 有自己的快捷键抑制键"
 
-#: tools/niri2klass.py:236
+#: tools/niri2klass.py:245
 msgid "screencast targets are Plasma's"
 msgstr "投屏目标属于 Plasma"
 
-#: tools/niri2klass.py:237
+#: tools/niri2klass.py:246
 msgid "niri renderer debugging"
 msgstr "niri 渲染器调试"
 
-#: tools/niri2klass.py:238
+#: tools/niri2klass.py:247
 msgid "monitors are numbered by position, not named, and workspaces are not tied to a monitor (the nearest are focus-monitor-*, move-*-to-monitor-* and screen-switch)"
 msgstr "显示器按位置编号而非命名，工作区也不绑定到某个显示器 (最接近的是 focus-monitor-*、move-*-to-monitor-* 和 screen-switch)"
 
-#: tools/niri2klass.py:239
+#: tools/niri2klass.py:248
 msgid "this workspace reference is not mapped (a name with focus=false, or more than 12 names)"
 msgstr "此工作区引用未映射 (带有 focus=false 的名称，或超过 12 个名称)"
 
-#: tools/niri2klass.py:240
+#: tools/niri2klass.py:249
 msgid "IPC and window switcher actions cannot be bound"
 msgstr "IPC 和窗口切换器操作无法绑定"
 
-#: tools/niri2klass.py:245
+#: tools/niri2klass.py:254
 msgid "Klass has no such action"
 msgstr "Klass 没有此操作"
 
-#: tools/niri2klass.py:251
+#: tools/niri2klass.py:260
 msgid "touchpad scrolling gives KWin no ticks to bind"
 msgstr "触控板滚动不会给 KWin 提供可绑定的刻度"
 
-#: tools/niri2klass.py:253
+#: tools/niri2klass.py:262
 msgid "stylus buttons have no KWin hook"
 msgstr "触控笔按键没有 KWin 钩子"
 
-#: tools/niri2klass.py:255
+#: tools/niri2klass.py:264
 msgid "a modifier on its own cannot be bound"
 msgstr "单独的修饰键无法绑定"
 
-#: tools/niri2klass.py:257
+#: tools/niri2klass.py:266
 msgid "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)"
 msgstr "媒体和硬件按键属于 Plasma (tools/niri2klass.py --apply 会为 spawn 类的按键创建命令快捷键)"
 
-#: tools/niri2klass.py:258
+#: tools/niri2klass.py:267
 msgid "key or modifier Klass does not know"
 msgstr "Klass 不认识的按键或修饰键"
 
-#: tools/niri2klass.py:501
+#: tools/niri2klass.py:581
 msgid "release actions cannot be bound (kglobalaccel gets no key release)"
 msgstr "释放操作无法绑定 (kglobalaccel 收不到按键释放事件)"
 
-#: tools/niri2klass.py:1144
+#: tools/niri2klass.py:1316
 msgid "KWin scripts cannot read files (tools/niri2klass.py follows includes)"
 msgstr "KWin 脚本无法读取文件 (tools/niri2klass.py 会跟随 include)"
 
-#: tools/niri2klass.py:1145
+#: tools/niri2klass.py:1317
 msgid "only its layout, background-color, backdrop-color and hot-corners are mapped; the display setup is Plasma's (Display settings)"
 msgstr "仅映射其 layout、background-color、backdrop-color 和 hot-corners；显示设置属于 Plasma (显示设置)"
 
-#: tools/niri2klass.py:1146 tools/niri2klass.py:1147
+#: tools/niri2klass.py:1318 tools/niri2klass.py:1319
 msgid "programs start with Plasma's autostart"
 msgstr "程序通过 Plasma 的自启动启动"
 
-#: tools/niri2klass.py:1149
+#: tools/niri2klass.py:1321
 msgid "layer-shell surfaces (panels, wallpapers) are Plasma's"
 msgstr "layer-shell 表面 (面板、壁纸) 属于 Plasma"
 
-#: tools/niri2klass.py:1150
+#: tools/niri2klass.py:1322
 msgid "niri debug options"
 msgstr "niri 调试选项"
 
-#: tools/niri2klass.py:1151
+#: tools/niri2klass.py:1323
 msgid "environment variables belong to Plasma (~/.config/plasma-workspace/env)"
 msgstr "环境变量属于 Plasma (~/.config/plasma-workspace/env)"
 
-#: tools/niri2klass.py:1152
+#: tools/niri2klass.py:1324
 msgid "the cursor theme is Plasma's"
 msgstr "光标主题属于 Plasma"
 
-#: tools/niri2klass.py:1153
+#: tools/niri2klass.py:1325
 msgid "the clipboard is Klipper's"
 msgstr "剪贴板属于 Klipper"
 
-#: tools/niri2klass.py:1154
+#: tools/niri2klass.py:1326
 msgid "KWin runs XWayland itself"
 msgstr "KWin 自行运行 XWayland"
 
-#: tools/niri2klass.py:1155
+#: tools/niri2klass.py:1327
 msgid "KWin scripts get no switch events"
 msgstr "KWin 脚本收不到切换事件"
 
-#: tools/niri2klass.py:1156 tools/niri2klass.py:1172
+#: tools/niri2klass.py:1328 tools/niri2klass.py:1344
 msgid "Alt+Tab is KWin's Task Switcher"
 msgstr "Alt+Tab 是 KWin 的任务切换器"
 
-#: tools/niri2klass.py:1157
+#: tools/niri2klass.py:1329
 msgid "KWin scripts have no config reload notice"
 msgstr "KWin 脚本没有配置重载通知"
 
-#: tools/niri2klass.py:1158
+#: tools/niri2klass.py:1330
 msgid "Plasma's Keyboard settings (tools/niri2klass.py --input writes them)"
 msgstr "Plasma 的键盘设置 (由 tools/niri2klass.py --input 写入)"
 
-#: tools/niri2klass.py:1159
+#: tools/niri2klass.py:1331
 msgid "Plasma's Touchpad settings (tools/niri2klass.py --input writes them)"
 msgstr "Plasma 的触控板设置 (由 tools/niri2klass.py --input 写入)"
 
-#: tools/niri2klass.py:1160 tools/niri2klass.py:1161 tools/niri2klass.py:1162
+#: tools/niri2klass.py:1332 tools/niri2klass.py:1333 tools/niri2klass.py:1334
 msgid "Plasma's Mouse settings"
 msgstr "Plasma 的鼠标设置"
 
-#: tools/niri2klass.py:1163
+#: tools/niri2klass.py:1335
 msgid "Plasma's Touchscreen settings"
 msgstr "Plasma 的触摸屏设置"
 
-#: tools/niri2klass.py:1164
+#: tools/niri2klass.py:1336
 msgid "Plasma's Drawing Tablet settings"
 msgstr "Plasma 的数位板设置"
 
-#: tools/niri2klass.py:1165
+#: tools/niri2klass.py:1337
 msgid "only used when niri runs inside another window"
 msgstr "仅在 niri 运行于另一个窗口内时使用"
 
-#: tools/niri2klass.py:1166 tools/niri2klass.py:1167 tools/niri2klass.py:1168
+#: tools/niri2klass.py:1338 tools/niri2klass.py:1339 tools/niri2klass.py:1340
 msgid "not configurable yet"
 msgstr "尚不可配置"
 
-#: tools/niri2klass.py:1169
+#: tools/niri2klass.py:1341
 msgid "KWin scripts have no config reload notice to animate"
 msgstr "KWin 脚本没有可执行动画的配置重载通知"
 
-#: tools/niri2klass.py:1170
+#: tools/niri2klass.py:1342
 msgid "Klass has no exit confirmation dialog"
 msgstr "Klass 没有退出确认对话框"
 
-#: tools/niri2klass.py:1171
+#: tools/niri2klass.py:1343
 msgid "the screenshot UI is Spectacle's"
 msgstr "截图界面属于 Spectacle"
 
-#: tools/niri2klass.py:1173
+#: tools/niri2klass.py:1345
 msgid "Klass has one layout for all screens"
 msgstr "Klass 对所有屏幕使用同一个布局"
 
-#: tools/niri2klass.py:1174
+#: tools/niri2klass.py:1346
 msgid "KWin's focus stealing prevention decides"
 msgstr "由 KWin 的焦点防抢占机制决定"
 
-#: tools/niri2klass.py:1175
+#: tools/niri2klass.py:1347
 msgid "KWin cannot hide a window from screen casts"
 msgstr "KWin 无法在投屏中隐藏窗口"
 
-#: tools/niri2klass.py:1176
+#: tools/niri2klass.py:1348
 msgid "adaptive sync is set per output in Plasma's Display settings"
 msgstr "自适应同步在 Plasma 的显示设置中按输出单独设置"
 
-#: tools/niri2klass.py:1177
+#: tools/niri2klass.py:1349
 msgid "Plasma's input settings; KWin has no per-window scroll scaling"
 msgstr "Plasma 的输入设置；KWin 没有按窗口的滚动缩放"
 
-#: tools/niri2klass.py:1178
+#: tools/niri2klass.py:1350
 msgid "Plasma's input settings"
 msgstr "Plasma 的输入设置"
 
-#: tools/niri2klass.py:1179
+#: tools/niri2klass.py:1351
 msgid "KWin gives scripts no xdg tiled state"
 msgstr "KWin 不会向脚本提供 xdg 平铺状态"
 
-#: tools/niri2klass.py:1180
+#: tools/niri2klass.py:1352
 msgid "the blur effect has no per-window script setting"
 msgstr "模糊特效没有按窗口的脚本设置"
 
-#: tools/niri2klass.py:1181
+#: tools/niri2klass.py:1353
 msgid "KWin draws popups itself"
 msgstr "KWin 自行绘制弹出窗口"
 
-#: tools/niri2klass.py:1191
+#: tools/niri2klass.py:1363
 msgid "not supported by Klass"
 msgstr "Klass 不支持"
 
-#: tools/niri2klass.py:1298
+#: tools/niri2klass.py:1477
 msgid "layout/struts: ignored without gaps (Klass's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
 msgstr "layout/struts: 在没有间隙时忽略 (Klass 的 gaps 默认值为 16，niri 也是如此，因此添加 'gaps 16' 以使用它们)"
 
-#: tools/niri2klass.py:1378
+#: tools/niri2klass.py:1568
 msgid "workspace blocks: open-on-output is not mapped (the names are)"
 msgstr "工作区块: open-on-output 未映射 (名称已映射)"
 
-#: tools/niri2klass.py:1500
+#: tools/niri2klass.py:1690
 msgid "could not read Klass's default windowRules, yours replace them"
 msgstr "无法读取 Klass 的默认 windowRules，你的配置将替换它们"
-
-#: package/contents/ui/config.ui
-msgid "Menus and flyouts"
-msgstr "菜单与浮出面板"
-
-#: package/contents/ui/config.ui
-msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
-msgstr "上下文菜单、子菜单和 Plasma 浮出面板先以较小尺寸快速淡入，然后从指针处展开，并在末尾带有轻微弹簧效果；关闭时按相反顺序执行相同步骤。这会取代它们单独的弹出淡入淡出效果。工具提示、combo-box 列表和通知保持不变"
-
-#: package/contents/ui/config.ui
-msgid "Grow context menus and flyouts from the pointer"
-msgstr "从指针处展开上下文菜单和浮出面板"

@@ -1,31 +1,29 @@
 namespace ClientState {
     export class Pinned implements State {
+        private readonly client: ClientWrapper;
         private readonly kwinClient: KwinClient;
         private readonly pinManager: PinManager;
         private readonly desktopManager: DesktopManager;
         private readonly config: ClientManager.Config;
         private readonly signalManager: SignalManager;
-        private raisedKeepAbove = false; // Klass set keepAbove, so it takes it back
 
-        constructor(world: World, pinManager: PinManager, desktopManager: DesktopManager, kwinClient: KwinClient, config: ClientManager.Config) {
-            this.kwinClient = kwinClient;
+        constructor(world: World, pinManager: PinManager, desktopManager: DesktopManager, client: ClientWrapper, config: ClientManager.Config) {
+            this.client = client;
+            this.kwinClient = client.kwinClient;
             this.pinManager = pinManager;
             this.desktopManager = desktopManager;
             this.config = config;
-            setWindowFloating(String(kwinClient.internalId), true);
+            setWindowFloating(String(this.kwinClient.internalId), true);
             if (config.floatingKeepAbove) {
-                this.raisedKeepAbove = !kwinClient.keepAbove;
-                kwinClient.keepAbove = true;
+                client.setKeepAbove(true);
             }
-            this.signalManager = Pinned.initSignalManager(world, pinManager, kwinClient);
+            this.signalManager = Pinned.initSignalManager(world, pinManager, this.kwinClient);
         }
 
         public destroy(passFocus: FocusPassing.Type) {
             setWindowFloating(String(this.kwinClient.internalId), false);
             this.signalManager.destroy();
-            if (this.raisedKeepAbove) {
-                this.kwinClient.keepAbove = false;
-            }
+            this.client.setKeepAbove(this.client.ownKeepAbove);
             this.pinManager.removeClient(this.kwinClient);
             for (const desktop of this.desktopManager.getDesktopsForClient(this.kwinClient)) {
                 desktop.onPinsChanged();

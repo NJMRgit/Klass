@@ -12,6 +12,12 @@ const pageBridgeStatus = document.getElementById("page-bridge-status");
 const bridgeStatus = document.getElementById("bridge-status");
 const refreshBtn = document.getElementById("refresh");
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function safeColor(value, fallback) {
+  return typeof value === "string" && HEX_COLOR_RE.test(value) ? value : fallback;
+}
+
 let data = null;
 
 async function load() {
@@ -49,8 +55,8 @@ function render() {
       "Klass page engine ready — page theming follows transparency and Klass mode.";
   }
 
-  const palette = data.palette || {};
-  modeLabel.textContent = data.mode || palette.mode || "default";
+  const palette = data.palette && typeof data.palette === "object" ? data.palette : {};
+  modeLabel.textContent = String(data.mode || palette.mode || "default").slice(0, 64);
   swatches.textContent = "";
   for (const [label, key] of [
     ["bg", "bg"],
@@ -60,7 +66,7 @@ function render() {
     ["link", "link"],
     ["text", "text"],
   ]) {
-    const hex = palette[key] || "#000000";
+    const hex = safeColor(palette[key], "#000000");
     const item = document.createElement("div");
     item.className = "swatch";
     item.style.background = hex;

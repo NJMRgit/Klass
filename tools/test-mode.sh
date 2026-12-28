@@ -20,13 +20,29 @@ grp() { # NAME: a group of sections starts here; GON says whether this shard run
     return 0
 }
 repo=${1:-/m}
+KWIN_EXTRA=
 [ -n "$KLASS_TEST_INNER" ] || exec env KLASS_TEST_INNER=1 dbus-run-session sh "$0" "$@"
-export XDG_RUNTIME_DIR=/tmp/xdg-klass-mode HOME=/tmp/klass-mode-home
-export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=offscreen KLASS_OPEN_TRACE=1 QT_FORCE_STDERR_LOGGING=1
+# This test mutates a throwaway HOME and starts a nested KWin. Only run it in a disposable container
+# (or with explicit opt-in: KLASS_ALLOW_HOST_TEST=1 or a marker file $repo/.klass-test-mode-optin).
+if [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ] && \
+        [ "${KLASS_ALLOW_HOST_TEST:-0}" != 1 ] && [ ! -e "$repo/.klass-test-mode-optin" ]; then
+    echo "test-mode.sh: refusing to run outside a container; use a disposable container or set KLASS_ALLOW_HOST_TEST=1 / touch $repo/.klass-test-mode-optin" >&2
+    exit 2
+fi
+KLASS_TEST_RUNROOT=$(mktemp -d "${TMPDIR:-/tmp}/klass-mode-test.XXXXXX") || exit 1
+chmod 700 "$KLASS_TEST_RUNROOT"
+export XDG_RUNTIME_DIR="$KLASS_TEST_RUNROOT/run" HOME="$KLASS_TEST_RUNROOT/home"
+export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=offscreen KLASS_OPEN_TRACE=1 QT_FORCE_STDERR_LOGGING=1 KLASS_TEST_HOOKS=1
 export PATH=$HOME/.local/bin:/usr/sbin:/usr/bin:/bin
-rm -rf "$XDG_RUNTIME_DIR" "$HOME"
 mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config"
-chmod 700 "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR" "$HOME"
+cleanup() {
+    if [ -f "$HOME/kwin.pid" ]; then
+        kill "$(cat "$HOME/kwin.pid")" 2>/dev/null || true
+    fi
+    rm -rf -- "$KLASS_TEST_RUNROOT"
+}
+trap cleanup 0 1 2 15 HUP
 fail=0 okc=0
 # timing checks in shards: shard 1 holds the others (at their next check) while it measures, /sync is shared by the shard containers of one image
 hold_others() { [ -n "$KLASS_SHARD" ] && [ -d /sync ] && { date +%s >/sync/hold; sleep 8; }; return 0; }
@@ -76,7 +92,12 @@ start_kwin() {
     for _ in $(seq 1 40); do qdbus6 org.kde.KWin /KWin org.kde.KWin.supportInformation >/dev/null 2>&1 && break; sleep 0.5; done
     sleep 3
 }
-stop_kwin() { kill "$(cat "$HOME/kwin.pid")" 2>/dev/null; sleep 2; }
+stop_kwin() {
+    _kp=$(cat "$HOME/kwin.pid" 2>/dev/null || true)
+    if [ -n "$_kp" ]; then kill "$_kp" 2>/dev/null || true; fi
+    sleep 2
+    rm -f "$HOME/kwin.pid"
+}
 # the new login install.sh asks for: Plasma's env script sets QT_PLUGIN_PATH to the effects under ~/.local, then KWin starts again
 relogin() { envsh=$HOME/.config/plasma-workspace/env/klass.sh; [ -f "$envsh" ] && . "$envsh"; stop_kwin; start_kwin; }
 
@@ -214,7 +235,7 @@ check "niri2klass: --completion needs a known shell (exit 2)" rc_is 2 niri2klass
 check "niri2klass: --json of the repository's default config" sh -c "niri2klass --json '$repo/src/tests/fixtures/niri-default.kdl' 2>/dev/null | python3 -m json.tool"
 check "niri2klass: default config path is used" sh -c "mkdir -p '$HOME/.config/niri' && cp '$repo/src/tests/fixtures/niri-default.kdl' '$HOME/.config/niri/config.kdl' && niri2klass --json 2>/dev/null | python3 -m json.tool; r=\$?; rm -rf '$HOME/.config/niri'; exit \$r"
 check "niri2klass: -q hides the skipped lines" stderr_empty niri2klass -q --json "$repo/src/tests/fixtures/niri-default.kdl"
-check "niri2klass: an unclosed type annotation does not hang" sh -c "printf '(' >'$HOME/bad.kdl' && timeout 10 niri2klass --json '$HOME/bad.kdl' >/dev/null 2>&1"
+check "niri2klass: an unclosed type annotation exits non-zero without hanging" sh -c "printf '(' >'$HOME/bad.kdl'; timeout 10 niri2klass --json '$HOME/bad.kdl' >/dev/null 2>&1; rc=\$?; [ \$rc -ne 0 ] && [ \$rc -ne 124 ]"
 check "niri2klass: a multi-line spawn-sh bind makes a valid .desktop file (no raw line break)" python3 -I -c "import importlib.util as u; sp = u.spec_from_file_location('n', '$repo/tools/niri2klass.py'); n = u.module_from_spec(sp); sp.loader.exec_module(n); t = n.spawn_files([('Meta+M', ['sh', '-c', 'echo a' + chr(10) + ' echo b'])]); assert all(l == '' or '=' in l or l[0] in '[#' for v in t.values() for l in v.split(chr(10))), t"
 check "niri2klass: -- ends the options" stderr_has "can't read --json" niri2klass -- --json
 datadir=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -785,19 +806,40 @@ geo_all() { jsprobe 'out = workspace.windowList().filter(function (w) { return w
 geo_of() { echo "$1" | tr ';' '\n' | awk -v id="$2" '$1 == id { print $2, $3, $4, $5 }'; }
 act_short() { act_id | cut -c2-5; }
 dec_hint() { qdbus6 org.kde.KWin /KlassDecorations debugHint; }
+run_drag_hook() {
+    case "${DRAG_HOOK:-}" in
+        "") ;;
+        hint) dec_hint >"$HOME/hint.txt" ;;
+        hint2) dec_hint >"$HOME/hint2.txt" ;;
+        geo) geo_all >"$HOME/fgeo-mid.txt" ;;
+        sleep) sleep 1.5 ;;
+        *) echo "test-mode.sh: unknown DRAG_HOOK '$DRAG_HOOK'" >&2; return 1 ;;
+    esac
+}
 # carries the active window's pointer through the waypoints ("x,y" in screen px, "cy" keeps the height) and lets go ($1: end or cancel)
 drag_run() {
     _rel=$1; shift
     _c=$(jsprobe 'var a = workspace.activeWindow, g = a.frameGeometry; out = [g.x + g.width / 2, g.y + g.height / 2].join(" ");')
     vframes true >/dev/null
     python3 -I - $_c "$@" >"$HOME/drag-steps" <<'PY'
-import sys
+import re, sys
+
+def coord(expr, cx, cy):
+    m = re.fullmatch(r"\s*(cx|cy|[+-]?\d+(?:\.\d+)?)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?\s*", expr)
+    if not m:
+        raise SystemExit("test-mode.sh: invalid waypoint expression: %r" % expr)
+    token = m.group(1)
+    base = cx if token == "cx" else cy if token == "cy" else float(token)
+    if m.group(2):
+        delta = float(m.group(3))
+        base += delta if m.group(2) == "+" else -delta
+    return base
+
 cx, cy = float(sys.argv[1]), float(sys.argv[2])
 x, y = cx, cy
 for wp in sys.argv[3:]:
-    tx, ty = wp.split(",")
-    tx = float(eval(tx.replace("cx", str(cx))))
-    ty = float(eval(ty.replace("cy", str(cy))))
+    tx_s, ty_s = wp.split(",")
+    tx, ty = coord(tx_s, cx, cy), coord(ty_s, cx, cy)
     dx, dy = (tx - x) / 3.3, (ty - y) / 3.3
     n = max(6, int(max(abs(dx), abs(dy)) / 25) + 1)
     for i in range(n):
@@ -807,7 +849,7 @@ PY
     gest swipe begin 4 ""
     while read -r _step; do gest swipe update 4 "$_step"; sleep 0.05; done <"$HOME/drag-steps"
     sleep 0.8
-    [ -z "$DRAG_HOOK" ] || eval "$DRAG_HOOK"
+    run_drag_hook
     gest swipe "$_rel" 4 ""
     sleep 2
 }
@@ -837,7 +879,7 @@ g0=$(geo_all)
 drag_run end "cx+250,cy" "cx,cy"
 check "drag back to the start: nothing changes" eq "$(geo_all)" "$g0"
 # 2. to the gap left of the previous column: a column of its own between the first and the second
-DRAG_HOOK='dec_hint >"$HOME/hint.txt"'
+DRAG_HOOK=hint
 drag_run end "60,cy"
 DRAG_HOOK=
 check "drag: the insert hint was shown at the target gap" test -s "$HOME/hint.txt"
@@ -865,7 +907,7 @@ for _ in range(60):
 print(round(tx, 1), best[1], best[2], best[3])
 ")
 nx=$1; ny=$2; nid=$3; nleft=$4
-DRAG_HOOK='dec_hint >"$HOME/hint2.txt"'
+DRAG_HOOK=hint2
 drag_run end "$nx,$ny"
 DRAG_HOOK=
 vframes false >"$HOME/vf-drag.json"
@@ -933,7 +975,7 @@ key klass window-toggle-floating
 check "drag floating: the window floats" eq "$(act_info | cut -d' ' -f4)" 0
 fg0=$(geo_all)
 set -- $(geo_of "$fg0" "$i3"); fx0=$1; fy0=$2
-DRAG_HOOK='geo_all >"$HOME/fgeo-mid.txt"'
+DRAG_HOOK=geo
 drag_run end "cx+120,cy+60"
 DRAG_HOOK=
 vframes false >"$HOME/vf-fdrag.json"
@@ -958,7 +1000,7 @@ drag_run end "cx,-120"
 sleep 1
 check "floating drag cancelled test: brought back to the first desktop" eq "$(win_desk)" "$fd0"
 fx=$(geo_of "$fgd" "$i3" | cut -d' ' -f1)
-DRAG_HOOK='sleep 1.5' # holding still after the dwell, no events for 1.5 s: the window stays on the new desktop
+DRAG_HOOK=sleep # holding still after the dwell, no events for 1.5 s: the window stays on the new desktop
 drag_run end "cx,$((scr_h + 120))"
 DRAG_HOOK=
 vframes false >"$HOME/vf-fdwell.json"
@@ -1060,7 +1102,7 @@ check "drag cancelled after an edge dwell: the view followed it" eq "$(cur_desk)
 drag_run end "cx,-120"
 sleep 1
 check "drag cancelled test: brought back to the first desktop" eq "$(win_desk)" "$d0"
-DRAG_HOOK='sleep 1.5' # holding still after the dwell, no events for 1.5 s: the window stays on the new desktop
+DRAG_HOOK=sleep # holding still after the dwell, no events for 1.5 s: the window stays on the new desktop
 drag_run end "cx,$((scr_h + 120))"
 DRAG_HOOK=
 sleep 1
@@ -2343,7 +2385,9 @@ check "replaced script: the restored main.qml tiles again" all_tiled
 echo "-- animations off: a new window is held until Klass has placed it, it is never painted at its own size and place"
 w Script-klass animationsOff true; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
 tr_n=$(grep -c "TRACE open-" "$HOME/kwin.log")
-WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate >/dev/null 2>&1 & sleep 6
+WAYLAND_DISPLAY=$WAYLAND_DISPLAY QT_QPA_PLATFORM=wayland konsole --separate >/dev/null 2>&1 &
+konsole_pid=$!
+sleep 6
 fi
 tr_size() { grep -o 'frame=.*' | grep -o '[0-9]*x[0-9]*' | tail -1; }
 if [ "$GON" = 1 ]; then
@@ -2351,7 +2395,7 @@ tr_final=$(jsprobe 'var g = workspace.activeWindow.frameGeometry; out = Math.rou
 check "animations off: the new window is held (TRACE open-hold)" sh -c "tail -n +$((tr_n + 1)) '$HOME/kwin.log' | grep -q 'TRACE open-hold'"
 check "animations off: it is released at the size Klass tiled it to ($tr_final)" eq "$(tail -n +$((tr_n + 1)) "$HOME/kwin.log" | grep 'TRACE open-release' | tail -1 | tr_size)" "$tr_final"
 w Script-klass animationsOff false; qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1; sleep 3
-pkill -x konsole; sleep 1
+kill "$konsole_pid" 2>/dev/null || true; sleep 1
 echo "-- user changes focus policy in Klass mode, then switches to Plasma"
 w Windows FocusPolicy FocusFollowsMouse
 klass-mode plasma --no-osd; sleep 1

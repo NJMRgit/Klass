@@ -90,8 +90,8 @@ T.Menu {
 
         function onVisibleChildrenChanged() {
             const children = control.contentItem.contentItem.visibleChildren;
-            let hasCheckables = control.contentItem.hasCheckables;
-            let hasIcons = control.contentItem.hasIcons;
+            let hasCheckables = false;
+            let hasIcons = false;
             for (const child of children) {
                 if (child.checkable) {
                     hasCheckables = true;

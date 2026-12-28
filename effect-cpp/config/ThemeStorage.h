@@ -21,6 +21,8 @@
 #include <QVariant>
 #include <KSharedConfig>
 
+class KConfigSkeletonItem;
+
 namespace ThemeStorage
 {
 
@@ -67,6 +69,8 @@ void removeMode(const QString &mode);
 QJsonValue variantToJson(const QVariant &value);
 QVariant variantFromJson(const QJsonValue &value, const QVariant &prototype);
 bool variantsEqual(const QVariant &a, const QVariant &b);
+// Validates a JSON override against the KConfig item's type and min/max range and applies it if valid.
+bool applyOverrideValue(KConfigSkeletonItem *item, const QJsonValue &value);
 
 void applyEffectiveEffects(const QString &mode, bool advanced);
 void applyEffectiveEffects(const QString &mode);

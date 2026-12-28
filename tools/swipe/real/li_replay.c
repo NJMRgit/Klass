@@ -12,17 +12,30 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 
 struct ev { long long t; int type, code, value; };
 static struct ev *evs; static int nev, cap;
 static int bits[8][1024]; static int absinfo[64][5]; static int absset[64];
 static int props[32], nprops; static char name[256]; static int id[4];
 
-static void add(long long t, int ty, int c, int v) { if (nev == cap) { cap = cap ? cap * 2 : 4096; evs = realloc(evs, cap * sizeof *evs); } evs[nev++] = (struct ev){t, ty, c, v}; }
+static int add(long long t, int ty, int c, int v) {
+    if (nev == cap) {
+        int ncap = cap ? cap * 2 : 4096;
+        struct ev *next = realloc(evs, (size_t)ncap * sizeof *evs);
+        if (!next) return 0;
+        evs = next;
+        cap = ncap;
+    }
+    evs[nev++] = (struct ev){t, ty, c, v};
+    return 1;
+}
 
-static void parse(const char *p)
+static int parse(const char *p)
 {
-    FILE *f = fopen(p, "r"); char line[512]; int sect = 0, curtype = -1; int in_events = 0;
+    FILE *f = fopen(p, "r");
+    if (!f) { perror(p); return 0; }
+    char line[512]; int sect = 0, curtype = -1; int in_events = 0;
     while (fgets(line, sizeof line, f)) {
         int a, b, c, d, e; long long s, us; int ty, co, va;
         if (!in_events) {
@@ -30,15 +43,51 @@ static void parse(const char *p)
             if (sscanf(line, " id: [%d, %d, %d, %d]", &id[0], &id[1], &id[2], &id[3]) == 4) continue;
             if (strstr(line, "codes:")) { sect = 1; continue; }
             if (strstr(line, "absinfo:")) { sect = 2; continue; }
-            if (strstr(line, "properties:") && !strstr(line, "udev")) { char *q = strchr(line, '['); if (q) { q++; while (*q && *q != ']') { props[nprops++] = strtol(q, &q, 10); while (*q == ',' || *q == ' ') q++; } } sect = 0; continue; }
+            if (strstr(line, "properties:") && !strstr(line, "udev")) {
+                char *q = strchr(line, '[');
+                if (q) {
+                    q++;
+                    while (*q && *q != ']') {
+                        char *end = NULL;
+                        long v = strtol(q, &end, 10);
+                        if (end == q || v < 0 || v > INT_MAX) break;
+                        if (nprops < (int)(sizeof props / sizeof props[0])) props[nprops++] = (int)v;
+                        q = end;
+                        while (*q == ',' || *q == ' ') q++;
+                    }
+                }
+                sect = 0;
+                continue;
+            }
             if (strstr(line, "  events:")) { in_events = 1; continue; }
-            if (sect == 1 && sscanf(line, " %d: [", &curtype) == 1) { char *q = strchr(line, '['); q++; while (*q && *q != ']') { int v = strtol(q, &q, 10); if (curtype < 8 && v < 1024) bits[curtype][v] = 1; while (*q == ',' || *q == ' ') q++; } continue; }
-            if (sect == 2 && sscanf(line, " %d: [%d, %d, %d, %d, %d]", &a, &b, &c, &d, &e, &va) >= 5 && a < 64) { absinfo[a][0] = b; absinfo[a][1] = c; absinfo[a][2] = d; absinfo[a][3] = e; sscanf(line, " %*d: [%*d, %*d, %*d, %*d, %d]", &absinfo[a][4]); absset[a] = 1; continue; }
+            if (sect == 1 && sscanf(line, " %d: [", &curtype) == 1) {
+                char *q = strchr(line, '[');
+                if (curtype < 0 || curtype >= (int)(sizeof bits / sizeof bits[0]) || !q) { curtype = -1; continue; }
+                q++;
+                while (*q && *q != ']') {
+                    char *end = NULL;
+                    long v = strtol(q, &end, 10);
+                    if (end == q) break;
+                    if (v >= 0 && v < (long)(sizeof bits[0] / sizeof bits[0][0])) bits[curtype][v] = 1;
+                    q = end;
+                    while (*q == ',' || *q == ' ') q++;
+                }
+                continue;
+            }
+            if (sect == 2 && sscanf(line, " %d: [%d, %d, %d, %d, %d]", &a, &b, &c, &d, &e, &va) == 6 &&
+                    a >= 0 && a < (int)(sizeof absinfo / sizeof absinfo[0])) {
+                absinfo[a][0] = b; absinfo[a][1] = c; absinfo[a][2] = d; absinfo[a][3] = e;
+                absinfo[a][4] = va;
+                absset[a] = 1;
+                continue;
+            }
         } else if (sscanf(line, " - [ %lld, %lld, %d, %d, %d]", &s, &us, &ty, &co, &va) == 5) {
-            add(s * 1000000LL + us, ty, co, va);
+            if (us < 0 || us >= 1000000LL) { fclose(f); fprintf(stderr, "li_replay: invalid timestamp in %s\n", p); return 0; }
+            if (!add(s * 1000000LL + us, ty, co, va)) { fclose(f); fprintf(stderr, "li_replay: out of memory\n"); return 0; }
         }
     }
     fclose(f);
+    return 1;
 }
 static int open_r(const char *path, int flags, void *u) { int fd = open(path, flags); return fd < 0 ? -errno : fd; }
 static void close_r(int fd, void *u) { close(fd); }
@@ -60,7 +109,9 @@ static void drain(struct libinput *li)
 
 int main(int argc, char **argv)
 {
-    parse(argv[1]);
+    if (argc != 2) { fprintf(stderr, "usage: %s swipes.yml\n", argv[0]); return 2; }
+    if (!parse(argv[1])) return 1;
+    if (nev == 0) { fprintf(stderr, "li_replay: no events in %s\n", argv[1]); return 1; }
     int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK); if (fd < 0) { perror("uinput"); return 1; }
     for (int ty = 0; ty < 8; ty++) for (int c = 0; c < 1024; c++) if (bits[ty][c]) {
         if (ty == 1) ioctl(fd, UI_SET_KEYBIT, c); else if (ty == 3) ioctl(fd, UI_SET_ABSBIT, c);
@@ -80,17 +131,28 @@ int main(int argc, char **argv)
     if (d) closedir(d);
     if (!*node) { fprintf(stderr, "no event node in %s\n", dir); return 1; }
     struct libinput *li = libinput_path_create_context(&iface, NULL);
+    if (!li) { fprintf(stderr, "li_replay: could not create libinput context\n"); return 1; }
     struct libinput_device *dev = libinput_path_add_device(li, node);
     if (!dev) { fprintf(stderr, "libinput refused %s\n", node); return 1; }
     drain(li);
     long long base = mono_us() + 500000, t0 = evs[0].t;
     int i = 0; struct pollfd pfd = { libinput_get_fd(li), POLLIN, 0 };
+    if (pfd.fd < 0) { fprintf(stderr, "li_replay: libinput fd unavailable\n"); return 1; }
     while (i < nev) {
         long long due = base + (evs[i].t - t0);
         long long now = mono_us();
         if (now < due) { int ms = (due - now) > 2000 ? (int)((due - now) / 1000) - 1 : 0; if (ms > 0) poll(&pfd, 1, ms); drain(li); continue; }
         // one frame: all events up to and including the SYN_REPORT
-        for (;; i++) { struct input_event ie = {0}; ie.type = evs[i].type; ie.code = evs[i].code; ie.value = evs[i].value; write(fd, &ie, sizeof ie); if (evs[i].type == 0 && evs[i].code == 0) { i++; break; } }
+        int framed = 0;
+        while (i < nev) {
+            struct input_event ie = {0};
+            ie.type = evs[i].type; ie.code = evs[i].code; ie.value = evs[i].value;
+            i++;
+            if (ie.type == 0 && ie.code == 0) { framed = 1; break; }
+            ssize_t n = write(fd, &ie, sizeof ie);
+            if (n != (ssize_t)sizeof ie) { fprintf(stderr, "li_replay: uinput write failed\n"); return 1; }
+        }
+        if (!framed) { fprintf(stderr, "li_replay: trace ended without SYN_REPORT\n"); break; }
         drain(li);
     }
     for (int k = 0; k < 40; k++) { usleep(50000); drain(li); }

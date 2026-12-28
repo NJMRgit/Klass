@@ -43,6 +43,8 @@ class PaletteChangedEventFilter;
 //* Register controls whose pointer-lit glow should be tracked and faded.
 void glazeRegisterWidget(QWidget *widget);
 void glazeUnregisterWidget(QWidget *widget);
+//* Drop all tracked controls and the app event filter (called when the style dies).
+void glazeReset();
 
 //* darkly style helper class.
 /** contains utility functions used at multiple places in both darkly style and darkly window decoration */

@@ -18,6 +18,12 @@
  */
 const ShapeCorners::WindowManager *ShapeCorners::WindowManager::self = nullptr;
 
+namespace
+{
+bool s_serviceRegistered = false;
+const ShapeCorners::WindowManager *s_dbusOwner = nullptr;
+} // namespace
+
 ShapeCorners::WindowManager::WindowManager()
 {
     // Assign singleton instance
@@ -34,11 +40,11 @@ ShapeCorners::WindowManager::WindowManager()
     // Register D-Bus service and object for external communication
     registerDBus();
 
-    // Desktop, activity, Show Desktop and activation changes update the tiled state.
+    // Desktop, activity and Show Desktop changes update the tiled state. Window activation does not change
+    // tiling geometry, so it must not trigger a full scan (menus/minimized/desktop signals below handle the rest).
     connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this, &WindowManager::checkTiled);
     connect(KWin::effects, &KWin::EffectsHandler::currentActivityChanged, this, &WindowManager::checkTiled);
     connect(KWin::effects, &KWin::EffectsHandler::showingDesktopChanged, this, &WindowManager::checkTiled);
-    connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, &WindowManager::checkTiled);
 
     // Add all currently stacked windows
     for (const auto &kwindow: KWin::effects->stackingOrder()) {
@@ -47,6 +53,30 @@ ShapeCorners::WindowManager::WindowManager()
 
     // Listen for window deletion events
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, &WindowManager::windowRemoved);
+}
+
+ShapeCorners::WindowManager::~WindowManager()
+{
+    m_tileCheckTimer.stop();
+    if (s_dbusOwner == this) {
+        auto connection = QDBusConnection::sessionBus();
+        if (connection.isConnected()) {
+            connection.unregisterObject(QStringLiteral("/ShapeCornersEffect"));
+            if (s_serviceRegistered) {
+                if (!connection.unregisterService(QStringLiteral("org.kde.ShapeCorners"))) {
+                    qWarning() << "ShapeCorners: failed to release D-Bus service:"
+                               << connection.lastError().message();
+                }
+                s_serviceRegistered = false;
+            }
+        } else {
+            s_serviceRegistered = false;
+        }
+        s_dbusOwner = nullptr;
+    }
+    if (self == this) {
+        self = nullptr;
+    }
 }
 
 const ShapeCorners::WindowManager *ShapeCorners::WindowManager::instance() { return self; }
@@ -140,13 +170,16 @@ void ShapeCorners::WindowManager::windowRemoved(KWin::EffectWindow *kwindow)
     if (kwindow == m_liveMoveResizeWindow) {
         m_liveMoveResizeWindow = nullptr;
     }
+    bool affectsTiling = false;
     if (kwindow == nullptr) {
         qDebug() << "ShapeCorners: null window removed";
     } else if (const auto iterator = m_managed.find(kwindow); iterator != m_managed.end()) {
         m_managed.erase(iterator);
+        affectsTiling = true;
         qDebug() << "ShapeCorners: window removed" << kwindow->windowClass();
     } else if (const auto iterator2 = std::ranges::find(m_menuBars, kwindow); iterator2 != m_menuBars.end()) {
         m_menuBars.erase(iterator2);
+        affectsTiling = true;
         qDebug() << "ShapeCorners: menu removed" << kwindow->windowClass();
 
         // Changes in menu bars can change the maximized state of all windows
@@ -155,8 +188,10 @@ void ShapeCorners::WindowManager::windowRemoved(KWin::EffectWindow *kwindow)
         qDebug() << "ShapeCorners: excluded window removed" << kwindow->windowClass();
     }
 
-    // Changes in windows can change the tile state of other windows
-    checkTiled();
+    // A window TileChecker never managed cannot change the tile state of other windows.
+    if (affectsTiling) {
+        checkTiled();
+    }
 }
 
 QString ShapeCorners::WindowManager::get_window_titles() const
@@ -179,14 +214,27 @@ void ShapeCorners::WindowManager::registerDBus()
         qWarning() << "ShapeCorners: Cannot connect to the D-Bus session bus.";
         return;
     }
-    if (!connection.registerService(QStringLiteral("org.kde.ShapeCorners"))) {
-        qWarning() << "ShapeCorners: " << connection.lastError().message();
-        return;
+    bool newlyRegisteredService = false;
+    if (!s_serviceRegistered) {
+        if (!connection.registerService(QStringLiteral("org.kde.ShapeCorners"))) {
+            qWarning() << "ShapeCorners: " << connection.lastError().message();
+            return;
+        }
+        s_serviceRegistered = true;
+        newlyRegisteredService = true;
     }
+    // A reload can construct the new instance before the old one is destroyed: take the path over cleanly, but
+    // only record ownership after registration succeeded.
+    connection.unregisterObject(QStringLiteral("/ShapeCornersEffect"));
     if (!connection.registerObject(QStringLiteral("/ShapeCornersEffect"), this, QDBusConnection::ExportAllSlots)) {
         qWarning() << "ShapeCorners: " << connection.lastError().message();
+        if (newlyRegisteredService) {
+            connection.unregisterService(QStringLiteral("org.kde.ShapeCorners"));
+            s_serviceRegistered = false;
+        }
         return;
     }
+    s_dbusOwner = this;
 }
 
 void ShapeCorners::WindowManager::checkTiled()
@@ -218,13 +266,20 @@ void ShapeCorners::WindowManager::checkTiled()
 
 void ShapeCorners::WindowManager::checkMaximized(KWin::EffectWindow *kwindow) const
 {
+    if (!kwindow) {
+        return;
+    }
     auto *const window = findWindow(kwindow);
     if (window == nullptr) {
         return;
     }
+    const auto *nativeWindow = kwindow->window();
+    if (!nativeWindow) {
+        return;
+    }
 
     // Return early for a window that KWin maximized.
-    window->isMaximized = kwindow->window()->maximizeMode() == KWin::MaximizeFull;
+    window->isMaximized = nativeWindow->maximizeMode() == KWin::MaximizeFull;
     if (window->isMaximized) {
 #ifdef DEBUG_MAXIMIZED
         qInfo() << "ShapeCorners: window maximized by KWin" << kwindow->windowClass();
@@ -237,7 +292,9 @@ void ShapeCorners::WindowManager::checkMaximized(KWin::EffectWindow *kwindow) co
     const auto maxArea = KWin::effects->clientArea(KWin::MaximizeArea, kwindow);
 
     // KWin rounds window sizes by up to 0.5 + 1/scale px.
-    const qreal tolerance = qMax(1.0, 0.5 + 1.0 / kwindow->screen()->scale());
+    const auto *screen = kwindow->screen();
+    const qreal scale = screen ? screen->scale() : 1.0;
+    const qreal tolerance = qMax(1.0, 0.5 + 1.0 / qMax(scale, 0.01));
     window->isMaximized   = (qAbs(frame.x() - maxArea.x()) <= tolerance) &&
                             (qAbs(frame.y() - maxArea.y()) <= tolerance) &&
                             (qAbs(frame.width() - maxArea.width()) <= tolerance) &&
@@ -254,6 +311,9 @@ void ShapeCorners::WindowManager::checkMaximized(KWin::EffectWindow *kwindow) co
 void ShapeCorners::WindowManager::windowResized(KWin::EffectWindow *kwindow, const QRectF &size)
 {
     Q_UNUSED(size);
+    if (!kwindow) {
+        return;
+    }
 
 #ifdef DEBUG_MAXIMIZED
     qDebug() << "ShapeCorners: window resized" << kwindow->windowClass();

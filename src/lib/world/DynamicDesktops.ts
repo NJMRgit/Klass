@@ -227,11 +227,21 @@ class DynamicDesktops {
     }
 
     private removeExtraTrailing() {
-        for (let desktop = this.extraTrailing(); desktop !== null; desktop = this.extraTrailing()) {
+        for (let guard = 0; guard < 1000; guard++) {
+            const desktop = this.extraTrailing();
+            if (desktop === null) {
+                return;
+            }
             log("dynamic desktops: removing the extra empty desktop at the bottom", desktop.name);
             Workspace.removeDesktop(desktop);
             this.touched = true;
+            if (Workspace.desktops.includes(desktop)) {
+                // KWin refused or deferred the removal: do not spin forever asking again
+                log("dynamic desktops: the desktop was not removed, stopping");
+                return;
+            }
         }
+        log("dynamic desktops: too many extra trailing desktops, stopping");
     }
 
     private isReserved(kwinDesktop: KwinDesktop) {

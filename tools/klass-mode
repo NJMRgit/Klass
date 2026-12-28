@@ -18,6 +18,32 @@ set -e
 
 PROG=klass-mode
 
+if [ -z "${HOME:-}" ] || [ "${HOME:-}" = / ]; then
+    HOME=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6) || HOME=
+    if [ -z "$HOME" ] || [ "$HOME" = / ]; then
+        echo "klass-mode: HOME is not set and the user's home directory could not be determined" >&2
+        exit 1
+    fi
+    export HOME
+fi
+
+# Private directory for locks and temporary scripts (mode 700, owned by the user)
+private_dir() {
+    _puid=$(id -u)
+    _pbase=
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ ! -L "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ] &&
+        [ "$(stat -c %a "$XDG_RUNTIME_DIR" 2>/dev/null)" = 700 ]; then
+        _pbase=$XDG_RUNTIME_DIR/klass-mode
+    else
+        _pbase=${XDG_STATE_HOME:-$HOME/.local/state}/klass
+    fi
+    if [ -L "$_pbase" ]; then return 1; fi
+    (umask 077; mkdir -p "$_pbase") 2>/dev/null || return 1
+    chmod 700 "$_pbase" 2>/dev/null || true
+    [ -d "$_pbase" ] && [ ! -L "$_pbase" ] && [ -O "$_pbase" ] || return 1
+    printf '%s\n' "$_pbase"
+}
+
 # Texts shown in notifications are translated (po/, the "klass" domain, installed as klass.mo by install.sh):
 #   i18n "text"          the translation of text, or text itself when there is none (or no gettext)
 #   i18nf "text %1" ARG   the same with %1, %2 ... filled in (so a translation can put them anywhere)
@@ -446,18 +472,41 @@ io_parse() { # file group all
             k = substr($0, 1, i - 1); v = substr($0, i + 1)
             gsub(/^[ \t]+|[ \t]+$/, "", k)
             if (k !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { print "W", "line " NR ": bad key, skipped: " k; next }
-            if (v ~ /\\/) { # KConfig escapes: \\ \s \t \n \r
-                out = ""
-                while ((j = index(v, "\\")) > 0) {
-                    c = substr(v, j + 1, 1)
-                    out = out substr(v, 1, j - 1) (c == "s" ? " " : c == "t" ? "\t" : c == "n" ? "\n" : c == "r" ? "\r" : c)
-                    v = substr(v, j + 2)
-                }
-                v = out v
-            }
+            # keep KConfig escapes encoded here so one record is always one line; io_decode decodes after splitting
             print "K", k, v
         }
     ' "$1"
+}
+# Decode KConfig escapes (\\, \s, \t, \n, \r, other \x -> x) into a shell variable without losing trailing newlines.
+io_decode() { # escaped value -> prints decoded value
+    _dec_in=$1 _dec_out=
+    while [ -n "$_dec_in" ]; do
+        case $_dec_in in
+            *\\*)
+                _pre=${_dec_in%%\\*}
+                _rest=${_dec_in#*\\}
+                if [ -z "$_rest" ]; then
+                    _dec_out=$_dec_out$_pre
+                    break
+                fi
+                _c=${_rest%"${_rest#?}"}
+                _rest=${_rest#?}
+                case $_c in
+                    s) _c=' ' ;;
+                    t) _c=$(printf '\tx'); _c=${_c%x} ;;
+                    n) _c=$(printf '\nx'); _c=${_c%x} ;;
+                    r) _c=$(printf '\rx'); _c=${_c%x} ;;
+                esac
+                _dec_out=$_dec_out$_pre$_c
+                _dec_in=$_rest
+                ;;
+            *)
+                _dec_out=$_dec_out$_dec_in
+                break
+                ;;
+        esac
+    done
+    printf '%s' "$_dec_out"
 }
 io_raw() { # lines of [Script-klass] as they stand in kwinrc
     awk '/^\[/ { on = ($0 == "[Script-klass]"); next } on && /^[A-Za-z0-9_][A-Za-z0-9_.-]*=/' "$IO_KWINRC"
@@ -505,14 +554,26 @@ io_import() {
         echo "klass-mode: no Karousel settings found (no [Script-karousel] group in kwinrc)" >&2
         exit 1
     fi
-    _tab=$(printf '\t') n=0 changed=0 skipped=0
-    while IFS=$_tab read -r _t _k _v; do
-        if [ "$_t" = W ]; then echo "klass-mode: warning: $_k" >&2; continue; fi
+    _tab=$(printf '\t') _nl='
+' n=0 changed=0 skipped=0
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        case $_line in
+            W"$_tab"*) echo "klass-mode: warning: ${_line#W"$_tab"}" >&2; continue ;;
+            K"$_tab"*"$_tab"*)
+                _rest=${_line#K"$_tab"}
+                _k=${_rest%%"$_tab"*}
+                _v=${_rest#*"$_tab"}
+                ;;
+            *) continue ;;
+        esac
         if $karousel; then
             case $_k in stackColumnsByDefault | stackOffsetX | stackOffsetY) skipped=$((skipped + 1)); continue ;; esac
         fi
         n=$((n + 1))
-        _old=$(kreadconfig6 --file kwinrc --group Script-klass --key "$_k" --default "$MISSING_MARK")
+        _v=$(io_decode "$_v"; printf x); _v=${_v%x}
+        _old=$(kreadconfig6 --file kwinrc --group Script-klass --key "$_k" --default "$MISSING_MARK"; printf x)
+        _old=${_old%x}
+        _old=${_old%"$_nl"}
         [ "$_old" = "$_v" ] && continue
         changed=$((changed + 1))
         if $dry; then
@@ -539,10 +600,13 @@ esac
 
 # two switches at once (the shortcut pressed twice quickly) would mix their steps: the second waits for the first
 if [ "$cmd" != status ] && command -v flock >/dev/null 2>&1; then
-    # an unwritable lock file must not abort the switch (a failed exec redirection ends a non-interactive shell)
-    if (exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock") 2>/dev/null; then
-        exec 9>"${XDG_RUNTIME_DIR:-/tmp}/klass-mode.lock"
-        flock -w 20 9 || true
+    _lockdir=$(private_dir) || { echo "klass-mode: cannot prepare a private lock directory" >&2; exit 1; }
+    _lockfile=$_lockdir/mode.lock
+    if [ -L "$_lockfile" ]; then echo "klass-mode: refusing symlinked lock file $_lockfile" >&2; exit 1; fi
+    exec 9>"$_lockfile" || { echo "klass-mode: cannot open lock file $_lockfile" >&2; exit 1; }
+    if ! flock -w 20 9; then
+        echo "klass-mode: another switch is already running (lock $_lockfile); try again later" >&2
+        exit 1
     fi
 fi
 
@@ -671,22 +735,37 @@ lock_rc() {
     done
     return 1
 }
-flush() { # writes the kept changes to kwinrc
+flush() { # writes the kept changes to kwinrc; returns non-zero (and keeps PENDING) on failure
     [ -n "$PENDING" ] || return 0
+    _kdir=$(dirname "$KWINRC")
     if ! lock_rc; then
         # a lock that does not go away: one kwriteconfig6 per change, it waits for KConfig's lock itself
-        printf '%s' "$PENDING" | while IFS=$TAB read -r _g _k _op; do
+        _ok=true
+        _fl=$(mktemp "$_kdir/.klass-mode-pending.XXXXXX") || { echo "klass-mode: could not write kwinrc (temporary file)" >&2; return 1; }
+        if ! printf '%s' "$PENDING" >"$_fl"; then
+            rm -f "$_fl"
+            echo "klass-mode: could not write kwinrc (temporary file)" >&2
+            return 1
+        fi
+        while IFS=$TAB read -r _g _k _op; do
             case $_op in
-                =*) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" "${_op#=}" ;;
-                *) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" --delete ;;
+                =*) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" "${_op#=}" || _ok=false ;;
+                *) kwriteconfig6 --file kwinrc --group "$_g" --key "$_k" --delete || _ok=false ;;
             esac
-        done
-        PENDING=
-        return 0
+        done <"$_fl"
+        rm -f "$_fl"
+        if $_ok; then
+            PENDING=
+            return 0
+        fi
+        echo "klass-mode: could not write kwinrc" >&2
+        return 1
     fi
-    _tmp=$KWINRC.klass-mode.$$
-    cp -p "$KWINRC" "$_tmp" 2>/dev/null || : >"$_tmp"
-    printf '%s' "$PENDING" | awk -F "$TAB" '
+    _tmp=$(mktemp "$_kdir/.klass-mode.XXXXXX") || { rm -f "$KWINRC.lock"; echo "klass-mode: could not write kwinrc (temporary file)" >&2; return 1; }
+    if [ -f "$KWINRC" ]; then
+        cp -p "$KWINRC" "$_tmp" 2>/dev/null || : >"$_tmp"
+    fi
+    if ! printf '%s' "$PENDING" | awk -F "$TAB" '
         FNR == NR { k = $1 SUBSEP $2; if (!(k in op)) { order[++n] = k; grp[k] = $1; key[k] = $2 } op[k] = $3; next }
         function rest(g,   i, k) { # the new keys of group g, before its blank lines
             for (i = 1; i <= n; i++) { k = order[i]; if (grp[k] == g && !(k in done) && substr(op[k], 1, 1) == "=") { print key[k] "=" substr(op[k], 2); done[k] = 1 } }
@@ -718,9 +797,19 @@ flush() { # writes the kept changes to kwinrc
                 added[g] = 1; print ""; print "[" g "]"; rest(g)
             }
         }
-    ' - "$KWINRC" >"$_tmp" && mv -f "$_tmp" "$KWINRC" || rm -f "$_tmp"
+    ' - "$KWINRC" >"$_tmp"; then
+        rm -f "$_tmp" "$KWINRC.lock"
+        echo "klass-mode: could not write kwinrc" >&2
+        return 1
+    fi
+    if ! mv -f "$_tmp" "$KWINRC"; then
+        rm -f "$_tmp" "$KWINRC.lock"
+        echo "klass-mode: could not replace kwinrc" >&2
+        return 1
+    fi
     rm -f "$KWINRC.lock"
     PENDING=
+    return 0
 }
 reconfigure() { kcall /KWin org.kde.KWin.reconfigure >/dev/null || true; }
 
@@ -909,7 +998,8 @@ restore_user_desktops() { # fails when nothing had to change
     return 0
 }
 run_desktops_script() { # count
-    js=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/klass-desktops-XXXXXX.js")
+    _jsdir=$(private_dir) || { echo "klass-mode: cannot prepare a private directory for the desktop script" >&2; return 1; }
+    js=$(mktemp "$_jsdir/klass-desktops-XXXXXX.js") || return 1
     {
         printf 'var want = ['
         i=1
@@ -1026,14 +1116,36 @@ script_path() {
 fresh_script_path() { # main.qml path -> path to load
     _src=$(dirname "$(dirname "$(dirname "$1")")")
     _sum=$(cat "$_src"/contents/ui/* "$_src"/contents/code/* 2>/dev/null | cksum | cut -d' ' -f1) || _sum=
-    _run=${XDG_RUNTIME_DIR:-/tmp}/klass-script-$_sum
     [ -n "$_sum" ] || { echo "$1"; return; }
-    if [ ! -f "$_run/contents/ui/main.qml" ]; then
-        rm -rf "$_run.tmp"
-        mkdir -p "$_run.tmp" && cp -r "$_src/contents" "$_run.tmp/" 2>/dev/null && rm -rf "$_run" && mv "$_run.tmp" "$_run" || { rm -rf "$_run.tmp"; echo "$1"; return; }
-        # copies of older content are not needed: KWin has them loaded at most once
-        for _o in "${XDG_RUNTIME_DIR:-/tmp}"/klass-script-*; do [ "$_o" = "$_run" ] || [ ! -d "$_o" ] || rm -rf "$_o"; done
+    _priv=$(private_dir) || { echo "$1"; return; }
+    _run=$_priv/klass-script-$_sum
+    if [ -f "$_run/contents/ui/main.qml" ] && [ ! -L "$_run" ] && [ -O "$_run" ] &&
+        [ "$(stat -c %a "$_run" 2>/dev/null)" = 700 ] &&
+        [ -f "$_run/.klass-sum" ] && [ "$(cat "$_run/.klass-sum" 2>/dev/null)" = "$_sum" ]; then
+        echo "$_run/contents/ui/main.qml"
+        return
     fi
+    _tmp=$(mktemp -d "$_priv/.klass-script-XXXXXX") || { echo "$1"; return; }
+    chmod 700 "$_tmp" 2>/dev/null || true
+    if mkdir -p "$_tmp/contents" && cp -r "$_src/contents/." "$_tmp/contents/" 2>/dev/null &&
+        printf '%s\n' "$_sum" >"$_tmp/.klass-sum"; then
+        if [ -L "$_run" ]; then rm -f "$_run"; else rm -rf -- "$_run"; fi
+        if ! mv "$_tmp" "$_run"; then
+            rm -rf "$_tmp"
+            echo "$1"
+            return
+        fi
+    else
+        rm -rf "$_tmp"
+        echo "$1"
+        return
+    fi
+    # copies of older content are not needed: KWin has them loaded at most once; only clean our own private folder
+    for _o in "$_priv"/klass-script-*; do
+        [ -e "$_o" ] || continue
+        [ "$_o" = "$_run" ] && continue
+        [ -d "$_o" ] && [ ! -L "$_o" ] && [ -O "$_o" ] && rm -rf -- "$_o"
+    done
     echo "$_run/contents/ui/main.qml"
 }
 start_script() {

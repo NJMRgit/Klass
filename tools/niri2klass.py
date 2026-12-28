@@ -17,9 +17,14 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 PROG = "niri2klass"
+
+
+class KDLParseError(Exception):
+    """The niri config could not be parsed: never treat it as an empty config."""
 
 
 def tr_noop(text):
@@ -51,6 +56,10 @@ def tool_version():
 
 
 DEFAULT_SHORTCUTS = str(Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config") / "kglobalshortcutsrc")
+
+# Embedded copy of defaultWindowRules from src/lib/config/definition.ts (kept in sync by tools/test-niri2klass.py);
+# installed niri2klass has no source tree next to it.
+BUILTIN_DEFAULT_WINDOW_RULES_JSON = '[{"class":"(org\\\\.kde\\\\.)?plasmashell","tile":false},{"class":"(org\\\\.kde\\\\.)?polkit-kde-authentication-agent-1","tile":false},{"class":"(org\\\\.kde\\\\.)?kded6","tile":false},{"class":"(org\\\\.kde\\\\.)?kcalc","tile":false},{"class":"(org\\\\.kde\\\\.)?kfind","tile":true},{"class":"(org\\\\.kde\\\\.)?kruler","tile":false},{"class":"(org\\\\.kde\\\\.)?krunner","tile":false},{"class":"(org\\\\.kde\\\\.)?spectacle","tile":false},{"class":"wl-copy|wl-paste","caption":"wl-clipboard","tile":false},{"class":"steam","caption":"Steam Big Picture Mode","tile":false},{"class":"zoom","caption":"Zoom Cloud Meetings|zoom|zoom <2>","tile":false},{"class":"(org\\\\.mozilla\\\\.)?(firefox|firefox-esr|librewolf|zen|floorp|waterfox)","caption":"Picture-in-Picture","tile":false},{"class":"(org\\\\.chromium\\\\.Chromium|com\\\\.google\\\\.Chrome|com\\\\.brave\\\\.Browser|chromium|chromium-browser|[Gg]oogle-chrome|brave-browser|vivaldi-stable|microsoft-edge|opera)","caption":"Picture in picture","tile":false},{"class":"jetbrains-.*","caption":"splash","tile":false},{"class":"jetbrains-.*","caption":"Unstash Changes|Paths Affected by stash@.*","tile":true}]'
 
 ACTIONS = {
     "focus-column-left": "focus-left",
@@ -266,14 +275,19 @@ def tokenize(text):
     while i < n:
         c = text[i]
         if text.startswith("//", i):
-            i = text.find("\n", i)
-            i = n if i < 0 else i
+            j = text.find("\n", i)
+            i = n if j < 0 else j
         elif text.startswith("/*", i):
             depth, i = 1, i + 2
             while i < n and depth:
-                if text.startswith("/*", i): depth, i = depth + 1, i + 2
-                elif text.startswith("*/", i): depth, i = depth - 1, i + 2
-                else: i += 1
+                if text.startswith("/*", i):
+                    depth, i = depth + 1, i + 2
+                elif text.startswith("*/", i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+            if depth:
+                raise KDLParseError("unterminated block comment")
         elif text.startswith("/-", i):
             toks.append(("/-", "")); i += 2
         elif c == "\n":
@@ -281,28 +295,39 @@ def tokenize(text):
         elif c.isspace():
             i += 1
         elif c == "\\" and text[i + 1:i + 2] in ("\n", "\r"):
-            i = text.find("\n", i) + 1  # line continuation
+            j = text.find("\n", i)
+            if j < 0:
+                raise KDLParseError("line continuation at end of file")
+            i = j + 1
         elif c in "{};=":
             toks.append((c, "")); i += 1
         elif c == "(":  # type annotation like (u8)
             end = text.find(")", i)
-            i = i + 1 if end < 0 else end + 1
+            if end < 0:
+                raise KDLParseError("unterminated type annotation")
+            i = end + 1
+        elif c == ")":
+            raise KDLParseError("unexpected ')'")
         else:
             m = re.compile(r'r(#*)"').match(text, i)
             if m:
                 end = text.find('"' + m.group(1), m.end())
                 if end < 0:
-                    end = n  # unterminated: the rest of the file is the string
+                    raise KDLParseError("unterminated raw string")
                 toks.append(("q", text[m.end():end])); i = end + 1 + len(m.group(1))
             elif c == '"':
                 j, out = i + 1, ""
                 while j < n and text[j] != '"':
+                    if text[j] == "\n":
+                        raise KDLParseError("newline in quoted string")
                     if text[j] == "\\" and j + 1 < n:
                         j += 1
-                        out += {"n": "\n", "t": "\t"}.get(text[j], text[j])
+                        out += {"n": "\n", "t": "\t", "r": "\r"}.get(text[j], text[j])
                     else:
                         out += text[j]
                     j += 1
+                if j >= n:
+                    raise KDLParseError("unterminated quoted string")
                 toks.append(("q", out)); i = j + 1
             else:
                 m = re.compile(r'[^\s{};="/\\]+(?:/(?!\*|/)[^\s{};="/\\]*)*').match(text, i)
@@ -313,38 +338,67 @@ def tokenize(text):
     return toks
 
 
-def parse_nodes(toks, pos=0):
+def parse_nodes(toks, pos=0, nested=False):
     nodes = []
-    while pos < len(toks) and toks[pos][0] != "}":
+    while pos < len(toks):
         kind = toks[pos][0]
-        if kind in "\n;":
+        if kind == "}":
+            if nested:
+                return nodes, pos
+            raise KDLParseError("unexpected '}'")
+        if kind in ("\n", ";"):
             pos += 1
             continue
         skip = kind == "/-"
-        pos += skip
+        if skip:
+            pos += 1
+            if pos >= len(toks):
+                raise KDLParseError("unexpected end of file after '/-'")
+        if pos >= len(toks):
+            raise KDLParseError("unexpected end of file")
+        name_kind = toks[pos][0]
+        if name_kind in "{};=" or name_kind in ("\n", "/-"):
+            raise KDLParseError("expected a node name, got %r" % (name_kind,))
         name, args, props, children = toks[pos][1], [], {}, []
         pos += 1
-        skip_children = False
         while pos < len(toks) and toks[pos][0] not in ("\n", ";", "}"):
             kind = toks[pos][0]
             if kind == "/-":
                 pos += 1
+                if pos >= len(toks):
+                    raise KDLParseError("unexpected end of file after '/-'")
                 if toks[pos][0] == "{":
-                    _, pos = parse_nodes(toks, pos + 1); pos += 1
+                    _, pos = parse_nodes(toks, pos + 1, True)
+                    if pos >= len(toks) or toks[pos][0] != "}":
+                        raise KDLParseError("unclosed '{'")
+                    pos += 1
                 elif pos + 1 < len(toks) and toks[pos + 1][0] == "=":
+                    if pos + 2 >= len(toks):
+                        raise KDLParseError("property without a value")
                     pos += 3
                 else:
                     pos += 1
             elif kind == "{":
-                children, pos = parse_nodes(toks, pos + 1)
+                children, pos = parse_nodes(toks, pos + 1, True)
+                if pos >= len(toks) or toks[pos][0] != "}":
+                    raise KDLParseError("unclosed '{'")
                 pos += 1
                 break  # the node ends with its children
             elif pos + 1 < len(toks) and toks[pos + 1][0] == "=":
+                if pos + 2 >= len(toks):
+                    raise KDLParseError("property without a value")
+                val_kind = toks[pos + 2][0]
+                if val_kind in ("\n", ";", "{", "}", "=", "/-"):
+                    raise KDLParseError("invalid property value")
                 props[toks[pos][1]] = toks[pos + 2][1]; pos += 3
+            elif kind == "=":
+                raise KDLParseError("unexpected '='")
             else:
                 args.append(toks[pos][1]); pos += 1
         if not skip:
             nodes.append((name, args, props, children))
+    if nested:
+        raise KDLParseError("unclosed '{'")
     return nodes, pos
 
 
@@ -353,22 +407,27 @@ def parse_kdl(path, depth=0):
     nodes = []
     try:
         parsed = parse_nodes(tokenize(path.read_text(errors="replace")))[0]
-    except (IndexError, ValueError, RecursionError):
-        print("# skipped: could not read", path, "(malformed KDL)", file=sys.stderr)
-        return []
+    except KDLParseError as error:
+        raise KDLParseError("%s: malformed KDL: %s" % (path, error))
+    except OSError as error:
+        raise KDLParseError("can't read %s: %s" % (path, error.strerror or error))
+    except (IndexError, ValueError, RecursionError) as error:
+        raise KDLParseError("%s: malformed KDL: %s" % (path, error))
     for node in parsed:
         if node[0] == "include" and node[1]:
             included = (path.parent / Path(node[1][0]).expanduser())
             if depth > 8:
                 print("# skipped: include", node[1][0], "(nested too deeply)", file=sys.stderr)
             elif included.is_file():
-                nodes += parse_kdl(included, depth + 1)
+                try:
+                    nodes += parse_kdl(included, depth + 1)
+                except KDLParseError as error:
+                    raise KDLParseError("%s: include %s: %s" % (path, node[1][0], error))
             else:
                 print("# skipped: include", node[1][0], "(not found)", file=sys.stderr)
             continue
         nodes.append(node)
     return nodes
-
 
 def find(nodes, name):
     return [n for n in nodes if n[0] == name]
@@ -394,7 +453,7 @@ def desktop_action(name, args, props, names):
     """Workspace binds that need more than a name lookup: a workspace by name (the Nth name of the bind list is the
     shortcut "...-named-N", 12 at most), focus=false, new workspaces, move-workspace-to-index."""
     arg = args[0] if args else None
-    no_focus_suffix = "-no-focus" if props.get("focus") == "false" else ""
+    no_focus_suffix = "-no-focus" if is_false(props.get("focus")) else ""
 
     def slot(workspace):
         if workspace not in names and len(names) < 12:
@@ -425,8 +484,22 @@ def desktop_action(name, args, props, names):
     return None
 
 
+def bool_value(value):
+    """KDL boolean: true/false with an optional leading '#' (KDL v2 spells them #true/#false)."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if text.startswith("#"):
+        text = text[1:]
+    if text == "true":
+        return True
+    if text == "false":
+        return False
+    return None
+
+
 def is_false(value):
-    return value in ("false", "#false")
+    return bool_value(value) is False
 
 
 def size_action(niri_name, value, steps, slots):
@@ -456,21 +529,28 @@ def focus_previous_action(scope, filt):
     return "-".join(["focus-window-previous"] + parts)
 
 
+def bind_commands(cmds):
+    """The commands of one bind: `press { action }` is a plain bind; a `release { action }` needs the key release,
+    which kglobalaccel does not give (kept so read_binds can report it as skipped)."""
+    if cmds and cmds[0][0] in ("press", "release"):
+        return [c for node in cmds for c in (node[3] if node[0] == "press" else [node])]
+    return cmds[:1]
+
+
 def read_binds(path, mod="Meta", nodes=None):
     """-> binds {action: [keys]}, skipped [text], steps {setting: value}, pointer "k=action@ms" lines or None, slots {kind: [sizes]}"""
     binds, skipped, steps, pointer, slots, has_binds = {}, [], {}, [], {"column": [], "window": []}, False
     overlay = {}  # niri's hotkey-overlay-title: action -> title, or None to hide it
-    nodes = nodes if nodes is not None else parse_kdl(path)
+    if nodes is None:
+        try:
+            nodes = parse_kdl(path)
+        except KDLParseError:
+            return binds, skipped, steps, pointer, slots
     bind_names = declared_workspaces(nodes)  # the names that binds refer to; declared workspaces come first
     for blk in find(nodes, "binds"):
         has_binds = True
         for key, _, bind_props, cmds in blk[3]:
-            # `press { action }` is a plain bind; a `release { action }` needs the key release, which kglobalaccel does
-            # not give
-            if cmds and cmds[0][0] in ("press", "release"):
-                cmds = [c for node in cmds for c in (node[3] if node[0] == "press" else [node])]
-            else:
-                cmds = cmds[:1]
+            cmds = bind_commands(cmds)
             for cmd in cmds:
                 name, args, props = cmd[0], cmd[1], cmd[2]
                 action = reason = None
@@ -535,21 +615,69 @@ def key_fields(binds):
     return fields
 
 
-def stale_key_fields(kwinrc, keep):
-    """key fields in kwinrc [Script-klass] that the niri config no longer sets (written by an earlier import)."""
-    stale, inside = [], False
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME")
+    if not base:
+        base = os.path.join(os.environ.get("HOME") or os.path.expanduser("~"), ".local", "state")
+    return Path(base) / "klass"
+
+
+def manifest_path():
+    return state_dir() / "niri2klass-keys.json"
+
+
+def read_manifest(path=None):
+    """key fields written by an earlier --apply, saved so a later import only removes its own keys."""
+    target = Path(path) if path is not None else manifest_path()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return set()
+    if not isinstance(data, list):
+        return set()
+    return {key for key in data if isinstance(key, str) and re.fullmatch(r"key[12]_\w+", key)}
+
+
+def write_manifest(keys):
+    target = manifest_path()
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(target.parent, 0o700)
+    except OSError:
+        pass
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".niri2klass-keys.", dir=str(target.parent))
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(sorted(keys), separators=(",", ":")) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, target)
+        tmp = None
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def stale_key_fields(kwinrc, keep, tracked=None):
+    """key fields in kwinrc [Script-klass] that an earlier import wrote and the niri config no longer sets."""
+    if not tracked:
+        return []
+    existing, inside = set(), False
     try:
         lines = Path(kwinrc).expanduser().read_text().splitlines()
     except OSError:
-        return stale
+        return []
     for line in lines:
         if line.startswith("["):
             inside = line.strip() == "[Script-klass]"
         elif inside and re.match(r"key[12]_\w+=", line):
-            name = line.split("=", 1)[0]
-            if name not in keep:
-                stale.append(name)
-    return stale
+            existing.add(line.split("=", 1)[0])
+    return sorted((set(tracked) & existing) - set(keep))
 
 
 def read_klass_section(path):
@@ -570,8 +698,8 @@ def read_klass_section(path):
     return entries
 
 
-def shortcut_lines(config, shortcuts_file, warn):
-    binds, skipped = analyse(config)[0:2]
+def shortcut_lines(config, shortcuts_file, warn, nodes=None):
+    binds, skipped = analyse(config, nodes)[0:2]
     skipped = [line for line in skipped if not is_spawn_line(line)]
     entries = read_klass_section(shortcuts_file)
     if not entries:
@@ -727,19 +855,47 @@ def parse_color(value):
         return "#" + (h[:6] if len(h) == 8 and h[6:] == "ff" else h)
     m = re.fullmatch(r"(rgba?|hsla?)\((.*)\)", v)
     if m:
-        parts = re.findall(r"[\d.]+%?", m.group(2))
-        nums = [float(x.rstrip("%")) for x in parts][:3]
-        if len(nums) == 3:
-            if m.group(1).startswith("rgb"):
-                r, g, b = (x / 255 for x in nums)
+        func, inner = m.group(1), m.group(2)
+        cleaned = inner.replace(",", " ").replace("/", " ")
+        token_re = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)%?")
+        parts = cleaned.split()
+        if len(parts) not in (3, 4) or any(not token_re.fullmatch(part) for part in parts):
+            return None
+        try:
+            def unit(value):
+                if value.endswith("%"):
+                    number = float(value[:-1]) * 255.0 / 100.0
+                else:
+                    number = float(value)
+                if not math.isfinite(number):
+                    raise ValueError("non-finite colour component")
+                return max(0.0, min(1.0, number / 255.0))
+
+            def alpha_value(value):
+                if value.endswith("%"):
+                    number = float(value[:-1]) / 100.0
+                else:
+                    number = float(value)
+                if not math.isfinite(number):
+                    raise ValueError("non-finite alpha")
+                return max(0.0, min(1.0, number))
+
+            if func.startswith("rgb"):
+                r, g, b = (unit(part) for part in parts[:3])
             else:
-                r, g, b = colorsys.hls_to_rgb(nums[0] / 360 % 1, nums[2] / 100, nums[1] / 100)
-            alpha = 1.0
-            if len(parts) > 3:
-                alpha = float(parts[3].rstrip("%")) / (100 if parts[3].endswith("%") else 1)
-                alpha = max(0.0, min(1.0, alpha))
-            out = "#%02x%02x%02x" % tuple(byte(x * 255) for x in (r, g, b))
+                # parity with the TypeScript importer: hue counts in degrees (the '%' flag is ignored), s/l in 0-100
+                hue = float(parts[0].rstrip("%"))
+                sat_text, light_text = parts[1], parts[2]
+                sat = float(sat_text[:-1] if sat_text.endswith("%") else sat_text) / 100.0
+                light = float(light_text[:-1] if light_text.endswith("%") else light_text) / 100.0
+                sat = max(0.0, min(1.0, sat))
+                light = max(0.0, min(1.0, light))
+                r, g, b = colorsys.hls_to_rgb((hue / 360.0) % 1.0, light, sat)
+            alpha = alpha_value(parts[3]) if len(parts) == 4 else 1.0
+            out = "#%02x%02x%02x" % (byte(r * 255), byte(g * 255), byte(b * 255))
             return out + ("%02x" % byte(alpha * 255) if alpha < 1 else "")
+        except (ValueError, OverflowError):
+            return None
     return None
 
 
@@ -846,7 +1002,9 @@ def shadow_settings(node, out, warn):
                 pass
     behind = child(node, "draw-behind-window")
     if behind:
-        out["shadowDrawBehindWindow"] = (behind[1] or ["true"])[0] != "false"
+        behind_value = flag(behind)
+        if behind_value is not None:
+            out["shadowDrawBehindWindow"] = behind_value
     color_setting(child(node, "color"), "shadowColor", out, warn)
     color_setting(child(node, "inactive-color"), "shadowInactiveColor", out, warn)
 
@@ -858,6 +1016,12 @@ def default_rules():
         m = re.search(r"defaultWindowRules = `(.*?)`;", src.read_text(), re.S)
         return json.loads(m.group(1).replace("\\\\", "\\"))
     except (OSError, AttributeError, ValueError):
+        pass
+    try:
+        # installed niri2klass has no source tree next to it: use the embedded copy of definition.ts's defaults
+        data = json.loads(BUILTIN_DEFAULT_WINDOW_RULES_JSON)
+        return data if isinstance(data, list) else None
+    except (ValueError, TypeError):
         return None
 
 
@@ -883,12 +1047,20 @@ def match_of(node, warn):
                 if props[niri]:
                     entry[klass] = props[niri]
             else:
-                entry[klass] = props[niri] == "true"
+                value = bool_value(props[niri])
+                if value is None:
+                    warn(f"window-rule/{node[0]}: matcher {niri} needs true or false, a line that uses it is ignored")
+                    return None
+                entry[klass] = value
     return entry
 
 
 def flag(node):
-    return None if node is None else node[1][:1] != ["false"]
+    if node is None:
+        return None
+    if not node[1]:
+        return True
+    return bool_value(node[1][0])
 
 
 def color_of(node, warn, what):
@@ -1216,12 +1388,15 @@ def is_spawn_line(line):
     return ": starts a program" in line
 
 
-def analyse(path):
+def analyse(path, nodes=None, mod=None):
     """-> binds {action: [keys]}, skipped [text], settings {name: value}"""
-    nodes = parse_kdl(path)
+    if nodes is None:
+        nodes = parse_kdl(path)
     skipped = []
     warn = skipped.append
-    binds, bind_skips, steps, pointer, slots = read_binds(path, mod_key(nodes, warn), nodes)
+    if mod is None:
+        mod = mod_key(nodes, warn)
+    binds, bind_skips, steps, pointer, slots = read_binds(path, mod, nodes)
     skipped += bind_skips
     settings = read_settings_inner(nodes, warn)
     settings.update(steps)
@@ -1236,8 +1411,12 @@ def analyse(path):
     return binds, skipped, settings
 
 
-def read_settings(path, warn):
-    binds, skipped, settings = analyse(path)
+def read_settings(path, warn, nodes=None, mod=None):
+    try:
+        binds, skipped, settings = analyse(path, nodes, mod)
+    except KDLParseError:
+        print("# skipped: could not read", path, "(malformed KDL)", file=sys.stderr)
+        return {}
     for line in skipped:
         if not is_spawn_line(line):
             warn(line)
@@ -1304,7 +1483,11 @@ def layout_settings(blocks, out, warn, base=None, where="layout"):
                 out[key] = key == modes[mode]
             out["scrollingGrouped"] = False
     if L("always-center-single-column"):
-        out["alwaysCenterSingleColumn"] = (L("always-center-single-column")[1] or [""])[0] != "false"
+        value = flag(L("always-center-single-column"))
+        if value is None:
+            warn("layout/always-center-single-column: invalid boolean value")
+        else:
+            out["alwaysCenterSingleColumn"] = value
     if L("preset-column-widths") and sizes(L("preset-column-widths")):
         out["presetWidths"] = sizes(L("preset-column-widths"))
     if L("preset-window-heights") and sizes(L("preset-window-heights")):
@@ -1327,7 +1510,14 @@ def layout_settings(blocks, out, warn, base=None, where="layout"):
             if child(tab, niri) and number(child(tab, niri)[1]) is not None:
                 out[klass] = number(child(tab, niri)[1])
         if child(tab, "length") and "total-proportion" in child(tab, "length")[2]:
-            out["tabIndicatorLength"] = float(child(tab, "length")[2]["total-proportion"])
+            try:
+                value = float(child(tab, "length")[2]["total-proportion"])
+                if math.isfinite(value):
+                    out["tabIndicatorLength"] = value
+                else:
+                    warn("tab-indicator/length: invalid total-proportion")
+            except (TypeError, ValueError):
+                warn("tab-indicator/length: invalid total-proportion")
         if child(tab, "position") and child(tab, "position")[1]:
             out["tabIndicatorPosition"] = child(tab, "position")[1][0]
         if child(tab, "hide-when-single-tab"):
@@ -1518,34 +1708,49 @@ XF86_KEYS = {
 }
 
 
-def spawn_key(niri_key):
+def spawn_key(niri_key, mod="Meta"):
     """Qt key name for a bind that starts a program; like convert_key, plus the XF86 media keys."""
-    key = convert_key(niri_key)
+    key = convert_key(niri_key, mod)
     if key is None:
         *mods, last = niri_key.split("+")
-        if last.lower() in XF86_KEYS and all(m.lower() in MODIFIERS for m in mods):
+        if last.lower() in XF86_KEYS:
+            out = []
+            for m in mods:
+                ml = m.lower()
+                if ml == "mod":
+                    out.append(mod)
+                elif ml in MODIFIERS:
+                    out.append(MODIFIERS[ml])
+                else:
+                    return None
             order = ["Meta", "Ctrl", "Alt", "Shift"]
-            key = "+".join(sorted({MODIFIERS[m.lower()] for m in mods}, key=order.index) + [XF86_KEYS[last.lower()]])
+            key = "+".join(sorted(set(out), key=order.index) + [XF86_KEYS[last.lower()]])
     return key
 
 
-def read_spawns(path, warn):
+def read_spawns(path, warn, nodes=None, mod="Meta"):
     """[(klass_key, args)] of the spawn and spawn-sh binds; args is the command line as a list."""
     spawns = []
-    for blk in find(parse_kdl(path), "binds"):
-        for key, _, _, cmds in blk[3]:
-            if not cmds or cmds[0][0] not in ("spawn", "spawn-sh") or not cmds[0][1]:
-                continue
-            name, args = cmds[0][0], cmds[0][1]
-            klass_key = spawn_key(key)
-            if klass_key is None or "," in klass_key:
-                warn(f"bind {key} {name} {' '.join(args)}")
-                continue
-            if name == "spawn-sh":
-                args = ["sh", "-c", " ".join(args)]
-            elif args[0].startswith("~/"):
-                args = [str(Path.home() / args[0][2:])] + args[1:]
-            spawns.append((klass_key, args))
+    if nodes is None:
+        try:
+            nodes = parse_kdl(path)
+        except KDLParseError:
+            return spawns
+    for blk in find(nodes, "binds"):
+        for key, _, _, raw_cmds in blk[3]:
+            for cmd in bind_commands(raw_cmds):
+                name, args = cmd[0], cmd[1]
+                if name not in ("spawn", "spawn-sh") or not args:
+                    continue
+                klass_key = spawn_key(key, mod)
+                if klass_key is None or "," in klass_key:
+                    warn(f"bind {key} {name} {' '.join(args)}")
+                    continue
+                if name == "spawn-sh":
+                    args = ["sh", "-c", " ".join(args)]
+                elif args[0].startswith("~/"):
+                    args = [str(Path.home() / args[0][2:])] + args[1:]
+                spawns.append((klass_key, args))
     return spawns
 
 
@@ -1590,26 +1795,54 @@ def spawn_dir():
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "applications"
 
 
-def generated_spawn_files(directory):
-    return [f for f in sorted(directory.glob("klass-bind-*.desktop")) if SPAWN_MARKER in f.read_text()] if directory.is_dir() else []
+def generated_spawn_files(directory, warn=None):
+    if not directory.is_dir():
+        return []
+    marker = SPAWN_MARKER.encode("ascii")
+    found = []
+    for path in sorted(directory.glob("klass-bind-*.desktop")):
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            message = f"can't read {path}: {error}"
+            if warn:
+                warn(message)
+            else:
+                print(f"# skipped: {message}", file=sys.stderr)
+            continue
+        if marker in data:
+            found.append(path)
+    return found
 
 
 def apply_spawns(files, dry):
     """Writes the files that changed, removes the stale ones; returns what it did, for printing."""
     directory = spawn_dir()
     done = []
-    for old in generated_spawn_files(directory):
+    for old in generated_spawn_files(directory, lambda msg: print(f"# skipped: {msg}", file=sys.stderr)):
         if old.name not in files:
+            if not dry:
+                try:
+                    old.unlink()
+                except OSError as error:
+                    print(f"# skipped: can't remove {old}: {error}", file=sys.stderr)
+                    continue
             done.append(f"remove {old}")
-            if not dry:
-                old.unlink()
-    for name, text in files.items():
+    for name, text in sorted(files.items()):
         target = directory / name
-        if not target.exists() or target.read_text() != text:
-            done.append(f"write {target}")
+        try:
+            existing = target.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            existing = None
+        if existing != text:
             if not dry:
-                directory.mkdir(parents=True, exist_ok=True)
-                target.write_text(text)
+                try:
+                    directory.mkdir(parents=True, exist_ok=True)
+                    target.write_text(text, encoding="utf-8")
+                except OSError as error:
+                    print(f"# skipped: can't write {target}: {error}", file=sys.stderr)
+                    continue
+            done.append(f"write {target}")
     if done and not dry:
         # kglobalacceld notices the changed service cache and registers (or drops) the shortcuts
         try:
@@ -1636,10 +1869,15 @@ def touchpads():
     return found
 
 
-def read_input(path, warn):
+def read_input(path, warn, nodes=None):
     """[(file, [group, ...], key, value)] for kwriteconfig6, from niri's input block."""
     out = []
-    for blk in find(parse_kdl(path), "input"):
+    if nodes is None:
+        try:
+            nodes = parse_kdl(path)
+        except KDLParseError:
+            return out
+    for blk in find(nodes, "input"):
         kb = child(blk, "keyboard")
         if kb:
             xkb = child(kb, "xkb")
@@ -1946,10 +2184,14 @@ def main():
         sys.stderr = QuietStderr(sys.stderr)
     try:
         run(parser, ns)
+    except KDLParseError as error:
+        die(str(error))
     except subprocess.CalledProcessError as error:
         die(f"{' '.join(map(str, error.cmd[:1]))} failed (exit {error.returncode})")
     except FileNotFoundError as error:
         die(f"{error.filename or error}: not found" if error.filename else str(error))
+    except OSError as error:
+        die(str(error))
     except BrokenPipeError:
         sys.stderr = None
         os._exit(1)
@@ -1965,21 +2207,31 @@ def run(parser, ns):
         if len(pos) > 1 or flags - {"--karousel", "--apply"}:
             parser.error("--karousel takes at most SHORTCUTSRC and only --apply with it")
         return main_karousel(pos, "--apply" in flags)
+    if "--remove-spawn" in flags and flags != {"--remove-spawn"}:
+        parser.error("--remove-spawn cannot be combined with other options")
+    if "--json" in flags and flags != {"--json"}:
+        parser.error("--json cannot be combined with other options")
+    if "--settings" in flags and flags & {"--json", "--apply", "--no-spawn", "--remove-spawn"}:
+        parser.error("--settings cannot be combined with --json, --apply, --no-spawn or --remove-spawn")
+    if "--no-spawn" in flags and "--apply" not in flags:
+        parser.error("--no-spawn only goes with --apply")
     if len(pos) > 2:
         parser.error(f"unexpected argument '{pos[2]}'")
     pos = [str(Path(p).expanduser()) for p in (pos or [DEFAULT_CONFIG])]
+    nodes = None
     if "--remove-spawn" not in flags:
         if not Path(pos[0]).is_file():
             die(f"can't read {pos[0]}: no such file (pass the path of your niri config.kdl)")
         if len(pos) == 2 and not Path(pos[1]).is_file():
             die(f"can't read {pos[1]}: no such file")
+        nodes = parse_kdl(pos[0])
     shortcuts_file = pos[1] if len(pos) == 2 else DEFAULT_SHORTCUTS
     warn = lambda msg: print("# skipped:", msg, file=sys.stderr)
 
     if "--json" in flags:
         # what the TypeScript importer (src/lib/niri/import.ts) makes of the file: settings, keys and the skipped lines;
         # keyFields are the key1_/key2_ settings (what --apply writes), the settings page of Klass reads this
-        binds, skipped, settings = analyse(pos[0])
+        binds, skipped, settings = analyse(pos[0], nodes)
         print(json.dumps({"settings": settings, "shortcutKeys": binds, "keyFields": key_fields(binds), "skipped": skipped}, sort_keys=True))
         return
     if "--remove-spawn" in flags:
@@ -1987,7 +2239,7 @@ def run(parser, ns):
             print(line)
         return
     if "--input" in flags:
-        changes = read_input(pos[0], warn)
+        changes = read_input(pos[0], warn, nodes)
         for file, groups, key, value in changes:
             print(f"{file} [{']['.join(groups)}] {key}={fmt(value)}")
         if "--apply" in flags:
@@ -1999,22 +2251,31 @@ def run(parser, ns):
         if flags <= {"--input", "--apply"}:
             return
     if "--settings" in flags or "--apply" in flags:
-        settings = read_settings(pos[0], warn)
+        settings = read_settings(pos[0], warn, nodes)
     if "--apply" in flags:
-        binds = analyse(pos[0])[0]
+        binds = analyse(pos[0], nodes)[0]
         fields = key_fields(binds)
-        stale = stale_key_fields(Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")) / "kwinrc", fields)
+        kwinrc = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")) / "kwinrc"
+        previously_imported = read_manifest()
+        stale = stale_key_fields(kwinrc, fields, previously_imported)
         print("kwinrc [Script-klass]:")
-        for key, value in {**settings, **fields}.items():
+        all_values = {**settings, **fields}
+        for key, value in all_values.items():
             print(f"  {key}={fmt(value)}")
         for key in stale:
             print(f"  {key} removed")
-        for key, value in {**settings, **fields}.items():
+        for key, value in all_values.items():
             kwrite("kwinrc", "Script-klass", key, value)
         for key in stale:
             subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "Script-klass", "--key", key, "--delete"], check=True)
+        write_manifest(set(fields))
         if "--no-spawn" not in flags:
-            for line in apply_spawns(spawn_files(read_spawns(pos[0], warn)), dry=False):
+            mod = mod_key(nodes, lambda msg: None)
+            spawns = read_spawns(pos[0], warn, nodes, mod)
+            for line in apply_spawns(spawn_files(spawns), dry=False):
+                print(line)
+        else:
+            for line in apply_spawns({}, dry=False):
                 print(line)
         print("\nDone. Klass picks up settings and shortcut keys at once, no new login.")
     elif "--settings" in flags:
@@ -2023,7 +2284,7 @@ def run(parser, ns):
             print(f"{key}={fmt(value)}")
     else:
         print("[klass]\n_k_friendly_name=Klass")
-        for key, value in shortcut_lines(pos[0], shortcuts_file, warn).items():
+        for key, value in shortcut_lines(pos[0], shortcuts_file, warn, nodes).items():
             print(f"{key}={value}")
 
 

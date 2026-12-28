@@ -87,11 +87,14 @@ class Desktop {
         this.grid.onPinnedWidthChanged();
         const inset = this.grid.getPinInset();
         const insetKey = inset.join();
-        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && insetKey === this.pinInset
-            && config.marginTop === this.marginTop && config.marginBottom === this.marginBottom
-            && config.marginLeft === this.marginLeft && config.marginRight === this.marginRight) {
+        const marginsUnchanged = config.marginTop === this.marginTop && config.marginBottom === this.marginBottom
+            && config.marginLeft === this.marginLeft && config.marginRight === this.marginRight;
+        if (rectEquals(newClientArea, this.clientArea) && !this.dirtyPins && insetKey === this.pinInset && marginsUnchanged) {
             return;
         }
+        const oldClientArea = this.clientArea;
+        const oldFullScreenArea = this.fullScreenArea;
+        const oldTilingArea = this.tilingArea;
         this.marginTop = config.marginTop;
         this.marginBottom = config.marginBottom;
         this.marginLeft = config.marginLeft;
@@ -103,7 +106,12 @@ class Desktop {
         this.dirty = true;
         this.dirtyScroll = true;
         this.dirtyPins = false;
-        this.grid.onScreenSizeChanged();
+        const screenChanged = !rectEquals(newClientArea, oldClientArea) || !rectEquals(this.fullScreenArea, oldFullScreenArea) || !marginsUnchanged;
+        if (screenChanged) {
+            this.grid.onScreenSizeChanged();
+        } else if (!rectEquals(this.tilingArea, oldTilingArea)) {
+            this.grid.onTilingAreaChanged();
+        }
         this.autoAdjustScroll();
     }
 
@@ -131,7 +139,7 @@ class Desktop {
             top,
             // a wide pinned column must not leave the rest a negative width
             Math.max(right - left, 1),
-            bottom - top,
+            Math.max(0, bottom - top),
         );
     }
 
@@ -468,7 +476,10 @@ class Desktop {
             return;
         }
         if (focusedUntiled || focusedWindow === null || focusedWindow.column !== focusTargetColumn) {
-            focusTargetColumn.getWindowToFocus().focus(false);
+            const target = focusTargetColumn.getWindowToFocus();
+            if (target !== null) {
+                target.focus(false);
+            }
         }
     }
 

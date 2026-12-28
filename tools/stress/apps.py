@@ -2,26 +2,30 @@
 """Real-application survey, run INSIDE the container by `start.sh` (DRIVER=apps.py, XWL=1): starts each app next to
 two ordinary tiled windows, waits, prints the window list (STINV) and the number of geometry changes (STGEO) so a
 resize loop or a wrongly tiled / floated window shows up.   start.sh apps.py name [name...]   (no names: all)"""
-import subprocess, os, re, sys, time, json, shlex
+import subprocess, os, re, sys, time, json, shlex, signal
 
 ST = os.environ.get('ST', '/st')
-XR = '/tmp/xdgst'
+XR = os.environ.get('XDG_RUNTIME_DIR', '')
+WORK = os.environ.get('KLASS_STRESS_WORK', '')
+HOME = os.environ.get('HOME', '')
+if not XR or not WORK or not HOME:
+    raise SystemExit('apps.py: run through start.sh (missing private XDG_RUNTIME_DIR/HOME/KLASS_STRESS_WORK)')
 LOG = ST + '/kwin.log'
 disp = ''
-env = dict(os.environ, XDG_RUNTIME_DIR=XR, HOME='/tmp/sthome', LIBGL_ALWAYS_SOFTWARE='1', QT_QPA_PLATFORM='wayland',
+env = dict(os.environ, XDG_RUNTIME_DIR=XR, HOME=HOME, LIBGL_ALWAYS_SOFTWARE='1', QT_QPA_PLATFORM='wayland',
            MOZ_ENABLE_WAYLAND='1', GDK_BACKEND='wayland', NO_AT_BRIDGE='1', SDL_VIDEODRIVER='wayland')
-env['WAYLAND_DISPLAY'] = subprocess.run(['sh', '-c', 'ls %s | grep -m1 "^wayland-[0-9]*$"' % XR], capture_output=True, text=True).stdout.strip()
+env['WAYLAND_DISPLAY'] = subprocess.run(['sh', '-c', 'ls "$1" | grep -m1 "^wayland-[0-9]*$"', 'sh', XR], capture_output=True, text=True).stdout.strip()
 def kwin_display():
     # run.sh-style cleanup removes stale sockets first, so the only socket is kwin's on-demand Xwayland
     xs = sorted(f for f in os.listdir('/tmp/.X11-unix') if f.startswith('X')) if os.path.isdir('/tmp/.X11-unix') else []
     return ":" + xs[0][1:] if xs else ':0'
 xenv = dict(env, DISPLAY=kwin_display(), GDK_BACKEND='x11', QT_QPA_PLATFORM='xcb', SDL_VIDEODRIVER='x11')
-CH = '--user-data-dir=/tmp/chr-%d --no-sandbox --disable-gpu --no-first-run --disable-features=Translate --ozone-platform=wayland'
+CH = '--user-data-dir=' + WORK + '/chr-%d --no-sandbox --disable-gpu --no-first-run --disable-features=Translate --ozone-platform=wayland'
 APPS = {
     'chromium': ('chromium ' + CH % 1 + ' about:blank', env),
     'chromium-app': ('chromium ' + CH % 2 + ' --app=data:text/html,<title>electronish</title><h1>hi</h1>', env),
     'chromium-x11': ('chromium ' + CH.replace('wayland', 'x11') % 3 + ' about:blank', xenv),
-    'firefox': ('sh -c "mkdir -p /tmp/ffp; exec firefox --no-remote --profile /tmp/ffp about:blank"', env),
+    'firefox': ('firefox --no-remote --profile ' + WORK + '/ffp about:blank', env),
     'kate': ('kate', env), 'kcalc': ('kcalc', env), 'dolphin': ('dolphin', env),
     'gnome-calc': ('gnome-calculator', env), 'gnome-text': ('gnome-text-editor', env),
     'xterm': ('xterm', xenv), 'xeyes': ('xeyes', xenv), 'glxgears': ('glxgears', xenv),
@@ -33,19 +37,19 @@ APPS = {
     'zenity-file': ('zenity --file-selection', env),
     'kdialog': ('kdialog --msgbox hello', env),
     'kdialog-file': ('kdialog --getopenfilename /', env),
-    'q-minw': ('qml6 /st/winmode.qml minw', env),
-    'q-big': ('qml6 /st/winmode.qml big', env),
-    'q-fixed': ('qml6 /st/winmode.qml fixed', env),
-    'q-splash': ('qml6 /st/winmode.qml splash', env),
-    'q-tool': ('qml6 /st/winmode.qml tool', env),
-    'q-tiny': ('qml6 /st/winmode.qml tiny', env),
-    'q-tall': ('qml6 /st/winmode.qml tall', env),
-    'q-selfresize': ('qml6 /st/winmode.qml selfresize', env),
-    'q-retitle': ('qml6 /st/winmode.qml retitle', env),
-    'q-grow': ('qml6 /st/winmode.qml grow', env),
-    'q-child': ('qml6 /st/winmode.qml child', env),
-    'q-modalchild': ('qml6 /st/winmode.qml modalchild', env),
-    'q-bigchild': ('qml6 /st/winmode.qml bigchild', env),
+    'q-minw': ('qml6 ' + ST + '/winmode.qml minw', env),
+    'q-big': ('qml6 ' + ST + '/winmode.qml big', env),
+    'q-fixed': ('qml6 ' + ST + '/winmode.qml fixed', env),
+    'q-splash': ('qml6 ' + ST + '/winmode.qml splash', env),
+    'q-tool': ('qml6 ' + ST + '/winmode.qml tool', env),
+    'q-tiny': ('qml6 ' + ST + '/winmode.qml tiny', env),
+    'q-tall': ('qml6 ' + ST + '/winmode.qml tall', env),
+    'q-selfresize': ('qml6 ' + ST + '/winmode.qml selfresize', env),
+    'q-retitle': ('qml6 ' + ST + '/winmode.qml retitle', env),
+    'q-grow': ('qml6 ' + ST + '/winmode.qml grow', env),
+    'q-child': ('qml6 ' + ST + '/winmode.qml child', env),
+    'q-modalchild': ('qml6 ' + ST + '/winmode.qml modalchild', env),
+    'q-bigchild': ('qml6 ' + ST + '/winmode.qml bigchild', env),
     'weston-term': ('weston-terminal', env),
 }
 
@@ -63,10 +67,34 @@ def last_inv(lines):
     return inv
 
 def cmd(js):
-    p = '/tmp/stwork/cmd.js'
+    p = os.path.join(WORK, 'cmd.js')
     cmd.n = getattr(cmd, 'n', 0) + 1
-    open(p + '.tmp', 'w').write('//%d\n' % cmd.n + js + '\nconsole.log("STCMD done");\n'); os.replace(p + '.tmp', p)
+    tmp = p + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write('//%d\n' % cmd.n + js + '\nconsole.log("STCMD done");\n')
+    os.replace(tmp, p)
     time.sleep(0.6)
+
+
+def terminate_group(proc):
+    """Terminate only the process group started for this app/base window."""
+    if proc is None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(5)
+    except Exception:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(2)
+        except Exception:
+            pass
 
 def show(inv, geos, t0=None):
     if not inv: print('   no inventory'); return
@@ -82,10 +110,16 @@ def survey(name):
     c, e = APPS[name]
     print('=== %s: %s' % (name, c), flush=True)
     cmd('console.log("ACT cur=" + workspace.currentActivity + " all=" + JSON.stringify(workspace.activities) + " desks=" + workspace.desktops.length + " curd=" + workspace.currentDesktop.x11DesktopNumber + " wins=" + workspace.windows.map(w => w.caption + ":" + JSON.stringify(w.activities) + ":" + w.desktops.length).join("|"));')
-    base = [subprocess.Popen(['qml6', ST + '/win.qml', '#44aa44', 'base%d' % i], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for i in (1, 2)]
+    base = [subprocess.Popen(['qml6', ST + '/win.qml', '#44aa44', 'base%d' % i], env=env, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True) for i in (1, 2)]
     time.sleep(4)
     pos = os.path.getsize(LOG)
-    p = subprocess.Popen(shlex.split(c), env=e, stdout=open('/tmp/stwork/%s.out' % name, 'w'), stderr=subprocess.STDOUT)
+    if name == 'firefox':
+        os.makedirs(os.path.join(WORK, 'ffp'), mode=0o700, exist_ok=True)
+    out_path = os.path.join(WORK, '%s.out' % name)
+    out_file = open(out_path, 'w')
+    p = subprocess.Popen(shlex.split(c), env=e, stdout=out_file, stderr=subprocess.STDOUT, start_new_session=True)
+    out_file.close()
     for s in (3, 6, 10):
         time.sleep(s if s == 3 else s - (3 if s == 6 else 6))
         lines, np = log_lines(pos)
@@ -111,11 +145,9 @@ def survey(name):
             if last_inv(lines): inv_cache['i'] = last_inv(lines)
     errs = [l for l in lines if re.search(r'TypeError|ReferenceError|Klass: Error|Uncaught|STCMDERR', l)]
     for l in errs[:5]: print('  ERR', l[:200])
-    p.terminate()
-    try: p.wait(5)
-    except Exception: p.kill()
-    subprocess.run(['pkill', '-x', c.split()[0].split('/')[-1][:15]], env=env)
-    for b in base: b.terminate()
+    terminate_group(p)
+    for b in base:
+        terminate_group(b)
     time.sleep(2)
 
 inv_cache = {}

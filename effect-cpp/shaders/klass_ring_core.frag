@@ -64,7 +64,7 @@ vec3 linear_to_srgb(vec3 color) {
 }
 
 vec3 lab_to_lch(vec3 color) {
-    float c = sqrt(pow(color.y, 2.0) + pow(color.z, 2.0));
+    float c = sqrt(color.y * color.y + color.z * color.z);
     float h = degrees(atan(color.z, color.y));
     h += h <= 0.0 ? 360.0 : 0.0;
     return vec3(color.x, c, h);
@@ -87,7 +87,7 @@ vec3 linear_to_oklab(vec3 color) {
         vec3(1.9779984951, -2.4285922050, 0.4505937099),
         vec3(0.0259040371, 0.7827717662, -0.8086757660)
     );
-    vec3 lms = color * rgb_to_lms;
+    vec3 lms = max(color * rgb_to_lms, vec3(0.0));
     lms = pow(lms, vec3(1.0 / 3.0));
     return lms * lms_to_oklab;
 }
@@ -104,7 +104,7 @@ vec3 oklab_to_linear(vec3 color) {
         vec3(-0.0041960863, -0.7034186147, 1.7076147010)
     );
     vec3 lms = color * oklab_to_lms;
-    lms = pow(lms, vec3(3.0));
+    lms = lms * lms * lms;
     return lms * lms_to_rgb;
 }
 

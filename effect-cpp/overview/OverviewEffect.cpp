@@ -30,6 +30,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QStandardPaths>
+#include <QStringList>
 #include "KlassDBus.h"
 #include <ctime>
 #include <QDBusConnection>
@@ -40,7 +41,8 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QSettings>
-#include <QThreadPool>
+#include <QSaveFile>
+#include <QTemporaryFile>
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QRegularExpression>
@@ -162,15 +164,24 @@ bool motionBusy()
 // keeps Item's default sRGB color description. The overview paints its pixels directly in the output blending color space
 // (tiles via their shader, everything else through the DstConvert layer), so declare its surface as that space too: KWin
 // then composites the HDR / wide-gamut colors without clipping them through sRGB.
+// Item::setColorDescription/setRenderingIntent are protected in KWin's Scene Item API and the QuickSceneView's private
+// QuickViewItem is not exported, so there is no public accessor to call here. This accessor derives from Item only to
+// name the inherited protected members; it is only ever invoked on a real KWin::Item (verified with dynamic_cast to
+// SurfaceItem below). Layout and vtable are unchanged (the helper adds no data or virtuals), but this relies on KWin's
+// Item still having those protected setters; revisit it when the KWin headers change.
 struct ItemColorExposer : KWin::Item
 {
     static void setDescription(KWin::Item *item, const std::shared_ptr<KWin::ColorDescription> &description)
     {
-        static_cast<ItemColorExposer *>(item)->setColorDescription(description);
+        if (item) {
+            static_cast<ItemColorExposer *>(item)->setColorDescription(description);
+        }
     }
     static void setIntent(KWin::Item *item, KWin::RenderingIntent intent)
     {
-        static_cast<ItemColorExposer *>(item)->setRenderingIntent(intent);
+        if (item) {
+            static_cast<ItemColorExposer *>(item)->setRenderingIntent(intent);
+        }
     }
 };
 
@@ -507,8 +518,15 @@ struct FtScope
 
 // kwinrc's mtime+size, to notice theme settings written by kwriteconfig6 (klass/ThemePanel) which send no KConfigWatcher
 // notification: the overview reloads the Glass/ShapeCorners colours when it opens instead of showing the previous mode.
-// klass also records the active mode in ~/.klass-schedule at the end of every switch; include it so a mode change is
-// noticed even when only the wallpaper or another shared setting changed (and while the overview is already open).
+// klass also records the active mode in its private state file at the end of every switch; include it so a mode change
+// is noticed even when only the wallpaper or another shared setting changed (and while the overview is already open).
+static QStringList scheduleFiles()
+{
+    const QString xdgState = qEnvironmentVariable("XDG_STATE_HOME");
+    const QString stateHome = xdgState.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/state") : xdgState;
+    return {stateHome + QStringLiteral("/klass/schedule"), QDir::homePath() + QStringLiteral("/.klass-schedule")};
+}
+
 static qint64 themeStamp()
 {
     qint64 stamp = 0;
@@ -516,9 +534,11 @@ static qint64 themeStamp()
     if (info.exists()) {
         stamp = info.lastModified().toMSecsSinceEpoch() * 4099 + info.size();
     }
-    const QFileInfo schedule(QDir::homePath() + QStringLiteral("/.klass-schedule"));
-    if (schedule.exists()) {
-        stamp = stamp * 31 + schedule.lastModified().toMSecsSinceEpoch() * 17 + schedule.size();
+    for (const QString &path : scheduleFiles()) {
+        const QFileInfo schedule(path);
+        if (schedule.exists()) {
+            stamp = stamp * 31 + schedule.lastModified().toMSecsSinceEpoch() * 17 + schedule.size();
+        }
     }
     return stamp;
 }
@@ -976,18 +996,31 @@ OverviewEffect::OverviewEffect()
             m_colorReload.start(0);
         }
     });
-    // ~/.klass-schedule records the active klass mode at the end of every theme switch; watch it so a running
+    // klass's state schedule records the active mode at the end of every theme switch; watch it so a running
     // overview (and its cached blur textures) refreshes immediately, even when kwinrc itself is unchanged.
     m_themeWatcher = new QFileSystemWatcher(this);
-    const QString schedulePath = QDir::homePath() + QStringLiteral("/.klass-schedule");
-    auto watchSchedule = [this, schedulePath]() {
-        if (QFileInfo::exists(schedulePath) && !m_themeWatcher->files().contains(schedulePath)) {
-            m_themeWatcher->addPath(schedulePath);
+    auto watchSchedule = [this]() {
+        for (const QString &schedulePath : scheduleFiles()) {
+            if (QFileInfo::exists(schedulePath) && !m_themeWatcher->files().contains(schedulePath)) {
+                m_themeWatcher->addPath(schedulePath);
+            }
+        }
+        QString dir = QFileInfo(scheduleFiles().constFirst()).absolutePath();
+        while (!QDir().exists(dir)) {
+            const QString parent = QFileInfo(dir).absolutePath();
+            if (parent == dir || parent == QDir::homePath()) {
+                dir.clear();
+                break;
+            }
+            dir = parent;
+        }
+        if (!dir.isEmpty() && !m_themeWatcher->directories().contains(dir)) {
+            m_themeWatcher->addPath(dir);
         }
     };
     watchSchedule();
-    connect(m_themeWatcher, &QFileSystemWatcher::fileChanged, this, [this, schedulePath, watchSchedule](const QString &path) {
-        if (path != schedulePath) {
+    connect(m_themeWatcher, &QFileSystemWatcher::fileChanged, this, [this, watchSchedule](const QString &path) {
+        if (!scheduleFiles().contains(path)) {
             return;
         }
         QTimer::singleShot(0, this, [this, watchSchedule]() {
@@ -998,6 +1031,13 @@ OverviewEffect::OverviewEffect()
             }
         });
         QTimer::singleShot(250, this, watchSchedule);
+    });
+    connect(m_themeWatcher, &QFileSystemWatcher::directoryChanged, this, [this, watchSchedule](const QString &) {
+        watchSchedule();
+        syncThemeIfChanged();
+        if (isRunning()) {
+            effects->addRepaintFull();
+        }
     });
 
     m_watcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
@@ -1100,7 +1140,7 @@ void OverviewEffect::loadHotCorner()
     const auto style = [&](const char *key, const QVariant &fallback) {
         return m_styleSet && m_style.contains(QLatin1String(key)) ? m_style.value(QLatin1String(key)).toVariant() : klass.readEntry(key, fallback);
     };
-    const qreal zoom = std::clamp(style("overviewZoom", 0.5).toDouble(), 0.0, 1.0);
+    const qreal zoom = std::clamp(style("overviewZoom", 0.5).toDouble(), 0.05, 1.0);
     m_backdrop = KlassColor::parseOr(style("overviewBackdropColor", QStringLiteral("#262626")).toString(), QColor(0x26, 0x26, 0x26));
     m_backdropBlur = style("overviewBackdropBlur", false).toBool();
     m_backdropBlurRadius = std::clamp(style("overviewBackdropBlurRadius", 48).toInt(), 0, 64);
@@ -1471,7 +1511,10 @@ OverviewEffect::~OverviewEffect()
     if (m_keyGate && input()) {
         input()->uninstallInputEventFilter(m_keyGate.get());
     }
-    effects->setProperty("klassOverviewObject", QVariant());
+    // a reload builds the new instance before this one is deleted: only unpublish our own registration
+    if (effects->property("klassOverviewObject").value<QObject *>() == this) {
+        effects->setProperty("klassOverviewObject", QVariant());
+    }
     KlassDBus::unregisterObject(QStringLiteral("/KlassOverview"), this);
 }
 
@@ -1838,7 +1881,7 @@ void OverviewEffect::prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL)
     } else {
         m_moving = false;
     }
-    if (m_progTraceOn) {
+    if (m_progTraceOn && m_progTrace.size() < 20000) {
         m_progTrace << QStringLiteral("[%1,%2,%3]").arg(now()).arg(m_progress, 0, 'f', 4).arg(m_scrolls.isEmpty() ? 0.0 : m_scrolls.cbegin()->shown, 0, 'f', 2);
     }
     if (isRunning()) {
@@ -2713,55 +2756,108 @@ QVariantMap OverviewEffect::contentBlurPasses() const
 
 QString OverviewEffect::storeState(const QString &json)
 {
-    // the newest state wins: a write that has not begun when the next one arrives is replaced, one thread writes at a time
-    struct Slot
-    {
-        QMutex lock;
-        QString path;
-        QString state;
-        bool pending = false;
-        bool writing = false;
-    };
-    static Slot slot;
-    const QJsonObject obj = QJsonDocument::fromJson(json.toUtf8()).object();
-    QString path = obj.value(QStringLiteral("path")).toString();
-    if (path.startsWith(QLatin1String("file:"))) {
-        path = QUrl(path).toLocalFile();
+    QJsonParseError parseError{};
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        return QStringLiteral("bad json");
     }
-    if (path.isEmpty() || !obj.contains(QStringLiteral("state"))) {
-        return QStringLiteral("bad");
+    const QJsonObject obj = doc.object();
+    const QJsonValue stateValue = obj.value(QStringLiteral("state"));
+    if (!stateValue.isString()) {
+        return QStringLiteral("bad state");
     }
-    {
-        const QMutexLocker locker(&slot.lock);
-        slot.path = path;
-        slot.state = obj.value(QStringLiteral("state")).toString();
-        slot.pending = true;
-        if (slot.writing) {
-            return QStringLiteral("ok");
+    const QString state = stateValue.toString();
+    if (state.size() > 16 * 1024 * 1024) {
+        return QStringLiteral("state too large");
+    }
+
+    // The state always goes to Klass's own cache file; any client-supplied path must name that same file.
+    // file: URLs, traversal and symlinks are rejected, and the write goes through a temporary file + QSaveFile rename.
+    const QString cacheDirPath = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+    if (cacheDirPath.isEmpty()) {
+        return QStringLiteral("no cache directory");
+    }
+    QDir cacheDir(cacheDirPath);
+    if (!cacheDir.exists() && !QDir().mkpath(cacheDirPath)) {
+        return QStringLiteral("no cache directory");
+    }
+    const QString targetPath = cacheDir.filePath(QStringLiteral("klass-state.conf"));
+    if (obj.contains(QStringLiteral("path"))) {
+        const QJsonValue pathValue = obj.value(QStringLiteral("path"));
+        if (!pathValue.isString()) {
+            return QStringLiteral("bad path");
         }
-        slot.writing = true;
-    }
-    QThreadPool::globalInstance()->start([] {
-        for (;;) {
-            QString path, state;
-            {
-                const QMutexLocker locker(&slot.lock);
-                if (!slot.pending) {
-                    slot.writing = false;
-                    return;
-                }
-                slot.pending = false;
-                path = slot.path;
-                state = slot.state;
-            }
-            // the same file and key the script's own QtCore.Settings reads (group KlassState, key state)
-            QSettings settings(path, QSettings::IniFormat);
-            settings.beginGroup(QStringLiteral("KlassState"));
-            settings.setValue(QStringLiteral("state"), state);
-            settings.endGroup();
-            settings.sync();
+        const QString requested = pathValue.toString();
+        if (requested.isEmpty() || requested.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
+            return QStringLiteral("bad path");
         }
-    });
+        const QFileInfo requestedInfo(requested);
+        if (!requestedInfo.isAbsolute() || QDir::cleanPath(requestedInfo.absoluteFilePath()) != QDir::cleanPath(targetPath)) {
+            return QStringLiteral("bad path");
+        }
+    }
+    const QFileInfo targetInfo(targetPath);
+    if (targetInfo.isSymLink()) {
+        return QStringLiteral("bad target");
+    }
+    const QString canonicalDir = QFileInfo(cacheDirPath).canonicalFilePath();
+    if (canonicalDir.isEmpty()) {
+        return QStringLiteral("bad directory");
+    }
+    if (targetInfo.exists()) {
+        if (!targetInfo.isFile()) {
+            return QStringLiteral("bad target");
+        }
+        const QString canonicalTarget = targetInfo.canonicalFilePath();
+        if (canonicalTarget.isEmpty() || !canonicalTarget.startsWith(canonicalDir + QLatin1Char('/'))) {
+            return QStringLiteral("bad target");
+        }
+    } else if (targetInfo.absoluteDir().canonicalPath() != canonicalDir) {
+        return QStringLiteral("bad directory");
+    }
+
+    QTemporaryFile temp(cacheDir.filePath(QStringLiteral("klass-state-XXXXXX.conf")));
+    temp.setAutoRemove(true);
+    if (!temp.open()) {
+        return QStringLiteral("write failed");
+    }
+    const QString tempPath = temp.fileName();
+    temp.close();
+    {
+        // the same file and key the script's own QtCore.Settings reads (group KlassState, key state)
+        QSettings settings(tempPath, QSettings::IniFormat);
+        settings.beginGroup(QStringLiteral("KlassState"));
+        settings.setValue(QStringLiteral("state"), state);
+        settings.endGroup();
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            return QStringLiteral("write failed");
+        }
+    }
+    QFile tempFile(tempPath);
+    if (!tempFile.open(QIODevice::ReadOnly)) {
+        return QStringLiteral("write failed");
+    }
+    const QByteArray data = tempFile.readAll();
+    tempFile.close();
+    if (QFileInfo(targetPath).isSymLink()) {
+        return QStringLiteral("bad target");
+    }
+    const QFileDevice::Permissions permissions = targetInfo.exists()
+        ? targetInfo.permissions()
+        : (QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    QSaveFile out(targetPath);
+    if (!out.open(QIODevice::WriteOnly)) {
+        return QStringLiteral("write failed");
+    }
+    out.setPermissions(permissions);
+    if (out.write(data) != data.size()) {
+        out.cancelWriting();
+        return QStringLiteral("write failed");
+    }
+    if (!out.commit()) {
+        return QStringLiteral("write failed");
+    }
     return QStringLiteral("ok");
 }
 
@@ -2831,7 +2927,7 @@ void OverviewEffect::touchpadScroll(qreal right, qreal down, const QString &desk
     m_swipeVertical = m_swipeAxis == 2;
     if (m_swipeVertical) {
         // like niri's workspace_switch_gesture_update: the zoom reduces the effect somewhat
-        const double zoom = m_zoom;
+        const double zoom = std::max(0.001, m_zoom);
         const double scale = (zoom - 1.0) / 2.5 + 1.0;
         m_swipeTracker.push(down / scale, now());
         NiriSwipe::RubberBand band = NiriSwipe::WorkspaceGesture::Band;
@@ -2848,6 +2944,9 @@ void OverviewEffect::touchpadScroll(qreal right, qreal down, const QString &desk
 
 QString OverviewEffect::debugScroll(double right, double down)
 {
+    if (!KlassTestHooks::enabled()) {
+        return QStringLiteral("disabled");
+    }
     const QString key = m_scrolls.isEmpty() ? QString() : m_scrolls.keys().first();
     const int slash = key.indexOf(QLatin1Char('/'));
     if (slash < 0) {
@@ -2869,7 +2968,7 @@ void OverviewEffect::endTouchpadScroll()
     Ws &ws = m_ws[m_swipeOutput];
     // like niri's workspace_switch_gesture_end
     m_swipeTracker.push(0.0, now());
-    const double zoom = m_zoom;
+    const double zoom = std::max(0.001, m_zoom);
     NiriSwipe::RubberBand band = NiriSwipe::WorkspaceGesture::Band;
     band.limit /= zoom;
     const double movement = NiriSwipe::WorkspaceGesture::Movement;

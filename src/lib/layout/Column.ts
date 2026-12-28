@@ -123,12 +123,17 @@ class Column {
         return this.getWindowCount() === 0;
     }
 
-    public getFirstWindow(): Window {
-        return this.windows.getFirst()!;
+    // Overloads keep existing callers (which only ask non-empty columns) compiling; an empty column returns null at runtime.
+    public getFirstWindow(): Window;
+    public getFirstWindow(): Window | null;
+    public getFirstWindow(): Window | null {
+        return this.windows.getFirst();
     }
 
-    public getLastWindow(): Window {
-        return this.windows.getLast()!;
+    public getLastWindow(): Window;
+    public getLastWindow(): Window | null;
+    public getLastWindow(): Window | null {
+        return this.windows.getLast();
     }
 
     public getAboveWindow(window: Window) {
@@ -308,12 +313,21 @@ class Column {
     public restoreWidth(saved: SavedColumnWidth, keepPreset: boolean) {
         const area = this.grid.desktop.tilingArea.width;
         const gap = this.grid.config.gapsInnerHorizontal;
+        const savedWidth = Number.isFinite(saved.width) && saved.width > 0 ? saved.width : this.width;
+        const savedGap = Number.isFinite(saved.gap) ? saved.gap : gap;
+        const savedArea = Number.isFinite(saved.areaWidth) ? saved.areaWidth : area;
         // a share of the area stays a share (the same formula as when a column goes to an output of another size)
         // (a width that only came from the window's own size, never asked for, is a pixel width too)
-        const proportional = saved.setByUser && !saved.fixed;
-        const resolve = (width: number) => !proportional ? width : Math.round((width + saved.gap) / (saved.areaWidth + saved.gap) * (area + gap) - gap);
+        const proportional = saved.setByUser && !saved.fixed && Number.isFinite(savedArea) && Number.isFinite(savedGap) && savedArea + savedGap !== 0;
+        const resolve = (width: number) => {
+            if (!Number.isFinite(width)) {
+                return this.width;
+            }
+            const resolved = !proportional ? width : Math.round((width + savedGap) / (savedArea + savedGap) * (area + gap) - gap);
+            return Number.isFinite(resolved) && resolved > 0 ? resolved : this.width;
+        };
         // beyondView: a width step may have made the column wider than the screen, that must not be clamped back
-        this.setWidth(resolve(saved.width), true, true, true);
+        this.setWidth(resolve(savedWidth), true, true, true);
         this.fixedWidth = saved.fixed;
         this.widthSetByUser = saved.setByUser;
         this.widthBeforeMaximize = saved.beforeMaximize === undefined ? undefined : resolve(saved.beforeMaximize);
@@ -330,9 +344,7 @@ class Column {
     }
 
     public updateWidth() {
-        this.presetIndex = undefined;
-        this.presetOrderIndex = undefined;
-        this.presetWidth = undefined;
+        const oldWidth = this.width;
         let minErr = Infinity;
         let closestPreferredWidth = this.width;
         for (const window of this.windows.iterator()) {
@@ -343,6 +355,21 @@ class Column {
             }
         }
         this.setWidth(closestPreferredWidth, false, true);
+        // a preset whose width is still valid (the screen did not force another one) stays selected
+        if (this.width !== oldWidth) {
+            this.presetIndex = undefined;
+            this.presetOrderIndex = undefined;
+            this.presetWidth = undefined;
+        }
+    }
+
+    // the tiling area changed (a pinned window appeared or went away): keep the column's width and preset, only clamp
+    // to the new limits and lay the windows out again; a selected preset comes back to its nominal width when there is
+    // room for it again
+    public fitToArea() {
+        const target = this.getPresetIndex() !== undefined && this.presetWidth !== undefined ? this.presetWidth : this.width;
+        this.setWidth(target, false, true);
+        this.resizeWindows();
     }
 
     // returns x position of left edge in grid space
@@ -493,7 +520,7 @@ class Column {
 
     public setHeightRatios(ratios: number[]) {
         const nWindows = this.windows.length();
-        if (ratios.length !== nWindows || nWindows < 2) {
+        if (ratios.length !== nWindows || nWindows < 2 || ratios.some(ratio => !Number.isFinite(ratio) || ratio <= 0)) {
             return;
         }
         let i = 0;
@@ -627,8 +654,10 @@ class Column {
         }
     }
 
-    public getWindowToFocus() {
-        return this.getFocusTaker() ?? this.windows.getFirst()!;
+    public getWindowToFocus(): Window;
+    public getWindowToFocus(): Window | null;
+    public getWindowToFocus(): Window | null {
+        return this.getFocusTaker() ?? this.windows.getFirst();
     }
 
     public isFocused() {
@@ -696,6 +725,9 @@ class Column {
 
     // niri's tab_rects for a column area with the indicator fully open, in screen coordinates
     public static tabRects(config: TabRectsConfig, count: number, x: number, y: number, width: number, height: number, progress = 1): { x: number, y: number, width: number, height: number }[] {
+        if (count <= 0) {
+            return [];
+        }
         const round = (value: number) => Math.sign(value) * Math.round(Math.abs(value));
         const max1 = (value: number) => Math.max(1, round(value));
         const tabWidth = max1(config.tabIndicatorWidth);
@@ -761,6 +793,9 @@ class Column {
         const vertical = position === "left" || position === "right";
         const count = this.windows.length();
         const tabs = Column.tabRects(config, count, x, y, width, height);
+        if (tabs.length === 0) {
+            return { x: x, y: y, width: 0, height: 0, vertical: vertical, count: 0, active: 0, windows: [], tabs: [] };
+        }
         const left = Math.min(...tabs.map(tab => tab.x));
         const top = Math.min(...tabs.map(tab => tab.y));
         const right = Math.max(...tabs.map(tab => tab.x + tab.width));
@@ -872,7 +907,7 @@ class Column {
         } else {
             if (this.windows.length() === 1) {
                 const remaining = this.getFirstWindow();
-                if (remaining.fixedHeight === null) {
+                if (remaining !== null && remaining.fixedHeight === null) {
                     remaining.heightWeight = 1;
                 }
             }
@@ -885,10 +920,10 @@ class Column {
                 switch (passFocus) {
                 case FocusPassing.Type.Immediate:
                     windowToFocus.focus();
-                    this.grid.focusPasser.request(windowToFocus.client.kwinClient);
+                    this.grid.focusPasser.request(windowToFocus.client.kwinClient, false, FocusPassing.Type.Immediate);
                     break;
                 case FocusPassing.Type.OnUnfocus:
-                    this.grid.focusPasser.request(windowToFocus.client.kwinClient);
+                    this.grid.focusPasser.request(windowToFocus.client.kwinClient, false, FocusPassing.Type.OnUnfocus);
                     break;
                 }
             }

@@ -153,12 +153,14 @@ d Klass-install rollOverBefore
 d Plugins klassEnabled
 q org.kde.KWin /KWin org.kde.KWin.reconfigure
 # the updater: timers and path/login units first, then its command and state
+klass_units="klass-update.timer klass-update-kwin.path klass-update-gone.path klass-update-login.service klass-theme-radius.service klass-theme-radius.path klass-kde-repair.service klass-kde-repair.path"
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user disable --now klass-update.timer klass-update-kwin.path klass-update-gone.path klass-update-login.service klass-theme-radius.path klass-kde-repair.path >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    systemctl --user disable --now $klass_units >/dev/null 2>&1 || true
 fi
 sysd=$config_dir/systemd/user
-rm -f "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-kwin.path "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$sysd"/klass-update-gone.path "$sysd"/klass-theme-radius.service "$sysd"/klass-theme-radius.path
-rm -f "$sysd"/default.target.wants/klass-update-login.service "$sysd"/default.target.wants/klass-update-kwin.path "$sysd"/default.target.wants/klass-update-gone.path "$sysd"/timers.target.wants/klass-update.timer "$sysd"/default.target.wants/klass-theme-radius.path
+rm -f "$sysd"/klass-update.service "$sysd"/klass-update.timer "$sysd"/klass-update-kwin.service "$sysd"/klass-update-kwin.path "$sysd"/klass-update-login.service "$sysd"/klass-update-gone.service "$sysd"/klass-update-gone.path "$sysd"/klass-theme-radius.service "$sysd"/klass-theme-radius.path "$sysd"/klass-kde-repair.service "$sysd"/klass-kde-repair.path
+rm -f "$sysd"/default.target.wants/klass-update-login.service "$sysd"/default.target.wants/klass-update-kwin.path "$sysd"/default.target.wants/klass-update-gone.path "$sysd"/timers.target.wants/klass-update.timer "$sysd"/default.target.wants/klass-theme-radius.path "$sysd"/default.target.wants/klass-kde-repair.path
 command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1 || true
 for mo in "$data"/locale/*/LC_MESSAGES/klass.mo; do
     [ -f "$mo" ] || continue
@@ -212,36 +214,68 @@ sudo_rm() {
 kpackagetool6 --type=KWin/Script --remove klass >/dev/null 2>&1 || true
 kpackagetool6 --type=KWin/Effect --remove klass_animations >/dev/null 2>&1 || true
 # the plugin dir of the Qt tools, plus the usual ones in case the dev tools are gone
-plugins=$(find "$plugindir/kwin/effects/plugins" /usr/lib/qt6/plugins/kwin/effects/plugins /usr/lib64/qt6/plugins/kwin/effects/plugins /usr/lib/*/qt6/plugins/kwin/effects/plugins -name 'klass_*.so' 2>/dev/null | sort -u || true)
-if [ -n "$plugins" ]; then
+plugins_file=$(mktemp) || exit 1
+find "$plugindir/kwin/effects/plugins" /usr/lib/qt6/plugins/kwin/effects/plugins /usr/lib64/qt6/plugins/kwin/effects/plugins /usr/lib/*/qt6/plugins/kwin/effects/plugins -name 'klass_*.so' 2>/dev/null | sort -u >"$plugins_file" || true
+if [ -s "$plugins_file" ]; then
     echo "Removing the compiled effects (sudo rm):"
-    echo "$plugins"
-    sudo_rm $plugins
+    cat "$plugins_file"
+    while IFS= read -r f; do
+        [ -n "$f" ] && sudo_rm "$f"
+    done <"$plugins_file"
     relogin=true
 fi
-settings_pages=$(find "$plugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects/configs /usr/lib64/qt6/plugins/kwin/effects/configs /usr/lib/*/qt6/plugins/kwin/effects/configs -name 'kcm_klass.so' 2>/dev/null | sort -u || true)
-sudo_rm $settings_pages
+rm -f "$plugins_file"
+settings_pages_file=$(mktemp) || exit 1
+find "$plugindir/kwin/effects/configs" /usr/lib/qt6/plugins/kwin/effects/configs /usr/lib64/qt6/plugins/kwin/effects/configs /usr/lib/*/qt6/plugins/kwin/effects/configs -name 'kcm_klass.so' 2>/dev/null | sort -u >"$settings_pages_file" || true
+while IFS= read -r f; do
+    [ -n "$f" ] && sudo_rm "$f"
+done <"$settings_pages_file"
+rm -f "$settings_pages_file"
 # the effects built into /usr (install.sh outside atomic distros) put their shaders there too; left behind, they block
 # a package (the AUR's kwin-klass) from installing
-shaders=$(find /usr/share/kwin/shaders /usr/local/share/kwin/shaders -name 'klass_*' 2>/dev/null || true)
-sudo_rm $shaders
+shaders_file=$(mktemp) || exit 1
+find /usr/share/kwin/shaders /usr/local/share/kwin/shaders -name 'klass_*' 2>/dev/null >"$shaders_file" || true
+while IFS= read -r f; do
+    [ -n "$f" ] && sudo_rm "$f"
+done <"$shaders_file"
+rm -f "$shaders_file"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/klass-build"
 # atomic distros: effects in the home dir, the plugin path files and the build container
 # Klass also installs its folded-in Glass and Rounded Corners plugins here; remove only the
 # ~/.local copies (the system package versions, if any, stay untouched).
-home_effects=$(find "$own_plugins/kwin" \( -name 'klass_*.so' -o -name 'kcm_klass.so' -o -name 'glassfix.so' \
+home_effects_file=$(mktemp) || exit 1
+find "$own_plugins/kwin" \( -name 'klass_*.so' -o -name 'kcm_klass.so' -o -name 'glassfix.so' \
     -o -name 'kwin4_effect_shapecorners.so' -o -name 'kwin_glassfix_config.so' \
-    -o -name 'kwin_shapecorners_config.so' \) 2>/dev/null || true)
+    -o -name 'kwin_shapecorners_config.so' \) 2>/dev/null >"$home_effects_file" || true
 home_kcm=$own_plugins/plasma/kcms/systemsettings/kcm_kwin_effects.so
-if [ -n "$home_effects" ] || [ -f "$home_kcm" ]; then
-    for f in $home_effects; do rm -f "$f"; done
+if [ -s "$home_effects_file" ] || [ -f "$home_kcm" ]; then
+    while IFS= read -r f; do
+        [ -n "$f" ] && rm -f -- "$f"
+    done <"$home_effects_file"
     rm -f "$home_kcm"
     rm -f "$data"/kwin/shaders/klass_* "$data"/kwin/shaders/shapecorners.frag "$data"/kwin/shaders/shapecorners_core.frag
     relogin=true
 fi
+rm -f "$home_effects_file"
 # the bundled Dorkly style, Klass colour schemes and unified Klass Plasma style (installed by install.sh)
 rm -f "$own_plugins/styles/dorkly6.so" "$own_plugins/styles/darklyfork6.so" "$data/kstyle/themes/dorkly.themerc" "$data/kstyle/themes/darklyfork.themerc" "$data/color-schemes/klass.colors" "$data/color-schemes/klass-opaque.colors" "$data/color-schemes/glassd.colors" "$data/color-schemes/glassd-opaque.colors"
-rm -rf "$data/lib/qt6/qml/org/kde/desktop" "$data/lib/qt6/qml/org/kde/breeze"
+# New installs keep Klass's QML shadow modules in ~/.local/share/klass (removed above). Older Klass versions wrote into
+# ~/.local/lib/qt6/qml/org/kde; never delete a directory there unless it is clearly Klass's, and back it up when it is.
+for qml_style in desktop breeze; do
+    qml_dir=$data/lib/qt6/qml/org/kde/$qml_style
+    [ -e "$qml_dir" ] || continue
+    if [ -f "$qml_dir/KlassPopup.js" ] && [ ! -L "$qml_dir/KlassPopup.js" ]; then
+        qml_backup=$qml_dir.klass-backup
+        rm -rf -- "$qml_backup" 2>/dev/null || true
+        if mv -- "$qml_dir" "$qml_backup"; then
+            echo "Moved the old Klass QML override $qml_dir to $qml_backup."
+        else
+            echo "Could not move $qml_dir aside; remove it yourself if it is Klass's." >&2
+        fi
+    else
+        echo "Leaving $qml_dir: it does not look like a Klass-installed directory." >&2
+    fi
+done
 if [ -f "$config_dir/kdeglobals" ] && command -v kwriteconfig6 >/dev/null 2>&1; then
     case "$(kreadconfig6 --file "$config_dir/kdeglobals" --group KDE --key widgetStyle 2>/dev/null)" in
         Dorkly|DarklyFork)
@@ -300,7 +334,25 @@ if $purge; then
     delete_group "$config/kwinrc" Klass-install
     delete_group "$config/kwinrc" Script-klass
     d Plugins klassEnabled
-    rm -f "$config/klass-settings-backup" "$config/klassrc" "$config/klass-theme-defaults" "$config/klass-theme-overrides.json"
+    rm -f "$config/klass-settings-backup" "$config/klassrc" "$config/klass-theme-defaults" "$config/klass-theme-overrides.json" "$config/klass-theme-schedule.json" "$HOME/.config/klass-theme-schedule.json" "$HOME/.klass-schedule"
+    klass_state=${XDG_STATE_HOME:-$HOME/.local/state}/klass
+    if [ -L "$klass_state" ]; then
+        echo "Leaving $klass_state: it is a symbolic link." >&2
+    elif [ -d "$klass_state" ]; then
+        if [ -O "$klass_state" ]; then
+            rm -rf -- "$klass_state"
+        else
+            echo "Leaving $klass_state: it is not owned by this user." >&2
+        fi
+    elif [ -e "$klass_state" ]; then
+        rm -f -- "$klass_state"
+    fi
+    for marker_dir in "${XDG_CACHE_HOME:-$HOME/.cache}" "$HOME/.cache" "${XDG_RUNTIME_DIR:-}"; do
+        [ -n "$marker_dir" ] || continue
+        for marker in "$marker_dir"/klass-settings-open-*; do
+            [ -f "$marker" ] && [ ! -L "$marker" ] && rm -f -- "$marker"
+        done
+    done
     q org.kde.KWin /KWin org.kde.KWin.reconfigure
     echo "Deleted Klass's settings and shortcuts."
 else

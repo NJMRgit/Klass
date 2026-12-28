@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -23,18 +24,27 @@ END_UJS = "// END KLASS ZEN EXTENSION"
 BEGIN_ZEN_DEFAULTS = "// BEGIN KLASS ZEN DEFAULTS"
 END_ZEN_DEFAULTS = "// END KLASS ZEN DEFAULTS"
 
+# Safe profile preferences: userChrome.css support, Zen transparency and page styling.
 USER_JS_PREFS = [
     ("toolkit.legacyUserProfileCustomizations.stylesheets", "true"),
     ("zen.widget.linux.transparency", "true"),
     ("browser.tabs.allow_transparent_browser", "true"),
     ("zen.theme.content-element-separation", "0"),
+]
+
+# Security-sensitive preferences that disable extension signature enforcement and
+# auto-disabling. Only written when the user explicitly opts in to the legacy
+# Zen Internet bridge (which rewrites a signed third-party XPI).
+UNSAFE_USER_JS_PREFS = [
     ("xpinstall.signatures.required", "false"),
     ("extensions.autoDisableScopes", "0"),
 ]
 
-# Zen Internet receives a tiny external-message bridge script so Klass Zen can
-# pause its page styling while the built-in Klass page engine is active. The
-# original XPI is kept for unpatching.
+# Legacy, explicit opt-in only: Zen Internet can receive a tiny external-message
+# bridge script so Klass Zen can pause its page styling while the built-in Klass
+# page engine is active. Rewriting this signed third-party XPI requires disabling
+# extension signature enforcement for the profile, so it is never done by a
+# default install. The original XPI is kept for unpatching.
 THIRD_PARTY_BRIDGES = {
     "{91aa3897-2634-4a8a-9092-279db23a7689}": {
         "name": "Zen Internet",
@@ -208,6 +218,18 @@ def extension_enabled(profile):
     return files_exist
 
 
+FIXED_ZIP_DATE_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def zip_write_entry(archive, name, data):
+    """Write one deterministic ZIP entry (fixed time, mode and order)."""
+    info = zipfile.ZipInfo(name, FIXED_ZIP_DATE_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = 0o644 << 16
+    archive.writestr(info, data)
+
+
 def package_extension(out_path):
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,8 +244,23 @@ def package_extension(out_path):
     files.extend(sorted((ROOT / "icons").glob("*.png")))
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:
-            archive.write(path, path.relative_to(ROOT))
+            zip_write_entry(archive, path.relative_to(ROOT).as_posix(), path.read_bytes())
     return out_path
+
+
+def _find_block(lines, begin, end):
+    """Return (start, stop) line indexes of a managed block, or None.
+
+    A begin marker without a matching end marker is not treated as a block that
+    extends to EOF: doing so would silently delete the rest of the user's file.
+    Callers handle the unterminated marker line explicitly."""
+    for i, line in enumerate(lines):
+        if line.strip() == begin:
+            for j in range(i + 1, len(lines)):
+                if lines[j].strip() == end:
+                    return i, j + 1
+            return i, -1
+    return None
 
 
 def set_block(path, begin, end, body_lines):
@@ -232,25 +269,20 @@ def set_block(path, begin, end, body_lines):
     if path.exists():
         lines = path.read_text(encoding="utf-8").splitlines()
     block = [begin, *body_lines, end]
-    out = []
-    replaced = False
-    i = 0
-    while i < len(lines):
-        if lines[i].strip() == begin:
-            out.extend(block)
-            replaced = True
-            i += 1
-            while i < len(lines) and lines[i].strip() != end:
-                i += 1
-            if i < len(lines):
-                i += 1
-            continue
-        out.append(lines[i])
-        i += 1
-    if not replaced:
+    found = _find_block(lines, begin, end)
+    if found is None:
+        out = list(lines)
         if out and out[-1].strip() != "":
             out.append("")
         out.extend(block)
+    else:
+        start, stop = found
+        if stop == -1:
+            # Unterminated block: replace only the marker line and preserve the
+            # remaining lines so user content after it is not swallowed.
+            out = lines[:start] + block + lines[start + 1:]
+        else:
+            out = lines[:start] + block + lines[stop:]
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
@@ -258,24 +290,18 @@ def remove_block(path, begin, end):
     if not path.exists():
         return False
     lines = path.read_text(encoding="utf-8").splitlines()
-    out = []
-    removed = False
-    i = 0
-    while i < len(lines):
-        if lines[i].strip() == begin:
-            removed = True
-            i += 1
-            while i < len(lines) and lines[i].strip() != end:
-                i += 1
-            if i < len(lines):
-                i += 1
-            continue
-        out.append(lines[i])
-        i += 1
-    if removed:
-        text = "\n".join(out).rstrip("\n")
-        path.write_text((text + "\n") if text else "", encoding="utf-8")
-    return removed
+    found = _find_block(lines, begin, end)
+    if found is None:
+        return False
+    start, stop = found
+    if stop == -1:
+        # Unterminated block: drop only the marker line, keep the rest.
+        out = lines[:start] + lines[start + 1:]
+    else:
+        out = lines[:start] + lines[stop:]
+    text = "\n".join(out).rstrip("\n")
+    path.write_text((text + "\n") if text else "", encoding="utf-8")
+    return True
 
 
 def zen_palette_state_css():
@@ -287,7 +313,7 @@ def zen_palette_state_css():
         return ""
 
 
-def apply_profile(profile):
+def apply_profile(profile, allow_unsigned=False):
     profile = Path(profile)
     chrome_css = profile / "chrome" / "userChrome.css"
     template = (ROOT / "userChrome.css").read_text(encoding="utf-8")
@@ -307,9 +333,15 @@ def apply_profile(profile):
     palette_css = zen_palette_state_css()
     if palette_css.strip():
         set_block(chrome_css, BEGIN_PALETTE, END_PALETTE, palette_css.rstrip("\n").splitlines())
+    else:
+        # Removing/emptying the palette must not leave a stale palette block.
+        remove_block(chrome_css, BEGIN_PALETTE, END_PALETTE)
 
+    prefs = list(USER_JS_PREFS)
+    if allow_unsigned:
+        prefs.extend(UNSAFE_USER_JS_PREFS)
     user_js_lines = [
-        'user_pref("%s", %s);' % (key, value) for key, value in USER_JS_PREFS
+        'user_pref("%s", %s);' % (key, value) for key, value in prefs
     ]
     remove_block(profile / "user.js", BEGIN_ZEN_DEFAULTS, END_ZEN_DEFAULTS)
     set_block(profile / "user.js", BEGIN_UJS, END_UJS, user_js_lines)
@@ -397,11 +429,21 @@ def extension_backup_dir():
 
 
 def write_zip_atomic(path, entries):
-    tmp = path.with_name(path.name + ".tmp")
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, data in entries.items():
-            archive.writestr(name, data)
-    os.replace(tmp, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp", dir=str(path.parent))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name in sorted(entries):
+                zip_write_entry(archive, name, entries[name])
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def patch_third_party_extensions(profile):
@@ -584,8 +626,21 @@ def install_watch_files():
     return dest_helper
 
 
-def escape_systemd_path(path):
+def validate_managed_path(path):
+    """Reject characters that cannot be represented safely in systemd units."""
     text = str(path)
+    if not text:
+        raise ValueError("empty path")
+    for char in text:
+        code = ord(char)
+        if code < 0x20 or code == 0x7f or char in ('"',):
+            raise ValueError("unsupported character in managed path: %r" % text)
+    return text
+
+
+def escape_systemd_path(path):
+    """Escape a path for a systemd PathChanged= setting (specifiers and whitespace)."""
+    text = validate_managed_path(path)
     out = []
     for char in text:
         if char in " \t":
@@ -599,8 +654,20 @@ def escape_systemd_path(path):
     return "".join(out)
 
 
+def systemd_quote(arg):
+    """Quote one ExecStart= argument safely (systemd specifier expansion included)."""
+    text = validate_managed_path(arg)
+    escaped = (
+        text.replace("%", "%%")
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+    )
+    return '"%s"' % escaped
+
+
 def install_watch_units(profile):
     profile = Path(profile).expanduser().resolve()
+    validate_managed_path(str(profile))
     helper = install_watch_files()
     unit_dir = systemd_user_dir()
     unit_dir.mkdir(parents=True, exist_ok=True)
@@ -626,13 +693,18 @@ Unit=%s.service
 [Install]
 WantedBy=default.target
 """ % (path_lines, WATCH_UNIT)
+    exec_args = " ".join(
+        systemd_quote(arg)
+        for arg in (sys.executable, str(helper), "sync-extension", str(profile))
+    )
     service_unit = """[Unit]
 Description=Sync the Klass Zen integration with the extension enabled state
 
 [Service]
 Type=oneshot
-ExecStart=%s %s sync-extension "%s"
-""" % (sys.executable, helper, profile)
+ExecStart=%s
+""" % (exec_args,)
+
     path_file = unit_dir / (WATCH_UNIT + ".path")
     service_file = unit_dir / (WATCH_UNIT + ".service")
     path_file.write_text(path_unit, encoding="utf-8")
@@ -678,6 +750,11 @@ def main():
     p_package.add_argument("out")
     p_apply = sub.add_parser("apply-profile")
     p_apply.add_argument("profile")
+    p_apply.add_argument(
+        "--allow-unsigned",
+        action="store_true",
+        help="also write prefs needed for the opt-in patched Zen Internet bridge",
+    )
     p_undo = sub.add_parser("undo-profile")
     p_undo.add_argument("profile")
     p_patch = sub.add_parser("patch-extensions")
@@ -698,7 +775,7 @@ def main():
     elif args.command == "package":
         print(package_extension(args.out))
     elif args.command == "apply-profile":
-        apply_profile(args.profile)
+        apply_profile(args.profile, allow_unsigned=args.allow_unsigned)
     elif args.command == "undo-profile":
         undo_profile(args.profile)
     elif args.command == "patch-extensions":

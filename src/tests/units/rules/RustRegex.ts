@@ -11,7 +11,7 @@ tests.register("RustRegex: niri's patterns mean the same here", 1, () => {
 
     // inline flags, \A and \z
     Assert.equal(matches("(?i)alacritty", "Alacritty"), true);
-    Assert.equal(matches("(?i:alacritty)", "ALACRITTY"), true);
+    Assert.equal(matches("(?m)^bar$", "foo\nbar"), true);
     Assert.equal(matches(String.raw`\Afoo\z`, "foo"), true);
     Assert.equal(matches(String.raw`\Afoo\z`, "foo bar"), false);
     Assert.equal(matches("(?x) fo o  # a comment", "foo"), true);
@@ -32,7 +32,11 @@ tests.register("RustRegex: niri's patterns mean the same here", 1, () => {
     Assert.equal(matches("a{2,3}", "caab"), true);
 
     // what JavaScript cannot say is an error, so that the rule is dropped instead of matching wrongly
-    for (const broken of ["[a&&b]", String.raw`\q`, "(unclosed", "[a-z", String.raw`\b{start}`]) {
+    // (including scoped flags and off flags, which would otherwise apply or be ignored globally)
+    for (const broken of [
+        "[a&&b]", String.raw`\q`, "(unclosed", "[a-z", String.raw`\b{start}`,
+        "(?i:alacritty)", "(?-i)foo", "(?i-s)foo", "a(?i)b", "(?U)foo", "(?R)foo",
+    ]) {
         let failed = false;
         try {
             RustRegex.compile(broken);
@@ -41,4 +45,41 @@ tests.register("RustRegex: niri's patterns mean the same here", 1, () => {
         }
         Assert.equal(failed, true, { message: "pattern " + broken });
     }
+});
+
+tests.register("RustRegex: pathological backtracking and oversized inputs are rejected", 1, () => {
+    const rejected = [
+        "(a+)+$", "(a*)*", "(a?)+", "(a{1,})+", "(?:a+)+", "((a+))+", "(a|aa)+", "(a|a)+",
+        "x(a+)+b", "(.*a){20}",
+    ];
+    for (const pattern of rejected) {
+        let failed = false;
+        try {
+            RustRegex.compile(pattern);
+        } catch (error: any) {
+            failed = true;
+        }
+        Assert.equal(failed, true, { message: "unsafe pattern " + pattern });
+    }
+    // normal nested groups, quantified classes and top-level alternations still work
+    Assert.equal(RustRegex.compile("((a)(b))c").test("abc"), true);
+    Assert.equal(RustRegex.compile("^([a-z]+)$").test("abc"), true);
+    Assert.equal(RustRegex.compile("foo|bar").test("bar"), true);
+    Assert.equal(RustRegex.compile("^a{2,4}$").test("aaa"), true);
+    let tooLong = false;
+    try {
+        RustRegex.compile("a".repeat(RustRegex.MAX_PATTERN_LENGTH + 1));
+    } catch (error: any) {
+        tooLong = true;
+    }
+    Assert.equal(tooLong, true);
+    let nonString = false;
+    try {
+        RustRegex.compile(123 as any);
+    } catch (error: any) {
+        nonString = true;
+    }
+    Assert.equal(nonString, true);
+    Assert.equal(RustRegex.isSafeText("a".repeat(RustRegex.MAX_TEXT_LENGTH)), true);
+    Assert.equal(RustRegex.isSafeText("a".repeat(RustRegex.MAX_TEXT_LENGTH + 1)), false);
 });

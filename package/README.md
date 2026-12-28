@@ -39,7 +39,8 @@ package/
   installed (for example the KDE Store light package or a failed build). The full build normally uses
   `klass_decorations` from `effect-cpp/src`.
 - `KGlobalAccelBridge.qml` registers Klass's shortcuts in their own group in System Settings' Shortcuts page.
-- `ConfigWatcher.qml` notices `kwinrc` writes from the settings dialog or external tools and debounces reloads.
+- `ConfigWatcher.qml` notices `kwinrc` writes and debounces; `main.qml` only reloads Klass when its own
+  `[Script-klass]` values changed (unrelated kwinrc writes do not reload scripts).
 - `Edition.qml` is patched to `light: true` in the `.kwinscript` build by `make package`; `LightInstall.qml` and
   `contents/tools/install-full.sh` then offer to download and install the full release.
 
@@ -53,7 +54,8 @@ by `make build` from source:
   come from `src/lib/config/definition.ts`.
 - `contents/ui/config.ui` — `python3 tools/gen_config_ui.py`; placement rules, labels, tooltips and effect-only
   filtering are documented at the top of `tools/gen_config_ui.py`. Shortcut pages come from
-  `src/lib/keyBindings/definition.ts`.
+  `src/lib/keyBindings/definition.ts`. `make check-config-ui` (also run by `make test`/`make build`) regenerates
+  the page to a temporary file and diffs it so it cannot drift from the definitions.
 - Translations are checked/built by `tools/i18n-check.sh` and `tools/i18n-build.sh ./locale`.
 
 ## Packaging variants

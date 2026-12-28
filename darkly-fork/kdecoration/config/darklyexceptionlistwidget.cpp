@@ -100,22 +100,20 @@ void ExceptionListWidget::updateButtons()
 //_______________________________________________________
 void ExceptionListWidget::add()
 {
-    QPointer<ExceptionDialog> dialog = new ExceptionDialog(this);
-    dialog->setWindowTitle(i18n("New Exception - Darkly Settings"));
+    ExceptionDialog dialog(this);
+    dialog.setWindowTitle(i18n("New Exception - Darkly Settings"));
     InternalSettingsPtr exception(new InternalSettings());
 
     exception->load();
 
-    dialog->setException(exception);
+    dialog.setException(exception);
 
     // run dialog and check existence
-    if (!dialog->exec()) {
-        delete dialog;
+    if (!dialog.exec()) {
         return;
     }
 
-    dialog->save();
-    delete dialog;
+    dialog.save();
 
     // check exceptions
     if (!checkException(exception))
@@ -146,26 +144,25 @@ void ExceptionListWidget::edit()
     InternalSettingsPtr exception(model().get(current));
 
     // create dialog
-    QPointer<ExceptionDialog> dialog(new ExceptionDialog(this));
-    dialog->setWindowTitle(i18n("Edit Exception - Darkly Settings"));
-    dialog->setException(exception);
+    ExceptionDialog dialog(this);
+    dialog.setWindowTitle(i18n("Edit Exception - Darkly Settings"));
+    dialog.setException(exception);
 
     // map dialog
-    if (!dialog->exec()) {
-        delete dialog;
+    if (!dialog.exec()) {
         return;
     }
 
     // check modifications
-    if (!dialog->isChanged())
+    if (!dialog.isChanged())
         return;
 
     // retrieve exception
-    dialog->save();
-    delete dialog;
+    dialog.save();
 
     // check new exception validity
-    checkException(exception);
+    if (!checkException(exception))
+        return;
     resizeColumns();
 
     setChanged(true);
@@ -306,15 +303,13 @@ bool ExceptionListWidget::checkException(InternalSettingsPtr exception)
 {
     while (exception->exceptionPattern().isEmpty() || !QRegularExpression(exception->exceptionPattern()).isValid()) {
         QMessageBox::warning(this, i18n("Warning - Darkly Settings"), i18n("Regular Expression syntax is incorrect"));
-        QPointer<ExceptionDialog> dialog(new ExceptionDialog(this));
-        dialog->setException(exception);
-        if (dialog->exec() == QDialog::Rejected) {
-            delete dialog;
+        ExceptionDialog dialog(this);
+        dialog.setException(exception);
+        if (dialog.exec() == QDialog::Rejected) {
             return false;
         }
 
-        dialog->save();
-        delete dialog;
+        dialog.save();
     }
 
     return true;

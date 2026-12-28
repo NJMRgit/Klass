@@ -1,6 +1,6 @@
 #include "WindowConfig.h"
+#include <QGuiApplication>
 #include <QPalette>
-#include <QWidget>
 #include "Config.h"
 
 namespace
@@ -102,14 +102,6 @@ namespace
     }
 } // namespace
 
-namespace ShapeCorners
-{
-    /**
-     * \brief Used only for its `palette()` function which holds the currently active highlight colors.
-     */
-    const static QWidget m_widget{};
-} // namespace ShapeCorners
-
 ShapeCorners::OutlineConfig ShapeCorners::OutlineConfig::operator+(const OutlineConfig &other) const
 {
     return OutlineConfig{.size   = size + other.size,
@@ -166,7 +158,7 @@ void ShapeCorners::OutlineConfig::clamp(const OutlineConfig &direction, const Ou
 
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig(const bool urgent)
 {
-    const QPalette                &palette = m_widget.palette();
+    const QPalette                 palette = QGuiApplication::palette();
     constexpr QPalette::ColorGroup group   = QPalette::Active;
 
     WindowConfig config;
@@ -206,7 +198,7 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig(const 
 
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig(const bool urgent)
 {
-    const QPalette                &palette = m_widget.palette();
+    const QPalette                 palette = QGuiApplication::palette();
     constexpr QPalette::ColorGroup group   = QPalette::Inactive;
 
     WindowConfig config;

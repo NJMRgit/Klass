@@ -526,6 +526,13 @@ private:
 
     //* A solution for Qt5's problem with translucent windows
     void setSurfaceFormat(QWidget *w) const;
+
+    //* Shared eligibility check for translucent / alpha-capable top-level windows
+    bool windowEligibleForAlpha(const QWidget *widget, bool requireTranslucentPalette) const;
+
+    //* Defer platform-window recreation until the current event dispatch is finished
+    void scheduleWindowAlphaRepair(QWidget *widget, bool requireTranslucentPalette, bool registerBlur);
+    void recreateWindowWithAlpha(QWidget *widget);
     void setSurfaceFormat(const QWidget *w) const
     {
         setSurfaceFormat(const_cast<QWidget *>(w));
@@ -627,6 +634,8 @@ private:
     mutable bool _inSetSurfaceFormat = false;
     //* guards the WinIdChange repair against the nested WinIdChange of destroy()
     mutable bool _inWinIdRepair = false;
+    //* last palette-scheme translucency state, so opaque->glass recovery only runs on the transition
+    bool _lastSchemeTranslucent = false;
 
     // blur is required for toolbar, menubar, tabbar if opaque
     bool _isBarsOpaque = false;

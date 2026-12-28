@@ -107,7 +107,7 @@ class PresetWidths {
 
     private static parseNumberSafe(str: string) {
         const num = Number(str);
-        if (!isFinite(num) || num <= 0) {
+        if (!Number.isFinite(num) || num <= 0 || num > 100000) {
             throw new Error("Invalid number: " + str);
         }
         return num;

@@ -31,7 +31,16 @@ if(KLASS_DESKTOP_THEME_GENERATE)
         message(FATAL_ERROR "KLASS_DESKTOP_THEME_GENERATE=ON but ${KLASS_DESKTOP_THEME_SOURCE_TOOL} does not exist")
     endif()
     set(KLASS_DESKTOP_THEME_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/klass-theme")
-    add_custom_target(klass-desktoptheme ALL
+    file(GLOB_RECURSE KLASS_DESKTOP_THEME_INPUTS CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/*.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/*.svgz"
+        "${CMAKE_CURRENT_SOURCE_DIR}/plasmarc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/metadata.json.in")
+    set(KLASS_DESKTOP_THEME_STAMP "${KLASS_DESKTOP_THEME_OUTPUT_DIR}/.generated")
+    add_custom_command(
+        OUTPUT "${KLASS_DESKTOP_THEME_STAMP}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${KLASS_DESKTOP_THEME_OUTPUT_DIR}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${KLASS_DESKTOP_THEME_OUTPUT_DIR}"
         COMMAND "${Python3_EXECUTABLE}" "${KLASS_DESKTOP_THEME_SOURCE_TOOL}"
                 --source-dir "${CMAKE_CURRENT_SOURCE_DIR}"
                 --install-dir "${KLASS_DESKTOP_THEME_OUTPUT_DIR}"
@@ -40,9 +49,17 @@ if(KLASS_DESKTOP_THEME_GENERATE)
                 --glass auto
                 --version "${PROJECT_VERSION}"
                 --quiet
-        BYPRODUCTS "${KLASS_DESKTOP_THEME_OUTPUT_DIR}/metadata.json"
+        COMMAND "${CMAKE_COMMAND}" -E copy
+                "${CMAKE_CURRENT_SOURCE_DIR}/plasmarc"
+                "${KLASS_DESKTOP_THEME_OUTPUT_DIR}/plasmarc"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${KLASS_DESKTOP_THEME_STAMP}"
+        DEPENDS "${KLASS_DESKTOP_THEME_SOURCE_TOOL}" ${KLASS_DESKTOP_THEME_INPUTS}
+        BYPRODUCTS
+            "${KLASS_DESKTOP_THEME_OUTPUT_DIR}/metadata.json"
+            "${KLASS_DESKTOP_THEME_OUTPUT_DIR}/plasmarc"
         COMMENT "Generating Klass Plasma style (radius ${KLASS_DESKTOP_THEME_RADIUS}px)"
         VERBATIM)
+    add_custom_target(klass-desktoptheme ALL DEPENDS "${KLASS_DESKTOP_THEME_STAMP}")
     set(KLASS_DESKTOP_THEME_INSTALL_SOURCE "${KLASS_DESKTOP_THEME_OUTPUT_DIR}")
 else()
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/metadata.json.in" "${CMAKE_CURRENT_BINARY_DIR}/metadata.json" @ONLY)

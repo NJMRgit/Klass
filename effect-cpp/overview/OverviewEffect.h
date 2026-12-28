@@ -16,6 +16,7 @@
 #include "NiriSwipe.h"
 #include "KlassColor.h"
 #include "KlassDBus.h"
+#include "../config/KlassTestHooks.h"
 #include "effect/effectwindow.h"
 #include "effect/quickeffect.h"
 
@@ -261,21 +262,24 @@ public Q_SLOTS:
     // {"open":bool,"p":progress,"events":[...]}; drains the events
     Q_SCRIPTABLE QString poll();
     // whether the overview is open (without poll(), which takes the script's events)
-    Q_SCRIPTABLE QString debugSearch() { return m_searchText; }
-    Q_SCRIPTABLE bool debugOpen() { return isRunning() && m_open; }
+    Q_SCRIPTABLE QString debugSearch() { return KlassTestHooks::enabled() ? m_searchText : QString(); }
+    Q_SCRIPTABLE bool debugOpen() { return KlassTestHooks::enabled() && isRunning() && m_open; }
     // how many window tiles the warm-up has built (a test reads it: every window must be counted before an opening shows)
-    Q_SCRIPTABLE int debugWarmed() { return m_warmedKeys.size(); }
+    Q_SCRIPTABLE int debugWarmed() { return KlassTestHooks::enabled() ? m_warmedKeys.size() : 0; }
     // differs between two loads of the effect: the script sends its state again when it changes
     // for tools/test-mode.sh: a touchpad scroll event on the first desktop of the first screen; "<axis> <view offset>"
     Q_SCRIPTABLE QString debugScroll(double right, double down);
     Q_SCRIPTABLE int generation() { return m_generation; }
     // "style" once the script has sent its style to this instance (for tools/test-mode.sh)
-    Q_SCRIPTABLE double debugProgress() { return m_progress; }
+    Q_SCRIPTABLE double debugProgress() { return KlassTestHooks::enabled() ? m_progress : 0.0; }
     // the time factor of the gesture-driven animations (niri's slowdown only)
-    Q_SCRIPTABLE double debugGestureTimeFactor() { return NiriAnim::gestureTimeFactor(); }
+    Q_SCRIPTABLE double debugGestureTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::gestureTimeFactor() : 0.0; }
     // the overview's progress at every painted frame, [ms, progress, the first strip's shown scroll] (the tests of the gesture release)
     Q_SCRIPTABLE QString debugProgressTrace(bool start)
     {
+        if (!KlassTestHooks::enabled()) {
+            return QStringLiteral("[]");
+        }
         if (start) {
             m_progTrace.clear();
             m_progTraceOn = true;
@@ -284,10 +288,10 @@ public Q_SLOTS:
         m_progTraceOn = false;
         return QLatin1Char('[') + m_progTrace.join(QLatin1Char(',')) + QLatin1Char(']');
     }
-    Q_SCRIPTABLE QString debugState() { return m_styleSet ? QStringLiteral("style") : QStringLiteral("none"); }
+    Q_SCRIPTABLE QString debugState() { return KlassTestHooks::enabled() ? (m_styleSet ? QStringLiteral("style") : QStringLiteral("none")) : QString(); }
     // the divisor of time the overview animates with now (0: animations off), for the tests of the settings
-    Q_SCRIPTABLE double debugTimeFactor() { return NiriAnim::timeFactor(); }
-    Q_SCRIPTABLE QString debugAnim(const QString &key) { return NiriAnim::debugAnim(key); }
+    Q_SCRIPTABLE double debugTimeFactor() { return KlassTestHooks::enabled() ? NiriAnim::timeFactor() : 0.0; }
+    Q_SCRIPTABLE QString debugAnim(const QString &key) { return KlassTestHooks::enabled() ? NiriAnim::debugAnim(key) : QString(); }
 
     // ---- from the QML scene
     // `output` is the name of the screen the overview scene belongs to; the events sent to the script carry it as "o"

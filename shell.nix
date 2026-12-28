@@ -7,6 +7,10 @@ pkgs.mkShell {
   packages = with pkgs; [
     nodejs
     pnpm
+    python3
+    gettext
+    zip
+    unzip
     cmake
     pkg-config
     gnumake

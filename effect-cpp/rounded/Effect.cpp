@@ -21,6 +21,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDebug>
+#include <KSharedConfig>
 #include <core/output.h>
 #include <core/renderviewport.h>
 #include <effect/effecthandler.h>
@@ -38,56 +39,121 @@
 #include "Utils.h"
 #endif
 
-void ShapeCorners::Effect::WriteBreezeConfig(bool set_disabled)
+namespace
 {
-    // Ignore if the last change was less than 10 seconds ago.
-    // This is a workaround to prevent infinite loops in X11
-    const auto now  = std::chrono::system_clock::now();
-    const auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - lastConfigReloadTime).count();
-    if (std::abs(diff) < 10) {
-        qWarning() << "ShapeCorners: Skipped writing Breeze config"
-                   << "because the last change was" << diff << "seconds ago.";
-        return;
-    }
+struct BreezeOutlineValues
+{
+    QString outlineIntensity;
+    QString roundedCorners;
+    QString outlineEnabled;
 
-    const auto cfg      = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
-    auto       cfgGroup = cfg->group(QStringLiteral("Common"));
+    bool operator==(const BreezeOutlineValues &other) const = default;
+};
 
-    const static auto keyOutlineIntensity     = QStringLiteral("OutlineIntensity");
-    const static auto keyRoundedCorners       = QStringLiteral("RoundedCorners");
-    const static auto keyOutlineEnabled       = QStringLiteral("OutlineEnabled");
-    const static auto defaultOutlineIntensity = QStringLiteral("OutlineMedium");
-    const static auto defaultRoundedCorners   = QStringLiteral("true");
-    const static auto defaultOutlineEnabled   = QStringLiteral("true");
-    const auto        valueOutlineIntensity   = set_disabled ? QStringLiteral("OutlineOff") : defaultOutlineIntensity;
-    const auto        valueRoundedCorners     = set_disabled ? QStringLiteral("false") : defaultRoundedCorners;
-    const auto        valueOutlineEnabled     = set_disabled ? QStringLiteral("false") : defaultOutlineEnabled;
-    const auto        entryOutlineIntensity   = cfgGroup.readEntry(keyOutlineIntensity, defaultOutlineIntensity);
-    const auto        entryRoundedCorners     = cfgGroup.readEntry(keyRoundedCorners, defaultRoundedCorners);
-    const auto        entryOutlineEnabled     = cfgGroup.readEntry(keyOutlineEnabled, defaultOutlineIntensity);
+struct BreezeModuleState
+{
+    int activeCount = 0;
+    bool captured = false;
+    BreezeOutlineValues original;
+};
 
-    if (entryOutlineIntensity == valueOutlineIntensity && entryRoundedCorners == valueRoundedCorners &&
-        entryOutlineEnabled == valueOutlineEnabled) {
-        qWarning() << "ShapeCorners: Skipped writing Breeze config"
-                   << "because it is already set.";
-        return;
-    }
-
-    qInfo() << "ShapeCorners: Writing Breeze config";
-    cfgGroup.writeEntry(keyOutlineIntensity, valueOutlineIntensity);
-    cfgGroup.writeEntry(keyRoundedCorners, valueRoundedCorners);
-    cfgGroup.writeEntry(keyOutlineEnabled, valueOutlineEnabled);
-#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
-    cfg->syncNow();
-#else
-    cfg->sync();
-#endif
-
-    QDBusConnection::sessionBus().send(QDBusMessage::createSignal(
-            QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"), QStringLiteral("reloadConfig")));
-    lastConfigReloadTime = now;
+BreezeModuleState &breezeState()
+{
+    static BreezeModuleState state;
+    return state;
 }
 
+BreezeOutlineValues readBreezeOutlineValues(KConfigGroup &group)
+{
+    // Keep the defaults in one place; OutlineEnabled's fallback used to be the intensity string by mistake.
+    return BreezeOutlineValues{
+        .outlineIntensity = group.readEntry(QStringLiteral("OutlineIntensity"), QStringLiteral("OutlineMedium")),
+        .roundedCorners = group.readEntry(QStringLiteral("RoundedCorners"), QStringLiteral("true")),
+        .outlineEnabled = group.readEntry(QStringLiteral("OutlineEnabled"), QStringLiteral("true")),
+    };
+}
+
+bool writeBreezeOutlineValues(BreezeOutlineValues current, const BreezeOutlineValues &desired)
+{
+    if (current == desired) {
+        return false; // nothing to write, and no reload signal to send
+    }
+    const auto cfg = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
+    auto cfgGroup = cfg->group(QStringLiteral("Common"));
+    if (current.outlineIntensity != desired.outlineIntensity) {
+        cfgGroup.writeEntry(QStringLiteral("OutlineIntensity"), desired.outlineIntensity);
+    }
+    if (current.roundedCorners != desired.roundedCorners) {
+        cfgGroup.writeEntry(QStringLiteral("RoundedCorners"), desired.roundedCorners);
+    }
+    if (current.outlineEnabled != desired.outlineEnabled) {
+        cfgGroup.writeEntry(QStringLiteral("OutlineEnabled"), desired.outlineEnabled);
+    }
+    bool synced = false;
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+    synced = cfg->syncNow();
+#else
+    synced = cfg->sync();
+#endif
+    if (!synced) {
+        qWarning() << "ShapeCorners: failed to write Breeze outline config";
+        return false;
+    }
+    QDBusConnection::sessionBus().send(QDBusMessage::createSignal(
+            QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"), QStringLiteral("reloadConfig")));
+    return true;
+}
+} // namespace
+
+void ShapeCorners::Effect::WriteBreezeConfig(bool set_disabled)
+{
+    BreezeModuleState &state = breezeState();
+    if (set_disabled) {
+        if (m_breezeConfigActive) {
+            return;
+        }
+        const auto cfg = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
+        auto cfgGroup = cfg->group(QStringLiteral("Common"));
+        const BreezeOutlineValues current = readBreezeOutlineValues(cfgGroup);
+        if (state.activeCount == 0) {
+            // Snapshot exactly what the user had before the first ShapeCorners instance disables Breeze's outline.
+            state.original = current;
+            state.captured = true;
+            const BreezeOutlineValues disabled{
+                .outlineIntensity = QStringLiteral("OutlineOff"),
+                .roundedCorners = QStringLiteral("false"),
+                .outlineEnabled = QStringLiteral("false"),
+            };
+            if (writeBreezeOutlineValues(current, disabled)) {
+                qInfo() << "ShapeCorners: disabled Breeze outline while rounded corners are active";
+            }
+        }
+        ++state.activeCount;
+        m_breezeConfigActive = true;
+        return;
+    }
+
+    if (!m_breezeConfigActive) {
+        return;
+    }
+    m_breezeConfigActive = false;
+    if (state.activeCount > 0) {
+        --state.activeCount;
+    }
+    // Restore only when the last active instance goes away, so a quick reload (new instance constructed before the
+    // old destructor runs) never re-enables the Breeze outline underneath the new effect. Restore ignores any throttle
+    // and writes only the values that differ from the snapshot taken on load.
+    if (state.activeCount == 0 && state.captured) {
+        const auto cfg = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
+        auto cfgGroup = cfg->group(QStringLiteral("Common"));
+        const BreezeOutlineValues current = readBreezeOutlineValues(cfgGroup);
+        const BreezeOutlineValues original = state.original;
+        state.captured = false;
+        if (writeBreezeOutlineValues(current, original)) {
+            qInfo() << "ShapeCorners: restored Breeze outline config";
+        }
+    }
+}
 ShapeCorners::Effect::Effect()
 {
     // Bind the generated config singleton to kwinrc before reading it.
@@ -113,10 +179,15 @@ ShapeCorners::Effect::Effect()
         connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::windowAdded);
         // Focus transitions start even when both clients are idle.
         connect(KWin::effects, &KWin::EffectsHandler::windowActivated, this, [this](KWin::EffectWindow *kwindow) {
+            if (!m_windowManager || !m_animation) {
+                return;
+            }
             auto *const window = m_windowManager->findWindow(kwindow);
             m_animation->setActiveWindowChanged(window);
         });
-        m_animation->setActiveWindowChanged(m_windowManager->findWindow(KWin::effects->activeWindow()));
+        if (m_animation) {
+            m_animation->setActiveWindowChanged(m_windowManager ? m_windowManager->findWindow(KWin::effects->activeWindow()) : nullptr);
+        }
     }
 }
 
@@ -131,9 +202,8 @@ ShapeCorners::Effect::~Effect()
     m_animatingWindows.clear();
     m_configRevisionSeen.clear();
 
-    // If the shader manager is valid, then the effect has been active, so some cleanup is needed.
-    if (m_shaderManager.IsValid()) {
-        // Restore Breeze outline setting when effect is unloaded:
+    // Restore the Breeze outline setting when the last active effect instance is unloaded.
+    if (m_breezeConfigActive) {
         WriteBreezeConfig(false);
         for (KWin::EffectWindow *window : KWin::effects->stackingOrder()) {
             if (window->data(KlassRoles::RoundedCornerRadius).isValid()) {
@@ -172,8 +242,8 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
     if (m_windowManager) {
         m_windowManager->flushPendingTiledCheck();
     }
-    // Find the managed window structure.
-    auto *window = m_windowManager->findWindow(kwindow);
+    // Find the managed window structure; without a valid shader the manager is not constructed.
+    auto *window = m_windowManager ? m_windowManager->findWindow(kwindow) : nullptr;
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
@@ -230,7 +300,7 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
     }
 
     // Animate window properties for smooth transitions; resting windows skip the config rebuild unless stale.
-    if (window->isAnimating || m_configRevisionSeen.value(window, 0) != m_configRevision) {
+    if (m_animation && (window->isAnimating || m_configRevisionSeen.value(window, 0) != m_configRevision)) {
         m_animation->update(*window);
         m_configRevisionSeen.insert(window, m_configRevision);
     }
@@ -256,29 +326,32 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
     if (window->hasRoundCorners()) {
 
 #if KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 6, 80)
-        // Calculate geometry and corner size.
-        const auto geo  = (kwindow->frameGeometry() * kwindow->screen()->scale()).toRect();
-        const auto size = (int) (window->currentConfig.cornerRadius * kwindow->screen()->scale());
+        // Calculate geometry and corner size. The screen can disappear while an output is being removed.
+        const auto *screen = kwindow ? kwindow->screen() : nullptr;
+        if (screen) {
+            const auto geo  = (kwindow->frameGeometry() * screen->scale()).toRect();
+            const auto size = (int) (window->currentConfig.cornerRadius * screen->scale());
 
-        // Create a region for each rounded corner.
+            // Create a region for each rounded corner.
 #if KWIN_EFFECT_API_VERSION >= 237
-        KWin::Region reg{};
+            KWin::Region reg{};
 #else
-        QRegion reg{};
+            QRegion reg{};
 #endif // KWIN_EFFECT_API_VERSION >= 237
-        reg += QRect(geo.x(), geo.y(), size, size);
-        reg += QRect(geo.x() + geo.width() - size, geo.y(), size, size);
-        reg += QRect(geo.x(), geo.y() + geo.height() - size, size, size);
-        reg += QRect(geo.x() + geo.width() - size, geo.y() + geo.height() - size, size, size);
+            reg += QRect(geo.x(), geo.y(), size, size);
+            reg += QRect(geo.x() + geo.width() - size, geo.y(), size, size);
+            reg += QRect(geo.x(), geo.y() + geo.height() - size, size, size);
+            reg += QRect(geo.x() + geo.width() - size, geo.y() + geo.height() - size, size, size);
 
 // Remove the rounded corners from the opaque region and add them to the paint region.
 #if KWIN_EFFECT_API_VERSION >= 237
-        data.deviceOpaque -= reg;
-        data.devicePaint += reg;
+            data.deviceOpaque -= reg;
+            data.devicePaint += reg;
 #else
-        data.opaque -= reg;
-        data.paint += reg;
+            data.opaque -= reg;
+            data.paint += reg;
 #endif // KWIN_EFFECT_API_VERSION >= 237
+        }
 #endif // KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 6, 80)
 
         // Reporting the window as translucent empties its opaque region, so KWin repaints
@@ -322,7 +395,9 @@ void ShapeCorners::Effect::postPaintScreen()
             it = m_animatingWindows.erase(it);
             continue;
         }
-        window->w->addRepaint(window->w->expandedGeometry());
+        if (window->w) {
+            window->w->addRepaint(window->w->expandedGeometry());
+        }
         ++it;
     }
 }
@@ -347,8 +422,8 @@ void ShapeCorners::Effect::drawWindow(
 #endif
         KWin::WindowPaintData &data)
 {
-    // Find the managed window structure.
-    const auto *window = m_windowManager->findWindow(kwindow);
+    // Find the managed window structure; without a valid shader the manager is not constructed.
+    const auto *window = m_windowManager ? m_windowManager->findWindow(kwindow) : nullptr;
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, unredirect and use default
     // drawing.
@@ -364,8 +439,18 @@ void ShapeCorners::Effect::drawWindow(
 
     // Get the scale factor.
     // KWin renders the offscreen texture at the scale of the screen the window belongs to,
-    // which is not the scale of the output being painted.
-    const auto scale = kwindow->screen()->scale();
+    // which is not the scale of the output being painted. During output teardown the window can have no screen.
+    const auto *screen = kwindow ? kwindow->screen() : nullptr;
+    if (!screen) {
+        unredirect(kwindow);
+#if KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 7, 80)
+        return OffscreenEffect::drawWindow(renderTarget, viewport, kwindow, mask, region, data);
+#else
+        OffscreenEffect::drawWindow(renderTarget, viewport, kwindow, mask, region, data);
+        return;
+#endif
+    }
+    const auto scale = screen->scale();
 
     // Redirect the window for offscreen rendering.
     redirect(kwindow);
@@ -391,6 +476,9 @@ void ShapeCorners::Effect::drawWindow(
 
 void ShapeCorners::Effect::windowAdded(KWin::EffectWindow *kwindow)
 {
+    if (!m_windowManager || !m_shaderManager.IsValid()) {
+        return;
+    }
     // Add the new window to the manager.
     if (m_windowManager->addWindow(kwindow)) {
         // Redirect the window and set the shader if it was successfully added.
@@ -399,7 +487,7 @@ void ShapeCorners::Effect::windowAdded(KWin::EffectWindow *kwindow)
 
         // Windows that KWin activates before adding them start their focus transition here.
         auto *const window = m_windowManager->findWindow(kwindow);
-        if (window->isActive()) {
+        if (window && window->isActive() && m_animation) {
             m_animation->setActiveWindowChanged(window);
         }
     }

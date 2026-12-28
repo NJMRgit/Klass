@@ -163,7 +163,14 @@ namespace NiriImport {
             }
             mods.add(lower === "mod" ? mod : MODIFIERS[lower]);
         }
-        if (/^F\d{1,2}$/i.test(key) || key.length === 1) {
+        const fKey = /^F([1-9][0-9]?)$/i.exec(key);
+        if (fKey !== null) {
+            const number = Number(fKey[1]);
+            if (number < 1 || number > 35) {
+                return undefined;
+            }
+            key = "F" + number;
+        } else if (key.length === 1) {
             key = key.toUpperCase();
         } else if (has(KEYS, key.toLowerCase())) {
             key = KEYS[key.toLowerCase()];
@@ -176,7 +183,7 @@ namespace NiriImport {
 
     function desktopAction(command: Kdl.Node, names: string[]): string|undefined {
         const arg = command.args[0];
-        const noFocusSuffix = command.props["focus"] === "false" ? "-no-focus" : "";
+        const noFocusSuffix = !parseBool(command.props["focus"], true) ? "-no-focus" : "";
         const slot = (name: string) => {
             if (!names.includes(name) && names.length < 12) {
                 names.push(name);
@@ -249,20 +256,46 @@ namespace NiriImport {
         return found === undefined ? undefined : found[1];
     }
 
-    function isFalse(value: string|undefined) {
-        return value === "false" || value === "#false";
+    export function parseBool(value: string|undefined, fallback: boolean): boolean {
+        if (value === undefined) {
+            return fallback;
+        }
+        const normalized = value.trim().toLowerCase();
+        if (normalized === "true" || normalized === "#true") {
+            return true;
+        }
+        if (normalized === "false" || normalized === "#false") {
+            return false;
+        }
+        return fallback;
     }
 
     function withoutFocus(command: Kdl.Node) {
-        return isFalse(command.props["focus"]);
+        return !parseBool(command.props["focus"], true);
+    }
+
+    function validAction(name: string) {
+        return GestureBinds.validActions().has(name);
+    }
+
+    function numberedOutOfRange(action: string) {
+        const match = /-(\d+)$/.exec(action);
+        if (match === null) {
+            return undefined;
+        }
+        const number = Number(match[1]);
+        if (number >= 1 && number <= 12) {
+            return undefined;
+        }
+        return `number ${match[1]} is outside Klass's 12 numbered slots`;
     }
 
     function readBinds(nodes: Kdl.Node[], mod: string) {
-        const binds: Record<string, string[]> = {};
+        const binds: Record<string, string[]> = Object.create(null);
         const pointer: string[] = [];
         const skipped: string[] = [];
         const steps: Record<string, any> = {};
-        const overlayEntries: Record<string, string|null> = {};
+        const overlayEntries: Record<string, string|null> = Object.create(null);
         const slots: Record<string, string[]> = { column: [], window: [] };
         let hasBinds = false;
         const bindNames = declaredWorkspaces(nodes);
@@ -304,6 +337,8 @@ namespace NiriImport {
                         skipped.push(`bind ${bind.name} release: release actions cannot be bound (kglobalaccel gets no key release)`);
                     } else if (action === undefined) {
                         skipped.push(`${description}: ${reason ?? unmappedReason(command.name, args) ?? "Klass has no such action"}`);
+                    } else if (!validAction(action)) {
+                        skipped.push(`${description}: ${reason ?? numberedOutOfRange(action) ?? "Klass has no such action"}`);
                     } else if (key !== undefined) {
                         (binds[action] = binds[action] ?? []).push(key);
                         // niri's hotkey-overlay-title: a title shows the action with it, null hides it; a title wins
@@ -346,6 +381,10 @@ namespace NiriImport {
         }
         if (/^XF86/i.test(trigger)) {
             return "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)";
+        }
+        const fKey = /^F(\d+)$/i.exec(trigger);
+        if (fKey !== null) {
+            return "Klass can bind only F1 to F35";
         }
         return "key or modifier Klass does not know";
     }
@@ -427,23 +466,38 @@ namespace NiriImport {
         }
         const func = /^(rgba?|hsla?)\((.*)\)$/.exec(v);
         if (func !== null) {
-            const parts = (func[2].match(/[\d.]+%?/g) ?? []);
-            const nums = parts.slice(0, 3).map(x => parseFloat(x));
-            if (nums.length === 3 && nums.every(x => !isNaN(x))) {
-                let rgb: number[];
-                if (func[1].startsWith("rgb")) {
-                    rgb = nums.map(x => x);
-                } else {
-                    const hue = (((nums[0] / 360) % 1) + 1) % 1;
-                    rgb = hslToRgb(hue, nums[1] / 100, nums[2] / 100).map(x => x * 255);
-                }
-                let alpha = parts.length > 3 ? parseFloat(parts[3]) : 1;
-                if (parts.length > 3 && parts[3].endsWith("%")) {
-                    alpha /= 100;
-                }
-                alpha = isNaN(alpha) ? 1 : Math.max(0, Math.min(1, alpha));
-                return "#" + rgb.map(hex2).join("") + (alpha < 1 ? hex2(alpha * 255) : "");
+            const rawTokens = func[2].trim().split(/[\s,\/]+/).filter(token => token !== "");
+            if (rawTokens.length !== 3 && rawTokens.length !== 4) {
+                return undefined;
             }
+            const parsed: { value: number, percent: boolean }[] = [];
+            for (const token of rawTokens) {
+                const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(%?)$/.exec(token);
+                if (match === null) {
+                    return undefined;
+                }
+                const value = Number(match[1]);
+                if (!Number.isFinite(value)) {
+                    return undefined;
+                }
+                parsed.push({ value: value, percent: match[2] === "%" });
+            }
+            const nums = parsed.slice(0, 3);
+            let rgb: number[];
+            if (func[1].startsWith("rgb")) {
+                rgb = nums.map(component => component.percent ? component.value * 255 / 100 : component.value);
+            } else {
+                const hue = (((nums[0].value / 360) % 1) + 1) % 1;
+                const saturation = Math.max(0, Math.min(1, nums[1].value / 100));
+                const lightness = Math.max(0, Math.min(1, nums[2].value / 100));
+                rgb = hslToRgb(hue, saturation, lightness).map(x => x * 255);
+            }
+            if (!rgb.every(x => Number.isFinite(x))) {
+                return undefined;
+            }
+            let alpha = parsed.length > 3 ? (parsed[3].percent ? parsed[3].value / 100 : parsed[3].value) : 1;
+            alpha = Math.max(0, Math.min(1, alpha));
+            return "#" + rgb.map(hex2).join("") + (alpha < 1 ? hex2(alpha * 255) : "");
         }
         return undefined;
     }
@@ -496,7 +550,7 @@ namespace NiriImport {
 
     function number(args: string[]): number|undefined {
         const value = parseFloat(args[0]);
-        return isFinite(value) ? Math.max(-MAX_PIXELS, Math.min(MAX_PIXELS, Math.trunc(value))) : undefined;
+        return Number.isFinite(value) ? Math.max(0, Math.min(MAX_PIXELS, Math.trunc(value))) : undefined;
     }
 
     function colorSetting(node: Kdl.Node|undefined, key: string, out: Record<string, any>, warn: (msg: string) => void) {
@@ -551,20 +605,22 @@ namespace NiriImport {
         const offset = Kdl.child(node, "offset");
         if (offset !== undefined) {
             for (const [axis, key] of [["x", "shadowOffsetX"], ["y", "shadowOffsetY"]]) {
-                if (offset.props[axis] !== undefined && !isNaN(parseFloat(offset.props[axis]))) {
-                    out[key] = Math.round(parseFloat(offset.props[axis]));
+                const value = finiteNumber(offset.props[axis]);
+                if (value !== undefined) {
+                    out[key] = Math.round(value);
                 }
             }
         }
         for (const [name, key] of [["softness", "shadowSoftness"], ["spread", "shadowSpread"]]) {
             const value = Kdl.child(node, name);
-            if (value !== undefined && value.args.length > 0 && !isNaN(parseFloat(value.args[0]))) {
-                out[key] = Math.round(parseFloat(value.args[0]));
+            const parsed = value !== undefined && value.args.length > 0 ? finiteNumber(value.args[0]) : undefined;
+            if (parsed !== undefined) {
+                out[key] = Math.round(parsed);
             }
         }
         const behind = Kdl.child(node, "draw-behind-window");
         if (behind !== undefined) {
-            out["shadowDrawBehindWindow"] = (behind.args[0] ?? "true") !== "false";
+            out["shadowDrawBehindWindow"] = parseBool(behind.args[0], true);
         }
         colorSetting(Kdl.child(node, "color"), "shadowColor", out, warn);
         colorSetting(Kdl.child(node, "inactive-color"), "shadowInactiveColor", out, warn);
@@ -594,14 +650,14 @@ namespace NiriImport {
                     entry[klass] = value;
                 }
             } else {
-                entry[klass] = value === "true";
+                entry[klass] = parseBool(value, false);
             }
         }
         return entry;
     }
 
     function flag(node: Kdl.Node|undefined): boolean|undefined {
-        return node === undefined ? undefined : node.args[0] !== "false";
+        return node === undefined ? undefined : parseBool(node.args[0], true);
     }
 
     function colorOf(node: Kdl.Node|undefined, warn: (msg: string) => void, what: string): string|undefined {
@@ -806,7 +862,7 @@ namespace NiriImport {
     }
 
     function sortedKeys(object: Record<string, any>) {
-        const result: Record<string, any> = {};
+        const result: Record<string, any> = Object.create(null);
         for (const key of Object.keys(object).sort()) {
             result[key] = object[key];
         }
@@ -866,7 +922,7 @@ namespace NiriImport {
             }
         }
         if (L("always-center-single-column") !== undefined) {
-            out["alwaysCenterSingleColumn"] = L("always-center-single-column")!.args[0] !== "false";
+            out["alwaysCenterSingleColumn"] = parseBool(L("always-center-single-column")!.args[0], true);
         }
         if (sizes(L("preset-column-widths")) !== "") {
             out["presetWidths"] = sizes(L("preset-column-widths"));
@@ -966,7 +1022,7 @@ namespace NiriImport {
             }
         }
         const globalGaps = { gaps: number(L("gaps")?.args ?? []) ?? 16, struts: L("struts") };
-        const workspaceLayouts: Record<string, any> = {};
+        const workspaceLayouts: Record<string, any> = Object.create(null);
         for (const node of Kdl.find(nodes, "workspace")) {
             const layoutBlock = Kdl.child(node, "layout");
             if (node.args.length > 0 && layoutBlock !== undefined && !has(workspaceLayouts, node.args[0])) {
@@ -980,7 +1036,7 @@ namespace NiriImport {
         if (Object.keys(workspaceLayouts).length > 0) {
             out["desktopLayouts"] = JSON.stringify(workspaceLayouts);
         }
-        const outputOverrides: Record<string, any> = {};
+        const outputOverrides: Record<string, any> = Object.create(null);
         for (const node of Kdl.find(nodes, "output")) {
             if (node.args.length === 0 || has(outputOverrides, node.args[0])) {
                 continue;
@@ -1024,8 +1080,8 @@ namespace NiriImport {
             const follows = Kdl.child(block, "focus-follows-mouse");
             if (follows !== undefined) {
                 out["focusFollowsMouse"] = true;
-                const maxScroll = parseFloat(follows.props["max-scroll-amount"] ?? "");
-                out["focusFollowsMouseMaxScroll"] = isNaN(maxScroll) ? 100 : Math.max(0, Math.round(maxScroll));
+                const maxScroll = finiteNumber(follows.props["max-scroll-amount"]);
+                out["focusFollowsMouseMaxScroll"] = maxScroll === undefined ? 100 : Math.max(0, Math.round(maxScroll));
             }
         }
         const gestures = Kdl.find(nodes, "gestures");
@@ -1047,16 +1103,19 @@ namespace NiriImport {
                     continue;
                 }
                 const sizeValue = Kdl.child(node, size);
-                if (sizeValue !== undefined && !isNaN(parseFloat(sizeValue.args[0]))) {
-                    out[prefix + (size === "trigger-width" ? "TriggerWidth" : "TriggerHeight")] = parseFloat(sizeValue.args[0]);
+                const triggerSize = finiteNumber(sizeValue?.args[0]);
+                if (triggerSize !== undefined) {
+                    out[prefix + (size === "trigger-width" ? "TriggerWidth" : "TriggerHeight")] = Math.max(0, triggerSize);
                 }
                 const delay = Kdl.child(node, "delay-ms");
-                if (delay !== undefined && !isNaN(parseFloat(delay.args[0]))) {
-                    out[prefix + "Delay"] = Math.round(parseFloat(delay.args[0]));
+                const delayValue = finiteNumber(delay?.args[0]);
+                if (delayValue !== undefined) {
+                    out[prefix + "Delay"] = Math.max(0, Math.round(delayValue));
                 }
                 const speed = Kdl.child(node, "max-speed");
-                if (speed !== undefined && !isNaN(parseFloat(speed.args[0]))) {
-                    out[prefix + "MaxSpeed"] = parseFloat(speed.args[0]);
+                const speedValue = finiteNumber(speed?.args[0]);
+                if (speedValue !== undefined) {
+                    out[prefix + "MaxSpeed"] = Math.max(0, speedValue);
                 }
             }
         }
@@ -1069,8 +1128,9 @@ namespace NiriImport {
                 out["animationsOff"] = false;
             }
             const slowdown = Kdl.child(block, "slowdown");
-            if (slowdown !== undefined && !isNaN(parseFloat(slowdown.args[0]))) {
-                out["animationsSlowdown"] = Math.max(0, parseFloat(slowdown.args[0]));
+            const slowdownValue = finiteNumber(slowdown?.args[0]);
+            if (slowdownValue !== undefined) {
+                out["animationsSlowdown"] = Math.max(0, slowdownValue);
             }
             for (const [name, key, fallback] of ANIMATIONS) {
                 const node = Kdl.child(block, name);
@@ -1081,8 +1141,9 @@ namespace NiriImport {
         }
         for (const block of Kdl.find(nodes, "overview")) {
             const zoom = Kdl.child(block, "zoom");
-            if (zoom !== undefined && !isNaN(parseFloat(zoom.args[0]))) {
-                out["overviewZoom"] = Math.max(0, Math.min(1, parseFloat(zoom.args[0])));
+            const zoomValue = finiteNumber(zoom?.args[0]);
+            if (zoomValue !== undefined) {
+                out["overviewZoom"] = Math.max(0, Math.min(1, zoomValue));
             }
             colorSetting(Kdl.child(block, "backdrop-color"), "overviewBackdropColor", out, warn);
             const shadow = Kdl.child(block, "workspace-shadow");
@@ -1096,15 +1157,17 @@ namespace NiriImport {
                 const offset = Kdl.child(shadow, "offset");
                 if (offset !== undefined) {
                     for (const [axis, key] of [["x", "overviewShadowOffsetX"], ["y", "overviewShadowOffsetY"]]) {
-                        if (offset.props[axis] !== undefined && !isNaN(parseFloat(offset.props[axis]))) {
-                            out[key] = parseFloat(offset.props[axis]);
+                        const value = finiteNumber(offset.props[axis]);
+                        if (value !== undefined) {
+                            out[key] = value;
                         }
                     }
                 }
                 for (const [name, key] of [["softness", "overviewShadowSoftness"], ["spread", "overviewShadowSpread"]]) {
                     const value = Kdl.child(shadow, name);
-                    if (value !== undefined && value.args.length > 0 && !isNaN(parseFloat(value.args[0]))) {
-                        out[key] = parseFloat(value.args[0]);
+                    const parsed = value !== undefined && value.args.length > 0 ? finiteNumber(value.args[0]) : undefined;
+                    if (parsed !== undefined) {
+                        out[key] = parsed;
                     }
                 }
                 colorSetting(Kdl.child(shadow, "color"), "overviewShadowColor", out, warn);
@@ -1119,16 +1182,32 @@ namespace NiriImport {
     }
 
     function mergeRules(niriRules: Record<string, any>[], existing: string|undefined): string {
-        let base: any[] = [];
+        const base: WindowRule[] = [];
         try {
             const parsed = JSON.parse(existing ?? "[]");
             if (Array.isArray(parsed)) {
-                base = parsed;
+                for (const rule of parsed) {
+                    const normalized = WindowRuleValidator.normalize(rule);
+                    if (normalized === null) {
+                        log("invalid window rule, ignored during import:", JSON.stringify(rule));
+                    } else {
+                        base.push(normalized);
+                    }
+                }
             }
         } catch (error) {
             log("windowRules is not valid JSON, niri's rules replace it");
         }
-        return JSON.stringify([...niriRules, ...base]);
+        const rules: WindowRule[] = [];
+        for (const rule of niriRules) {
+            const normalized = WindowRuleValidator.normalize(rule);
+            if (normalized === null) {
+                log("invalid imported window rule:", JSON.stringify(rule));
+            } else {
+                rules.push(normalized);
+            }
+        }
+        return JSON.stringify([...rules, ...base]);
     }
 
     const ANIMATIONS: [string, string, string][] = [
@@ -1161,8 +1240,8 @@ namespace NiriImport {
         if (spring !== undefined) {
             const springDefault = fallbackKind === "spring" ? fallbackArgs : ["1", "800", "0.0001"];
             const values = [["damping-ratio", 0], ["stiffness", 1], ["epsilon", 2]].map(([prop, i]) => {
-                const value = parseFloat(spring.props[prop as string] ?? "");
-                return isNaN(value) ? springDefault[i as number] : formatNumber(value);
+                const value = finiteNumber(spring.props[prop as string]);
+                return value === undefined ? springDefault[i as number] : formatNumber(value);
             });
             return "spring " + values.join(" ");
         }
@@ -1173,17 +1252,18 @@ namespace NiriImport {
         let curveName = easingDefault[0];
         let ms = easingDefault[1];
         let bezier: string[] = [];
-        if (duration !== undefined && !isNaN(parseFloat(duration.args[0]))) {
-            ms = formatNumber(parseFloat(duration.args[0]));
+        const durationValue = finiteNumber(duration?.args[0]);
+        if (durationValue !== undefined) {
+            ms = formatNumber(Math.max(0, durationValue));
         }
         if (curve !== undefined) {
             const name = curve.args[0] ?? "";
-            const points = curve.args.slice(1, 5).map(x => parseFloat(x));
+            const points = curve.args.slice(1, 5).map(x => finiteNumber(x));
             if (CURVES.includes(name)) {
                 curveName = name;
-            } else if (name === "cubic-bezier" && points.length === 4 && !points.some(x => isNaN(x))) {
+            } else if (name === "cubic-bezier" && points.length === 4 && points.every(x => x !== undefined)) {
                 curveName = name;
-                bezier = points.map(formatNumber);
+                bezier = points.map(x => formatNumber(x as number));
             } else {
                 warn(`${path}: unknown curve ${name}, niri only has linear, ease-out-quad, ease-out-cubic, ease-out-expo and cubic-bezier with 4 numbers`);
             }
@@ -1301,6 +1381,29 @@ namespace NiriImport {
         return mod;
     }
 
+    function sanitizeSettings(settings: Record<string, any>) {
+        const definitions = new Map(getConfigDef().map(entry => [entry.name, entry]));
+        for (const [key, value] of Object.entries(settings)) {
+            if (typeof value !== "number") {
+                continue;
+            }
+            const definition = definitions.get(key);
+            if (definition !== undefined) {
+                const sanitized = sanitizeConfigValue(key, value);
+                if (typeof sanitized === "number" && Number.isFinite(sanitized)) {
+                    settings[key] = sanitized;
+                } else {
+                    delete settings[key];
+                }
+            } else if (Number.isFinite(value)) {
+                settings[key] = Math.max(-MAX_PIXELS, Math.min(MAX_PIXELS, value));
+            } else {
+                delete settings[key];
+            }
+        }
+        return settings;
+    }
+
     export function parse(text: string, existingWindowRules?: string): Result {
         const skipped: string[] = [];
         const warn = (msg: string) => skipped.push(msg);
@@ -1323,15 +1426,7 @@ namespace NiriImport {
         if (bound.slots["window"].length > 0) {
             settings["windowHeightSet"] = bound.slots["window"].join(", ");
         }
-        for (const [key, value] of Object.entries(settings)) {
-            if (typeof value === "number") {
-                if (isFinite(value)) {
-                    settings[key] = Math.max(-MAX_PIXELS, Math.min(MAX_PIXELS, value));
-                } else {
-                    delete settings[key];
-                }
-            }
-        }
+        sanitizeSettings(settings);
         const { rules, radius } = windowRules(nodes, warn);
         if (radius !== undefined) {
             settings["cornerRadius"] = radius;
@@ -1339,6 +1434,7 @@ namespace NiriImport {
         if (rules.length > 0) {
             settings["windowRules"] = mergeRules(rules, existingWindowRules);
         }
+        sanitizeSettings(settings);
         return { settings, shortcutKeys: bound.binds, skipped };
     }
 
@@ -1347,7 +1443,7 @@ namespace NiriImport {
             return;
         }
         const result = parse(config.niriConfig, config.windowRules);
-        Object.assign(config, result.settings);
+        Object.assign(config, sanitizeSettings(result.settings));
         config.shortcutKeys = Object.assign({}, result.shortcutKeys, config.shortcutKeys);
         for (const line of result.skipped) {
             log("niri config, skipped:", line);

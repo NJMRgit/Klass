@@ -38,7 +38,7 @@ class SettingsProvider : public QObject
 
 public:
     //* destructor
-    ~SettingsProvider();
+    ~SettingsProvider() override;
 
     //* singleton
     static SettingsProvider *self();
@@ -64,8 +64,6 @@ private:
     //* config object
     KSharedConfigPtr m_config;
 
-    //* singleton
-    static SettingsProvider *s_self;
 };
 
 }

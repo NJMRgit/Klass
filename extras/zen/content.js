@@ -14,8 +14,6 @@
 
   const STORE_KEY = "klassZen";
   const STYLE_ID = "klass-zen-page-style";
-  const CHUNK_READ = 700;
-  const CHUNK_WRITE = 500;
   const IS_TOP_LEVEL = (() => {
     try {
       return window.top === window;
@@ -77,6 +75,27 @@
     selectionFg: "#ffffff",
     controlBg: "#294d5a",
   };
+
+  const PALETTE_COLOR_KEYS = [
+    "accent", "accentHover", "inactive", "bg", "surface", "raised", "border",
+    "text", "textDim", "link", "linkHover", "linkVisited", "selectionBg",
+    "selectionFg", "controlBg",
+  ];
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function sanitizePalette(raw) {
+    const out = { ...FALLBACK_PALETTE };
+    if (!raw || typeof raw !== "object") return out;
+    if (typeof raw.mode === "string") out.mode = raw.mode.slice(0, 64);
+    if (typeof raw.light === "boolean") out.light = raw.light;
+    for (const key of PALETTE_COLOR_KEYS) {
+      const value = raw[key];
+      out[key] = typeof value === "string" && HEX_COLOR_RE.test(value)
+        ? value
+        : FALLBACK_PALETTE[key];
+    }
+    return out;
+  }
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -680,8 +699,6 @@
     customSince: 0,
     pendingTimer: null,
     reader: null,
-    queue: [],
-    queueIndex: 0,
     planned: [],
     writing: false,
     waiters: [],
@@ -724,6 +741,19 @@
     state.changed.delete(el);
     if (changed) state.lastStyle.set(el, el.style.cssText);
     return changed;
+  }
+
+  // Drop style bookkeeping for nodes that left the document (SPA churn, removed
+  // cards/lists). Detached nodes are not restored: touching their styles is
+  // pointless and they can no longer be observed by the theme observer.
+  function pruneDetachedChanged() {
+    if (state.changed.size === 0) return;
+    for (const el of state.changed.keys()) {
+      if (!el.isConnected) {
+        state.changed.delete(el);
+        state.lastStyle.delete(el);
+      }
+    }
   }
 
   function forgetElement(el) {
@@ -1517,6 +1547,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
 
   function drainPending() {
     state.pendingTimer = null;
+    pruneDetachedChanged();
     if (
       !state.active ||
       (state.pending.size === 0 &&
@@ -1570,8 +1601,6 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
     }
     if (!elements.length) return;
     state.planned = [];
-    state.queue = elements;
-    state.queueIndex = 0;
     state.reading = true;
     startRead(elements, gen);
   }
@@ -1639,6 +1668,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
       let changed = false;
       for (const mutation of mutations) {
         if (mutation.type === "childList") {
+          if (mutation.removedNodes.length) pruneDetachedChanged();
           if (!mutation.addedNodes.length) continue;
           for (const node of mutation.addedNodes) {
             if (node.nodeType !== 1) continue;
@@ -1697,13 +1727,13 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
   }
 
   function applyTheme(data) {
-    const palette = { ...FALLBACK_PALETTE, ...(data.palette || {}) };
+    const palette = sanitizePalette(data.palette);
     const tp = preparePalette(palette);
     clearTheme();
     state.generation++;
     const gen = state.generation;
     state.active = true;
-    state.data = data;
+    state.data = { ...data, palette };
     state.tp = tp;
     state.planned = [];
     state.rootStyledGen = -1;
@@ -1715,8 +1745,6 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
     const elements = [];
     if (html) elements.push(html);
     if (body) collectSubtree(body, elements);
-    state.queue = elements;
-    state.queueIndex = 0;
     state.reading = true;
     observe(gen);
     startRead(elements, gen);
@@ -1749,7 +1777,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
     state.rootStyledGen = -1;
     state.planned = [];
     for (const el of Array.from(state.changed.keys())) {
-      restoreElementStyles(el);
+      if (el.isConnected) restoreElementStyles(el);
     }
     state.changed.clear();
     const styleEl = document.getElementById(STYLE_ID);
@@ -1796,7 +1824,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
   function samePalette(a, b) {
     if (a === b) return true;
     if (!a || !b) return false;
-    return JSON.stringify(a) === JSON.stringify(b);
+    return JSON.stringify(sanitizePalette(a)) === JSON.stringify(sanitizePalette(b));
   }
 
   function matchesSettleTarget(target) {
@@ -1853,7 +1881,7 @@ html, body, .NMq1me, .IQTBxd, .vP9LF, .RBR3tb.vP9LF, .DBd2Wb, .b1NYf, .AgWCw,
       // theme untouched. This avoids a full clear/reapply when toggling glass
       // on pages that stay under the Klass engine (non-Zen-Internet hosts).
       if (state.active && state.data && samePalette(state.data.palette, next.palette)) {
-        state.data = next;
+        state.data = { ...next, palette: sanitizePalette(next.palette) };
         notifySettled();
         return;
       }

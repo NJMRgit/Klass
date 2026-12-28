@@ -55,14 +55,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import sqlite3
+import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import zlib
@@ -259,11 +262,7 @@ def save_state(state):
     if text == _STATE_RAW:
         return False
     path = state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    _write_text_atomic(path, text, mode=0o600)
     _STATE_RAW = text
     return True
 
@@ -476,8 +475,11 @@ def resolve_lightness(light=False, lightness=None):
     if lightness is None:
         return 100 if light else 0
     try:
-        return max(0, min(100, int(round(float(lightness)))))
-    except (TypeError, ValueError):
+        value = float(lightness)
+        if not math.isfinite(value):
+            raise ValueError("non-finite lightness")
+        return max(0, min(100, int(round(value))))
+    except (TypeError, ValueError, OverflowError):
         return 100 if light else 0
 
 
@@ -531,26 +533,61 @@ LIGHT_ANSI_COLOURS = {
 
 def read_lines(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             return f.read().splitlines(keepends=True)
-    except FileNotFoundError:
+    except (OSError, UnicodeError):
         return []
 
 
 def read_text(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             return f.read()
-    except Exception:
+    except (OSError, UnicodeError):
         return None
 
 
-def _write_text_atomic(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".klass-tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+def _atomic_write_bytes(path, data, mode=None, default_mode=0o644):
+    target = Path(path).resolve(strict=False)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        old_stat = target.stat()
+    except OSError:
+        old_stat = None
+    if mode is None:
+        mode = stat.S_IMODE(old_stat.st_mode) if old_stat is not None else default_mode
+    fd, tmp_name = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".tmp", dir=str(target.parent))
+    tmp = Path(tmp_name)
+    fd_owned = True
+    try:
+        os.fchmod(fd, mode)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
+        with os.fdopen(fd, "wb") as f:
+            fd_owned = False
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+        tmp = None
+    finally:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _write_text_atomic(path, text, mode=None):
+    _atomic_write_bytes(path, text.encode("utf-8", "surrogateescape"), mode=mode)
 
 
 def write_text_if_changed(path, text, old_text=None, original_exists=True):
@@ -780,11 +817,13 @@ def _managed_block_pattern(begin, end):
 
 def set_managed_block(path, body_lines, begin, end):
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
         existing_exists = True
     except FileNotFoundError:
         text = ""
         existing_exists = False
+    except (OSError, UnicodeError):
+        return
     pattern = _managed_block_pattern(begin, end)
     had_block = pattern.search(text) is not None
     stripped = pattern.sub("", text)
@@ -2300,9 +2339,13 @@ def apply_zen(glass, state, active=None, inactive=None, light=False, lightness=N
     for profile in disabled:
         zen_reset_profile(profile, state)
     if enabled and active is not None and inactive is not None:
-        sync_zen_palette(enabled, active, inactive, light=light, lightness=lightness)
+        sync_zen_palette(enabled, active, inactive, light=light, lightness=lightness, glass=glass)
+        css = read_text(xdg_state() / "klass" / ZEN_PALETTE_STATE)
+        if css:
+            state["zen_palette_css"] = css
     elif enabled:
         remove_zen_palette(enabled)
+
     else:
         remove_zen_palette_state()
     # The Klass Zen extension owns runtime transparency while it is installed
@@ -2892,7 +2935,8 @@ def _yapfast_enhance_elements(colours, active, accent, light_side):
 
 def _yapfast_finalize_palette(theme, active, dark=None):
     """Fill derived surfaces and tinted, readable inks for a Yapfast palette."""
-    colours = dict(theme.get("colours") or {})
+    raw_colours = theme.get("colours") if isinstance(theme, dict) else None
+    colours = dict(raw_colours) if isinstance(raw_colours, dict) else {}
     if dark is None:
         dark = bool(theme.get("dark", True))
 
@@ -3193,12 +3237,10 @@ def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=Fals
         pending.append((rel_file, data))
     if not pending:
         return
-    stage_root = data_root / ".live-stage"
-    stage_rel = "pkg"
+    data_root.mkdir(parents=True, exist_ok=True)
+    stage_root = Path(tempfile.mkdtemp(prefix=".live-stage-", dir=str(data_root)))
     try:
-        if stage_root.exists():
-            shutil.rmtree(stage_root, ignore_errors=True)
-        staged = stage_root / stage_rel
+        staged = stage_root / "pkg"
         pending_names = set()
         for rel_file, data in pending:
             path = staged / rel_file
@@ -3206,7 +3248,7 @@ def write_yapfast_live_theme(data_root, glass, active, inactive=None, light=Fals
             path.write_bytes(data)
             pending_names.add(rel_file)
         dest_dir.mkdir(parents=True, exist_ok=True)
-        # Move assets first, theme.json last, all from a sibling staging folder
+        # Move assets first, theme.json last, all from a private staging folder
         # so the dev watcher never sees a temporary/partial package.
         for rel_file, _data in sorted(pending, key=lambda item: item[0]):
             if rel_file == "theme.json":
@@ -3311,28 +3353,19 @@ def _solid_png(colour_hex, fallback=(18, 19, 22), side=16):
 
 
 def _write_bytes_if_changed(path, data):
+    path = Path(path)
     try:
         if path.read_bytes() == data:
             return False
     except OSError:
         pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".klass-tmp")
     wait = time.monotonic() + 1.0
     while True:
         try:
-            tmp.write_bytes(data)
+            _atomic_write_bytes(path, data)
             break
         except OSError:
             if time.monotonic() >= wait:
-                raise
-            time.sleep(0.05)
-    for attempt in range(20):
-        try:
-            os.replace(tmp, path)
-            break
-        except OSError:
-            if attempt == 19:
                 raise
             time.sleep(0.05)
     return True
@@ -3434,8 +3467,7 @@ def write_yapfast_theme_package(root, folder_rel, theme, window):
         path = folder / rel_file
         if rel_file == "LICENSE":
             if not path.exists():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
+                _atomic_write_bytes(path, data, default_mode=0o644)
                 changed = True
             continue
         changed |= _write_bytes_if_changed(path, data)
@@ -3460,7 +3492,9 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
     if not isinstance(customs, list):
         customs = []
         layout["custom_themes"] = customs
-    saved = state.get("yapfast") or {}
+    saved = state.get("yapfast")
+    if not isinstance(saved, dict):
+        saved = {}
     data_root = xdg_data() / "yapfast"
 
     glass_id = saved.get("glass_id")
@@ -3484,7 +3518,9 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
         customs.append(glass_theme)
     glass_theme["name"] = "Klass"
     glass_theme["folder"] = "themes/klass/klass"
-    glass_colours = glass_theme.setdefault("colours", {})
+    if not isinstance(glass_theme.get("colours"), dict):
+        glass_theme["colours"] = {}
+    glass_colours = glass_theme["colours"]
     glass_colours.update(YAPFAST_STATUS_COLOURS)
     glass_changed = write_yapfast_theme_package(data_root, glass_theme["folder"], glass_theme, 80)
     if data_root.joinpath("themes/klass/glassd").is_dir():
@@ -3531,12 +3567,16 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
     # restarting Yapfast on ordinary tint/mode changes with Glass enabled.
 
     if glass == "off":
-        saved_state = state.setdefault("yapfast", {})
+        if not isinstance(layout.get("see_through"), dict):
+            layout["see_through"] = {}
+        if not isinstance(state.get("yapfast"), dict):
+            state["yapfast"] = {}
+        saved_state = state["yapfast"]
         if "theme" not in saved_state:
             saved_state["theme"] = layout.get("theme")
             saved_state["see_through"] = copy.deepcopy(layout.get("see_through") or {})
             template = load_glass_template()
-            if "see_through" not in layout:
+            if not layout.get("see_through"):
                 saved_state["see_through"] = copy.deepcopy(template.get("see_through") or {})
         saved_state["glass_id"] = glass_theme["id"]
         saved_state["opaque_id"] = opaque_id
@@ -3551,21 +3591,27 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
         layout["see_through"] = see
     else:
         saved_state = state.get("yapfast")
-        if saved_state:
+        if isinstance(saved_state, dict) and saved_state:
             if layout.get("theme") == opaque_id:
                 if saved_state.get("theme") is None:
                     layout.pop("theme", None)
                 else:
                     layout["theme"] = saved_state.get("theme")
-            saved_see = saved_state.get("see_through") or {}
-            see = copy.deepcopy(layout.get("see_through") or {})
+            saved_see = saved_state.get("see_through")
+            if not isinstance(saved_see, dict):
+                saved_see = {}
+            if not isinstance(layout.get("see_through"), dict):
+                layout["see_through"] = {}
+            see = copy.deepcopy(layout["see_through"])
             for key, value in saved_see.items():
                 see[key] = copy.deepcopy(value)
             state.pop("yapfast", None)
         else:
             if layout.get("theme") in (opaque_id, None):
                 layout["theme"] = glass_theme["id"]
-            see = copy.deepcopy(layout.get("see_through") or {})
+            if not isinstance(layout.get("see_through"), dict):
+                layout["see_through"] = {}
+            see = copy.deepcopy(layout["see_through"])
         # Yapfast opens its window while the stock protected screen is up
         # (the saved session is still loading) and then switches to the chosen
         # theme without recreating the window. Keeping the fallback at 80%
@@ -3585,12 +3631,8 @@ def yapfast_transform(layout, glass, active, state, light=False, lightness=None)
 
 
 def yapfast_save_layout(layout):
-    path = yapfast_layout_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".klass-tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(layout, f, separators=(",", ":"), ensure_ascii=False)
-    os.replace(tmp, path)
+    _write_text_atomic(yapfast_layout_path(),
+                       json.dumps(layout, separators=(",", ":"), ensure_ascii=False))
 
 
 def apply_yapfast(glass, active, state, restart=True, inactive=None, light=False, lightness=None):
@@ -3631,8 +3673,8 @@ def steam_theme_template():
     for candidate in candidates:
         try:
             if candidate.is_file():
-                return candidate.read_text(encoding="utf-8")
-        except OSError:
+                return candidate.read_text(encoding="utf-8", errors="surrogateescape")
+        except (OSError, UnicodeError):
             continue
     return None
 
@@ -3957,12 +3999,28 @@ def plasma_style_fingerprint(theme_dir):
     return digest.hexdigest()
 
 
+THEME_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def valid_theme_name(name):
+    return (isinstance(name, str) and bool(THEME_NAME_RE.fullmatch(name))
+            and name not in (".", ".."))
+
+
 def apply_plasma_style(glass, desired, state):
     # One unified Klass style handles Glass and opaque surfaces by regenerating
     # its variants in place; the old separate klass-opaque/Iridescent-round
     # theme swap is retired.
+    if desired is not None and not isinstance(desired, str):
+        raise ValueError("invalid desktop theme name")
     theme = "klass" if not desired or desired in ("klass-opaque", "Iridescent-round") else desired
+    if not valid_theme_name(theme):
+        raise ValueError("invalid desktop theme name: %r" % (theme,))
+    theme_root = (xdg_data() / "plasma" / "desktoptheme").resolve(strict=False)
     theme_dir = xdg_data() / "plasma" / "desktoptheme" / theme
+    resolved_theme_dir = theme_dir.resolve(strict=False)
+    if resolved_theme_dir == theme_root or not resolved_theme_dir.is_relative_to(theme_root):
+        raise ValueError("desktop theme path escapes desktoptheme root")
     manifest_path = theme_dir / ".klass-theme.json"
     before = read_text(manifest_path)
     before_fp = plasma_style_fingerprint(theme_dir)
@@ -3974,6 +4032,15 @@ def apply_plasma_style(glass, desired, state):
                 "--glass", "on" if glass == "on" else "off",
                 "--quiet",
             ])
+            resolved_after = theme_dir.resolve(strict=False)
+            if (resolved_after == theme_root
+                    or not resolved_after.is_relative_to(theme_root)):
+                raise ValueError("desktop theme sync escaped desktoptheme root")
+            after_manifest_text = read_text(manifest_path)
+            if after_manifest_text is not None:
+                after_manifest = json.loads(after_manifest_text)
+                if isinstance(after_manifest, dict) and after_manifest.get("theme") != theme:
+                    raise ValueError("desktop theme manifest does not match requested theme")
         except Exception:
             pass
     # Keep only the unified style in charge; drop the legacy saved swap state.
@@ -4098,11 +4165,7 @@ def transition_request_path():
 
 
 def write_transition_request(token):
-    path = transition_request_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(".theme-request.%d.tmp" % os.getpid())
-    tmp.write_text(token, encoding="utf-8")
-    os.replace(tmp, path)
+    _write_text_atomic(transition_request_path(), token, mode=0o600)
 
 
 def transition_request_current(token):
@@ -4156,6 +4219,10 @@ def main():
         parser.add_argument("--prepare-darkly", action="store_true",
                             help="only restore/apply the Dorkly (Dolphin) Glass state")
         args = parser.parse_args()
+        if not valid_theme_name(args.desktop_theme):
+            parser.error("--desktop-theme must be a simple theme name (letters, digits, '.', '_', '-')")
+        if args.lightness is not None and not math.isfinite(args.lightness):
+            parser.error("--lightness must be a finite number")
         if args.restore_all:
             restore_all()
             return 0

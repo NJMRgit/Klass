@@ -31,30 +31,66 @@ struct Trace {
     end_ms: f64,
 }
 
-fn parse(path: &str) -> Trace {
-    let txt = std::fs::read_to_string(path).unwrap();
+fn num<T: std::str::FromStr>(p: &[&str], i: usize, line: usize, what: &str) -> Result<T, String> {
+    p.get(i)
+        .ok_or_else(|| format!("line {line}: missing {what}"))?
+        .parse::<T>()
+        .map_err(|_| format!("line {line}: invalid {what}"))
+}
+
+fn parse(path: &str) -> Result<Trace, String> {
+    let txt = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let mut t = Trace { name: String::new(), w: 1600., gaps: 16., cols: vec![800.; 4], start_col: 0, start_view_pos: None, desks: 4, start_desk: 1, natural: false, center: "never".into(), events: vec![], end_ms: 0. };
-    for l in txt.lines() {
+    for (idx, l) in txt.lines().enumerate() {
+        let line = idx + 1;
         let p: Vec<&str> = l.split_whitespace().collect();
         if p.is_empty() { continue; }
         match p[0] {
-            "name" => t.name = p[1].into(),
-            "width" => t.w = p[1].parse().unwrap(),
-            "gaps" => t.gaps = p[1].parse().unwrap(),
-            "cols" => t.cols = p[1..].iter().map(|x| x.parse().unwrap()).collect(),
-            "start_col" => t.start_col = p[1].parse().unwrap(),
-            "start_view_pos" => t.start_view_pos = Some(p[1].parse().unwrap()),
-            "desks" => { t.desks = p[1].parse().unwrap(); t.start_desk = p[2].parse().unwrap(); }
-            "natural" => t.natural = p[1] == "1",
-            "center" => t.center = p[1].into(),
-            "e" => t.events.push((p[1].parse().unwrap(), p[2].parse().unwrap(), p[3].parse().unwrap())),
-            "end" => t.end_ms = p[1].parse().unwrap(),
+            "name" => t.name = p.get(1..).map(|x| x.join(" ")).unwrap_or_default(),
+            "width" => t.w = num(&p, 1, line, "width")?,
+            "gaps" => t.gaps = num(&p, 1, line, "gaps")?,
+            "cols" => {
+                if p.len() < 2 { return Err(format!("line {line}: missing cols")); }
+                t.cols = p[1..].iter().map(|x| x.parse::<f64>().map_err(|_| format!("line {line}: invalid column width"))).collect::<Result<Vec<_>, _>>()?;
+            }
+            "start_col" => t.start_col = num(&p, 1, line, "start_col")?,
+            "start_view_pos" => t.start_view_pos = Some(num(&p, 1, line, "start_view_pos")?),
+            "desks" => { t.desks = num(&p, 1, line, "desks")?; t.start_desk = num(&p, 2, line, "start_desk")?; }
+            "natural" => t.natural = num::<i32>(&p, 1, line, "natural")? != 0,
+            "center" => t.center = p.get(1).ok_or_else(|| format!("line {line}: missing center"))?.to_string(),
+            "e" => t.events.push((num(&p, 1, line, "event time")?, num(&p, 2, line, "event dx")?, num(&p, 3, line, "event dy")?)),
+            "end" => t.end_ms = num(&p, 1, line, "end")?,
             _ => {}
         }
     }
-    t
+    if !t.w.is_finite() || t.w <= 0. || !t.gaps.is_finite() || t.gaps < 0. ||
+        t.cols.is_empty() || t.cols.iter().any(|w| !w.is_finite() || *w <= 0.) ||
+        t.start_col >= t.cols.len() || t.start_view_pos.map_or(false, |v| !v.is_finite()) ||
+        t.desks == 0 || t.start_desk >= t.desks || !t.end_ms.is_finite() ||
+        t.events.iter().any(|(t, x, y)| !t.is_finite() || !x.is_finite() || !y.is_finite()) {
+        return Err("invalid trace values".into());
+    }
+    if !matches!(t.center.as_str(), "never" | "always" | "on-overflow") {
+        return Err(format!("invalid center mode: {}", t.center));
+    }
+    Ok(t)
 }
 
+fn json_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
 fn dur(ms: f64) -> Duration { Duration::from_secs_f64(ms / 1000.) }
 
 struct Layout<'a> { t: &'a Trace }
@@ -160,10 +196,15 @@ fn view_gesture(t: &Trace, lock_idx: usize, out: &mut String) {
             col_x += t.cols[ci] + gaps;
         }
     }
-    sp.sort_by(|a, b| a.view_pos.partial_cmp(&b.view_pos).unwrap());
+    sp.sort_by(|a, b| a.view_pos.total_cmp(&b.view_pos));
     let active_col_x = lay.col_x(active);
     let target_view_pos = active_col_x + target_view_offset;
-    let target_snap = sp.iter().min_by(|a, b| (a.view_pos - target_view_pos).abs().partial_cmp(&(b.view_pos - target_view_pos).abs()).unwrap()).unwrap();
+    let target_snap = match sp.iter().min_by(|a, b| {
+        (a.view_pos - target_view_pos).abs().total_cmp(&(b.view_pos - target_view_pos).abs())
+    }) {
+        Some(snap) => snap,
+        None => return,
+    };
     let mut new_col_idx = target_snap.col_idx;
     if !centering {
         if target_view_offset >= current_view_offset {
@@ -238,7 +279,20 @@ fn workspace_gesture(t: &Trace, lock_idx: usize, out: &mut String) {
 }
 
 fn main() {
-    let t = parse(&std::env::args().nth(1).unwrap());
+    let path = match std::env::args().nth(1) {
+        Some(p) => p,
+        None => {
+            eprintln!("usage: niri-ref TRACE");
+            std::process::exit(2);
+        }
+    };
+    let t = match parse(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("niri-ref: {e}");
+            std::process::exit(1);
+        }
+    };
     let mut out = String::new();
     // 3-finger axis lock (on_gesture_swipe_update): cumulative >= 16 units, the locking event is used
     let (mut cx, mut cy) = (0., 0.);
@@ -249,7 +303,7 @@ fn main() {
         cx += dx; cy += dy;
         if cx * cx + cy * cy >= 256. { lock = Some((i, cx.abs() > cy.abs())); break; }
     }
-    out.push_str(&format!("{{\"name\":\"{}\",", t.name));
+    out.push_str(&format!("{{\"name\":\"{}\",", json_escape(&t.name)));
     match lock {
         None => out.push_str("\"kind\":\"none\",\"frames\":[]"),
         Some((i, true)) => { out.push_str("\"kind\":\"h\",\"lock\":"); out.push_str(&i.to_string()); out.push(','); view_gesture(&t, i, &mut out); }

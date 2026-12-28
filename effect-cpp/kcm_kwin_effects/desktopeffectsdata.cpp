@@ -20,7 +20,7 @@ DesktopEffectsData::DesktopEffectsData(QObject *parent)
 
     // These are handled in kcm_animations
     m_model->setExcludeExclusiveGroups({"toplevel-open-close-animation", "maximize", "minimize", "fullscreen", "show-desktop", "desktop-animations"});
-    m_model->setExcludeEffects({"fadingpopups", "slidingpopups", "login", "logout"});
+    m_model->setExcludeEffects(EffectsModel::defaultExcludeEffects());
 
     m_model->load();
 }

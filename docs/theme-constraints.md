@@ -84,7 +84,8 @@ do not require (or modify) a running Plasma/KWin session.
   `ionice -c 3`), and the repair service unit uses `Nice=15`/`IOSchedulingClass=idle`,
   so the Klass-Mono file rewrite and Plasma/KDE updates cannot starve the compositor
   or pointer input.
-* The Theme panel ignores stale `~/.klass-schedule` watcher updates while an apply is
+* The Theme panel ignores stale `$XDG_STATE_HOME/klass/schedule` watcher updates (with a
+  read-only fallback to the legacy `~/.klass-schedule`) while an apply is
   running/queued or when the file predates the current apply, preventing selection bounce.
 * Yapfast keeps exactly one `--theme-dev "<live path>"` flag in the menu and autostart
   desktop entries, quoted so paths with spaces work, and never uses the malformed

@@ -38,6 +38,7 @@
 #include <QDialog>
 #include <QEvent>
 #include <QLabel>
+#include <QPointer>
 
 #include <kwindowinfo.h>
 #include <kwindowsystem.h>
@@ -51,6 +52,9 @@ class DetectDialog : public QDialog
 public:
     //* constructor
     explicit DetectDialog(QWidget *);
+
+    //* destructor
+    ~DetectDialog() override;
 
     //* read window properties or select one from mouse grab
     void detect(WId window);
@@ -99,7 +103,10 @@ private:
     Ui::DarklyDetectWidget m_ui;
 
     //* invisible dialog used to grab mouse
-    QDialog *m_grabber = nullptr;
+    QPointer<QDialog> m_grabber;
+
+    //* true while this dialog owns the application override cursor
+    bool m_cursorOverridden = false;
 
     //* current window information
     QScopedPointer<KWindowInfo> m_info;

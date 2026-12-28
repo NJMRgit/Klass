@@ -358,7 +358,7 @@ namespace ClientState {
                     Clients.isFrameFullScreenSize(kwinClient)) {
                     world.do(() => window.column.grid.desktop.onLayoutChanged());
                 } else if (
-                    config.tileMaximized && client.getMaximizedMode() !== MaximizedMode.Unmaximized && !kwinClient.move &&
+                    config.tileMaximized && (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Unmaximized && !kwinClient.move &&
                     !window.column.grid.isUserResizing() && !client.isManipulatingGeometry(newGeometry)
                 ) {
                     // KWin pulls a maximized window back until 100 px of it are in the work area, for one when a
@@ -377,7 +377,7 @@ namespace ClientState {
                 } else if (
                     !window.column.grid.isUserResizing() &&
                     !client.isManipulatingGeometry(newGeometry) &&
-                    client.getMaximizedMode() === MaximizedMode.Unmaximized &&
+                    (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) === MaximizedMode.Unmaximized &&
                     // without a title bar a screen-sized frame looks like full-screen geometry, also right after leaving
                     // full-screen mode
                     // not using `kwinClient.fullScreen` because it may not be set yet at this point
@@ -559,13 +559,13 @@ namespace ClientState {
 
             if (client.kwinClient.fullScreen && !config.tileFullScreen) {
                 if (config.maximizedKeepAbove) {
-                    client.kwinClient.keepAbove = true;
+                    client.setKeepAbove(true);
                 }
             } else {
                 if (config.tiledKeepBelow) {
-                    client.kwinClient.keepBelow = true;
+                    client.setKeepBelow(true);
                 }
-                client.kwinClient.keepAbove = false;
+                client.setKeepAbove(false);
             }
 
             if (client.kwinClient.tile !== null) {
@@ -581,11 +581,9 @@ namespace ClientState {
             }
             // the window's own layering comes back (a pinned window stays above, a window sent below stays below)
             if (config.tiledKeepBelow) {
-                client.kwinClient.keepBelow = defaultState.keepBelow;
+                client.setKeepBelow(defaultState.keepBelow);
             }
-            if (defaultState.keepAbove) {
-                client.kwinClient.keepAbove = true;
-            }
+            client.setKeepAbove(client.ownKeepAbove);
             if (config.offScreenOpacity < 1.0) {
                 client.setBaseOpacity(1.0);
             }
@@ -620,7 +618,7 @@ namespace ClientState {
                 }
             } else if (client.scriptStopping && defaultState.maximized && !client.kwinClient.fullScreen) {
                 client.setMaximize(true, true);
-            } else if (client.scriptStopping && defaultState.frame !== null && !client.kwinClient.fullScreen && client.getMaximizedMode() !== MaximizedMode.Maximized) {
+            } else if (client.scriptStopping && defaultState.frame !== null && !client.kwinClient.fullScreen && (client.getMaximizedMode() ?? MaximizedMode.Unmaximized) !== MaximizedMode.Maximized) {
                 const frame = defaultState.frame;
                 // the window was moved to another output while tiled: its old place is on the first output, it stays on this one
                 const area = Tiled.ownArea(client);

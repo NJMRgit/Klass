@@ -81,7 +81,9 @@ and the Plasma shortcuts for spawn binds.
 .B \-\-no\-spawn
 With
 .BR \-\-apply :
-leave the spawn binds out.
+leave the spawn binds out and remove the previously generated
+.I klass-bind-*.desktop
+command shortcuts.
 .TP
 .B \-\-remove\-spawn
 Remove the shortcuts made from spawn binds and stop.
@@ -135,7 +137,7 @@ Show the version and exit.
 Success.
 .TP
 .B 1
-Runtime failure: a file is missing or unreadable,
+Runtime failure: a file is missing, unreadable or malformed KDL,
 .B kwriteconfig6
 failed, or there is no
 .B [klass]
@@ -156,6 +158,11 @@ Written by \fB\-\-apply\fR.
 .TP
 .I ~/.local/share/applications/klass-bind-*.desktop
 The command shortcuts made from spawn binds.
+.TP
+.I $XDG_STATE_HOME/klass/niri2klass-keys.json
+Manifest of the key fields written by an earlier
+.BR \-\-apply ,
+so a later import only removes fields it wrote itself.
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

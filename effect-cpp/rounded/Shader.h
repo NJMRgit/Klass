@@ -45,10 +45,10 @@ namespace ShapeCorners
         void setUniform(const int location, const QColor &value) { m_colorUniforms[m_names[location]] = value; }
 
         /**
-         * @note KWin's description holds no integers, so the value becomes a float. OpenGL accepts a float for a
-         *       `bool` uniform, but rejects it for an `int` uniform.
+         * @note KWin's description holds no integer storage; the shader's remaining boolean uniforms are uploaded
+         *       as 1/0 floats, which OpenGL accepts for a `bool` uniform. Do not route integer uniforms through here.
          */
-        void setUniform(const int location, const int value) { setUniform(location, static_cast<float>(value)); }
+        void setUniform(const int location, const bool value) { setUniform(location, value ? 1.0f : 0.0f); }
 
     private:
         /**
@@ -237,11 +237,5 @@ namespace ShapeCorners
          */
         int m_shader_outerOutlineThickness = 0;
 
-        /**
-         * \brief Reference to `uniform sampler2D front;`
-         *        Containing the active texture. When assigned to zero, it will contain the painted contents of the
-         * window.
-         */
-        int m_shader_front = 0;
     };
 } // namespace ShapeCorners

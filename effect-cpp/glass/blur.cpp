@@ -49,6 +49,7 @@
 #include <QGuiApplication>
 #include <QMatrix4x4>
 #include <QPalette>
+#include <QRandomGenerator>
 #include <QScreen>
 #include <QTime>
 #include <QTimer>
@@ -74,6 +75,33 @@ namespace KWin
 {
 
 static const QByteArray s_blurAtomName = QByteArrayLiteral("_KDE_NET_WM_BLUR_BEHIND_REGION");
+
+#ifdef GLASS_KWIN_67
+static int s_blurCapabilityRefCount = 0;
+#endif
+
+namespace
+{
+void replaceConnection(QMap<EffectWindow *, QMetaObject::Connection> &connections, EffectWindow *window,
+                       const QMetaObject::Connection &connection)
+{
+    if (auto it = connections.find(window); it != connections.end()) {
+        QObject::disconnect(it.value());
+        connections.erase(it);
+    }
+    if (connection) {
+        connections.insert(window, connection);
+    }
+}
+
+void disconnectConnection(QMap<EffectWindow *, QMetaObject::Connection> &connections, EffectWindow *window)
+{
+    if (auto it = connections.find(window); it != connections.end()) {
+        QObject::disconnect(it.value());
+        connections.erase(it);
+    }
+}
+} // namespace
 
 #if !defined(GLASS_X11) && !defined(GLASS_KWIN_67)
 BlurManagerInterface *BlurEffect::s_blurManager = nullptr;
@@ -224,7 +252,12 @@ BlurEffect::BlurEffect()
 #endif
 
 #ifdef GLASS_KWIN_67
-    waylandServer()->backgroundEffectManager()->addBlurCapability();
+    if (auto *server = waylandServer(); server && server->backgroundEffectManager()) {
+        if (s_blurCapabilityRefCount++ == 0) {
+            server->backgroundEffectManager()->addBlurCapability();
+        }
+        m_blurCapabilityAdded = true;
+    }
 #endif
 
     connect(effects, &EffectsHandler::windowAdded, this, &BlurEffect::slotWindowAdded);
@@ -293,15 +326,22 @@ BlurEffect::~BlurEffect()
     }
 #endif
 
-#ifdef GLASS_WIN_67
-    waylandServer()->backgroundEffectManager()->removeBlurCapability();
+#ifdef GLASS_KWIN_67
+    if (m_blurCapabilityAdded) {
+        m_blurCapabilityAdded = false;
+        if (s_blurCapabilityRefCount > 0 && --s_blurCapabilityRefCount == 0) {
+            if (auto *server = waylandServer(); server && server->backgroundEffectManager()) {
+                server->backgroundEffectManager()->removeBlurCapability();
+            }
+        }
+    }
 #endif
 
     // Render targets and the noise texture must be destroyed while the compositor's
     // GL context is current, including during effect unload or compositor stop.
     if (effects && effects->makeOpenGLContextCurrent()) {
         m_windows.clear();
-        m_noisePass.noiseTexture.reset();
+        m_noisePass.noiseTextures.clear();
     }
 }
 
@@ -401,17 +441,21 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
     const auto toVector = [](const QColor &color) {
         return QVector3D(color.redF(), color.greenF(), color.blueF());
     };
-    const QColor configuredTint(m_settings.general.tintColor);
+    const auto validColor = [](const QString &value, const QColor &fallback) {
+        const QColor color(value);
+        return color.isValid() ? color : fallback;
+    };
+    const QColor configuredTint = validColor(m_settings.general.tintColor, QColor(0, 0, 0, 0));
     m_tintColorVec = toVector(configuredTint);
     m_tintGray = static_cast<float>(0.299 * configuredTint.redF() + 0.587 * configuredTint.greenF() + 0.114 * configuredTint.blueF());
     m_tintAlpha = static_cast<float>(configuredTint.alphaF());
-    const QColor configuredGlow(m_settings.general.glowColor);
+    const QColor configuredGlow = validColor(m_settings.general.glowColor, QColor(Qt::white));
     m_glowColorVec = toVector(configuredGlow);
     m_glowStrength = static_cast<float>(configuredGlow.alphaF());
-    m_rimSpecularTopLeftColorVec = toVector(QColor(m_settings.general.rimSpecularTopLeftColor));
-    m_rimSpecularTopRightColorVec = toVector(QColor(m_settings.general.rimSpecularTopRightColor));
-    m_rimSpecularBottomLeftColorVec = toVector(QColor(m_settings.general.rimSpecularBottomLeftColor));
-    m_rimSpecularBottomRightColorVec = toVector(QColor(m_settings.general.rimSpecularBottomRightColor));
+    m_rimSpecularTopLeftColorVec = toVector(validColor(m_settings.general.rimSpecularTopLeftColor, QColor(Qt::white)));
+    m_rimSpecularTopRightColorVec = toVector(validColor(m_settings.general.rimSpecularTopRightColor, QColor(Qt::white)));
+    m_rimSpecularBottomLeftColorVec = toVector(validColor(m_settings.general.rimSpecularBottomLeftColor, QColor(Qt::white)));
+    m_rimSpecularBottomRightColorVec = toVector(validColor(m_settings.general.rimSpecularBottomRightColor, QColor(Qt::white)));
 
     m_dynamicCornerCache.clear();
     m_dynamicCornerCacheValid = false;
@@ -480,6 +524,13 @@ BlurEffect::BlurPipelineSettings BlurEffect::pipelineSettingsForStrength(int blu
 
 void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
 {
+    if (!w) {
+        return;
+    }
+    const Window *nativeWindow = w->window();
+    if (!nativeWindow) {
+        return; // EffectWindow can outlive its native Window during teardown/transient states
+    }
     m_dynamicCornerCache.clear();
     m_dynamicCornerCacheValid = false;
     std::optional<BlurRegion> content;
@@ -550,8 +601,8 @@ void BlurEffect::updateBlurRegion(EffectWindow *w, BlurRegionUpdateMode mode)
         frame = decorationBlurRegion(w);
     }
 
-    const auto windowClass = w->window()->resourceClass();
-    const auto resourceName = w->window()->resourceName();
+    const auto windowClass = nativeWindow->resourceClass();
+    const auto resourceName = nativeWindow->resourceName();
 
     const auto matches = m_decorWindowClasses.contains(windowClass) || m_decorWindowClasses.contains(resourceName);
 
@@ -662,48 +713,53 @@ void BlurEffect::slotWindowAdded(EffectWindow *w)
     SurfaceInterface *surf = w->surface();
 
     if (surf) {
-        windowBlurChangedConnections[w] = connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
-            if (w) {
-                updateBlurRegion(w);
-            }
-        });
+        replaceConnection(windowBlurChangedConnections, w,
+                          connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
+                              if (w) {
+                                  updateBlurRegion(w);
+                              }
+                          }));
         // The force-blur fallback subtracts the surface's opaque region from the
         // window region. Clients such as Zen Browser commit an opaque region when
         // the window is first mapped and then shrink it once the page or theme is
         // ready. Without recomputing here, the cached blur region keeps the old
         // opaque cut-out until the window is resized.
-        windowOpaqueChangedConnections[w] = connect(surf, &SurfaceInterface::opaqueChanged, this, [this, w]() {
-            if (w) {
-                updateBlurRegion(w);
-            }
-        });
+        replaceConnection(windowOpaqueChangedConnections, w,
+                          connect(surf, &SurfaceInterface::opaqueChanged, this, [this, w]() {
+                              if (w) {
+                                  updateBlurRegion(w);
+                              }
+                          }));
 #if !defined(GLASS_X11) && !defined(GLASS_KWIN_67)
-        windowContrastChangedConnections[w] = connect(surf, &SurfaceInterface::contrastChanged, this, [this, w]() {
-            if (w) {
-                updateBlurRegion(w);
-            }
-        });
+        replaceConnection(windowContrastChangedConnections, w,
+                          connect(surf, &SurfaceInterface::contrastChanged, this, [this, w]() {
+                              if (w) {
+                                  updateBlurRegion(w);
+                              }
+                          }));
 #endif
     }
 
-    windowFrameGeometryChangedConnections[w] = connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this,w]() {
-        if (w) {
-            updateBlurRegion(w);
-            repaintDynamicCorners();
-        }
-    });
+    replaceConnection(windowFrameGeometryChangedConnections, w,
+                      connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this, w]() {
+                          if (w) {
+                              updateBlurRegion(w);
+                              repaintDynamicCorners();
+                          }
+                      }));
 
 #ifndef GLASS_X11
     // For windows without a content-blur request, updateBlurRegion() changes whether
     // it subtracts the surface opaque region when window opacity crosses 1.0.
     // Recompute on that transition in either direction; changes entirely below 1.0
     // do not affect the region.
-    connect(w, &EffectWindow::windowOpacityChanged, this,
-            [this](EffectWindow *window, qreal oldOpacity, qreal newOpacity) {
-        if ((oldOpacity < 1.0) != (newOpacity < 1.0)) {
-            updateBlurRegion(window, BlurRegionUpdateMode::IfNoContentBlurRequest);
-        }
-    });
+    replaceConnection(windowOpacityChangedConnections, w,
+                      connect(w, &EffectWindow::windowOpacityChanged, this,
+                              [this](EffectWindow *window, qreal oldOpacity, qreal newOpacity) {
+                                  if ((oldOpacity < 1.0) != (newOpacity < 1.0)) {
+                                      updateBlurRegion(window, BlurRegionUpdateMode::IfNoContentBlurRequest);
+                                  }
+                              }));
 #endif
 
     if (auto internal = w->internalWindow()) {
@@ -711,10 +767,11 @@ void BlurEffect::slotWindowAdded(EffectWindow *w)
     }
 
     setupDecorationConnections(w);
-    connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
-        setupDecorationConnections(w);
-        updateBlurRegion(w);
-    });
+    replaceConnection(windowDecorationChangedConnections, w,
+                      connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
+                          setupDecorationConnections(w);
+                          updateBlurRegion(w);
+                      }));
 
     updateBlurRegion(w);
     repaintDynamicCorners();
@@ -728,24 +785,16 @@ void BlurEffect::slotWindowDeleted(EffectWindow *w)
         effects->makeOpenGLContextCurrent();
         m_windows.erase(it);
     }
-    if (auto it = windowBlurChangedConnections.find(w); it != windowBlurChangedConnections.end()) {
-        disconnect(*it);
-        windowBlurChangedConnections.erase(it);
-    }
-    if (auto it = windowOpaqueChangedConnections.find(w); it != windowOpaqueChangedConnections.end()) {
-        disconnect(*it);
-        windowOpaqueChangedConnections.erase(it);
-    }
+    disconnectConnection(windowBlurChangedConnections, w);
+    disconnectConnection(windowOpaqueChangedConnections, w);
 #if !defined(GLASS_X11) && !defined(GLASS_KWIN_67)
-    if (auto it = windowContrastChangedConnections.find(w); it != windowContrastChangedConnections.end()) {
-        disconnect(*it);
-        windowContrastChangedConnections.erase(it);
-    }
+    disconnectConnection(windowContrastChangedConnections, w);
 #endif
-    if (auto it = windowFrameGeometryChangedConnections.find(w); it != windowFrameGeometryChangedConnections.end()) {
-        disconnect(*it);
-        windowFrameGeometryChangedConnections.erase(it);
-    }
+    disconnectConnection(windowFrameGeometryChangedConnections, w);
+    disconnectConnection(windowOpacityChangedConnections, w);
+    disconnectConnection(windowDecorationChangedConnections, w);
+    disconnectConnection(decorationBlurRegionConnections, w);
+    decorationObjects.remove(w);
     repaintDynamicCorners();
 }
 
@@ -770,13 +819,29 @@ void BlurEffect::slotPropertyNotify(EffectWindow *w, long atom)
 
 void BlurEffect::setupDecorationConnections(EffectWindow *w)
 {
-    if (!w->decoration()) {
+    if (!w) {
         return;
     }
-
-    connect(w->decoration(), &KDecoration3::Decoration::blurRegionChanged, this, [this, w]() {
-        updateBlurRegion(w);
-    });
+    auto *decoration = w->decoration();
+    const auto existing = decorationObjects.find(w);
+    if (existing != decorationObjects.end() && existing.value() == decoration) {
+        return; // same decoration: do not duplicate the connection
+    }
+    if (auto it = decorationBlurRegionConnections.find(w); it != decorationBlurRegionConnections.end()) {
+        disconnect(it.value());
+        decorationBlurRegionConnections.erase(it);
+    }
+    decorationObjects.remove(w);
+    if (!decoration) {
+        return;
+    }
+    decorationObjects.insert(w, decoration);
+    decorationBlurRegionConnections.insert(
+        w, connect(decoration, &KDecoration3::Decoration::blurRegionChanged, this, [this, w]() {
+               if (w) {
+                   updateBlurRegion(w);
+               }
+           }));
 }
 
 bool BlurEffect::eventFilter(QObject *watched, QEvent *event)
@@ -838,8 +903,10 @@ BorderRadius BlurEffect::effectiveWindowCornerRadius(EffectWindow *w, const Bord
         return declaredCornerRadius;
     }
 
+    const Window *nativeWindow = w->window();
+    const bool maximized = !nativeWindow || nativeWindow->maximizeMode() == MaximizeFull;
     const bool roundWindowCorners = !w->isFullScreen() &&
-        (m_settings.roundedCorners.roundMaximized || w->window()->maximizeMode() != MaximizeFull);
+        (m_settings.roundedCorners.roundMaximized || !maximized);
 
     float topCornerRadius = 0.0;
     float bottomCornerRadius = 0.0;
@@ -994,6 +1061,10 @@ BlurRegion BlurEffect::decorationBlurRegion(const EffectWindow *w) const
 BlurRegion BlurEffect::contentRegion(EffectWindow *w, const BorderRadius *fallbackCornerRadius) const
 {
     BlurRegion region;
+    const Window *nativeWindow = w ? w->window() : nullptr;
+    if (!nativeWindow) {
+        return region;
+    }
 
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         const std::optional<BlurRegion> &content = it->second.content;
@@ -1019,7 +1090,7 @@ BlurRegion BlurEffect::contentRegion(EffectWindow *w, const BorderRadius *fallba
                 }
             }
         } else {
-            const BorderRadius declaredCornerRadius = it->second.originalCornerRadius.value_or(w->window()->borderRadius());
+            const BorderRadius declaredCornerRadius = it->second.originalCornerRadius.value_or(nativeWindow->borderRadius());
             const BorderRadius cornerRadius = fallbackCornerRadius
                 ? *fallbackCornerRadius
                 : effectiveWindowCornerRadius(w, declaredCornerRadius, nullptr, false);
@@ -1054,6 +1125,9 @@ BlurRegion BlurEffect::contentRegion(EffectWindow *w, const BorderRadius *fallba
 
 BlurRegion BlurEffect::blurRegion(EffectWindow *w, const BorderRadius *fallbackCornerRadius) const
 {
+    if (!w || !w->window()) {
+        return BlurRegion();
+    }
     BlurRegion region = contentRegion(w, fallbackCornerRadius);
 
     if (auto it = m_windows.find(w); it != m_windows.end()) {
@@ -1186,6 +1260,14 @@ void BlurEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePain
 
 bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
 {
+    if (!w) {
+        return false;
+    }
+    const Window *nativeWindow = w->window();
+    if (!nativeWindow) {
+        return false;
+    }
+
     if (effects->activeFullScreenEffect() && !w->data(WindowForceBlurRole).toBool()) {
         return false;
     }
@@ -1194,8 +1276,8 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
         return false;
     }
 
-    const auto windowClass = w->window()->resourceClass();
-    const auto resourceName = w->window()->resourceName();
+    const auto windowClass = nativeWindow->resourceClass();
+    const auto resourceName = nativeWindow->resourceName();
 
     // Add the xwaylandvideobridge exclusion without copying the class list per window and frame
     const bool matches = m_windowClasses.contains(windowClass) || m_windowClasses.contains(resourceName)
@@ -1207,7 +1289,7 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
 
     // special condition for spectacle
     if (windowClass.contains("spectacle")) {
-        const KWin::Layer layer = w->window()->layer();
+        const KWin::Layer layer = nativeWindow->layer();
         if (layer == KWin::Layer::OverlayLayer || layer == KWin::Layer::ActiveLayer) {
             return false;
         }
@@ -1323,59 +1405,57 @@ bool BlurEffect::ensureBlurRenderTargets(BlurRenderData &renderInfo, const QSize
     return true;
 }
 
-GLTexture *BlurEffect::ensureNoiseTexture(int noiseStrength)
+GLTexture *BlurEffect::ensureNoiseTexture(int noiseStrength, qreal requestedScale)
 {
-    if (noiseStrength == 0) {
+    if (noiseStrength <= 0) {
         return nullptr;
     }
-
-    const qreal scale = std::max(1.0, QGuiApplication::primaryScreen()->logicalDotsPerInch() / 96.0);
-    if (!m_noisePass.noiseTexture || m_noisePass.noiseTextureScale != scale || m_noisePass.noiseTextureStength != noiseStrength) {
-        // Init randomness based on time
-        std::srand((uint)QTime::currentTime().msec());
-
-        QImage noiseImage(QSize(256, 256), QImage::Format_Grayscale8);
-
-        for (int y = 0; y < noiseImage.height(); y++) {
-            uint8_t *noiseImageLine = (uint8_t *)noiseImage.scanLine(y);
-
-            for (int x = 0; x < noiseImage.width(); x++) {
-                noiseImageLine[x] = std::rand() % noiseStrength;
-            }
-        }
-
-        noiseImage = noiseImage.scaled(noiseImage.size() * scale);
-
-        m_noisePass.noiseTexture = GLTexture::upload(noiseImage);
-        if (!m_noisePass.noiseTexture) {
-            return nullptr;
-        }
-        m_noisePass.noiseTexture->setFilter(GL_NEAREST);
-        m_noisePass.noiseTexture->setWrapMode(GL_REPEAT);
-        m_noisePass.noiseTextureScale = scale;
-        m_noisePass.noiseTextureStength = noiseStrength;
+    const int strength = std::clamp(noiseStrength, 1, 255);
+    qreal scale = requestedScale;
+    if (!std::isfinite(scale) || scale <= 0.0) {
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        scale = screen ? std::max(1.0, screen->logicalDotsPerInch() / 96.0) : 1.0;
+    }
+    const std::pair<int, int> key{static_cast<int>(std::llround(scale * 1000.0)), strength};
+    if (auto it = m_noisePass.noiseTextures.find(key); it != m_noisePass.noiseTextures.end()) {
+        return it->second.get();
     }
 
-    return m_noisePass.noiseTexture.get();
-}
+    QImage noiseImage(QSize(256, 256), QImage::Format_Grayscale8);
+    for (int y = 0; y < noiseImage.height(); ++y) {
+        uint8_t *noiseImageLine = noiseImage.scanLine(y);
+        for (int x = 0; x < noiseImage.width(); ++x) {
+            noiseImageLine[x] = static_cast<uint8_t>(QRandomGenerator::global()->bounded(static_cast<quint32>(strength)));
+        }
+    }
+    noiseImage = noiseImage.scaled(noiseImage.size() * scale);
 
+    auto texture = GLTexture::upload(noiseImage);
+    if (!texture) {
+        return nullptr;
+    }
+    texture->setFilter(GL_NEAREST);
+    texture->setWrapMode(GL_REPEAT);
+    auto [it, inserted] = m_noisePass.noiseTextures.emplace(key, std::move(texture));
+    Q_UNUSED(inserted)
+    return it->second.get();
+}
 void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const BlurRegion &deviceRegion, WindowPaintData &data)
 {
+    if (!w) {
+        return;
+    }
     auto it = m_windows.find(w);
     if (it == m_windows.end()) {
+        return;
+    }
+    Window *window = w->window();
+    if (!window || !shouldBlur(w, mask, data)) {
         return;
     }
 
     BlurEffectData &blurInfo = it->second;
     BlurRenderData &renderInfo = blurInfo.render[m_currentOutput];
-    if (!shouldBlur(w, mask, data)) {
-        return;
-    }
-
-    Window *window = w->window();
-    if (!window) {
-        return;
-    }
     const QString windowClass = window->resourceClass();
     const bool isDock = w->isDock();
     const bool isTooltip = w->isTooltip();
@@ -1823,7 +1903,7 @@ void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &vi
             return;
         }
 
-        if (GLTexture *noiseTexture = ensureNoiseTexture(noiseStrength)) {
+        if (GLTexture *noiseTexture = ensureNoiseTexture(noiseStrength, viewport.scale())) {
             ShaderManager::instance()->pushShader(m_noisePass.shader.get());
 
             QMatrix4x4 noiseProjectionMatrix = viewport.projectionMatrix();

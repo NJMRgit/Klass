@@ -1,4 +1,7 @@
 function clamp(value: number, min: number, max: number) {
+    if (Number.isNaN(value)) {
+        return min;
+    }
     if (value < min) {
         return min;
     }
@@ -9,7 +12,7 @@ function clamp(value: number, min: number, max: number) {
 }
 
 function sum(...list: number[]) {
-    return list.reduce((acc, val) => acc + val);
+    return list.reduce((acc, val) => acc + val, 0);
 }
 
 function rectEquals(a: QmlRect, b: QmlRect) {

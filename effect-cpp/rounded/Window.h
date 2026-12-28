@@ -17,8 +17,6 @@
 #include <QDebug>
 #endif
 
-class QWidget;
-
 namespace KWin
 {
     class EffectWindow;

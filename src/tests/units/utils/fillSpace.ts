@@ -233,6 +233,51 @@ tests.register("fillSpace", 1, () => {
             ],
             expected: [20, 221, 259, 300],
         },
+        // fixed items and exact fits never divide by a zero range (no NaN widths)
+        {
+            availableSpace: 600,
+            items: [
+                { min: 300, max: 300 },
+                { min: 300, max: 300 },
+            ],
+            expected: [300, 300],
+        },
+        {
+            availableSpace: 500,
+            items: [
+                { min: 300, max: 300 },
+                { min: 300, max: 300 },
+            ],
+            expected: [300, 300],
+        },
+        {
+            availableSpace: 700,
+            items: [
+                { min: 300, max: 300 },
+                { min: 300, max: 300 },
+            ],
+            expected: [300, 300],
+        },
+        {
+            availableSpace: 815,
+            items: [
+                { min: 5, max: 5 },
+                { min: 10, max: 40 },
+                { min: 500, max: 500 },
+                { min: 300, max: 500 },
+            ],
+            expected: [5, 10, 500, 300],
+        },
+        {
+            availableSpace: 845,
+            items: [
+                { min: 5, max: 5 },
+                { min: 10, max: 40 },
+                { min: 500, max: 500 },
+                { min: 300, max: 500 },
+            ],
+            expected: [5, 40, 500, 300],
+        },
     ];
 
     for (const testCase of testCases) {
@@ -242,6 +287,7 @@ tests.register("fillSpace", 1, () => {
             testCase.expected,
             { message: JSON.stringify(testCase) },
         );
+        Assert.assert(result.every(width => Number.isFinite(width)), { message: "non-finite width: " + JSON.stringify(testCase) });
     }
 });
 

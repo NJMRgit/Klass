@@ -142,3 +142,27 @@ tests.register("GestureBinds: a modifier makes another bind, tabs switch by gest
     Assert.equal(result.errors.length, 0);
     Assert.equal(result.binds.length, 5);
 });
+
+tests.register("GestureBinds: internal actions cannot be bound and finger counts are normalized", 1, () => {
+    const result = GestureBinds.parse([
+        "4+SwipeLeft=window-drag-toggle-floating",
+        "4+SwipeRight=pointer-shortcut",
+        "4+SwipeUp=gesture-hint-clear",
+        "4+SwipeDown=view-scroll-pointer",
+        "3+SwipeLeft=focus-left",
+        "03+SwipeLeft=window-close",
+        "Meta+03+SwipeRight=focus-right@1000000000000000000000000000000000000000000000000000000",
+        "Meta+3+SwipeRight=focus-right@1000000000000000000000000000000000000000000000000000000",
+    ].join("\n"));
+    const actions = result.binds.map(bind => bind.action);
+    Assert.equal(result.binds.length, 1);
+    Assert.equalArrays(actions, ["focus-left"]);
+    Assert.equal(result.binds[0].fingers, 3);
+    // the four internal actions, the duplicate 03+SwipeLeft line and the two overflowing steps
+    Assert.equal(result.errors.length, 7, { message: result.errors.join("\n") });
+    Assert.assert(result.errors.some(line => line.includes("bound twice")), { message: result.errors.join("\n") });
+    Assert.assert(result.errors.some(line => line.includes("step after @")), { message: result.errors.join("\n") });
+    for (const internal of ["window-drag-toggle-floating", "pointer-shortcut", "gesture-hint-clear", "view-scroll-pointer"]) {
+        Assert.equal(GestureBinds.validActions().has(internal), false, { message: internal });
+    }
+});

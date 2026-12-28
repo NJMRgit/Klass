@@ -415,7 +415,8 @@ FocusScope {
     property bool thumbsLive: false
     readonly property real p: effect.progress
     readonly property real pc: Math.max(0, Math.min(1, effect.progress))
-    readonly property real zm: 1 - p * (1 - effect.zoom)
+    // keep the zoom positive: a zero zoom divides in the QML drag/scroll speed and in the C++ zoom paths
+    readonly property real zm: Math.max(0.05, 1 - p * (1 - effect.zoom))
     readonly property real wsW: width * zm
     readonly property real wsH: height * zm
     readonly property real gap: height * 0.1 * zm
@@ -879,10 +880,9 @@ FocusScope {
             const oldIds = new Set(oldDesktops.map(d => d.id));
             const previewY = newDeskDisplayY;
             const previewH = newDeskDisplayH;
-            lay = l;
             let removedIndex = -1;
             for (let i = 0; i < oldDesktops.length; i++) {
-                if (!lay.desktops.some(d => d.id === oldDesktops[i].id)) {
+                if (!l.desktops.some(d => d.id === oldDesktops[i].id)) {
                     removedIndex = i;
                     break;
                 }
@@ -903,16 +903,16 @@ FocusScope {
                 } else {
                     root.startDeskShift(removedIndex, false);
                 }
-                if (root.deskMinimizeId !== "" && !lay.desktops.some(d => d.id === root.deskMinimizeId)) {
+                if (root.deskMinimizeId !== "" && !l.desktops.some(d => d.id === root.deskMinimizeId)) {
                     root.deskMinimizeId = "";
                     deskMinimizeFallback.stop();
                 }
-                if (root.deskSlideOutId !== "" && !lay.desktops.some(d => d.id === root.deskSlideOutId)) {
+                if (root.deskSlideOutId !== "" && !l.desktops.some(d => d.id === root.deskSlideOutId)) {
                     root.clearDeskSlideOut();
                 }
             }
-            if (newDeskPending && lay.desktops.length !== newDeskPendingCount) {
-                const added = lay.desktops.find(d => !oldIds.has(d.id));
+            if (newDeskPending && l.desktops.length !== newDeskPendingCount) {
+                const added = l.desktops.find(d => !oldIds.has(d.id));
                 if (added !== undefined && newDeskShown !== 0) {
                     beginNewDeskReveal(added.id, previewY, previewH);
                 } else {
@@ -928,6 +928,9 @@ FocusScope {
                 root.lookCache = ({});
                 setTilesReady(false);
             }
+            // Publish the new layout only right before syncModel so the checks above see `l`; the stale delegates that
+            // syncModel removes are guarded against a missing desktop/column in their bindings.
+            lay = l;
             syncModel();
             if (fresh) {
                 Qt.callLater(() => setTilesReady(true));
@@ -1681,6 +1684,10 @@ FocusScope {
         dlog("press " + tile.wid);
     }
     function pressMoved() {
+        if (!pressTile) {
+            pressWid = "";
+            return;
+        }
         const dx = dragX - pressPX, dy = dragY - pressPY;
         const dist = Math.hypot(dx, dy);
         const thr = pressFromMinimap ? Qt.styleHints.startDragDistance : pressTile.floating ? 0 : moveThreshold * effect.zoom;
@@ -1695,6 +1702,10 @@ FocusScope {
         const tile = pressTile;
         // a press during a desktop shift is a click (or waits for the shift to end); it must not turn into a drag
         if (!tile || deskShiftActive || deskMinimizeId !== "" || newDeskRevealing) {
+            if (!tile) {
+                pressWid = "";
+                pressTile = null;
+            }
             return;
         }
         const p = pointerHere();
@@ -2576,7 +2587,10 @@ FocusScope {
                 if (wid === "" || wid === tile.wid || tile.floating) {
                     return null;
                 }
-                const d = root.lay.desktops[tile.di];
+                const d = root.lay && root.lay.desktops ? root.lay.desktops[tile.di] : undefined;
+                if (!d || !d.cols) {
+                    return null;
+                }
                 for (let i = 0; i < d.cols.length; i++) {
                     const c = d.cols[i];
                     if (c.wins.some(w => w.id === wid) && c.wins.some(w => w.id === tile.wid)) {
@@ -2644,7 +2658,10 @@ FocusScope {
                 if ((root.dragWid === "" && !root.dropPending) || tile.floating) {
                     return 0;
                 }
-                const d = root.lay.desktops[tile.di];
+                const d = root.lay && root.lay.desktops ? root.lay.desktops[tile.di] : undefined;
+                if (!d || !d.cols) {
+                    return 0;
+                }
                 let s = 0;
                 for (let i = 0; i < d.cols.length; i++) {
                     const c = d.cols[i];
@@ -3170,10 +3187,16 @@ FocusScope {
         repeat: true
         running: root.mine && root.effect.seatDrag && !root.effect.closing && root.dragWid === ""
         property string target: ""
+        property string firedKey: ""
+        property real firedX: 0
+        property real firedY: 0
         property real since: 0
         // the minimap's card it is held over
         readonly property int card: running && target.startsWith("m") ? parseInt(target.substring(1)) : -1
-        onRunningChanged: target = ""
+        onRunningChanged: {
+            target = "";
+            firedKey = "";
+        }
         onTriggered: {
             const g = root.targetScreen.geometry;
             const c = root.effect.cursorPosition();
@@ -3181,6 +3204,7 @@ FocusScope {
             const py = c.y - g.y;
             if (px < 0 || py < 0 || px >= root.width || py >= root.height) {
                 target = "";
+                firedKey = "";
                 return;
             }
             const mi = minimap.indexAt(px, py);
@@ -3205,13 +3229,25 @@ FocusScope {
             }
             if (key === "") {
                 target = "";
+                firedKey = "";
                 return;
+            }
+            // After firing, keep the key armed only once the pointer actually moves: a still pointer must not repeat
+            // the activation every 750 ms (mirrors the C++ dndHoldTick()).
+            if (key === firedKey && Math.abs(px - firedX) < 4 && Math.abs(py - firedY) < 4) {
+                return;
+            }
+            if (key !== firedKey) {
+                firedKey = "";
             }
             const t = Date.now();
             if (key !== target) {
                 target = key;
                 since = t;
             } else if (t - since >= 750) {
+                firedKey = key;
+                firedX = px;
+                firedY = py;
                 // over the minimap it shows that desktop, and stays on the card
                 if (mi >= 0) {
                     since = Infinity;

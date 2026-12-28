@@ -11,8 +11,9 @@
 #include "blurconfig.h"
 
 #include <KPluginFactory>
-#include "kwineffects_interface.h"
+#include "ReconfigureEffects.h"
 
+#include <QDebug>
 #include <QFileDialog>
 #include <QCheckBox>
 #include <QPushButton>
@@ -122,15 +123,16 @@ void BlurEffectConfig::save()
 {
     KCModule::save();
 
-    OrgKdeKwinEffectsInterface interface(QStringLiteral("org.kde.KWin"),
-                                         QStringLiteral("/Effects"),
-                                         QDBusConnection::sessionBus());
-
-    if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
-        interface.reconfigureEffect(QStringLiteral("glassfix_x11"));
-    } else {
-        interface.reconfigureEffect(QStringLiteral("glassfix"));
-    }
+    // This build installs the one plugin id "glassfix" for Wayland and X11; "glassfix_x11" does not exist.
+    // Reconfigure asynchronously so a busy compositor cannot freeze the settings window.
+    const QList<QPair<QString, QString>> calls{
+        {QStringLiteral("reconfigureEffect"), QStringLiteral("glassfix")},
+    };
+    ReconfigureEffects::sendCalls(calls, [](bool ok, const QString &error) {
+        if (!ok) {
+            qWarning().noquote() << "Glass KCM: effect reconfigure failed:" << error;
+        }
+    });
 }
 
 } // namespace KWin

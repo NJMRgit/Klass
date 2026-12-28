@@ -134,9 +134,18 @@ QtWin.Window {
 
     Connections {
         target: Workspace
+        // hiding the indicator closes its KWin window and showing it makes a new one, so every
+        // window with the indicator's title is its window now (not only the first one), or one
+        // that was hidden once stays unattached. KWin disambiguates duplicate captions with
+        // " <2>"; "klass-ring-tab-0#" must not match "klass-ring-tab-0#10" (titles end in #).
         function onWindowAdded(w) {
-            if (indicator.kw === null && w.caption === indicator.title) {
+            if (w.caption === indicator.title || w.caption.indexOf(indicator.title + " <") === 0) {
                 indicator.attach(w);
+            }
+        }
+        function onWindowRemoved(w) {
+            if (w === indicator.kw) {
+                indicator.kw = null;
             }
         }
         function onWindowActivated(w) {

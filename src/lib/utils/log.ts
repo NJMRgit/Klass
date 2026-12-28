@@ -41,14 +41,19 @@ function gotoDesktop(desktop: KwinDesktop, cause: string, output: Output = Works
     if (desktop === currentDesktopOn(output)) {
         return;
     }
+    const previousCause = desktopCause;
+    const previousSwitchOutput = klassSwitchOutput;
+    const previousKwinSwitch = kwinSwitch;
     desktopCause = cause;
     klassSwitchOutput = output.name;
     kwinSwitch = null;
     try {
         setCurrentDesktopOn(desktop, output);
     } finally {
-        desktopCause = null;
-        klassSwitchOutput = null;
+        // a desktop-change signal can call gotoDesktop again while this one is still running: restore the outer state
+        desktopCause = previousCause;
+        klassSwitchOutput = previousSwitchOutput;
+        kwinSwitch = previousKwinSwitch;
     }
 }
 

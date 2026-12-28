@@ -10,6 +10,9 @@
 
 #include <QRectF>
 #include <cstdint>
+#include <map>
+#include <tuple>
+#include <vector>
 
 namespace KWin
 {
@@ -47,6 +50,14 @@ namespace ShapeCorners
         void checkTiles(const QRectF &screen_rect);
 
     private:
+        struct Candidate
+        {
+            const KWin::EffectWindow *kwindow = nullptr;
+            Window *window = nullptr;
+            double position = 0.0;
+            double size = 0.0;
+        };
+
         /**
          * @brief End coordinate of the screen (x or y, depending on orientation).
          */
@@ -56,6 +67,9 @@ namespace ShapeCorners
          * @brief Gap between tiles.
          */
         double gap = -1;
+
+        std::vector<Candidate> m_candidates;
+        std::map<std::tuple<int, long long, long long>, bool> m_memo;
 
         /**
          * @brief Recursively checks for a chain of tiled windows.

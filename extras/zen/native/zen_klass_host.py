@@ -22,7 +22,8 @@ CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
 
 KWINRC = CONFIG_HOME / "kwinrc"
-KLASS_SCHEDULE = Path.home() / ".klass-schedule"
+KLASS_SCHEDULE = STATE_HOME / "klass" / "schedule"
+LEGACY_KLASS_SCHEDULE = Path.home() / ".klass-schedule"
 STATE_FILE = STATE_HOME / "klass" / "zen-transparency"
 ENABLED_FILE = STATE_HOME / "klass" / "zen-enabled"
 
@@ -126,12 +127,13 @@ def parse_color(text):
 
 
 def current_mode():
-    try:
-        for line in KLASS_SCHEDULE.read_text(encoding="utf-8").splitlines():
-            if line.startswith("_MODE="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'").lower()
-    except OSError:
-        pass
+    for path in (KLASS_SCHEDULE, LEGACY_KLASS_SCHEDULE):
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("_MODE="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'").lower()
+        except OSError:
+            continue
     return ""
 
 
@@ -593,7 +595,7 @@ def _feed_fingerprint(parts, path):
 
 def palette_fingerprint():
     parts = []
-    for path in (KWINRC, KLASS_SCHEDULE, *script_candidates()):
+    for path in (KWINRC, KLASS_SCHEDULE, LEGACY_KLASS_SCHEDULE, *script_candidates()):
         _feed_fingerprint(parts, path)
     return tuple(parts)
 
@@ -709,6 +711,8 @@ def read_message(stream):
             return None
         header += chunk
     (length,) = struct.unpack("=I", header)
+    if length > 64 * 1024 * 1024:
+        return None
     body = stream.read(length)
     while len(body) < length:
         chunk = stream.read(length - len(body))

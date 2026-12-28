@@ -49,6 +49,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QRunnable>
+#include <QSaveFile>
 #include <QScrollArea>
 #include <QSet>
 #include <QSlider>
@@ -113,6 +114,44 @@ QString escape(const QString &s)
     v.replace(QLatin1Char('$'), QStringLiteral("\\$"));
     v.replace(QLatin1Char('`'), QStringLiteral("\\`"));
     return v;
+}
+
+// Mode names become both script variable prefixes and (in tools/klass) shell identifiers: allow only the parser's
+// exact shape so no other shell metacharacter can ever be written.
+bool validScriptKey(const QString &key)
+{
+    static const QRegularExpression re(QStringLiteral("^[A-Z][A-Z0-9_]*$"));
+    return key.size() <= 128 && re.match(key).hasMatch();
+}
+
+bool writeTextFileAtomic(const QString &path, const QByteArray &data, bool keepMode, QString *error)
+{
+    const QFileInfo info(path);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    const QFileDevice::Permissions permissions = (keepMode && info.exists())
+        ? info.permissions()
+        : (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    file.setPermissions(permissions);
+    if (file.write(data) != data.size()) {
+        if (error) {
+            *error = file.errorString();
+        }
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit()) {
+        if (error) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
 }
 
 QString colorHex(const QColor &c)
@@ -347,6 +386,47 @@ QString configHome()
 {
     const QString xdg = qEnvironmentVariable("XDG_CONFIG_HOME");
     return xdg.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : xdg;
+}
+
+QString stateHome()
+{
+    const QString xdg = qEnvironmentVariable("XDG_STATE_HOME");
+    return xdg.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/state") : xdg;
+}
+
+QString klassSchedulePath()
+{
+    return stateHome() + QStringLiteral("/klass/schedule");
+}
+
+QString legacySchedulePath()
+{
+    return QDir::homePath() + QStringLiteral("/.klass-schedule");
+}
+
+QString activeScheduleFile()
+{
+    const QString current = klassSchedulePath();
+    if (QFileInfo::exists(current)) {
+        return current;
+    }
+    const QString legacy = legacySchedulePath();
+    return QFileInfo::exists(legacy) ? legacy : current;
+}
+
+QString readKlassSchedule()
+{
+    for (const QString &path : {klassSchedulePath(), legacySchedulePath()}) {
+        const QFileInfo info(path);
+        if (!info.isFile()) {
+            continue;
+        }
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) {
+            return QString::fromUtf8(file.readAll());
+        }
+    }
+    return {};
 }
 
 QColor colorWithAlpha(const QColor &base, int alpha)
@@ -1994,10 +2074,20 @@ ThemePanel::ThemePanel(QObject *parent)
 
     m_process = new QProcess(this);
     connect(m_process, &QProcess::finished, this, &ThemePanel::onApplyFinished);
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            const QString errorText = m_process ? m_process->errorString() : QString();
+            m_appliedMode.clear();
+            qWarning() << "theme script failed to start:" << errorText;
+            if (m_widget) {
+                QMessageBox::warning(m_widget, tr("Theme"), tr("Could not run the theme script: %1").arg(errorText));
+            }
+        }
+    });
     m_network = new QNetworkAccessManager(this);
     m_activeModeWatcher = new QFileSystemWatcher(this);
     connect(m_activeModeWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
-        if (path != activeModePath()) {
+        if (path != activeModePath() && path != legacySchedulePath()) {
             return;
         }
         watchActiveModeFile();
@@ -2005,12 +2095,9 @@ ThemePanel::ThemePanel(QObject *parent)
         // a writer may still be between truncating and filling the file
         QTimer::singleShot(30, this, &ThemePanel::syncSelectionToActiveMode);
     });
-    connect(m_activeModeWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &path) {
-        if (path != QDir::homePath()) {
-            return;
-        }
+    connect(m_activeModeWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
         watchActiveModeFile();
-        if (QFile::exists(activeModePath())) {
+        if (QFileInfo::exists(activeModePath()) || QFileInfo::exists(legacySchedulePath())) {
             syncSelectionToActiveMode();
             QTimer::singleShot(30, this, &ThemePanel::syncSelectionToActiveMode);
         }
@@ -2022,11 +2109,12 @@ ThemePanel::ThemePanel(QObject *parent)
 ThemePanel::~ThemePanel()
 {
     // Do not let worker processes keep running after the page/process goes away.
-    for (QProcess *process : {m_generateProcess, m_scheduleCheckProcess}) {
+    for (QProcess *process : {m_generateProcess, m_scheduleCheckProcess, m_process}) {
         if (process) {
             process->disconnect();
             if (process->state() != QProcess::NotRunning) {
                 process->kill();
+                process->waitForFinished(1000);
             }
         }
     }
@@ -2035,19 +2123,18 @@ ThemePanel::~ThemePanel()
             process->disconnect();
             if (process->state() != QProcess::NotRunning) {
                 process->kill();
+                process->waitForFinished(1000);
             }
         }
     }
     m_asyncProcesses.clear();
-    if (m_process) {
-        m_process->disconnect();
-    }
 }
 
 QString ThemePanel::scriptPath() const
 {
     const QString local = QDir::homePath() + QStringLiteral("/.local/bin/klass");
-    if (QFile::exists(local)) {
+    const QFileInfo localInfo(local);
+    if (localInfo.isFile() && localInfo.isExecutable()) {
         return local;
     }
     const QString found = QStandardPaths::findExecutable(QStringLiteral("klass"));
@@ -2063,11 +2150,13 @@ QString ThemePanel::helperPath() const
 {
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     const QString installed = data + QStringLiteral("/klass/klass-theme-auto");
-    if (QFile::exists(installed)) {
+    const QFileInfo installedInfo(installed);
+    if (installedInfo.isFile() && installedInfo.isExecutable()) {
         return installed;
     }
     const QString home = QDir::homePath() + QStringLiteral("/.local/share/klass/klass-theme-auto");
-    if (QFile::exists(home)) {
+    const QFileInfo homeInfo(home);
+    if (homeInfo.isFile() && homeInfo.isExecutable()) {
         return home;
     }
     return QStandardPaths::findExecutable(QStringLiteral("klass-theme-auto"));
@@ -2085,7 +2174,7 @@ void ThemePanel::readScript()
         return;
     }
     m_scriptText = QString::fromUtf8(f.readAll());
-    static const QRegularExpression re(QStringLiteral("^([A-Z0-9_]+)=(.*)$"), QRegularExpression::MultilineOption);
+    static const QRegularExpression re(QStringLiteral("^([A-Z][A-Z0-9_]{0,127})=(.*)$"), QRegularExpression::MultilineOption);
     QHash<QString, QString> raw;
     auto it = re.globalMatch(m_scriptText);
     while (it.hasNext()) {
@@ -2670,10 +2759,10 @@ void ThemePanel::updateModePreviews()
         options.secondOutlineThickness = values.secondOutlineThickness;
         options.outerOutlineThickness = values.outerOutlineThickness;
         const auto paletteColour = [this](bool usePalette, int paletteIndex, const QColor &fallback, int alpha) {
-            QColor colour = usePalette
+            QColor colour = usePalette && paletteIndex >= 0 && paletteIndex < QPalette::NColorRoles
                 ? m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(paletteIndex))
                 : fallback;
-            colour.setAlpha(alpha);
+            colour.setAlpha(std::clamp(alpha, 0, 255));
             return colour;
         };
         QColor primary = paletteColour(values.outlineUsePalette, values.outlinePalette, values.outlineColor, values.outlineAlpha);
@@ -2866,12 +2955,10 @@ void ThemePanel::load()
     }
     rebuildAppearanceModeButtons();
 
-    // Preselect the mode Klass is currently running.
-    const QString scheduleFile = QDir::homePath() + QStringLiteral("/.klass-schedule");
+    // Preselect the mode klass is currently running.
     QString active;
-    QFile f(scheduleFile);
-    if (f.open(QIODevice::ReadOnly)) {
-        const QString text = QString::fromUtf8(f.readAll());
+    {
+        const QString text = readKlassSchedule();
         static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
         const QRegularExpressionMatch m = modeRe.match(text);
         if (m.hasMatch()) {
@@ -2969,7 +3056,7 @@ void ThemePanel::writeScript()
             }
         }
     }
-    static const QRegularExpression lineRe(QStringLiteral("^([A-Z0-9_]+)=(.*)$"));
+    static const QRegularExpression lineRe(QStringLiteral("^([A-Z][A-Z0-9_]{0,127})=(.*)$"));
     QStringList out;
     QSet<QString> written;
     const QStringList lines = scriptText.split(QLatin1Char('\n'));
@@ -2977,6 +3064,10 @@ void ThemePanel::writeScript()
         const QRegularExpressionMatch m = lineRe.match(line);
         if (m.hasMatch() && m_vars.contains(m.captured(1))) {
             const QString key = m.captured(1);
+            if (!validScriptKey(key)) {
+                qWarning() << "theme script: skipping invalid variable name" << key;
+                continue;
+            }
             out << QStringLiteral("%1=\"%2\"").arg(key, escape(m_vars.value(key)));
             written.insert(key);
         } else {
@@ -2987,6 +3078,10 @@ void ThemePanel::writeScript()
     QStringList missing;
     for (auto it = m_vars.constBegin(); it != m_vars.constEnd(); ++it) {
         if (!written.contains(it.key())) {
+            if (!validScriptKey(it.key())) {
+                qWarning() << "theme script: skipping invalid variable name" << it.key();
+                continue;
+            }
             missing << QStringLiteral("%1=\"%2\"").arg(it.key(), escape(it.value()));
         }
     }
@@ -3002,10 +3097,14 @@ void ThemePanel::writeScript()
         }
     }
     const QString writtenText = out.join(QLatin1Char('\n'));
-    QFile f(m_script);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QTextStream(&f) << writtenText;
+    QString error;
+    if (writeTextFileAtomic(m_script, writtenText.toUtf8(), true, &error)) {
         m_scriptText = writtenText;
+    } else {
+        qWarning() << "could not write theme script" << m_script << error;
+        if (m_widget) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not save the theme script: %1").arg(error));
+        }
     }
 }
 
@@ -3129,14 +3228,10 @@ void ThemePanel::writeEffectiveEffects(bool selectedMode)
     if (selectedMode && m_modeCombo) {
         mode = m_modeCombo->currentData().toString();
     } else {
-        QFile f(activeModePath());
-        if (f.open(QIODevice::ReadOnly)) {
-            const QString text = QString::fromUtf8(f.readAll());
-            static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
-            const QRegularExpressionMatch m = modeRe.match(text);
-            if (m.hasMatch()) {
-                mode = m.captured(1).trimmed().toUpper();
-            }
+        static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
+        const QRegularExpressionMatch m = modeRe.match(readKlassSchedule());
+        if (m.hasMatch()) {
+            mode = m.captured(1).trimmed().toUpper();
         }
         if ((mode.isEmpty() || !m_modes.contains(mode)) && m_modeCombo) {
             mode = m_modeCombo->currentData().toString();
@@ -3470,7 +3565,20 @@ void ThemePanel::addCustomMode()
                              .trimmed()
                              .toUpper()
                              .replace(QLatin1Char(' '), QLatin1Char('_'));
-    if (!ok || name.isEmpty() || m_modes.contains(name)) {
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    bool collides = m_modes.contains(name) || name == QLatin1String("AUTO") || name == QLatin1String("SMART");
+    for (auto it = m_vars.constBegin(); !collides && it != m_vars.constEnd(); ++it) {
+        if (it.key().startsWith(name + QLatin1Char('_'))) {
+            collides = true;
+        }
+    }
+    // every generated key appends at most "_OUTLINE_COLOR_INACTIVE" (23 chars) to the mode name and must fit the parser's 128-char key limit
+    if (name.size() > 100 || !validScriptKey(name) || collides) {
+        QMessageBox::warning(m_widget, tr("Theme"),
+                             tr("A mode name must start with a capital letter and contain only capital letters, digits or underscores, "
+                                "and must not collide with an existing mode. \"%1\" was not added.").arg(name));
         return;
     }
     storeCurrentFields();
@@ -3621,8 +3729,9 @@ void ThemePanel::apply()
     writeGlobalShadowOptions();
     m_appliedMode = m_modeCombo->currentData().toString();
     const QString script = scriptPath();
-    if (script.isEmpty() || !QFile::exists(script)) {
-        QMessageBox::warning(m_widget, tr("Theme"), tr("The current theme script could not be found."));
+    const QFileInfo scriptInfo(script);
+    if (script.isEmpty() || !scriptInfo.isFile() || !scriptInfo.isExecutable()) {
+        QMessageBox::warning(m_widget, tr("Theme"), tr("The current theme script could not be found or is not executable."));
         return;
     }
     // Write the mode's effect switches and shadow settings now, not only after the script
@@ -3849,7 +3958,7 @@ void ThemePanel::updateAutoButton()
 
 QString ThemePanel::activeModePath() const
 {
-    return QDir::homePath() + QStringLiteral("/.klass-schedule");
+    return klassSchedulePath();
 }
 
 void ThemePanel::watchActiveModeFile()
@@ -3857,13 +3966,24 @@ void ThemePanel::watchActiveModeFile()
     if (!m_activeModeWatcher) {
         return;
     }
-    const QString path = activeModePath();
-    if (QFile::exists(path) && !m_activeModeWatcher->files().contains(path)) {
-        m_activeModeWatcher->addPath(path);
+    for (const QString &path : {activeModePath(), legacySchedulePath()}) {
+        if (QFileInfo::exists(path) && !m_activeModeWatcher->files().contains(path)) {
+            m_activeModeWatcher->addPath(path);
+        }
     }
-    const QString home = QDir::homePath();
-    if (QDir().exists(home) && !m_activeModeWatcher->directories().contains(home)) {
-        m_activeModeWatcher->addPath(home);
+    // Watch the nearest existing directory of the state file so its creation (first mode switch)
+    // is noticed even when ~/.local/state/klass does not exist yet.
+    QString dir = QFileInfo(activeModePath()).absolutePath();
+    while (!QDir().exists(dir)) {
+        const QString parent = QFileInfo(dir).absolutePath();
+        if (parent == dir || parent == QDir::homePath()) {
+            dir.clear();
+            break;
+        }
+        dir = parent;
+    }
+    if (!dir.isEmpty() && !m_activeModeWatcher->directories().contains(dir)) {
+        m_activeModeWatcher->addPath(dir);
     }
 }
 
@@ -3881,17 +4001,16 @@ void ThemePanel::syncSelectionToActiveMode()
     if (m_applyQueued) {
         return;
     }
-    const QFileInfo activeInfo(activeModePath());
+    const QFileInfo activeInfo(activeScheduleFile());
     if (m_applyStartedMs > 0 && activeInfo.exists()
         && activeInfo.lastModified().toMSecsSinceEpoch() <= m_applyStartedMs) {
         return;
     }
-    QFile f(activeModePath());
-    if (!f.open(QIODevice::ReadOnly)) {
+    const QString text = readKlassSchedule();
+    if (text.isEmpty()) {
         watchActiveModeFile();
         return;
     }
-    const QString text = QString::fromUtf8(f.readAll());
     static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
     const QRegularExpressionMatch m = modeRe.match(text);
     if (!m.hasMatch()) {
@@ -3937,7 +4056,8 @@ void ThemePanel::migrateScheduleService()
     }
     const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
     auto rewrite = [&](const QString &name, bool &changed) {
-        QFile f(dir + QLatin1Char('/') + name);
+        const QString path = dir + QLatin1Char('/') + name;
+        QFile f(path);
         if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
             return;
         }
@@ -3971,10 +4091,13 @@ void ThemePanel::migrateScheduleService()
                 }
             }
         }
-        if (text != original && f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            QTextStream(&f) << text;
-            f.close();
-            changed = true;
+        if (text != original) {
+            QString error;
+            if (writeTextFileAtomic(path, text.toUtf8(), true, &error)) {
+                changed = true;
+            } else {
+                qWarning() << "could not update schedule unit" << path << error;
+            }
         }
     };
     bool changed = false;
@@ -4011,19 +4134,29 @@ void ThemePanel::setupAuto()
     auto run = [](const QString &cmd, const QStringList &args, const QString &input = QString()) {
         QProcess p;
         p.start(cmd, args);
+        if (!p.waitForStarted(3000)) {
+            p.kill();
+            return false;
+        }
         if (!input.isEmpty()) {
-            p.waitForStarted();
             p.write(input.toUtf8());
             p.closeWriteChannel();
         }
-        p.waitForFinished(5000);
-        return p.exitCode() == 0;
+        if (!p.waitForFinished(5000)) {
+            p.kill();
+            p.waitForFinished(1000);
+            return false;
+        }
+        return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
     };
 
     const bool systemd = !qgetenv("XDG_RUNTIME_DIR").isEmpty() && run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("status")});
     if (systemd) {
         const QString dir = QDir::homePath() + QStringLiteral("/.config/systemd/user");
-        QDir().mkpath(dir);
+        if (!QDir().mkpath(dir)) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not create the systemd user directory %1.").arg(dir));
+            return;
+        }
         const QString service = QStringLiteral("[Unit]\nDescription=Klass Theme Schedule\nAfter=graphical-session.target\n\n[Service]\nType=oneshot\nExecStart=\"%1\"%2\n%3[Install]\nWantedBy=default.target")
                                     .arg(command, args, env);
         const QString timer = QStringLiteral("[Unit]\nDescription=Klass Theme Schedule Timer\n\n[Timer]\nOnCalendar=*:*:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target");
@@ -4032,27 +4165,47 @@ void ThemePanel::setupAuto()
                         + (openrgb ? QStringLiteral(" openrgb.service\nRequires=openrgb.service") : QString())
                         + QStringLiteral("\n\n[Service]\nType=oneshot\nExecStart=\"%1\"%2\n%3[Install]\nWantedBy=graphical-session.target")
                               .arg(command, helper.isEmpty() ? QStringLiteral(" auto") : QStringLiteral(" --force"), env);
-        auto writeUnit = [&dir](const QString &name, const QString &body) {
-            QFile f(dir + QLatin1Char('/') + name);
-            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                QTextStream(&f) << body;
+        QStringList failures;
+        auto writeUnit = [&dir, &failures](const QString &name, const QString &body) {
+            QString error;
+            if (!writeTextFileAtomic(dir + QLatin1Char('/') + name, body.toUtf8(), true, &error)) {
+                failures << QStringLiteral("%1: %2").arg(name, error);
             }
         };
         writeUnit(QStringLiteral("blurswitch-auto.service"), service);
         writeUnit(QStringLiteral("blurswitch-auto.timer"), timer);
         writeUnit(QStringLiteral("blurswitch-auto-login.service"), login);
-        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")});
-        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")});
-        run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("blurswitch-auto-login.service")});
+        if (!failures.isEmpty()) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not write the schedule units:\n%1").arg(failures.join(QLatin1Char('\n'))));
+            return;
+        }
+        if (!run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("daemon-reload")})) {
+            failures << QStringLiteral("systemctl --user daemon-reload");
+        }
+        if (!run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("blurswitch-auto.timer")})) {
+            failures << QStringLiteral("systemctl --user enable --now blurswitch-auto.timer");
+        }
+        if (!run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("enable"), QStringLiteral("blurswitch-auto-login.service")})) {
+            failures << QStringLiteral("systemctl --user enable blurswitch-auto-login.service");
+        }
 
         QProcess linger;
         linger.start(QStringLiteral("loginctl"), {QStringLiteral("show-user"), QString::fromLocal8Bit(qgetenv("USER")), QStringLiteral("--property=Linger")});
-        linger.waitForFinished(3000);
-        if (!QString::fromUtf8(linger.readAllStandardOutput()).contains(QStringLiteral("Linger=yes"))) {
+        const bool lingerStarted = linger.waitForStarted(3000);
+        const bool lingerFinished = lingerStarted && linger.waitForFinished(3000);
+        if (!lingerFinished) {
+            linger.kill();
+            linger.waitForFinished(1000);
+            failures << QStringLiteral("loginctl show-user");
+        } else if (linger.exitStatus() != QProcess::NormalExit || linger.exitCode() != 0) {
+            failures << QStringLiteral("loginctl show-user (exit %1)").arg(linger.exitCode());
+        } else if (!QString::fromUtf8(linger.readAllStandardOutput()).contains(QStringLiteral("Linger=yes"))) {
             if (QMessageBox::question(m_widget, tr("Theme"), tr("Auto mode needs lingering to keep the timer running after logout. Enable it?"),
                                       QMessageBox::Yes | QMessageBox::No)
                 == QMessageBox::Yes) {
-                run(QStringLiteral("loginctl"), {QStringLiteral("enable-linger")});
+                if (!run(QStringLiteral("loginctl"), {QStringLiteral("enable-linger")})) {
+                    failures << QStringLiteral("loginctl enable-linger");
+                }
             }
         }
         m_autoExplicit = true;
@@ -4060,12 +4213,31 @@ void ThemePanel::setupAuto()
         m_autoOn = true;
         saveSchedule();
         updateScheduleControls();
-        QMessageBox::information(m_widget, tr("Theme"), tr("Theme schedule installed."));
+        if (!failures.isEmpty()) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Theme schedule was written, but some steps failed:\n%1").arg(failures.join(QLatin1Char('\n'))));
+        } else {
+            QMessageBox::information(m_widget, tr("Theme"), tr("Theme schedule installed."));
+        }
     } else if (!QStandardPaths::findExecutable(QStringLiteral("crontab")).isEmpty()) {
         QProcess list;
         list.start(QStringLiteral("crontab"), {QStringLiteral("-l")});
-        list.waitForFinished(3000);
+        const bool listStarted = list.waitForStarted(3000);
+        const bool listFinished = listStarted && list.waitForFinished(3000);
+        if (!listFinished) {
+            list.kill();
+            list.waitForFinished(1000);
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read the existing crontab."));
+            return;
+        }
         QString cron = QString::fromUtf8(list.readAllStandardOutput());
+        const bool listNormal = list.exitStatus() == QProcess::NormalExit;
+        // `crontab -l` exits 1 when the user has no crontab yet (empty output): that is normal, not an error.
+        const bool listOk = listNormal && (list.exitCode() == 0 || (list.exitCode() == 1 && cron.trimmed().isEmpty()));
+        if (!listOk) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not read the existing crontab (exit %1).").arg(list.exitCode()));
+            return;
+        }
+        QStringList failures;
         if (!cron.contains(QStringLiteral("klass")) && !cron.contains(QStringLiteral("klass-theme-auto"))) {
             if (!cron.isEmpty() && !cron.endsWith(QLatin1Char('\n'))) {
                 cron += QLatin1Char('\n');
@@ -4073,11 +4245,23 @@ void ThemePanel::setupAuto()
             cron += QStringLiteral("* * * * * \"%1\"%2\n").arg(command, args);
             QProcess set;
             set.start(QStringLiteral("crontab"), {QStringLiteral("-")});
-            if (set.waitForStarted()) {
+            if (!set.waitForStarted(3000)) {
+                failures << QStringLiteral("crontab: process did not start");
+            } else {
                 set.write(cron.toUtf8());
                 set.closeWriteChannel();
-                set.waitForFinished(3000);
+                if (!set.waitForFinished(3000)) {
+                    set.kill();
+                    set.waitForFinished(1000);
+                    failures << QStringLiteral("crontab: timed out");
+                } else if (set.exitStatus() != QProcess::NormalExit || set.exitCode() != 0) {
+                    failures << QStringLiteral("crontab: exit %1").arg(set.exitCode());
+                }
             }
+        }
+        if (!failures.isEmpty()) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not install the cron schedule:\n%1").arg(failures.join(QLatin1Char('\n'))));
+            return;
         }
         m_autoExplicit = true;
         m_scheduleInstalledKnown = 1;
@@ -4119,7 +4303,7 @@ void ThemePanel::onApplyFinished(int exitCode, QProcess::ExitStatus status)
     if (m_applyQueued) {
         m_applyQueued = false;
         // Start immediately rather than through a queued timer: the old script's
-        // .klass-schedule write may still deliver a watcher event, and the new
+        // schedule write may still deliver a watcher event, and the new
         // process must already be running (or the selection already recorded)
         // before that stale callback can be dispatched.
         apply();
@@ -4149,13 +4333,10 @@ void ThemePanel::applyKlassShadowForMode(const QString &mode)
                 // a theme switch; only an explicit enable or leaving a shadow-off mode
                 // may re-enable them.
                 QString previousMode;
-                QFile schedule(activeModePath());
-                if (schedule.open(QIODevice::ReadOnly)) {
-                    static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
-                    const QRegularExpressionMatch m = modeRe.match(QString::fromUtf8(schedule.readAll()));
-                    if (m.hasMatch()) {
-                        previousMode = m.captured(1).trimmed().toUpper();
-                    }
+                static const QRegularExpression modeRe(QStringLiteral("^_MODE=(.*)$"), QRegularExpression::MultilineOption);
+                const QRegularExpressionMatch m = modeRe.match(readKlassSchedule());
+                if (m.hasMatch()) {
+                    previousMode = m.captured(1).trimmed().toUpper();
                 }
                 const bool previousModeDisabled = !previousMode.isEmpty() && previousMode != mode.toUpper()
                     && !parseBoolValue(m_vars.value(extraKey(previousMode, QStringLiteral("SHADOW_ENABLED"))), true);
@@ -4398,9 +4579,17 @@ void ThemePanel::saveSchedule(bool rewrite)
     }
     root.insert(QStringLiteral("entries"), entries);
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    const QJsonDocument doc(root);
+    if (!doc.isObject()) {
+        qWarning() << "could not serialize theme schedule";
+        return;
+    }
+    QString error;
+    if (!writeTextFileAtomic(path, doc.toJson(QJsonDocument::Indented), true, &error)) {
+        qWarning() << "could not write theme schedule" << path << error;
+        if (m_widget) {
+            QMessageBox::warning(m_widget, tr("Theme"), tr("Could not save the theme schedule: %1").arg(error));
+        }
     }
 }
 

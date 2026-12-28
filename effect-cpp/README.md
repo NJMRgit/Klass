@@ -115,3 +115,20 @@ continues, and KWin falls back to its generic script settings page.
   asynchronously from the KCM so a busy compositor never blocks the settings UI, keep `Effect-blurplus` and
   `Round-Corners` config keys in sync with the theme helpers, and keep Glass/Dolphin/QtQuick surfaces translucent
   or opaque according to the active scheme.
+
+## Test hooks and security boundary
+
+The effects register their production D-Bus API on `/KlassDecorations`, `/KlassOverview`, `/KlassMotion`,
+`/KlassSwipe`, and `/KlassDesktopSwitch` at all times (including the script's production setters, `warpPointer` for
+warp-mouse-to-focus, `setParkedPositions`, and `poll`/`command`). Test-only slots (synthetic input and recording
+helpers such as `debugSwipe`, `debugKey`, `debugGesture`, `debugPinch`, `debugFrames`, `debugVisual`, `debugWheel`,
+`debugRing`, `debugHint`, `debugScroll`, `debugPosition`, `debugAnim`/`debugTimeFactor`, and the `debug*` state
+getters) are gated by `KlassTestHooks::enabled()` in `config/KlassTestHooks.h`: they are enabled only when the effects
+are compiled with `-DKLASS_TEST_HOOKS` or when KWin is started with `KLASS_TEST_HOOKS=1` in its environment. Otherwise
+they return safe empty/no-op values, so a normal desktop session exposes no synthetic input, recording, or pointer-warp
+hooks to other session-bus peers. `tools/test-mode.sh` should set `KLASS_TEST_HOOKS=1` for the nested KWin it starts.
+
+`/KlassOverview.org.kde.klass.Overview.storeState` accepts only the fixed per-user cache file
+`$XDG_CACHE_HOME/klass-state.conf` (derived on the compositor side; a supplied `path` must name that same file and
+`file:` URLs, symlinks, non-regular files and out-of-tree paths are rejected). The INI content is written through a
+private temporary file and an atomic `QSaveFile` commit, and validation/write failures are returned to the caller.

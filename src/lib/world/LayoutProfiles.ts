@@ -54,15 +54,102 @@ class LayoutProfiles {
     // a value of the wrong type (defaultColumnWidth: 0.5, a gap given as text) would break the layout code: it is ignored
     private pick(layout: any): Record<string, any> {
         const result: Record<string, any> = {};
-        if (layout !== null && typeof layout === "object") {
-            const base = this.config as any;
-            for (const key of Object.keys(layout)) {
-                if (LayoutProfiles.KEYS.test(key) && (base[key] === undefined || typeof base[key] === typeof layout[key])) {
-                    result[key] = layout[key];
-                }
+        if (!LayoutProfiles.isPlainObject(layout)) {
+            return result;
+        }
+        const base = this.config as any;
+        for (const key of Object.keys(layout)) {
+            if (!LayoutProfiles.KEYS.test(key)) {
+                continue;
+            }
+            const value = LayoutProfiles.validValue(key, layout[key], base[key]);
+            if (value !== LayoutProfiles.INVALID) {
+                result[key] = value;
             }
         }
         return result;
+    }
+
+    private static readonly INVALID = Symbol("invalid layout override value");
+
+    private static isPlainObject(value: unknown): value is Record<string, any> {
+        return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    // checks one override field against the type and range of the global setting; an invalid field keeps the global one
+    private static validValue(key: string, value: unknown, base: unknown): any {
+        if (base === undefined) {
+            return LayoutProfiles.INVALID;
+        }
+        if (typeof base === "boolean") {
+            return typeof value === "boolean" ? value : LayoutProfiles.INVALID;
+        }
+        if (typeof base === "number") {
+            if (typeof value !== "number" || !Number.isFinite(value)) {
+                return LayoutProfiles.INVALID;
+            }
+            const limit = 100000;
+            if (/^(gapsInner|gapsOuter)/.test(key)) {
+                return value >= 0 && value <= limit ? value : LayoutProfiles.INVALID;
+            }
+            if (key === "tabIndicatorLength") {
+                return value >= 0 && value <= 2 ? value : LayoutProfiles.INVALID;
+            }
+            if (key === "tabIndicatorGap" || key === "shadowOffsetX" || key === "shadowOffsetY" || key === "shadowSpread") {
+                return value >= -limit && value <= limit ? value : LayoutProfiles.INVALID;
+            }
+            if (/^(tabIndicator(width|gapsBetweenTabs|cornerRadius)|focusRingWidth|borderWidth|shadowSoftness)$/.test(key)) {
+                return value >= 0 && value <= limit ? value : LayoutProfiles.INVALID;
+            }
+            return value >= -limit && value <= limit ? value : LayoutProfiles.INVALID;
+        }
+        if (typeof base === "string") {
+            if (typeof value !== "string" || value.length > 4096) {
+                return LayoutProfiles.INVALID;
+            }
+            if (key === "presetWidths" || key === "presetHeights") {
+                const parts = value.split(",").map(part => part.trim());
+                if (parts.length === 0 || parts.some(part => {
+                    if (part === "") {
+                        return true;
+                    }
+                    try {
+                        PresetWidths.parseWidth(part, 0);
+                        return false;
+                    } catch (error: any) {
+                        return true;
+                    }
+                })) {
+                    return LayoutProfiles.INVALID;
+                }
+                return parts.join(", ");
+            }
+            if (key === "defaultColumnWidth") {
+                const trimmed = value.trim();
+                if (trimmed === "") {
+                    return "";
+                }
+                try {
+                    PresetWidths.parseWidth(trimmed, 0);
+                    return trimmed;
+                } catch (error: any) {
+                    return LayoutProfiles.INVALID;
+                }
+            }
+            return value;
+        }
+        if (Array.isArray(base)) {
+            if (!Array.isArray(value) || value.length !== base.length) {
+                return LayoutProfiles.INVALID;
+            }
+            for (let i = 0; i < value.length; i++) {
+                if (typeof value[i] !== typeof base[i] || (typeof value[i] === "number" && !Number.isFinite(value[i]))) {
+                    return LayoutProfiles.INVALID;
+                }
+            }
+            return value.slice();
+        }
+        return LayoutProfiles.INVALID;
     }
 
     public isEmpty() {

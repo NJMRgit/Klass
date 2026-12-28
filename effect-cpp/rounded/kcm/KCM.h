@@ -54,7 +54,7 @@ namespace ShapeCorners {
         /**
          * @brief Updates the list of currently open windows in the UI.
          */
-        void update_windows() const;
+        void update_windows();
 
         /**
          * @brief Handles toggling of the outline group boxes.

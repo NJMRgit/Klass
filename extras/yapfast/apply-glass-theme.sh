@@ -26,7 +26,10 @@ fi
 
 python3 - "$LAYOUT" "$THEME" <<'PY'
 import json
+import os
+import stat
 import sys
+import tempfile
 
 layout_path, theme_path = sys.argv[1], sys.argv[2]
 with open(layout_path) as f:
@@ -54,8 +57,31 @@ layout["gpu_rendering"] = True
 # The window's see-through settings: the grounds' alpha comes from the app now,
 # so the theme's own colours stay solid and menus, cards and tooltips do too.
 layout["see_through"] = wanted["see_through"]
-with open(layout_path, "w") as f:
-    json.dump(layout, f, separators=(",", ":"))
+payload = json.dumps(layout, separators=(",", ":"))
+directory = os.path.dirname(os.path.abspath(layout_path))
+mode = stat.S_IMODE(os.stat(layout_path).st_mode)
+fd, tmp_path = tempfile.mkstemp(prefix=".layout.", suffix=".tmp", dir=directory)
+try:
+    with os.fdopen(fd, "w") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp_path, mode)
+    os.replace(tmp_path, layout_path)
+    try:
+        dfd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError:
+        pass
+except BaseException:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    raise
 print(f"Klass theme and its see-through window set in {layout_path}.")
 PY
 

@@ -92,7 +92,12 @@ DesktopSwitchEffect::DesktopSwitchEffect()
     connect(effects, &EffectsHandler::desktopGridSizeChanged, this, [this](const QSize &) {
         for (auto it = m_slideEffectScreens.begin(); it != m_slideEffectScreens.end(); ++it) {
             if (it.value().isActive()) {
-                it.value().desktopLayoutChanged(klassCurrentDesktop(it.key()));
+                VirtualDesktop *current = it.key() ? klassCurrentDesktop(it.key()) : nullptr;
+                if (current) {
+                    it.value().desktopLayoutChanged(current);
+                } else {
+                    it.value().finishedSwitching();
+                }
             }
         }
     });
@@ -109,7 +114,7 @@ DesktopSwitchEffect::DesktopSwitchEffect()
         m_switchingActivity = false;
     });
     m_animWatch = NiriAnim::watch(this, [this] {
-        reconfigure(ReconfigureAll);
+        animSettingsChanged();
     });
 }
 
@@ -133,10 +138,14 @@ bool DesktopSwitchEffect::supported()
 void DesktopSwitchEffect::reconfigure(ReconfigureFlags)
 {
     NiriAnim::reload();
+}
 
+void DesktopSwitchEffect::animSettingsChanged()
+{
     m_hGap = 0;
     m_vGap = 0;
     m_slideBackground = NiriAnim::config().desktopSwitchSlideWallpaper;
+    effects->addRepaintFull();
 }
 
 inline Region buildClipRegion(const QPoint &pos, int w, int h)
@@ -353,7 +362,12 @@ KLASS_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarge
     const bool wrappingX = m_paintCtx.wrap && drawPosition.x() > gridWidth - 1;
     const bool wrappingY = m_paintCtx.wrap && drawPosition.y() > gridHeight - 1;
 
-    const auto screens = effects->screens();
+    // Paint for this screen view only: the render target and viewport belong to m_screen, so translating for other
+    // outputs would mix another monitor's geometry into the current frame.
+    LogicalOutput *screen = m_screen;
+    if (!screen) {
+        return effects->paintWindow(renderTarget, viewport, w, mask, deviceGeometry, data);
+    }
 
     for (VirtualDesktop *desktop : std::as_const(m_paintCtx.visibleDesktops)) {
         if (!w->isOnDesktop(desktop)) {
@@ -368,29 +382,21 @@ KLASS_PAINT_RET DesktopSwitchScreen::paintWindow(const RenderTarget &renderTarge
             desktopTranslation = QPointF(desktopTranslation.x(), desktopTranslation.y() + gridHeight);
         }
 
-        for (LogicalOutput *screen : screens) {
-            // A desktop slides on its own output only (niri clips a workspace to its monitor). klass_decorations' clip to
-            // the strip's output is off while this effect runs, so a column scrolling out during the slide (it goes to its
-            // parking place) was painted across the neighbouring monitor.
-            if (screen != m_screen) {
-                continue;
-            }
-            QPoint drawTranslation = getDrawCoords(desktopTranslation, screen);
-            data += drawTranslation;
-
-            const Rect screenArea = screen->geometry();
-            const Rect logicalDamage = screenArea.translated(drawTranslation).intersected(screenArea);
-
-            if (!KLASS_CALL(effects->paintWindow(
-                    renderTarget, viewport, w, mask,
-                    // Only paint the region that intersects the current screen and desktop.
-                    deviceGeometry.intersected(viewport.mapToDeviceCoordinatesAligned(logicalDamage)),
-                    data))) {
-                KLASS_RET(false);
-            }
-
-            // Undo the translation for the next screen. I know, it hurts me too.
-            data += QPoint(-drawTranslation.x(), -drawTranslation.y());
+        const QPoint drawTranslation = getDrawCoords(desktopTranslation, screen);
+        const Rect screenArea = screen->geometry();
+        const Rect logicalDamage = screenArea.translated(drawTranslation).intersected(screenArea);
+        if (logicalDamage.isEmpty()) {
+            continue;
+        }
+        data += drawTranslation;
+        const bool ok = KLASS_CALL(effects->paintWindow(
+            renderTarget, viewport, w, mask,
+            // Only paint the region that intersects the current screen and desktop.
+            deviceGeometry.intersected(viewport.mapToDeviceCoordinatesAligned(logicalDamage)),
+            data));
+        data += QPoint(-drawTranslation.x(), -drawTranslation.y());
+        if (!ok) {
+            KLASS_RET(false);
         }
     }
     KLASS_RET(true);
@@ -449,6 +455,10 @@ bool DesktopSwitchScreen::shouldElevate(const EffectWindow *w) const
  */
 void DesktopSwitchScreen::startAnimation(const QPointF &oldPos, const QPointF &velocity, VirtualDesktop *current, EffectWindow *movingWindow, bool gesture)
 {
+    if (!current) {
+        finishedSwitching();
+        return;
+    }
     if (m_state == State::Inactive) {
         prepareSwitching();
     }
@@ -500,8 +510,10 @@ QPointF DesktopSwitchScreen::visualPosition() const
     }
     case State::ActiveGesture:
         return m_gesturePos;
-    default:
-        return QPointF(effects->desktopGridCoords(klassCurrentDesktop(m_screen)));
+    default: {
+        VirtualDesktop *current = m_screen ? klassCurrentDesktop(m_screen) : nullptr;
+        return current ? QPointF(effects->desktopGridCoords(current)) : QPointF();
+    }
     }
 }
 
@@ -586,9 +598,17 @@ void DesktopSwitchScreen::finishedSwitching()
 
 void DesktopSwitchEffect::desktopChanged(VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with, LogicalOutput *screen)
 {
+    if (!screen || !current) {
+        return;
+    }
     if (m_swipePhase == SwipePhase::Pending || m_swipePhase == SwipePhase::Vertical) {
         if (m_swipeReleasePending) {
-            QTimer::singleShot(0, this, &DesktopSwitchEffect::swipeApplyRelease);
+            const quint64 generation = m_swipeReleaseGeneration;
+            QTimer::singleShot(0, this, [this, generation] {
+                if (generation == m_swipeReleaseGeneration) {
+                    swipeApplyRelease();
+                }
+            });
         }
         return;
     }
@@ -674,12 +694,15 @@ void DesktopSwitchScreen::desktopLayoutChanged(VirtualDesktop *current)
 
 void DesktopSwitchScreen::desktopChanged(VirtualDesktop *old, VirtualDesktop *current, EffectWindow *with)
 {
+    if (!current) {
+        return;
+    }
     QPointF previousPos;
     QPointF velocity;
     const bool gesture = m_state == State::ActiveGesture || (m_state == State::ActiveAnimation && m_animGesture);
     switch (m_state) {
     case State::Inactive:
-        previousPos = effects->desktopGridCoords(old);
+        previousPos = old ? effects->desktopGridCoords(old) : effects->desktopGridCoords(current);
         break;
 
     case State::ActiveAnimation: {
@@ -698,6 +721,9 @@ void DesktopSwitchScreen::desktopChanged(VirtualDesktop *old, VirtualDesktop *cu
 
 void DesktopSwitchEffect::desktopChanging(VirtualDesktop *old, QPointF desktopOffset, EffectWindow *with, LogicalOutput *output)
 {
+    if (!output || !old) {
+        return;
+    }
     if (m_swipePhase == SwipePhase::Pending || m_swipePhase == SwipePhase::Vertical) {
         return;
     }
@@ -747,17 +773,33 @@ void DesktopSwitchScreen::desktopChanging(VirtualDesktop *old, QPointF desktopOf
 
 void DesktopSwitchEffect::debugGesture(double x, double y)
 {
+    if (!KlassTestHooks::enabled()) {
+        return;
+    }
     LogicalOutput *output = effects->activeScreen();
-    desktopChanging(klassCurrentDesktop(output), QPointF(x, y), nullptr, output);
+    if (!output) {
+        return;
+    }
+    VirtualDesktop *current = klassCurrentDesktop(output);
+    if (!current) {
+        return;
+    }
+    desktopChanging(current, QPointF(x, y), nullptr, output);
 }
 
 void DesktopSwitchEffect::debugRelease()
 {
+    if (!KlassTestHooks::enabled()) {
+        return;
+    }
     desktopChangingCancelled();
 }
 
 QString DesktopSwitchEffect::debugPosition()
 {
+    if (!KlassTestHooks::enabled()) {
+        return QStringLiteral("disabled");
+    }
     DesktopSwitchScreen *s = getDesktopSwitchScreen(effects->activeScreen());
     if (!s || !s->isActive()) {
         return QStringLiteral("idle");
@@ -770,7 +812,12 @@ void DesktopSwitchEffect::desktopChangingCancelled()
 {
     if (m_swipePhase == SwipePhase::Pending || m_swipePhase == SwipePhase::Vertical) {
         if (m_swipeReleasePending) {
-            QTimer::singleShot(0, this, &DesktopSwitchEffect::swipeApplyRelease);
+            const quint64 generation = m_swipeReleaseGeneration;
+            QTimer::singleShot(0, this, [this, generation] {
+                if (generation == m_swipeReleaseGeneration) {
+                    swipeApplyRelease();
+                }
+            });
         }
         return;
     }
@@ -787,7 +834,12 @@ void DesktopSwitchScreen::desktopChangingCancelled()
 {
     // only a gesture of ours can be cancelled: KWin sends the cancel at the end of every desktop swipe, also those it ignored
     if (m_state == State::ActiveGesture) {
-        startAnimation(m_gesturePos, QPointF(), klassCurrentDesktop(m_screen), nullptr, true);
+        VirtualDesktop *current = m_screen ? klassCurrentDesktop(m_screen) : nullptr;
+        if (current) {
+            startAnimation(m_gesturePos, QPointF(), current, nullptr, true);
+        } else {
+            finishedSwitching();
+        }
     }
 }
 
@@ -931,17 +983,25 @@ QPointF DesktopSwitchScreen::constrainToDrawableRange(QPointF p)
 
 void DesktopSwitchScreen::niriGesture(double row)
 {
+    VirtualDesktop *current = m_screen ? klassCurrentDesktop(m_screen) : nullptr;
+    if (!current) {
+        return;
+    }
     if (m_state == State::Inactive) {
         prepareSwitching();
     }
     m_state = State::ActiveGesture;
     m_movingWindow = nullptr;
-    m_gesturePos = QPointF(effects->desktopGridCoords(klassCurrentDesktop(m_screen)).x(), row);
+    m_gesturePos = QPointF(effects->desktopGridCoords(current).x(), row);
     effects->addRepaint(m_screen->geometry());
 }
 
 void DesktopSwitchScreen::startNiriAnimation(double fromRow, int toRow, double velocity)
 {
+    VirtualDesktop *current = m_screen ? klassCurrentDesktop(m_screen) : nullptr;
+    if (!current) {
+        return;
+    }
     if (m_state == State::Inactive) {
         prepareSwitching();
     }
@@ -949,7 +1009,7 @@ void DesktopSwitchScreen::startNiriAnimation(double fromRow, int toRow, double v
     const double factor = NiriAnim::gestureTimeFactor();
     m_animGesture = true;
     const NiriAnim::Spec &spec = NiriAnim::config().workspaceSwitch;
-    const double x = effects->desktopGridCoords(klassCurrentDesktop(m_screen)).x();
+    const double x = effects->desktopGridCoords(current).x();
     m_animX = NiriAnim::Anim::off(x, x);
     m_animY = factor <= 0 || fromRow == toRow ? NiriAnim::Anim::off(toRow, toRow) : spec.make(fromRow, toRow, velocity, factor);
     m_animElapsed = 0.0;
@@ -1007,10 +1067,15 @@ void DesktopSwitchEffect::swipeGestureUpdate(PointerSwipeGestureUpdateEvent *eve
             m_swipePhase = SwipePhase::Other;
             return;
         }
-        m_swipePhase = SwipePhase::Vertical;
         m_swipeOutput = PerScreen::gestureOutput();
         LogicalOutput *output = m_swipeOutput;
-        const int row = effects->desktopGridCoords(klassCurrentDesktop(output)).y();
+        VirtualDesktop *currentDesktop = output ? klassCurrentDesktop(output) : nullptr;
+        if (!output || !currentDesktop) {
+            cancelSwipe();
+            return;
+        }
+        m_swipePhase = SwipePhase::Vertical;
+        const int row = effects->desktopGridCoords(currentDesktop).y();
         double current = row;
         if (DesktopSwitchScreen *screen = getDesktopSwitchScreen(output); screen && screen->isActive()) {
             current = screen->visualPosition().y();
@@ -1042,9 +1107,12 @@ void DesktopSwitchEffect::pointerButton(PointerButtonEvent *event)
         m_swipeFingers = 0;
         m_swipePointer = true;
         m_swipePhase = column ? SwipePhase::Pending : SwipePhase::Idle;
-    } else if (m_swipePointer && event->buttons == Qt::NoButton) {
-        m_swipePointer = false;
-        swipeFinish(event->timestamp);
+    } else if (event->state == PointerButtonState::Released && event->button == Qt::MiddleButton) {
+        // middle button release ends our gesture even when another button is still held
+        if (m_swipePointer) {
+            m_swipePointer = false;
+            swipeFinish(event->timestamp);
+        }
     }
 }
 
@@ -1064,10 +1132,15 @@ void DesktopSwitchEffect::pointerMotion(PointerMotionEvent *event)
             m_swipePhase = SwipePhase::Other;
             return;
         }
-        m_swipePhase = SwipePhase::Vertical;
         m_swipeOutput = PerScreen::gestureOutput();
         LogicalOutput *output = m_swipeOutput;
-        const int row = effects->desktopGridCoords(klassCurrentDesktop(output)).y();
+        VirtualDesktop *currentDesktop = output ? klassCurrentDesktop(output) : nullptr;
+        if (!output || !currentDesktop) {
+            cancelSwipe();
+            return;
+        }
+        m_swipePhase = SwipePhase::Vertical;
+        const int row = effects->desktopGridCoords(currentDesktop).y();
         double current = row;
         if (DesktopSwitchScreen *screen = getDesktopSwitchScreen(output); screen && screen->isActive()) {
             current = screen->visualPosition().y();
@@ -1083,6 +1156,10 @@ void DesktopSwitchEffect::pointerMotion(PointerMotionEvent *event)
 void DesktopSwitchEffect::swipeUpdateScreen(double row)
 {
     LogicalOutput *output = m_swipeOutput ? m_swipeOutput.data() : effects->activeScreen();
+    if (!output) {
+        cancelSwipe();
+        return;
+    }
     if (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this) {
         return;
     }
@@ -1108,23 +1185,52 @@ void DesktopSwitchEffect::swipeGestureCancelled(PointerSwipeGestureCancelEvent *
     swipeFinish(event->time);
 }
 
+void DesktopSwitchEffect::cancelSwipe()
+{
+    m_swipePointer = false;
+    m_swipeReleasePending = false;
+    ++m_swipeReleaseGeneration;
+    m_swipePhase = SwipePhase::Idle;
+    m_swipeCumulative = QPointF();
+    m_swipeOutput.clear();
+}
+
+void DesktopSwitchEffect::scheduleSwipeRelease(int delayMs)
+{
+    const quint64 generation = ++m_swipeReleaseGeneration;
+    m_swipeReleasePending = true;
+    QTimer::singleShot(delayMs, this, [this, generation] {
+        if (m_swipeReleasePending && generation == m_swipeReleaseGeneration) {
+            swipeApplyRelease();
+        }
+    });
+}
+
 void DesktopSwitchEffect::swipeFinish(std::chrono::microseconds time)
 {
     const SwipePhase phase = m_swipePhase;
     if (phase != SwipePhase::Pending && phase != SwipePhase::Vertical) {
+        m_swipePointer = false;
         m_swipePhase = SwipePhase::Idle;
         return;
     }
     if (phase == SwipePhase::Pending) {
+        m_swipePointer = false;
         m_swipePhase = SwipePhase::Idle;
         return;
     }
+    LogicalOutput *output = m_swipeOutput ? m_swipeOutput.data() : effects->activeScreen();
+    VirtualDesktop *currentDesktop = output ? klassCurrentDesktop(output) : nullptr;
+    if (!output || !currentDesktop) {
+        cancelSwipe();
+        return;
+    }
+    m_swipePointer = false;
     KlassGestures::markGestureEnd(m_swipeFingers);
     m_swipeRelease = m_swipeGesture.end(time.count() / 1000.0);
-    qCDebug(KLASS_SWITCH) << "swipe end: niri picks row" << m_swipeRelease.target << "from" << m_swipeRelease.from << "current desktop" << effects->desktopGridCoords(klassCurrentDesktop(m_swipeOutput.data())).y();
-    m_swipeReleasePending = true;
+    qCDebug(KLASS_SWITCH) << "swipe end: niri picks row" << m_swipeRelease.target << "from" << m_swipeRelease.from << "current desktop" << effects->desktopGridCoords(currentDesktop).y();
     // KWin's own release handling runs after the spies; the desktop niri picks is then put right, animating from where the desktops are now
-    QTimer::singleShot(60, this, &DesktopSwitchEffect::swipeApplyRelease);
+    scheduleSwipeRelease(60);
 }
 
 void DesktopSwitchEffect::swipeApplyRelease()
@@ -1133,12 +1239,19 @@ void DesktopSwitchEffect::swipeApplyRelease()
         return;
     }
     m_swipeReleasePending = false;
+    ++m_swipeReleaseGeneration;
     m_swipePhase = SwipePhase::Idle;
+    m_swipePointer = false;
     const auto release = m_swipeRelease;
     LogicalOutput *output = m_swipeOutput ? m_swipeOutput.data() : effects->activeScreen();
+    VirtualDesktop *currentDesktop = output ? klassCurrentDesktop(output) : nullptr;
+    if (!output || !currentDesktop) {
+        cancelSwipe();
+        return;
+    }
     VirtualDesktop *target = effects->desktopAtCoords(QPoint(0, release.target));
-    qCDebug(KLASS_SWITCH) << "apply release: target row" << release.target << "current row" << effects->desktopGridCoords(klassCurrentDesktop(output)).y();
-    if (target && klassCurrentDesktop(output) != target) {
+    qCDebug(KLASS_SWITCH) << "apply release: target row" << release.target << "current row" << effects->desktopGridCoords(currentDesktop).y();
+    if (target && currentDesktop != target) {
         klassSetCurrentDesktop(target, output);
     }
     if (effects->hasActiveFullScreenEffect() && effects->activeFullScreenEffect() != this) {

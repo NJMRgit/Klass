@@ -1,5 +1,5 @@
 uniform sampler2D sampler;            // The painted contents of the window.
-uniform float     radius;             // The thickness of the outline in pixels specified in settings.
+uniform float     radius;             // The corner radius in pixels specified in settings.
 uniform vec2      windowSize;         // Containing `window->frameGeometry().size()`
 uniform vec2      windowExpandedSize; // Containing `window->expandedGeometry().size()`
 

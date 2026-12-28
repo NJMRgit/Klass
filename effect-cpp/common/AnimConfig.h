@@ -14,14 +14,17 @@
 #include <KConfigWatcher>
 #include <KSharedConfig>
 
+#include <QDebug>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QTimer>
 #include <effect/effecthandler.h>
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <vector>
 
@@ -64,7 +67,7 @@ inline void loadNow()
         }
         gestures() = parsed;
     }
-    c.slowdown = std::clamp(g.readEntry("animationsSlowdown", 1.0), 0.0, 1000.0);
+    c.slowdown = finiteClamp(g.readEntry("animationsSlowdown", 1.0), 0.0, 1000.0, 1.0);
     c.windowOpen = spec("animWindowOpen", defaults.windowOpen);
     c.windowClose = spec("animWindowClose", defaults.windowClose);
     c.overlayOpen = spec("animOverlayOpen", defaults.overlayOpen);
@@ -86,12 +89,13 @@ struct Reloads
 {
     struct Listener
     {
-        QObject *owner;
+        QPointer<QObject> owner;
         std::function<void()> run;
     };
     std::vector<Listener> listeners;
     qint64 stamp = -1;
     bool busy = false;
+    bool pending = false;
 };
 inline Reloads &reloads()
 {
@@ -115,16 +119,57 @@ inline void reload()
 {
     detail::Reloads &r = detail::reloads();
     if (r.busy) {
+        // A listener or a signal handler asked for another reload while one is running: run it once the current pass
+        // (including all listeners) is done instead of silently dropping the change.
+        r.pending = true;
         return;
     }
     r.busy = true;
-    detail::loadNow();
-    r.stamp = detail::kwinrcStamp();
-    const auto listeners = r.listeners;
-    for (const auto &l : listeners) {
-        l.run();
-    }
-    r.busy = false;
+    struct BusyReset
+    {
+        detail::Reloads &r;
+        ~BusyReset() { r.busy = false; }
+    } reset{r};
+    int passes = 0;
+    do {
+        r.pending = false;
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
+        try {
+            detail::loadNow();
+            r.stamp = detail::kwinrcStamp();
+        } catch (const std::exception &e) {
+            qWarning() << "NiriAnim: failed to load animation settings:" << e.what();
+        } catch (...) {
+            qWarning() << "NiriAnim: failed to load animation settings";
+        }
+#else
+        detail::loadNow();
+        r.stamp = detail::kwinrcStamp();
+#endif
+        // Copy QPointers and callbacks; recheck every owner immediately before calling, because an earlier listener may
+        // destroy a later listener's owner. A destroyed owner's QPointer is nulled by QObject, so it is never called.
+        const auto listeners = r.listeners;
+        for (const auto &l : listeners) {
+            if (l.owner.isNull() || !l.run) {
+                continue;
+            }
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
+            try {
+                l.run();
+            } catch (const std::exception &e) {
+                qWarning() << "NiriAnim: animation listener failed:" << e.what();
+            } catch (...) {
+                qWarning() << "NiriAnim: animation listener failed";
+            }
+#else
+            l.run();
+#endif
+        }
+        if (r.pending && ++passes >= 8) {
+            qWarning() << "NiriAnim: too many queued animation reloads; dropping the pending reload";
+            r.pending = false;
+        }
+    } while (r.pending);
 }
 
 // reloads when kwinrc changed since the last load; run by the timer of startPolling(), never from the paint path
@@ -132,6 +177,7 @@ inline void refresh()
 {
     detail::Reloads &r = detail::reloads();
     if (r.busy) {
+        r.pending = true;
         return;
     }
     if (r.stamp < 0 || detail::kwinrcStamp() != r.stamp) {
@@ -178,7 +224,9 @@ inline KConfigWatcher::Ptr watch(QObject *parent, std::function<void()> changed 
         r.listeners.push_back({parent, changed});
         QObject::connect(parent, &QObject::destroyed, [](QObject *gone) {
             auto &l = detail::reloads().listeners;
-            l.erase(std::remove_if(l.begin(), l.end(), [gone](const detail::Reloads::Listener &x) { return x.owner == gone; }), l.end());
+            l.erase(std::remove_if(l.begin(), l.end(), [gone](const detail::Reloads::Listener &x) {
+                return x.owner.isNull() || x.owner.data() == gone;
+            }), l.end());
         });
     }
     reload();
@@ -197,7 +245,7 @@ inline double timeFactor()
 {
     const double factor = KWin::effects->animationTimeFactor();
     const double scale = config().timeScale();
-    return (factor <= 0 || scale <= 0) ? 0.0 : factor / scale;
+    return (!std::isfinite(factor) || !std::isfinite(scale) || factor <= 0 || scale <= 0) ? 0.0 : factor / scale;
 }
 
 // The divisor of time for what the fingers drive (the release, snap and deceleration after a touchpad gesture): niri's slowdown

@@ -480,10 +480,7 @@ void GlassSettingsPanel::applyOverrides(const QJsonObject &overrides)
         if (!item) {
             continue;
         }
-        const QVariant value = ThemeStorage::variantFromJson(it.value(), item->property());
-        if (value.isValid()) {
-            item->setProperty(value);
-        }
+        ThemeStorage::applyOverrideValue(item, it.value());
     }
 }
 
@@ -732,14 +729,15 @@ RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const 
     constexpr int iconSize = 16;
     QPixmap pix(iconSize, iconSize);
     for (int index = 0; index < ui.kcfg_ActiveOutlinePalette->count(); ++index) {
-        auto color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index));
+        const auto role = index >= 0 && index < QPalette::NColorRoles ? static_cast<QPalette::ColorRole>(index) : QPalette::WindowText;
+        auto color = m_widget->palette().color(QPalette::Active, role);
         pix.fill(color);
         const QIcon icon(pix);
         ui.kcfg_ActiveOutlinePalette->setItemIcon(index, icon);
         ui.kcfg_ActiveSecondOutlinePalette->setItemIcon(index, icon);
         ui.kcfg_ActiveOuterOutlinePalette->setItemIcon(index, icon);
 
-        color = m_widget->palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index));
+        color = m_widget->palette().color(QPalette::Inactive, role);
         pix.fill(color);
         const QIcon icon2(pix);
         ui.kcfg_InactiveOutlinePalette->setItemIcon(index, icon2);
@@ -831,12 +829,18 @@ RoundedCornersSettingsPanel::RoundedCornersSettingsPanel(QObject *parent, const 
         }
     });
     connect(ui.deleteIncludeButton, &QPushButton::pressed, this, [this] {
-        ui.InclusionList->takeItem(ui.InclusionList->currentRow());
-        Q_EMIT modified();
+        const int row = ui.InclusionList->currentRow();
+        if (row >= 0) {
+            delete ui.InclusionList->takeItem(row);
+            Q_EMIT modified();
+        }
     });
     connect(ui.deleteExcludeButton, &QPushButton::pressed, this, [this] {
-        ui.ExclusionList->takeItem(ui.ExclusionList->currentRow());
-        Q_EMIT modified();
+        const int row = ui.ExclusionList->currentRow();
+        if (row >= 0) {
+            delete ui.ExclusionList->takeItem(row);
+            Q_EMIT modified();
+        }
     });
     connect(ui.AnimationCheckbox, &QRadioButton::toggled, this, [this](const bool checked) {
         ui.kcfg_AnimationDuration->setEnabled(checked);
@@ -908,11 +912,12 @@ double RoundedCornersSettingsPanel::previewOuterOutlineThickness() const
 
 QColor RoundedCornersSettingsPanel::previewOutlineColor() const
 {
-    QColor color;
+    QColor color = ui.kcfg_OutlineColor->color();
     if (ui.kcfg_ActiveOutlineUsePalette->isChecked()) {
-        color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(ui.kcfg_ActiveOutlinePalette->currentIndex()));
-    } else {
-        color = ui.kcfg_OutlineColor->color();
+        const int index = ui.kcfg_ActiveOutlinePalette->currentIndex();
+        if (index >= 0 && index < QPalette::NColorRoles) {
+            color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index));
+        }
     }
     color.setAlpha(ui.kcfg_ActiveOutlineAlpha->value());
     return color;
@@ -920,11 +925,12 @@ QColor RoundedCornersSettingsPanel::previewOutlineColor() const
 
 QColor RoundedCornersSettingsPanel::previewSecondOutlineColor() const
 {
-    QColor color;
+    QColor color = ui.kcfg_SecondOutlineColor->color();
     if (ui.kcfg_ActiveSecondOutlineUsePalette->isChecked()) {
-        color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(ui.kcfg_ActiveSecondOutlinePalette->currentIndex()));
-    } else {
-        color = ui.kcfg_SecondOutlineColor->color();
+        const int index = ui.kcfg_ActiveSecondOutlinePalette->currentIndex();
+        if (index >= 0 && index < QPalette::NColorRoles) {
+            color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index));
+        }
     }
     color.setAlpha(ui.kcfg_ActiveSecondOutlineAlpha->value());
     return color;
@@ -932,11 +938,12 @@ QColor RoundedCornersSettingsPanel::previewSecondOutlineColor() const
 
 QColor RoundedCornersSettingsPanel::previewOuterOutlineColor() const
 {
-    QColor color;
+    QColor color = ui.kcfg_OuterOutlineColor->color();
     if (ui.kcfg_ActiveOuterOutlineUsePalette->isChecked()) {
-        color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(ui.kcfg_ActiveOuterOutlinePalette->currentIndex()));
-    } else {
-        color = ui.kcfg_OuterOutlineColor->color();
+        const int index = ui.kcfg_ActiveOuterOutlinePalette->currentIndex();
+        if (index >= 0 && index < QPalette::NColorRoles) {
+            color = m_widget->palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index));
+        }
     }
     color.setAlpha(ui.kcfg_ActiveOuterOutlineAlpha->value());
     return color;
@@ -1010,10 +1017,7 @@ void RoundedCornersSettingsPanel::applyOverrides(const QJsonObject &overrides)
         if (!item) {
             continue;
         }
-        const QVariant value = ThemeStorage::variantFromJson(it.value(), item->property());
-        if (value.isValid()) {
-            item->setProperty(value);
-        }
+        ThemeStorage::applyOverrideValue(item, it.value());
     }
 }
 
@@ -1252,9 +1256,14 @@ void RoundedCornersSettingsPanel::resetControl(int index)
 void RoundedCornersSettingsPanel::updateColors()
 {
     const auto outlineColor = [this](const QRadioButton *usePalette, const QComboBox *palette, const KColorButton *color, bool active) {
-        return usePalette->isChecked()
-            ? m_widget->palette().color(active ? QPalette::Active : QPalette::Inactive, static_cast<QPalette::ColorRole>(palette->currentIndex()))
-            : color->color();
+        if (!usePalette->isChecked()) {
+            return color->color();
+        }
+        const int index = palette->currentIndex();
+        if (index < 0 || index >= QPalette::NColorRoles) {
+            return color->color();
+        }
+        return m_widget->palette().color(active ? QPalette::Active : QPalette::Inactive, static_cast<QPalette::ColorRole>(index));
     };
     ui.kcfg_ActiveOutlineAlpha->setSecondColor(outlineColor(ui.kcfg_ActiveOutlineUsePalette, ui.kcfg_ActiveOutlinePalette, ui.kcfg_OutlineColor, true));
     ui.kcfg_InactiveOutlineAlpha->setSecondColor(outlineColor(ui.kcfg_InactiveOutlineUsePalette, ui.kcfg_InactiveOutlinePalette, ui.kcfg_InactiveOutlineColor, false));

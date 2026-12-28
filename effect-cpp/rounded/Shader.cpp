@@ -98,7 +98,6 @@ ShapeCorners::Shader::Shader()
     m_shader_outerOutlineColor2     = m_shader->uniformLocation("outerOutlineColor2");
     m_shader_outerOutlineAngle      = m_shader->uniformLocation("outerOutlineAngle");
     m_shader_outerOutlineThickness  = m_shader->uniformLocation("outerOutlineThickness");
-    m_shader_front                  = m_shader->uniformLocation("front");
     qInfo() << "ShapeCorners: shaders loaded.";
 }
 
@@ -140,10 +139,9 @@ void ShapeCorners::Shader::Bind(const Window &window, const double scale) const
     m_shader->setUniform(m_shader_windowSize, toVector2D(frameGeometry.size()));
     m_shader->setUniform(m_shader_windowExpandedSize, toVector2D(expandedGeometry.size()));
     m_shader->setUniform(m_shader_windowTopLeft, frameOffset);
-    m_shader->setUniform(m_shader_usesNativeShadows, static_cast<int>(Config::useNativeDecorationShadows()));
-    m_shader->setUniform(m_shader_useSquircleShape, static_cast<int>(Config::useSquircleShape()));
+    m_shader->setUniform(m_shader_usesNativeShadows, static_cast<bool>(Config::useNativeDecorationShadows()));
+    m_shader->setUniform(m_shader_useSquircleShape, static_cast<bool>(Config::useSquircleShape()));
     m_shader->setUniform(m_shader_squircleBlend, static_cast<float>(Config::squircleness()));
-    m_shader->setUniform(m_shader_front, 0);
     m_shader->setUniform(m_shader_outlineThickness, static_cast<float>(window.currentConfig.outline.size * scale));
     m_shader->setUniform(m_shader_secondOutlineThickness,
                          static_cast<float>(window.currentConfig.secondOutline.size * scale));

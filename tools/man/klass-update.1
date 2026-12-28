@@ -24,7 +24,9 @@ When an update needs packages or a one-time cleanup it stops before changing
 anything, says so, exits with status 4 and leaves the unpacked release in
 .I ~/.cache/klass-update
 for you to install by hand.
-Downloads are checked against the sha256 digest GitHub gives for the release.
+Downloads are checked against the sha256 digest GitHub gives for the release;
+a release without a valid 64-character sha256 digest, or with an unexpected
+download URL, is refused before anything is unpacked or run.
 .SH COMMANDS
 .TP
 .B check
@@ -97,7 +99,9 @@ Print only errors.
 .B \-\-json
 With
 .BR status ,
-print one JSON object with the keys
+print one JSON object (also when
+.B \-\-quiet
+is given) with the keys
 .BR version ,
 .BR latest ,
 .BR last_check ,
@@ -141,8 +145,9 @@ Success.
 exits 0 whether or not a newer release exists.
 .TP
 .B 1
-Failure: the release server is unreachable, or the download, checksum, unpacking
-or installation failed.
+Failure: the release server is unreachable, the release metadata or checksum is
+missing/invalid, or the download, unpacking or installation failed. Interactive
+commands also exit 1 when another update run holds the lock after a short wait.
 .TP
 .B 2
 Usage error: unknown command or option, missing or surplus argument.
@@ -165,6 +170,11 @@ The KWin version the effects were built for.
 .TP
 .I ~/.config/systemd/user/klass-update*
 The timer, path and login units.
+.TP
+.I $XDG_RUNTIME_DIR/klass-update/update.lock
+Per-user lock in a private directory (falls back to
+.IR $XDG_STATE_HOME/klass )
+so the timer, path and login runs do not overlap.
 .SH ENVIRONMENT
 .TP
 .B KLASS_UPDATE_API

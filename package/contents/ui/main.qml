@@ -1262,15 +1262,20 @@ Item {
         qmlBase.leaveKlassMode();
     }
 
-    // Applying settings without restarting: when kwinrc changes, KWin is asked to re-read it
-    // (the same call the KWin Scripts settings page makes), then Klass compares its settings and
-    // rebuilds its layout if they differ. If the file watcher can't be loaded, settings apply on restart only.
+    // Applying Klass settings without restarting: ConfigWatcher debounces kwinrc writes, then
+    // reloadConfig() compares Klass's own [Script-klass] values and rebuilds only if one changed.
+    // Unrelated kwinrc writes (KWin itself, Panel settings, other scripts, tools) therefore do
+    // nothing, and we never call org.kde.kwin.Scripting.start, which would reload and tear down
+    // every KWin script, including Klass's own state/timers. The reload itself writes nothing to
+    // kwinrc, so a queued event from an external save is absorbed by reloadConfig() returning false.
+    // If the file watcher can't be loaded, settings apply on restart only.
     Timer {
         id: reloadTimer
         interval: 700
         onTriggered: {
-            qmlBase.karouselInstance.reloadConfig();
-            qmlBase.reloadDecorationsSettings();
+            if (qmlBase.karouselInstance.reloadConfig()) {
+                qmlBase.reloadDecorationsSettings();
+            }
         }
     }
 
@@ -1285,18 +1290,6 @@ Item {
     }
 
     function onConfigFileChanged() {
-        qmlBase.dbusCall(
-            {
-                service: "org.kde.KWin",
-                path: "/Scripting",
-                iface: "org.kde.kwin.Scripting",
-                member: "start",
-                arguments: [],
-                signature: "()",
-            },
-            () => {},
-            (error) => console.log("Klass: asking KWin to re-read its settings failed"),
-        );
         reloadTimer.restart();
         if (lightInstall.item !== null) {
             lightInstall.item.checkRequest();

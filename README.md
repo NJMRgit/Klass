@@ -129,7 +129,7 @@ The root README is the tour. The implementation details live closer to the code:
 Useful commands:
 
 ```sh
-make build        # regenerate settings UI, translations and package files
+make build        # compile script, regenerate config schema/translations, verify settings UI
 make theme-test   # isolated theme/palette/integration tests (no live desktop needed)
 make test         # full test suite (UI/effect tests and theme suites)
 make package      # build the release tarball and KDE Store .kwinscript

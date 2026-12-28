@@ -68,6 +68,7 @@
 #include <QSurfaceFormat>
 #include <QTableView>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolBox>
 #include <QToolButton>
@@ -169,7 +170,110 @@ bool isProgressBarHorizontal(const QStyleOptionProgressBar *option)
 
 //* list of possible valid toolbars to be translucent
 //* only one can be at time
-static QSet<const QWidget *> possibleTranslucentToolBars;
+struct TranslucentToolBarRegistry
+{
+    struct Entry
+    {
+        QPointer<const QWidget> widget;
+        QMetaObject::Connection destroyedConnection;
+    };
+
+    QHash<const QWidget *, Entry> entries;
+
+    void insert(const QWidget *widget)
+    {
+        if (!widget || hasLiveEntry(widget))
+            return;
+        Entry entry;
+        entry.widget = widget;
+        entry.destroyedConnection = QObject::connect(widget, &QObject::destroyed, [this, widget] {
+            auto it = entries.find(widget);
+            if (it != entries.end()) {
+                QObject::disconnect(it->destroyedConnection);
+                entries.erase(it);
+            }
+        });
+        entries.insert(widget, entry);
+    }
+
+    void remove(const QWidget *widget)
+    {
+        auto it = entries.find(widget);
+        if (it == entries.end())
+            return;
+        QObject::disconnect(it->destroyedConnection);
+        entries.erase(it);
+    }
+
+    void clear()
+    {
+        for (auto it = entries.begin(); it != entries.end(); ++it)
+            QObject::disconnect(it->destroyedConnection);
+        entries.clear();
+    }
+
+    void prune() const
+    {
+        const_cast<TranslucentToolBarRegistry *>(this)->pruneImpl();
+    }
+
+    bool contains(const QWidget *widget) const
+    {
+        const auto it = entries.constFind(widget);
+        return it != entries.constEnd() && it->widget.data() == widget;
+    }
+
+    int size() const
+    {
+        prune();
+        int count = 0;
+        for (auto it = entries.constBegin(); it != entries.constEnd(); ++it) {
+            if (it->widget)
+                ++count;
+        }
+        return count;
+    }
+
+    bool isEmpty() const
+    {
+        return size() == 0;
+    }
+
+    const QWidget *singleWidget() const
+    {
+        prune();
+        const QWidget *result = nullptr;
+        for (auto it = entries.constBegin(); it != entries.constEnd(); ++it) {
+            if (!it->widget)
+                continue;
+            if (result)
+                return nullptr;
+            result = it->widget.data();
+        }
+        return result;
+    }
+
+private:
+    bool hasLiveEntry(const QWidget *widget) const
+    {
+        const auto it = entries.constFind(widget);
+        return it != entries.constEnd() && it->widget.data() == widget;
+    }
+
+    void pruneImpl()
+    {
+        for (auto it = entries.begin(); it != entries.end();) {
+            if (it->widget) {
+                ++it;
+            } else {
+                QObject::disconnect(it->destroyedConnection);
+                it = entries.erase(it);
+            }
+        }
+    }
+};
+
+static TranslucentToolBarRegistry possibleTranslucentToolBars;
 
 }
 
@@ -224,6 +328,10 @@ Style::Style()
 //______________________________________________________________
 Style::~Style()
 {
+    glazeReset();
+    DarklyPrivate::possibleTranslucentToolBars.clear();
+    if (qApp)
+        qApp->removeEventFilter(this);
     delete _shadowHelper;
     delete _helper;
 }
@@ -537,9 +645,11 @@ static QColor dolphinTintedOpaque(const QColor &base, const QColor &accent)
 // Glass view behind).
 static void makeDolphinRoleEditorOpaque(QWidget *widget)
 {
-    if (!widget) {
+    static bool updating = false;
+    if (!widget || updating) {
         return;
     }
+
     QWidget *editor = nullptr;
     if (widget->inherits("KItemListRoleEditor")) {
         editor = widget;
@@ -550,31 +660,50 @@ static void makeDolphinRoleEditorOpaque(QWidget *widget)
         return;
     }
 
-    auto solidify = [](QWidget *target) {
-        if (!target) {
-            return false;
+    QList<QWidget *> targets;
+    targets.append(editor);
+    if (auto *area = qobject_cast<QAbstractScrollArea *>(editor)) {
+        if (QWidget *viewport = area->viewport(); viewport && viewport != editor) {
+            targets.append(viewport);
         }
-        QPalette palette = target->palette();
-        bool changed = false;
+    }
+
+    // setPalette() emits PaletteChange synchronously; guard the whole operation so the
+    // event filter does not re-enter while propagating the new palette.
+    QScopedValueRollback<bool> guard(updating, true);
+    const QPalette appPalette = QApplication::palette();
+    for (QWidget *target : targets) {
+        if (!target) {
+            continue;
+        }
+        const bool ours = target->property("_klassRoleEditorOpaquePalette").toBool();
+        // If we previously installed an opaque palette, use the current application
+        // palette as the source so switching back to an opaque/light scheme restores
+        // proper colours instead of freezing the previously forced dark values.
+        const QPalette source = ours ? appPalette : target->palette();
+        QPalette solidPalette = source;
+        bool needsSolid = false;
         for (QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-            const QColor base = palette.color(group, QPalette::Base);
+            const QColor base = source.color(group, QPalette::Base);
             if (base.alpha() < 255) {
-                const QColor solid = dolphinTintedOpaque(base, palette.color(group, QPalette::Highlight));
-                palette.setColor(group, QPalette::Base, solid);
-                palette.setColor(group, QPalette::Window, solid);
-                changed = true;
+                const QColor solid = dolphinTintedOpaque(base, source.color(group, QPalette::Highlight));
+                solidPalette.setColor(group, QPalette::Base, solid);
+                solidPalette.setColor(group, QPalette::Window, solid);
+                needsSolid = true;
             }
         }
-        if (changed) {
-            target->setPalette(palette);
+        if (!needsSolid) {
+            if (ours) {
+                target->setPalette(QPalette());
+                target->setProperty("_klassRoleEditorOpaquePalette", false);
+            }
+            continue;
         }
-        return changed;
-    };
-
-    solidify(editor);
-    if (auto *area = qobject_cast<QAbstractScrollArea *>(editor)) {
-        if (QWidget *viewport = area->viewport()) {
-            solidify(viewport);
+        if (target->palette() != solidPalette) {
+            target->setPalette(solidPalette);
+            target->setProperty("_klassRoleEditorOpaquePalette", true);
+        } else if (ours) {
+            target->setProperty("_klassRoleEditorOpaquePalette", true);
         }
     }
 }
@@ -914,7 +1043,7 @@ void Style::polish(QWidget *widget)
     if (_isDolphin && StyleConfigData::dolphinAltRowOpacity() < 100) {
         QPalette palette = widget->palette();
         QColor altBaseColor = palette.color(QPalette::AlternateBase);
-        altBaseColor.setAlphaF(StyleConfigData::dolphinAltRowOpacity() / 100.0);
+        altBaseColor.setAlphaF(opacityRatio(StyleConfigData::dolphinAltRowOpacity()));
         palette.setColor(QPalette::AlternateBase, altBaseColor);
         widget->setPalette(palette);
     }
@@ -1043,8 +1172,12 @@ void Style::unpolish(QWidget *widget)
         widget->removeEventFilter(this);
     }
 
-    if (DarklyPrivate::possibleTranslucentToolBars.contains(widget))
-        DarklyPrivate::possibleTranslucentToolBars.remove(widget);
+    if (_isDolphin && (widget->inherits("KItemListRoleEditor")
+                       || (widget->parentWidget() && widget->parentWidget()->inherits("KItemListRoleEditor")))) {
+        widget->removeEventFilter(this);
+    }
+
+    DarklyPrivate::possibleTranslucentToolBars.remove(widget);
 
     ParentStyleClass::unpolish(widget);
 }
@@ -1951,6 +2084,104 @@ void Style::drawItemText(QPainter *painter,
     return ParentStyleClass::drawItemText(painter, rect, flags, palette, enabled, text, textRole);
 }
 
+bool Style::windowEligibleForAlpha(const QWidget *widget, bool requireTranslucentPalette) const
+{
+    if (!widget || !widget->isWindow() || _isPlasma || _isOpaque || _subApp || _isLibreoffice || _isKonsole)
+        return false;
+    if (!_helper->compositingActive())
+        return false;
+    if (widget->autoFillBackground() || widget->testAttribute(Qt::WA_PaintOnScreen)
+        || widget->testAttribute(Qt::WA_X11NetWmWindowTypeDesktop) || widget->inherits("KScreenSaver")
+        || widget->inherits("QSplashScreen") || widget->inherits("QTipLabel") || qobject_cast<const QMenu *>(widget)
+        || qobject_cast<const QFrame *>(widget))
+        return false;
+    const auto type = widget->windowFlags() & Qt::WindowType_Mask;
+    if (type != Qt::Window && type != Qt::Dialog && type != Qt::Popup && type != Qt::ToolTip && type != Qt::Sheet)
+        return false;
+    if (widget->windowFlags().testFlag(Qt::FramelessWindowHint) || widget->windowFlags().testFlag(Qt::X11BypassWindowManagerHint))
+        return false;
+    if (QWidget *parent = widget->parentWidget(); parent && qobject_cast<QMdiSubWindow *>(parent))
+        return false;
+    if (const QMainWindow *mw = qobject_cast<const QMainWindow *>(widget)) {
+        if (mw->parentWidget())
+            return false;
+        const QString ss = mw->styleSheet();
+        if (!ss.isEmpty() && ss.contains(QStringLiteral("background")))
+            return false;
+        if (const QWidget *cw = mw->centralWidget()) {
+            if (cw->autoFillBackground())
+                return false;
+            const QString centralStyle = cw->styleSheet();
+            if (!centralStyle.isEmpty() && centralStyle.contains(QStringLiteral("background")))
+                return false;
+        }
+    }
+    if (requireTranslucentPalette && !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin))
+        return false;
+    return true;
+}
+
+void Style::recreateWindowWithAlpha(QWidget *widget)
+{
+    if (!widget)
+        return;
+    QPointer<QWidget> widgetGuard(widget);
+    const bool wasVisible = widget->isVisible();
+    const bool wasActive = widget->isActiveWindow();
+    QPointer<QWindow> windowGuard(widget->windowHandle());
+    if (!windowGuard)
+        return;
+    QSurfaceFormat format = windowGuard->requestedFormat();
+    if (format.alphaBufferSize() >= 8)
+        return;
+    format.setAlphaBufferSize(8);
+    windowGuard->setFormat(format);
+    {
+        QScopedValueRollback<bool> guard(_inWinIdRepair, true);
+        windowGuard->destroy();
+        if (!windowGuard || !widgetGuard)
+            return;
+        windowGuard->create();
+    }
+    if (!widgetGuard)
+        return;
+    if (wasVisible)
+        widgetGuard->show();
+    if (wasActive)
+        widgetGuard->activateWindow();
+}
+
+void Style::scheduleWindowAlphaRepair(QWidget *widget, bool requireTranslucentPalette, bool registerBlur)
+{
+    if (!widget)
+        return;
+    QPointer<QWidget> guard(widget);
+    QTimer::singleShot(0, this, [this, guard, requireTranslucentPalette, registerBlur] {
+        QWidget *w = guard.data();
+        if (!w || _inWinIdRepair || !w->isWindow())
+            return;
+        if (!windowEligibleForAlpha(w, requireTranslucentPalette))
+            return;
+        if (registerBlur) {
+            w->setAttribute(Qt::WA_TranslucentBackground);
+            if (!w->testAttribute(Qt::WA_StyledBackground))
+                w->setAttribute(Qt::WA_StyledBackground);
+            if (!_translucentWidgets.contains(w)) {
+                _translucentWidgets.insert(w);
+                addEventFilter(w);
+            }
+        }
+        if (QWindow *window = w->windowHandle(); window && window->requestedFormat().alphaBufferSize() < 8)
+            recreateWindowWithAlpha(w);
+        if (!guard)
+            return;
+        if (registerBlur) {
+            _blurHelper->registerWidget(w, _isDolphin);
+            w->update();
+        }
+    });
+}
+
 bool Style::eventFilter(QObject *object, QEvent *event)
 {
     if (_isDolphin && event->type() == QEvent::PaletteChange && object->isWidgetType()) {
@@ -1961,56 +2192,29 @@ bool Style::eventFilter(QObject *object, QEvent *event)
         }
     }
 
-    // Klass's settings page asks for an alpha-capable window from creation, even while the
-    // current palette is opaque. Then switching from an opaque theme to Glass only flips
-    // WA_TranslucentBackground instead of destroying/recreating the settings window (which
-    // looked like it closed and relaunched).
-    if (event->type() == QEvent::WinIdChange && object->isWidgetType() && !_inWinIdRepair
-        && qApp->property("klassAlphaWindows").toBool()) {
-        QWidget *widget = static_cast<QWidget *>(object);
-        if (widget->isWindow() && widget->windowHandle() && widget->windowHandle()->handle() && !_isPlasma && !_subApp
-            && !_isLibreoffice && !_isKonsole && !widget->inherits("QSplashScreen") && !widget->inherits("QTipLabel")
-            && !qobject_cast<QMenu *>(widget) && !qobject_cast<QFrame *>(widget)) {
-            const auto type = widget->windowFlags() & Qt::WindowType_Mask;
-            if (type == Qt::Window || type == Qt::Dialog || type == Qt::Popup || type == Qt::ToolTip || type == Qt::Sheet) {
-                QWindow *window = widget->windowHandle();
-                QSurfaceFormat format = window->requestedFormat();
-                if (format.alphaBufferSize() < 8) {
-                    format.setAlphaBufferSize(8);
-                    window->setFormat(format);
-                    _inWinIdRepair = true;
-                    window->destroy();
-                    window->create();
-                    _inWinIdRepair = false;
-                }
-            }
-        }
-    }
-
     // A Qt Widgets top-level window can be created before the style gets a chance to polish it:
     // kcm_keys does `new QDialog; dialog->winId(); ...` to set a transient parent. On Wayland that
     // first QWindow is created opaque (alpha buffer 0), and a translucent palette (alpha 1) is then
-    // painted as opaque black. WinIdChange fires right after creation and before the caller shows the
-    // window, so recreate the platform window with an alpha buffer when the widget wants transparency.
+    // painted as opaque black. Klass's settings page also asks for an alpha-capable window from
+    // creation even while the current palette is opaque. Handle both cases in one eligibility check
+    // and defer the platform-window recreation until the WinIdChange dispatch has finished.
     if (event->type() == QEvent::WinIdChange && object->isWidgetType() && !_inWinIdRepair) {
         QWidget *widget = static_cast<QWidget *>(object);
-        if (widget->isWindow() && widget->windowHandle() && widget->windowHandle()->handle() && !_isOpaque && !_isPlasma && !_subApp && !_isLibreoffice
-            && !_isKonsole && _helper->compositingActive() && !widget->testAttribute(Qt::WA_TranslucentBackground)
-            && !widget->testAttribute(Qt::WA_NoSystemBackground) && !widget->autoFillBackground() && !widget->testAttribute(Qt::WA_PaintOnScreen)
-            && !widget->testAttribute(Qt::WA_X11NetWmWindowTypeDesktop) && !widget->inherits("KScreenSaver") && !widget->inherits("QSplashScreen")
-            && !widget->inherits("QTipLabel") && !qobject_cast<QMenu *>(widget) && !qobject_cast<QFrame *>(widget)
-            && _helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
-            const auto type = widget->windowFlags() & Qt::WindowType_Mask;
-            if (type == Qt::Window || type == Qt::Dialog || type == Qt::Popup || type == Qt::Sheet) {
-                widget->setAttribute(Qt::WA_TranslucentBackground);
-                QWindow *window = widget->windowHandle();
-                QSurfaceFormat format = window->requestedFormat();
-                format.setAlphaBufferSize(8);
-                window->setFormat(format);
-                _inWinIdRepair = true;
-                window->destroy();
-                window->create();
-                _inWinIdRepair = false;
+        QWindow *window = widget->windowHandle();
+        const bool alphaWindowRequested = qApp && qApp->property("klassAlphaWindows").toBool();
+        const bool hadNoSystemBackground = widget->testAttribute(Qt::WA_NoSystemBackground);
+        if (widget->isWindow() && window && window->handle() && (alphaWindowRequested || !_isOpaque) && !hadNoSystemBackground) {
+            const bool paletteWantsAlpha = !_isOpaque && _helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin);
+            const bool requireTranslucentPalette = !alphaWindowRequested || paletteWantsAlpha;
+            if (windowEligibleForAlpha(widget, requireTranslucentPalette)) {
+                if (paletteWantsAlpha) {
+                    if (!widget->testAttribute(Qt::WA_TranslucentBackground))
+                        widget->setAttribute(Qt::WA_TranslucentBackground);
+                    if (!widget->testAttribute(Qt::WA_StyledBackground))
+                        widget->setAttribute(Qt::WA_StyledBackground);
+                }
+                if (window->requestedFormat().alphaBufferSize() < 8)
+                    scheduleWindowAlphaRepair(widget, requireTranslucentPalette, false);
             }
         }
     }
@@ -2244,7 +2448,7 @@ bool Style::eventFilterScrollArea(QWidget *widget, QEvent *event)
             _helper->renderTransparentArea(&painter, rect);
 
             QColor backgroundColor = viewport->palette().color(viewport->backgroundRole());
-            backgroundColor.setAlphaF(effectiveOpacity(StyleConfigData::dolphinViewOpacity(), scrollArea) / 100.0);
+            backgroundColor.setAlphaF(opacityRatio(effectiveOpacity(StyleConfigData::dolphinViewOpacity(), scrollArea)));
             painter.fillRect(rect, backgroundColor);
             break;
         }
@@ -2412,7 +2616,7 @@ bool Style::eventFilterDockWidget(QDockWidget *dockWidget, QEvent *event)
                 QColor backgroundColor = palette.color(QPalette::Window);
                 const int sidebarOpacity = effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), dockWidget);
                 if (sidebarOpacity < 100) {
-                    backgroundColor.setAlphaF(sidebarOpacity / 100.0);
+                    backgroundColor.setAlphaF(opacityRatio(sidebarOpacity));
                 }
                 painter.setBrush(backgroundColor);
 
@@ -2652,6 +2856,7 @@ QIcon Style::standardIconImplementation(StandardPixmap standardPixmap, const QSt
 void Style::loadConfiguration()
 {
     StyleConfigData::self()->load();
+    const bool wasOpaque = _isOpaque;
 
     // Keep _isOpaque in step with OpaqueApps/ForceOpaque when the settings change.
     // Without this, removing an app from OpaqueApps left it opaque until restart.
@@ -2677,6 +2882,10 @@ void Style::loadConfiguration()
 
     // load helper configuration
     _helper->loadConfig();
+
+    const bool translucentScheme = _helper->shouldWindowHaveAlpha(qApp ? QApplication::palette() : QPalette(), _isDolphin);
+    const bool opaqueToGlass = !_isOpaque && translucentScheme && (wasOpaque || !_lastSchemeTranslucent);
+    _lastSchemeTranslucent = translucentScheme;
 
     // Recompute whether translucent toolbars/panes are wanted. Changing the colour scheme to
     // an opaque one (or setting the opacity sliders back to 100) must also clear the
@@ -2723,25 +2932,16 @@ void Style::loadConfiguration()
     // Switching the colour scheme from an opaque one back to Klass must also make windows
     // that were created while opaque translucent again. On Wayland a QWidget whose first
     // QWindow was created with an opaque surface keeps that format after only setting
-    // WA_TranslucentBackground, and paints its translucent palette as opaque black. Add the
-    // attribute and recreate the platform window with an alpha buffer, mirroring the
-    // WinIdChange repair above.
-    if (!_isOpaque && !_isKonsole && !_isPlasma && !_subApp && !_isLibreoffice && _helper->compositingActive()) {
+    // WA_TranslucentBackground, and paints its translucent palette as opaque black. Do this
+    // only on an actual opaque -> glass transition and defer the platform window recreation
+    // to the event loop, using the same eligibility rules as setSurfaceFormat().
+    if (opaqueToGlass) {
         for (QWidget *widget : QApplication::topLevelWidgets()) {
-            if (!widget || !widget->isWindow() || _translucentWidgets.contains(widget)
-                || widget->testAttribute(Qt::WA_TranslucentBackground) || widget->testAttribute(Qt::WA_NoSystemBackground)
-                || widget->autoFillBackground() || widget->testAttribute(Qt::WA_PaintOnScreen)
-                || widget->testAttribute(Qt::WA_X11NetWmWindowTypeDesktop) || widget->inherits("KScreenSaver")
-                || widget->inherits("QSplashScreen") || widget->inherits("QTipLabel") || qobject_cast<QMenu *>(widget)
-                || qobject_cast<QFrame *>(widget)) {
-                continue;
-            }
-            const auto type = widget->windowFlags() & Qt::WindowType_Mask;
-            if (type != Qt::Window && type != Qt::Dialog && type != Qt::Popup && type != Qt::ToolTip && type != Qt::Sheet) {
-                continue;
-            }
-            if (widget->windowFlags().testFlag(Qt::FramelessWindowHint)
-                || !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
+            if (!widget || !widget->isWindow() || !widget->isVisible()
+                || !widget->testAttribute(Qt::WA_WState_Created)
+                || _translucentWidgets.contains(widget)
+                || widget->testAttribute(Qt::WA_NoSystemBackground)
+                || !windowEligibleForAlpha(widget, true)) {
                 continue;
             }
             widget->setAttribute(Qt::WA_TranslucentBackground);
@@ -2750,27 +2950,7 @@ void Style::loadConfiguration()
             }
             _translucentWidgets.insert(widget);
             addEventFilter(widget);
-            if (QWindow *window = widget->windowHandle()) {
-                QSurfaceFormat format = window->requestedFormat();
-                if (format.alphaBufferSize() < 8) {
-                    const bool wasVisible = widget->isVisible();
-                    format.setAlphaBufferSize(8);
-                    window->setFormat(format);
-                    _inWinIdRepair = true;
-                    window->destroy();
-                    window->create();
-                    _inWinIdRepair = false;
-                    if (wasVisible) {
-                        window->show();
-                    }
-                }
-            }
-            // Register the blur region after the alpha-capable platform window exists.
-            // Registering it before destroy()/create() attaches the request to the old
-            // opaque surface; the new surface then kept no client blur region for
-            // Dolphin's view/sidebar after an opaque -> Glass switch.
-            _blurHelper->registerWidget(widget, _isDolphin);
-            widget->update();
+            scheduleWindowAlphaRepair(widget, true, true);
         }
     }
 
@@ -4520,7 +4700,7 @@ bool Style::drawFramePrimitive(const QStyleOption *option, QPainter *painter, co
             if (StyleConfigData::dolphinSidebarOpacity() < 100 && _isDolphin) {
                 _helper->renderTransparentArea(painter, rect);
 
-                background.setAlphaF(effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), widget) / 100.0);
+                background.setAlphaF(opacityRatio(effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), widget)));
             }
 
             painter->fillRect(rect, background);
@@ -4608,7 +4788,7 @@ bool Style::drawFrameLineEditPrimitive(const QStyleOption *option, QPainter *pai
                 if (!isVisible) {
                     // breadcrumb view not editable location
                     if (StyleConfigData::toolBarOpacity() < 100) {
-                        background.setAlphaF(StyleConfigData::toolBarOpacity() / 100);
+                        background.setAlphaF(opacityRatio(StyleConfigData::toolBarOpacity()));
                     }
                     // URL location path
                     QLineEdit *dolphinLineEdit = widget->findChild<QLineEdit *>();
@@ -4785,7 +4965,7 @@ bool Style::drawFrameTabWidgetPrimitive(const QStyleOption *option, QPainter *pa
     if (_isDolphin && StyleConfigData::dolphinViewOpacity() < 100 && widget && _translucentWidgets.contains(widget->window())) {
         _helper->renderTransparentArea(painter, option->rect);
         QColor backgroundColor = option->palette.color(QPalette::Window);
-        backgroundColor.setAlphaF(effectiveOpacity(StyleConfigData::dolphinViewOpacity(), widget) / 100.0);
+        backgroundColor.setAlphaF(opacityRatio(effectiveOpacity(StyleConfigData::dolphinViewOpacity(), widget)));
         painter->fillRect(option->rect, backgroundColor);
         return true;
     }
@@ -5153,7 +5333,7 @@ bool Style::drawPanelMenuPrimitive(const QStyleOption *option, QPainter *painter
 
     if (hasAlpha) {
         painter->setCompositionMode(QPainter::CompositionMode_Source);
-        background.setAlphaF(StyleConfigData::menuOpacity() / 100.0);
+        background.setAlphaF(opacityRatio(StyleConfigData::menuOpacity()));
     }
 
     _helper->renderMenuFrame(painter, option->rect, background, outline, hasAlpha);
@@ -6101,9 +6281,8 @@ bool Style::drawMenuBarEmptyAreaControl(const QStyleOption *option, QPainter *pa
         if (DarklyPrivate::possibleTranslucentToolBars.isEmpty())
             shouldDrawShadow = true;
 
-        if (DarklyPrivate::possibleTranslucentToolBars.size() == 1) {
-            QSet<const QWidget *>::const_iterator i = DarklyPrivate::possibleTranslucentToolBars.constBegin();
-            const QToolBar *tb = qobject_cast<const QToolBar *>(*i);
+        if (const QWidget *singleToolBar = DarklyPrivate::possibleTranslucentToolBars.singleWidget()) {
+            const QToolBar *tb = qobject_cast<const QToolBar *>(singleToolBar);
 
             if (tb) {
                 if (tb->orientation() == Qt::Vertical)
@@ -6176,9 +6355,8 @@ bool Style::drawMenuBarItemControl(const QStyleOption *option, QPainter *painter
         if (DarklyPrivate::possibleTranslucentToolBars.isEmpty())
             shouldDrawShadow = true;
 
-        if (DarklyPrivate::possibleTranslucentToolBars.size() == 1) {
-            QSet<const QWidget *>::const_iterator i = DarklyPrivate::possibleTranslucentToolBars.constBegin();
-            const QToolBar *tb = qobject_cast<const QToolBar *>(*i);
+        if (const QWidget *singleToolBar = DarklyPrivate::possibleTranslucentToolBars.singleWidget()) {
+            const QToolBar *tb = qobject_cast<const QToolBar *>(singleToolBar);
 
             if (tb) {
                 if (tb->orientation() == Qt::Vertical) {
@@ -6593,7 +6771,7 @@ bool Style::drawToolBarBackgroundControl(const QStyleOption *option, QPainter *p
     if (sideToolbarDolphin && _isDolphin) {
         const int sidebarOpacity = effectiveOpacity(StyleConfigData::dolphinSidebarOpacity(), widget);
         if (sidebarOpacity < 100) {
-            backgroundColor.setAlphaF(sidebarOpacity / 100.0 - 0.15);
+            backgroundColor.setAlphaF(qBound(qreal(0.0), opacityRatio(sidebarOpacity) - 0.15, qreal(1.0)));
         }
         painter->fillRect(rect, backgroundColor);
 
@@ -6625,7 +6803,7 @@ bool Style::drawToolBarBackgroundControl(const QStyleOption *option, QPainter *p
     }
 
     // stop here if the window is more transparent
-    if (widget->window()->palette().color(QPalette::Window).alpha() < (StyleConfigData::toolBarOpacity() / 100.0) * 255)
+    if (widget->window()->palette().color(QPalette::Window).alpha() < opacityRatio(StyleConfigData::toolBarOpacity()) * 255)
         return true;
 
     if (!StyleConfigData::widgetDrawShadow())
@@ -9334,103 +9512,40 @@ void Style::setSurfaceFormat(QWidget *widget) const
 {
     if (_inSetSurfaceFormat)
         return;
-    struct ResetFlag {
-        bool &flag;
-        explicit ResetFlag(bool &f)
-            : flag(f)
-        {
-        }
-        ~ResetFlag()
-        {
-            flag = false;
-        }
-    } resetFlag(_inSetSurfaceFormat);
-    _inSetSurfaceFormat = true;
+    QScopedValueRollback<bool> resetFlag(_inSetSurfaceFormat, true);
 
     if (!widget || !_helper->compositingActive() || _subApp || _isLibreoffice || _isKonsole)
         return;
 
-    if (widget->testAttribute(Qt::WA_WState_Created) || widget->testAttribute(Qt::WA_TranslucentBackground) || widget->testAttribute(Qt::WA_NoSystemBackground)
-        || widget->autoFillBackground() // video players like kaffeine
+    if (widget->testAttribute(Qt::WA_WState_Created) || widget->testAttribute(Qt::WA_TranslucentBackground)
+        || widget->testAttribute(Qt::WA_NoSystemBackground) || widget->autoFillBackground() // video players like kaffeine
         || _translucentWidgets.contains(widget))
         return;
 
     if (widget->inherits("QTipLabel"))
         return;
 
-    else if (qobject_cast<QMenu *>(widget)) {
+    if (qobject_cast<QMenu *>(widget)) {
         QWindow *window = widget->windowHandle();
         if (window) {
             QSurfaceFormat format = window->format();
             format.setAlphaBufferSize(8);
             window->setFormat(format);
         }
+        return;
     }
 
-    else {
-        // this stops flickering on transparent toolbar, menubar, tabbar
-        if (_isBarsOpaque && !_isOpaque) {
-            widget->setAttribute(Qt::WA_TranslucentBackground);
-            widget->setAttribute(Qt::WA_NoSystemBackground, false);
-        }
-
-        if (_isPlasma || _isOpaque || !widget->isWindow() || !_helper->shouldWindowHaveAlpha(widget->palette(), _isDolphin)) {
-            return;
-        }
-
-        switch (widget->windowFlags() & Qt::WindowType_Mask) {
-        case Qt::Window:
-        case Qt::Dialog:
-        case Qt::Popup:
-        case Qt::Sheet:
-            break;
-        default:
-            return;
-        }
-        if (widget->windowHandle() // too late
-            || widget->windowFlags().testFlag(Qt::FramelessWindowHint) || widget->windowFlags().testFlag(Qt::X11BypassWindowManagerHint)
-            || qobject_cast<QFrame *>(widget) // a floating frame, as in Filelight
-            || /* widget->windowType() == Qt::Desktop || */ widget->testAttribute(Qt::WA_PaintOnScreen) || widget->testAttribute(Qt::WA_X11NetWmWindowTypeDesktop)
-            || widget->inherits("KScreenSaver") || widget->inherits("QSplashScreen"))
-            return;
-
-        QWidget *p = widget->parentWidget();
-        if (p
-            && (/*!p->testAttribute(Qt::WA_WState_Created) // FIXME: too soon?
-              ||*/
-                qobject_cast<QMdiSubWindow *>(p))) // as in linguist
-        {
-            return;
-        }
-
-        if (QMainWindow *mw = qobject_cast<QMainWindow *>(widget)) {
-            /* it's possible that a main window is inside another one
-                (like FormPreviewView in linguist), in which case,
-                translucency could cause weird effects */
-            if (p)
-                return;
-            /* stylesheets with background can cause total transparency */
-            QString ss = mw->styleSheet();
-            if (!ss.isEmpty() && ss.contains("background"))
-                return;
-            if (QWidget *cw = mw->centralWidget()) {
-                if (cw->autoFillBackground())
-                    return;
-                ss = cw->styleSheet();
-                if (!ss.isEmpty() && ss.contains("background"))
-                    return; // as in smplayer
-            }
-        }
+    // this stops flickering on transparent toolbar, menubar, tabbar
+    if (_isBarsOpaque && !_isOpaque) {
+        widget->setAttribute(Qt::WA_TranslucentBackground);
+        widget->setAttribute(Qt::WA_NoSystemBackground, false);
     }
 
-    if (!_helper->compositingActive())
+    if (widget->windowHandle() // too late
+        || !windowEligibleForAlpha(widget, true))
         return;
 
     widget->setAttribute(Qt::WA_TranslucentBackground);
-
-    /* distinguish forced translucency from hard-coded translucency */
-    // forcedTranslucency_.insert(widget);
-    // connect(widget, &QObject::destroyed, this, &Style::noTranslucency); // needed?
 }
 
 //____________________________________________________________________

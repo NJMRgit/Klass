@@ -4,6 +4,7 @@
 Usage: theme-palette.py <image> [dominant|average|vibrant|muted]
 Prints one #RRGGBB colour.
 """
+import json
 import os
 import sys
 
@@ -13,6 +14,10 @@ if len(sys.argv) not in (2, 3):
 
 path = sys.argv[1]
 method = (sys.argv[2] if len(sys.argv) == 3 else "dominant").lower()
+METHODS = ("dominant", "average", "vibrant", "muted")
+if method not in METHODS:
+    print("usage: theme-palette.py <image> [dominant|average|vibrant|muted]", file=sys.stderr)
+    sys.exit(2)
 
 CACHE_LIMIT = 128
 
@@ -25,14 +30,18 @@ def cache_path():
 def load_cache():
     entries = {}
     try:
-        with open(cache_path(), "r", encoding="utf-8") as f:
-            for line in f:
-                parts = line.rstrip("\n").split("\t")
-                if len(parts) != 6 or parts[0] != "v1":
-                    continue
-                key = (parts[1], parts[2], parts[3], parts[4])
-                if len(parts[5]) == 7 and parts[5].startswith("#"):
-                    entries[key] = parts[5]
+        with open(cache_path(), "r", encoding="utf-8") as handle:
+            raw = json.loads(handle.read())
+        if not isinstance(raw, dict) or raw.get("version") != 2:
+            return entries
+        for item in raw.get("entries", []):
+            if not isinstance(item, list) or len(item) != 2:
+                continue
+            key, value = item
+            if (isinstance(key, list) and len(key) == 7
+                    and all(isinstance(part, str) for part in key)
+                    and isinstance(value, str) and len(value) == 7 and value.startswith("#")):
+                entries[tuple(key)] = value
     except Exception:
         pass
     return entries
@@ -47,15 +56,15 @@ def save_cache(entries):
         latest.update(entries)
         if len(latest) > CACHE_LIMIT:
             latest = dict(list(latest.items())[-CACHE_LIMIT:])
-        text = "".join(
-            "v1\t%s\t%s\t%s\t%s\t%s\n" % (key[0], key[1], key[2], key[3], value)
-            for key, value in latest.items()
-        )
+        payload = {"version": 2, "entries": [[list(key), value] for key, value in latest.items()]}
+        text = json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n"
         tmp = os.path.join(directory, ".theme-palette-%d-%s.tmp" % (os.getpid(), os.urandom(4).hex()))
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, target)
             tmp = None
         finally:
@@ -71,7 +80,11 @@ def save_cache(entries):
 cache_key = None
 try:
     st = os.stat(path)
-    cache_key = (os.fsencode(os.path.realpath(path)).hex(), str(st.st_mtime_ns), str(st.st_size), method)
+    cache_key = (
+        os.fsencode(os.path.realpath(path)).hex(),
+        str(st.st_mtime_ns), str(st.st_ctime_ns), str(st.st_size),
+        str(st.st_ino), str(st.st_dev), method,
+    )
 except OSError:
     cache_key = None
 

@@ -1,7 +1,15 @@
 #!/bin/sh
 # run a command inside the nested session started by start.sh (idle driver): sx qdbus6 ...
-P=$(cat /st/kwin.pid)
-export XDG_RUNTIME_DIR=/tmp/xdgst HOME=/tmp/sthome WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=offscreen
-export DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < /proc/$P/environ | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2-)
+PIDFILE=${ST:-/st}/stress.pid
+P=$(awk '{print $1}' "$PIDFILE" 2>/dev/null)
+if [ -z "$P" ] || [ ! -r "/proc/$P/environ" ]; then
+    echo "sx: no running stress session (read $PIDFILE)" >&2
+    exit 1
+fi
+for var in XDG_RUNTIME_DIR HOME DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY; do
+    val=$(tr '\0' '\n' < "/proc/$P/environ" | sed -n "s/^${var}=//p" | head -1)
+    [ -n "$val" ] && export "$var=$val"
+done
+export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen}
 export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
 exec "$@"

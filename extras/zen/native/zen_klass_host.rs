@@ -36,6 +36,7 @@ struct Paths {
     enabled_file: PathBuf,
     kwinrc: PathBuf,
     schedule: PathBuf,
+    legacy_schedule: PathBuf,
 }
 
 impl Paths {
@@ -54,7 +55,8 @@ impl Paths {
             .unwrap_or_else(|| home.join(".local").join("state"));
         Self {
             kwinrc: config_home.join("kwinrc"),
-            schedule: home.join(".klass-schedule"),
+            schedule: state_home.join("klass").join("schedule"),
+            legacy_schedule: home.join(".klass-schedule"),
             state_file: state_home.join("klass").join("zen-transparency"),
             enabled_file: state_home.join("klass").join("zen-enabled"),
             home,
@@ -99,6 +101,7 @@ fn palette_fingerprint(paths: &Paths) -> u64 {
     let mut hash = 1469598103934665603_u64;
     feed_path(&mut hash, &paths.kwinrc);
     feed_path(&mut hash, &paths.schedule);
+    feed_path(&mut hash, &paths.legacy_schedule);
     for path in script_candidates(paths) {
         feed_path(&mut hash, &path);
     }
@@ -243,6 +246,12 @@ fn parse_color(text: &str) -> Option<Rgba> {
         return Some([r, g, b, a]);
     }
     let hex = text.trim_start_matches('#');
+    // Byte slicing below is only safe for ASCII hex digits; reject any
+    // non-ASCII input before length checks (an 8-byte non-ASCII string can
+    // otherwise panic on a slice boundary, aborting with panic=abort).
+    if !hex.is_ascii() {
+        return None;
+    }
     if hex.len() == 8 {
         let a = i32::from_str_radix(&hex[0..2], 16).ok()?;
         let r = i32::from_str_radix(&hex[2..4], 16).ok()?;
@@ -262,15 +271,17 @@ fn parse_color(text: &str) -> Option<Rgba> {
 // ---- state and Klass config ----------------------------------------------------------------------
 
 fn current_mode(paths: &Paths) -> String {
-    let Ok(text) = fs::read_to_string(&paths.schedule) else {
-        return String::new();
-    };
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix("_MODE=") {
-            return value
-                .trim()
-                .trim_matches(|ch| ch == '"' || ch == '\'')
-                .to_lowercase();
+    for path in [&paths.schedule, &paths.legacy_schedule] {
+        let Ok(text) = fs::read_to_string(path) else {
+            continue;
+        };
+        for line in text.lines() {
+            if let Some(value) = line.strip_prefix("_MODE=") {
+                return value
+                    .trim()
+                    .trim_matches(|ch| ch == '"' || ch == '\'')
+                    .to_lowercase();
+            }
         }
     }
     String::new()
@@ -1005,14 +1016,17 @@ impl Json {
     }
 }
 
+const MAX_JSON_DEPTH: usize = 64;
+
 struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> JsonParser<'a> {
     fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, pos: 0 }
+        Self { bytes, pos: 0, depth: 0 }
     }
 
     fn skip_ws(&mut self) {
@@ -1044,6 +1058,16 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<Json, ()> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(());
+        }
+        self.depth += 1;
+        let result = self.parse_value_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_value_inner(&mut self) -> Result<Json, ()> {
         self.skip_ws();
         match self.peek().ok_or(())? {
             b'n' => {

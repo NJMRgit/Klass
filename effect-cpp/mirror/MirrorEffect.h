@@ -46,6 +46,7 @@ class MirrorEffect : public Effect
     Q_OBJECT
 public:
     MirrorEffect();
+    ~MirrorEffect() override;
 
     void prePaintScreen(ScreenPrePaintData &data KLASS_PT_DECL) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data KLASS_PT_DECL) override;

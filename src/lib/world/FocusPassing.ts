@@ -14,8 +14,8 @@ namespace FocusPassing {
         private static readonly retryMs = 50;
         private static readonly maxRetries = 4;
 
-        public request(target: KwinClient) {
-            this.currentRequest = new Request(target, Date.now());
+        public request(target: KwinClient, quiet = false, type: FocusPassing.Type = FocusPassing.Type.Immediate) {
+            this.currentRequest = new Request(target, Date.now(), quiet, type);
             this.retries = 0;
             this.retryTimer.run();
         }
@@ -36,9 +36,19 @@ namespace FocusPassing {
             if (Workspace.activeWindow === null) {
                 this.activate();
             }
-            // a request that waits for the focus to leave a window (OnUnfocus) is still open
-            if (this.currentRequest !== null && ++this.retries < Passer.maxRetries) {
+            if (this.currentRequest === null) {
+                return;
+            }
+            this.retries++;
+            if (this.retries < Passer.maxRetries) {
                 this.retryTimer.run();
+                return;
+            }
+            // An Immediate request that could not focus its window in time must not keep isPassing() true (the next
+            // close would warp the cursor for it). An OnUnfocus request intentionally waits for the focus to leave
+            // the old window; it is dropped when it expires or when the window activation arrives.
+            if (this.currentRequest.type !== FocusPassing.Type.OnUnfocus) {
+                this.clear();
             }
         }
 
@@ -49,7 +59,7 @@ namespace FocusPassing {
 
         // the focus is being passed on (the closed window had it)
         public isPassing() {
-            return this.currentRequest !== null;
+            return this.currentRequest !== null && !this.currentRequest.isExpired();
         }
 
         public clearIfDifferent(kwinClient: KwinClient) {
@@ -72,7 +82,7 @@ namespace FocusPassing {
                 return;
             }
 
-            KlassFocus.mark(this.currentRequest.target);
+            KlassFocus.mark(this.currentRequest.target, this.currentRequest.quiet);
             activateWindow(this.currentRequest.target, "focus-passing");
         }
     }
@@ -83,6 +93,8 @@ namespace FocusPassing {
         constructor(
             public readonly target: KwinClient,
             private readonly time: number,
+            public readonly quiet: boolean,
+            public readonly type: FocusPassing.Type,
         ) {}
 
         public isExpired() {

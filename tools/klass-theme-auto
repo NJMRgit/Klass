@@ -20,32 +20,124 @@ import importlib.util
 import json
 import math
 import os
+import pwd
 import re
 import shutil
+import stat
 import subprocess
 import sys
 
+DEFAULT_ENTRIES = [
+    {"mode": "MORNING", "anchor": "time", "time": "06:00"},
+    {"mode": "NOON", "anchor": "time", "time": "12:00"},
+    {"mode": "AFTERNOON", "anchor": "time", "time": "14:00"},
+    {"mode": "EVENING", "anchor": "time", "time": "17:00"},
+    {"mode": "NIGHT", "anchor": "time", "time": "21:00"},
+]
+
+
+class ConfigError(Exception):
+    pass
+
+
+def home_dir():
+    home = os.environ.get("HOME")
+    if home and os.path.isabs(home) and home != "/":
+        return home
+    try:
+        home = pwd.getpwuid(os.getuid()).pw_dir
+    except Exception:
+        home = ""
+    if not home or not os.path.isabs(home) or home == "/":
+        raise ConfigError("HOME is not set and the user's home directory could not be determined")
+    return home
+
+
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME")
+    if not base:
+        base = os.path.join(home_dir(), ".local", "state")
+    return os.path.join(base, "klass")
+
+
+def schedule_path():
+    return os.path.join(state_dir(), "schedule")
+
+
 DEFAULT_CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config")), "klass-theme-schedule.json")
+
+
+def valid_hhmm(text):
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(text or ""))
+    return bool(m) and int(m.group(1)) < 24 and int(m.group(2)) < 60
 
 
 def read_config(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-    except Exception:
+    except FileNotFoundError:
         data = {}
-    entries = data.get("entries") or []
-    if not entries:
-        entries = [
-            {"mode": "MORNING", "anchor": "time", "time": "06:00"},
-            {"mode": "NOON", "anchor": "time", "time": "12:00"},
-            {"mode": "AFTERNOON", "anchor": "time", "time": "14:00"},
-            {"mode": "EVENING", "anchor": "time", "time": "17:00"},
-            {"mode": "NIGHT", "anchor": "time", "time": "21:00"},
-        ]
-        data["entries"] = entries
+    except OSError as error:
+        raise ConfigError("can't read %s: %s" % (path, error.strerror or error))
+    except (ValueError, UnicodeDecodeError) as error:
+        raise ConfigError("invalid schedule file %s: %s" % (path, error))
+    if not isinstance(data, dict):
+        raise ConfigError("invalid schedule file %s: expected a JSON object" % path)
+    if "auto" in data and not isinstance(data["auto"], bool):
+        raise ConfigError("invalid schedule file %s: 'auto' must be true or false" % path)
+    entries = data.get("entries")
+    if entries is None or entries == []:
+        data["entries"] = [dict(entry) for entry in DEFAULT_ENTRIES]
+    elif not isinstance(entries, list):
+        raise ConfigError("invalid schedule file %s: 'entries' must be a list" % path)
+    else:
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                raise ConfigError("invalid schedule file %s: entry %d must be an object" % (path, index + 1))
+            mode = entry.get("mode")
+            if not isinstance(mode, str) or not re.fullmatch(r"[A-Za-z0-9_]+", mode):
+                raise ConfigError("invalid schedule file %s: entry %d has no valid mode" % (path, index + 1))
+            anchor = entry.get("anchor") or "time"
+            if anchor not in ("time", "sunrise", "sunset", "noon"):
+                raise ConfigError("invalid schedule file %s: entry %d has unknown anchor %r" % (path, index + 1, anchor))
+            if "time" in entry and not valid_hhmm(entry.get("time")):
+                raise ConfigError("invalid schedule file %s: entry %d has invalid time %r" % (path, index + 1, entry.get("time")))
+    for key, limit in (("latitude", 90.0), ("longitude", 180.0)):
+        value = data.get(key)
+        if value is None or value == "":
+            continue
+        if isinstance(value, bool):
+            raise ConfigError("invalid schedule file %s: %s must be a number" % (path, key))
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ConfigError("invalid schedule file %s: %s must be a number" % (path, key))
+        if not math.isfinite(number) or abs(number) > limit:
+            raise ConfigError("invalid schedule file %s: %s must be between -%g and %g" % (path, key, limit, limit))
+    if "script" in data and data["script"] is not None and not isinstance(data["script"], str):
+        raise ConfigError("invalid schedule file %s: 'script' must be a path" % path)
     return data
 
+
+def _process_start_epoch(pid):
+    try:
+        with open("/proc/%d/stat" % pid, encoding="ascii", errors="replace") as f:
+            text = f.read()
+        fields = text.rsplit(")", 1)[1].split()
+        start_ticks = int(fields[19])
+        btime = None
+        with open("/proc/stat", encoding="ascii", errors="replace") as f:
+            for line in f:
+                if line.startswith("btime "):
+                    btime = int(line.split()[1])
+                    break
+        if btime is None:
+            return None
+        ticks = os.sysconf(os.sysconf_names["SC_CLK_TCK"])
+        return btime + start_ticks / float(ticks)
+    except Exception:
+        return None
 
 
 def settings_window_open():
@@ -54,30 +146,59 @@ def settings_window_open():
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     if runtime:
         dirs.append(runtime)
-    dirs.append(os.path.join(os.path.expanduser("~"), ".cache"))
+    try:
+        cache_home = os.environ.get("XDG_CACHE_HOME") or os.path.join(home_dir(), ".cache")
+    except ConfigError:
+        cache_home = ""
+    if cache_home:
+        dirs.append(cache_home)
+    try:
+        legacy_cache = os.path.join(home_dir(), ".cache")
+        if legacy_cache:
+            dirs.append(legacy_cache)
+    except ConfigError:
+        pass
     seen = set()
+    now = dt.datetime.now().timestamp()
     for directory in dirs:
         if not directory or directory in seen:
             continue
         seen.add(directory)
         for path in glob.glob(os.path.join(directory, "klass-settings-open-*")):
             try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            stale = now - st.st_mtime > 24 * 3600
+            try:
                 pid = int(os.path.basename(path).rsplit("-", 1)[1])
             except (ValueError, IndexError):
-                continue
+                pid = 0
             if pid <= 0:
-                continue
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+                stale = True
+            if not stale:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    stale = True
+                except PermissionError:
+                    pass
+                except OSError:
+                    continue
+                if not stale:
+                    try:
+                        proc_start = _process_start_epoch(pid)
+                    except Exception:
+                        proc_start = None
+                    if proc_start is not None and st.st_mtime < proc_start - 5:
+                        stale = True
+            if stale:
                 try:
                     os.remove(path)
                 except OSError:
                     pass
-                continue
-            except PermissionError:
-                pass
-            except OSError:
                 continue
             return True
     return False
@@ -125,11 +246,28 @@ def map_time(t, r1, r2, a1, a2):
     return a1 + (t - r1) * (a2 - a1) / (r2 - r1)
 
 
+def _coordinate(cfg, key, limit):
+    value = cfg.get(key)
+    if value is None or value == "":
+        return 0.0
+    if isinstance(value, bool):
+        raise ConfigError("%s must be a number" % key)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ConfigError("%s must be a number" % key)
+    if not math.isfinite(number) or abs(number) > limit:
+        raise ConfigError("%s must be between -%g and %g" % (key, limit, limit))
+    return number
+
+
 def effective_entries(cfg, now):
-    lat = float(cfg.get("latitude", 0.0) or 0.0)
-    lon = float(cfg.get("longitude", 0.0) or 0.0)
+    lat = _coordinate(cfg, "latitude", 90.0)
+    lon = _coordinate(cfg, "longitude", 180.0)
     sunrise, noon, sunset = solar_times(lat, lon, now)
     entries = cfg.get("entries") or []
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        raise ConfigError("entries must be a list of objects")
     has_sunrise = any(e.get("anchor") == "sunrise" for e in entries)
     has_sunset = any(e.get("anchor") == "sunset" for e in entries)
     has_noon = any(e.get("anchor") == "noon" for e in entries)
@@ -436,7 +574,11 @@ def main():
     parser.add_argument("--force", action="store_true")
     args, _rest = parser.parse_known_args()
 
-    cfg = read_config(args.config)
+    try:
+        cfg = read_config(args.config)
+    except ConfigError as error:
+        print("klass-theme-auto: %s" % error, file=sys.stderr)
+        return 1
     now = dt.datetime.now()
     if args.now:
         try:
@@ -444,7 +586,11 @@ def main():
             now = now.replace(hour=int(h) % 24, minute=int(m) % 60, second=0, microsecond=0)
         except Exception:
             pass
-    chosen, entries, sunrise, noon, sunset = current_entry(cfg, now)
+    try:
+        chosen, entries, sunrise, noon, sunset = current_entry(cfg, now)
+    except ConfigError as error:
+        print("klass-theme-auto: %s" % error, file=sys.stderr)
+        return 1
     if args.print_times:
         print(json.dumps({"now": fmt_minutes(now.hour * 60 + now.minute), "sunrise": fmt_minutes(sunrise),
                           "solarNoon": fmt_minutes(noon), "sunset": fmt_minutes(sunset),
@@ -458,23 +604,31 @@ def main():
         # A manual mode chosen from the open settings page stays until it is closed.
         return 0
     mode = chosen["mode"]
-    schedule_file = os.path.join(os.path.expanduser("~"), ".klass-schedule")
+    try:
+        schedule_file = schedule_path()
+    except ConfigError as error:
+        print("klass-theme-auto: %s" % error, file=sys.stderr)
+        return 1
     previous = ""
     try:
-        with open(schedule_file, encoding="utf-8") as f:
-            m = re.search(r"^_MODE=(.+)$", f.read(), re.M)
-            if m:
-                previous = m.group(1).strip().strip('"').upper()
-    except Exception:
+        if os.path.isfile(schedule_file) and not os.path.islink(schedule_file):
+            with open(schedule_file, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.startswith("_MODE="):
+                        value = line[6:].strip().strip('"')
+                        if re.fullmatch(r"[A-Za-z0-9_]+", value):
+                            previous = value.upper()
+                        break
+    except OSError:
         pass
     if not args.force and previous == mode.upper():
         # Keep the schedule file's mode in step but skip re-applying the same theme every minute.
         return 0
     script = cfg.get("script") or ""
     if not script:
-        script = shutil.which("klass") or os.path.expanduser("~/.local/bin/klass")
+        script = shutil.which("klass") or os.path.join(home_dir(), ".local", "bin", "klass")
     if not script or not os.path.exists(script):
-        script = os.path.expanduser("~/.local/bin/klass")
+        script = os.path.join(home_dir(), ".local", "bin", "klass")
     if not os.path.exists(script):
         print("klass-theme-auto: klass script not found", file=sys.stderr)
         return 1
@@ -484,13 +638,16 @@ def main():
     except Exception:
         script_text = ""
     handles_effective, handles_glass_toggle, handles_outline_reload = script_capabilities(script_text)
-    if not handles_effective:
-        apply_effective_effects(mode)
     try:
-        subprocess.run([script, mode.lower()], check=False)
+        result = subprocess.run([script, mode.lower()], check=False)
     except Exception as e:
         print("klass-theme-auto: could not run %s: %s" % (script, e), file=sys.stderr)
         return 1
+    if result.returncode != 0:
+        print("klass-theme-auto: %s %s failed (exit %d)" % (script, mode.lower(), result.returncode), file=sys.stderr)
+        return result.returncode if result.returncode > 0 else 1
+    if not handles_effective:
+        apply_effective_effects(mode)
     previous_values = parse_klass_vars(script_text, previous) if script_text and previous else {}
     try:
         with open(script, encoding="utf-8", errors="replace") as f:

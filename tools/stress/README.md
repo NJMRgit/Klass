@@ -11,8 +11,16 @@ circle of its own colour), and after every scenario:
 - the visual pass: ScreenShot2 frames captured during and after each key burst (14 to 27 fps here) are checked for black
   frames, windows of other desktops, windows present/absent/present once settled, and unstable settled frames.
 
-`probe/` is a KWin script that logs event-loop stalls (`STFT`), geometry changes (`STGEO`), a JSON dump of all windows
-(`STINV`) and runs JS the driver writes to a file (`repeat(ms, n, fn)`, `byName(name)`, `workspace` available).
+`probe/` is a **test-only** KWin script for a disposable container (never install it in a live desktop profile). It logs
+event-loop stalls (`STFT`), geometry changes (`STGEO`), a JSON dump of all windows (`STINV`) and runs JS the driver writes
+to its private `cmd.js` file (`repeat(ms, n, fn)`, `byName(name)`, `workspace` available). The file path is passed through
+`kwinrc` `[Script-stprobe] cmdFile` as a per-run `mktemp -d` directory (mode 0700), not a shared `/tmp` path; `start.sh`
+removes it on exit. `QML_XHR_ALLOW_FILE_READ=1` is set only for this container-only harness.
+
+Session state (`XDG_RUNTIME_DIR`, `HOME`, `cmd.js`, screenshots) lives in a private per-run temp directory removed on exit.
+`start.sh` refuses to run outside a container unless `KLASS_ALLOW_HOST_TEST=1` or `$ST/.klass-stress-optin` is set, and it no
+longer evaluates an `EXTRA` shell string. `stop.sh` stops only the process group/session recorded in `/st/stress.pid`
+(verified by start time).
 
     ./deploy.sh [effects]      copy harness + built package (+ rebuild the effects with -j1) into the container's /st
     ./run.sh TAG scenario...   run scenarios in one nested KWin; output in /st/run-TAG.out ; `stress.py --list` lists them

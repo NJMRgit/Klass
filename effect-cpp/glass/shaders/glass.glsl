@@ -98,9 +98,11 @@ vec4 glass(vec4 sum, vec4 cornerRadius)
         return sum;
     }
 
-    float minEsp = clamp(edgeSizePixels, 0.1, minHalfSize * 0.9);
+    float minEsp = max(0.1, min(edgeSizePixels, minHalfSize * 0.9));
     float edgeFactor = 1.0 - clamp(abs(dist) / minEsp, 0.0, 1.0);
-    float concaveFactor = 1.0 - sqrt(1.0 - pow(smoothstep(0.0, 1.0, edgeFactor), refractionNormalPow));
+    float refractionExponent = clamp(refractionNormalPow, 1.0, 16.0);
+    float refractionBase = clamp(smoothstep(0.0, 1.0, edgeFactor), 0.0, 1.0);
+    float concaveFactor = 1.0 - sqrt(clamp(1.0 - pow(refractionBase, refractionExponent), 0.0, 1.0));
 
     float edgeDist = min(dist, 0.0);
     GlassFragment s;

@@ -13,13 +13,17 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QUuid>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
+#include <limits>
 
 #include <KConfigBase>
 #include <KConfigGroup>
+#include <KConfigSkeleton>
 #include <kconfig_version.h>
 
 namespace ThemeStorage
@@ -104,10 +108,7 @@ void loadEffectiveFromDefaults(Config &skeleton, const Config &defaultsSkeleton,
         if (!item) {
             continue;
         }
-        const QVariant value = variantFromJson(it.value(), item->property());
-        if (value.isValid()) {
-            item->setProperty(value);
-        }
+        applyOverrideValue(item, it.value());
     }
 }
 
@@ -147,10 +148,7 @@ void applyGroupToKwin(const QString &group, const QString &mode, bool advanced)
             if (!target) {
                 continue;
             }
-            const QVariant value = variantFromJson(it.value(), target->property());
-            if (value.isValid()) {
-                target->setProperty(value);
-            }
+            applyOverrideValue(target, it.value());
         }
     }
     targetSkeleton.save();
@@ -166,10 +164,25 @@ QColor colorFromJson(const QJsonValue &value)
 {
     if (value.isArray()) {
         const QJsonArray array = value.toArray();
-        if (array.size() >= 3) {
-            return QColor(array.at(0).toInt(), array.at(1).toInt(), array.at(2).toInt(),
-                          array.size() >= 4 ? array.at(3).toInt() : 255);
+        if (array.size() < 3 || array.size() > 4) {
+            return QColor();
         }
+        int channels[4] = {0, 0, 0, 255};
+        for (int i = 0; i < array.size(); ++i) {
+            const QJsonValue entry = array.at(i);
+            if (!entry.isDouble()) {
+                return QColor();
+            }
+            const double d = entry.toDouble();
+            if (!std::isfinite(d) || d < 0 || d > 255) {
+                return QColor();
+            }
+            channels[i] = int(std::llround(d));
+        }
+        return QColor(channels[0], channels[1], channels[2], channels[3]);
+    }
+    if (!value.isString()) {
+        return QColor();
     }
     const QString text = value.toString().trimmed();
     const QStringList parts = text.split(QLatin1Char(','));
@@ -189,8 +202,10 @@ QColor colorFromJson(const QJsonValue &value)
             }
             return QColor(r, g, b, alpha);
         }
+        return QColor();
     }
-    return QColor(text);
+    const QColor parsed(text);
+    return parsed.isValid() ? parsed : QColor();
 }
 
 QString previewFilesStamp()
@@ -236,19 +251,19 @@ KSharedConfig::Ptr defaultsConfig()
 KSharedConfig::Ptr scratchConfig()
 {
     static int counter = 0;
-    static bool cleanupRegistered = false;
-    const QString path = QDir::tempPath()
-        + QStringLiteral("/klass-theme-panel-%1-%2.conf").arg(QCoreApplication::applicationPid()).arg(++counter);
-    if (!cleanupRegistered) {
-        cleanupRegistered = true;
-        qAddPostRoutine([] {
-            const QDir dir(QDir::tempPath());
-            const QString prefix = QStringLiteral("klass-theme-panel-%1-").arg(QCoreApplication::applicationPid());
-            for (const QString &name : dir.entryList({prefix + QStringLiteral("*.conf")}, QDir::Files)) {
-                QFile::remove(dir.filePath(name));
-            }
-        });
+    // One private (0700) per-user temporary directory; removing it at exit cleans every scratch config.
+    static QTemporaryDir scratchDir = [] {
+        QString base = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+        if (base.isEmpty()) {
+            base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/klass");
+        }
+        QDir().mkpath(base);
+        return QTemporaryDir(base + QStringLiteral("/klass-theme-XXXXXX"));
+    }();
+    if (!scratchDir.isValid()) {
+        return KSharedConfig::Ptr();
     }
+    const QString path = scratchDir.filePath(QStringLiteral("scratch-%1.conf").arg(++counter));
     return KSharedConfig::openConfig(path, KConfig::SimpleConfig);
 }
 
@@ -383,46 +398,136 @@ QJsonValue variantToJson(const QVariant &value)
 
 QVariant variantFromJson(const QJsonValue &value, const QVariant &prototype)
 {
+    const auto invalid = [] {
+        return QVariant();
+    };
     switch (prototype.typeId()) {
     case QMetaType::Bool:
-        return value.toBool();
-    case QMetaType::Int:
-        return int(std::llround(value.toDouble()));
-    case QMetaType::UInt:
-        return uint(std::max<long long>(0, std::llround(value.toDouble())));
+        return value.isBool() ? QVariant(value.toBool()) : invalid();
+    case QMetaType::Int: {
+        if (!value.isDouble()) {
+            return invalid();
+        }
+        const double d = value.toDouble();
+        if (!std::isfinite(d) || d < double(INT_MIN) || d > double(INT_MAX)) {
+            return invalid();
+        }
+        return int(std::llround(d));
+    }
+    case QMetaType::UInt: {
+        if (!value.isDouble()) {
+            return invalid();
+        }
+        const double d = value.toDouble();
+        if (!std::isfinite(d) || d < 0.0 || d > double(UINT_MAX)) {
+            return invalid();
+        }
+        return uint(std::llround(d));
+    }
     case QMetaType::LongLong:
-    case QMetaType::ULongLong:
-        return qlonglong(std::llround(value.toDouble()));
+    case QMetaType::ULongLong: {
+        if (!value.isDouble()) {
+            return invalid();
+        }
+        const double d = value.toDouble();
+        constexpr double limit = 9.0e18;
+        const bool unsignedTarget = prototype.typeId() == QMetaType::ULongLong;
+        if (!std::isfinite(d) || d < (unsignedTarget ? 0.0 : -limit) || d > limit) {
+            return invalid();
+        }
+        return unsignedTarget ? QVariant::fromValue(qulonglong(std::llround(d))) : QVariant::fromValue(qlonglong(std::llround(d)));
+    }
     case QMetaType::Double:
-    case QMetaType::Float:
-        return value.toDouble();
-    case QMetaType::QColor:
-        return colorFromJson(value);
+    case QMetaType::Float: {
+        if (!value.isDouble()) {
+            return invalid();
+        }
+        const double d = value.toDouble();
+        if (!std::isfinite(d)) {
+            return invalid();
+        }
+        return d;
+    }
+    case QMetaType::QColor: {
+        const QColor color = colorFromJson(value);
+        return color.isValid() ? QVariant(color) : invalid();
+    }
     case QMetaType::QStringList: {
         QStringList list;
         if (value.isArray()) {
             for (const QJsonValue &entry : value.toArray()) {
+                if (!entry.isString()) {
+                    return invalid();
+                }
                 list << entry.toString();
             }
-        } else if (value.isString()) {
-            list = value.toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+            return list;
         }
-        return list;
+        if (value.isString()) {
+            return value.toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+        }
+        return invalid();
     }
     case QMetaType::QString:
-        if (value.isString()) {
-            return value.toString();
-        }
-        if (value.isBool()) {
-            return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
-        }
-        if (value.isDouble()) {
-            return QString::number(value.toDouble(), 'g', 15);
-        }
-        return QString();
+        return value.isString() ? QVariant(value.toString()) : invalid();
     default:
         return value.toVariant();
     }
+}
+
+bool applyOverrideValue(KConfigSkeletonItem *item, const QJsonValue &value)
+{
+    if (!item) {
+        return false;
+    }
+    const QVariant prototype = item->property();
+    QVariant converted = variantFromJson(value, prototype);
+    if (!converted.isValid()) {
+        qWarning() << "klass theme overrides: ignoring invalid value for" << item->name();
+        return false;
+    }
+    const auto numeric = [](int id) {
+        return id == QMetaType::Int || id == QMetaType::UInt || id == QMetaType::LongLong || id == QMetaType::ULongLong
+            || id == QMetaType::Double || id == QMetaType::Float;
+    };
+    if (numeric(converted.typeId())) {
+        double v = converted.toDouble();
+        if (!std::isfinite(v)) {
+            qWarning() << "klass theme overrides: ignoring non-finite value for" << item->name();
+            return false;
+        }
+        bool okMin = false;
+        bool okMax = false;
+        const double minValue = item->minValue().toDouble(&okMin);
+        const double maxValue = item->maxValue().toDouble(&okMax);
+        if (okMax && v > maxValue) {
+            v = maxValue;
+        }
+        if (okMin && v < minValue) {
+            v = minValue;
+        }
+        if (v != converted.toDouble()) {
+            if (converted.typeId() == QMetaType::Int) {
+                converted = int(std::llround(v));
+            } else if (converted.typeId() == QMetaType::UInt) {
+                converted = uint(std::llround(std::max(0.0, v)));
+            } else if (converted.typeId() == QMetaType::ULongLong) {
+                converted = QVariant::fromValue(qulonglong(std::llround(std::max(0.0, v))));
+            } else if (converted.typeId() == QMetaType::LongLong) {
+                converted = QVariant::fromValue(qlonglong(std::llround(v)));
+            } else {
+                converted = v;
+            }
+        }
+    }
+    if (converted.metaType() != prototype.metaType()) {
+        if (!converted.canConvert(prototype.metaType()) || !converted.convert(prototype.metaType())) {
+            qWarning() << "klass theme overrides: type mismatch for" << item->name();
+            return false;
+        }
+    }
+    item->setProperty(converted);
+    return true;
 }
 
 bool variantsEqual(const QVariant &a, const QVariant &b)
@@ -528,6 +633,12 @@ QHash<QString, PreviewValues> previewValuesForModes(const QStringList &modes)
     // Scratch configs keep the effective skeletons from touching klass-theme-defaults in memory.
     auto glassConfig = scratchConfig();
     auto roundedConfig = scratchConfig();
+    if (!glassConfig) {
+        glassConfig = defaultsCfg;
+    }
+    if (!roundedConfig) {
+        roundedConfig = defaultsCfg;
+    }
 
     for (const QString &mode : missing) {
         const QJsonObject entry = modeEntry(overridesRoot, mode);

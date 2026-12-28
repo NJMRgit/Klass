@@ -26,13 +26,13 @@ msgstr "Скинути до типових значень Вигляду"
 msgid "Remove"
 msgstr "Вилучити"
 
-#: KlassConfig.cpp:1188 ThemePanel.cpp:1191
+#: KlassConfig.cpp:1188 ThemePanel.cpp:1271
 #: effect-cpp/config/KlassConfig.cpp:723
 msgid "Search settings by name, description or key"
 msgstr "Пошук налаштувань за назвою, описом або ключем"
 
-#: KlassConfig.cpp:1205 ThemePanel.cpp:1391
-#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1519
+#: KlassConfig.cpp:1205 ThemePanel.cpp:1471
+#: effect-cpp/config/EffectPanels.cpp:337 effect-cpp/config/ThemePanel.cpp:1599
 msgid "Glass"
 msgstr "Скло"
 
@@ -56,92 +56,92 @@ msgstr "Немає відповідних налаштувань"
 msgid "Window class or regular expression"
 msgstr "Клас вікна або регулярний вираз"
 
-#: ThemePanel.cpp:597 ThemePanel.cpp:611 ThemePanel.cpp:641
-#: effect-cpp/config/ThemePanel.cpp:568
+#: ThemePanel.cpp:677 ThemePanel.cpp:691 ThemePanel.cpp:721
+#: effect-cpp/config/ThemePanel.cpp:648
 msgid "No Wallpaper Selected"
 msgstr "Обої не вибрано"
 
-#: ThemePanel.cpp:891 effect-cpp/config/ThemePanel.cpp:782
+#: ThemePanel.cpp:971 effect-cpp/config/ThemePanel.cpp:862
 msgid "Click to edit this mode"
 msgstr "Натисніть, щоб змінити цей режим"
 
-#: ThemePanel.cpp:1216 effect-cpp/config/ThemePanel.cpp:1215
+#: ThemePanel.cpp:1296 effect-cpp/config/ThemePanel.cpp:1295
 msgid "Edit modes"
 msgstr "Редагувати режими"
 
-#: ThemePanel.cpp:1243 ThemePanel.cpp:1757
-#: effect-cpp/config/ThemePanel.cpp:1199
+#: ThemePanel.cpp:1323 ThemePanel.cpp:1837
+#: effect-cpp/config/ThemePanel.cpp:1279
 msgid "Mode"
 msgstr "Режим"
 
-#: ThemePanel.cpp:1323 effect-cpp/config/ThemePanel.cpp:1322
+#: ThemePanel.cpp:1403 effect-cpp/config/ThemePanel.cpp:1402
 msgid "Pick accent colour…"
 msgstr "Вибрати колір акценту…"
 
-#: ThemePanel.cpp:1363 effect-cpp/config/ThemePanel.cpp:1335
+#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1415
 msgid "Vibrant"
 msgstr "Яскравий"
 
-#: ThemePanel.cpp:1364 effect-cpp/config/ThemePanel.cpp:1352
+#: ThemePanel.cpp:1444 effect-cpp/config/ThemePanel.cpp:1432
 msgid "Smart"
 msgstr "Розумний"
 
-#: ThemePanel.cpp:1367 effect-cpp/config/ThemePanel.cpp:1333
+#: ThemePanel.cpp:1447 effect-cpp/config/ThemePanel.cpp:1413
 msgid "Dominant"
 msgstr "Домінантний"
 
-#: ThemePanel.cpp:1400 ThemePanel.cpp:1548
+#: ThemePanel.cpp:1480 ThemePanel.cpp:1628
 #: effect-cpp/config/KlassConfig.cpp:1206
 msgid "Outlines"
 msgstr "Контури"
 
-#: ThemePanel.cpp:1422 ThemePanel.cpp:3451
-#: effect-cpp/config/ThemePanel.cpp:1421
+#: ThemePanel.cpp:1502 ThemePanel.cpp:3546
+#: effect-cpp/config/ThemePanel.cpp:1501
 msgid "Pick a colour"
 msgstr "Вибрати колір"
 
-#: ThemePanel.cpp:1443 effect-cpp/config/ThemePanel.cpp:1350
+#: ThemePanel.cpp:1523 effect-cpp/config/ThemePanel.cpp:1430
 msgid "Dark"
 msgstr "Темний"
 
-#: ThemePanel.cpp:1445 effect-cpp/config/ThemePanel.cpp:1351
+#: ThemePanel.cpp:1525 effect-cpp/config/ThemePanel.cpp:1431
 msgid "Light"
 msgstr "Світлий"
 
-#: ThemePanel.cpp:1446 effect-cpp/config/ThemePanel.cpp:1399
+#: ThemePanel.cpp:1526 effect-cpp/config/ThemePanel.cpp:1479
 msgid "Light theme"
 msgstr "Світла тема"
 
-#: ThemePanel.cpp:1462 effect-cpp/config/KlassConfig.cpp:744
+#: ThemePanel.cpp:1542 effect-cpp/config/KlassConfig.cpp:744
 msgid "General"
 msgstr "Загальні"
 
-#: ThemePanel.cpp:1592 ThemePanel.cpp:1620
-#: effect-cpp/config/ThemePanel.cpp:1591 effect-cpp/config/ThemePanel.cpp:1621
+#: ThemePanel.cpp:1672 ThemePanel.cpp:1700
+#: effect-cpp/config/ThemePanel.cpp:1671 effect-cpp/config/ThemePanel.cpp:1701
 msgid "Reset to the default"
 msgstr "Скинути до типового значення"
 
-#: ThemePanel.cpp:1652 effect-cpp/config/ThemePanel.cpp:1401
+#: ThemePanel.cpp:1732 effect-cpp/config/ThemePanel.cpp:1481
 msgid "Shadows"
 msgstr "Тіні"
 
-#: ThemePanel.cpp:1759 effect-cpp/config/ThemePanel.cpp:1672
+#: ThemePanel.cpp:1839 effect-cpp/config/ThemePanel.cpp:1752
 msgid "Schedule"
 msgstr "Розклад"
 
-#: ThemePanel.cpp:2563 effect-cpp/config/ThemePanel.cpp:2562
+#: ThemePanel.cpp:2652 effect-cpp/config/ThemePanel.cpp:2651
 msgid "Add a new mode"
 msgstr "Додати новий режим"
 
-#: ThemePanel.cpp:3212 effect-cpp/config/ThemePanel.cpp:1305
+#: ThemePanel.cpp:3307 effect-cpp/config/ThemePanel.cpp:1385
 msgid "Generate"
 msgstr "Створити"
 
-#: ThemePanel.cpp:4296 effect-cpp/config/ThemePanel.cpp:1953
+#: ThemePanel.cpp:4477 effect-cpp/config/ThemePanel.cpp:2033
 msgid "Location set: %1"
 msgstr "Місцеположення встановлено: %1"
 
-#: ThemePanel.cpp:4448 effect-cpp/config/ThemePanel.cpp:4447
+#: ThemePanel.cpp:4637 effect-cpp/config/ThemePanel.cpp:4636
 msgid "Remove time"
 msgstr "Видалити час"
 
@@ -237,43 +237,43 @@ msgstr "<p>Укажіть по одному класу вікна в рядку.
 msgid "<p>Glass blur, refraction and tint (patched Glass effect).</p>"
 msgstr "<p>Розмиття, заломлення та тонування скла (патчений ефект скла).</p>"
 
-#: effect-cpp/config/EffectPanels.cpp:642
+#: effect-cpp/config/EffectPanels.cpp:639
 msgid "Enable the Rounded Corners effect"
 msgstr "Увімкнути ефект заокруглених кутів"
 
-#: effect-cpp/config/EffectPanels.cpp:693
+#: effect-cpp/config/EffectPanels.cpp:690
 msgid "Urgent window outline"
 msgstr "Контур термінового вікна"
 
-#: effect-cpp/config/EffectPanels.cpp:695
+#: effect-cpp/config/EffectPanels.cpp:692
 msgid "Use the urgent colour for windows that demand attention"
 msgstr "Використовувати колір терміновості для вікон, що потребують уваги"
 
-#: effect-cpp/config/EffectPanels.cpp:714
+#: effect-cpp/config/EffectPanels.cpp:711
 msgid "Urgent colour"
 msgstr "Колір терміновості"
 
-#: effect-cpp/config/EffectPanels.cpp:715
+#: effect-cpp/config/EffectPanels.cpp:712
 msgid "Urgent transparency"
 msgstr "Прозорість терміновості"
 
-#: effect-cpp/config/EffectPanels.cpp:717
+#: effect-cpp/config/EffectPanels.cpp:714
 msgid "Second colour"
 msgstr "Другий колір"
 
-#: effect-cpp/config/EffectPanels.cpp:718
+#: effect-cpp/config/EffectPanels.cpp:715
 msgid "Gradient angle"
 msgstr "Кут градієнта"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Caption"
 msgstr "Заголовок"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Class 1"
 msgstr "Клас 1"
 
-#: effect-cpp/config/EffectPanels.cpp:1272
+#: effect-cpp/config/EffectPanels.cpp:1281
 msgid "Class 2"
 msgstr "Клас 2"
 
@@ -851,219 +851,231 @@ msgstr "Назва"
 msgid "Remove this name"
 msgstr "Вилучити цю назву"
 
-#: effect-cpp/config/ThemePanel.cpp:891
+#: effect-cpp/config/ThemePanel.cpp:971
 msgid "Click the red cross to remove this mode"
 msgstr "Натисніть червоний хрестик, щоб видалити цей режим"
 
-#: effect-cpp/config/ThemePanel.cpp:1206
+#: effect-cpp/config/ThemePanel.cpp:1286
 msgid "Auto"
 msgstr "Авто"
 
-#: effect-cpp/config/ThemePanel.cpp:1220
+#: effect-cpp/config/ThemePanel.cpp:1300
 msgid "Set up schedule…"
 msgstr "Налаштувати розклад…"
 
-#: effect-cpp/config/ThemePanel.cpp:1299
+#: effect-cpp/config/ThemePanel.cpp:1379
 msgid "Select wallpaper"
 msgstr "Вибрати шпалери"
 
-#: effect-cpp/config/ThemePanel.cpp:1329
+#: effect-cpp/config/ThemePanel.cpp:1409
 msgid "Colour method"
 msgstr "Метод кольорів"
 
-#: effect-cpp/config/ThemePanel.cpp:1332
+#: effect-cpp/config/ThemePanel.cpp:1412
 msgid "Method used when generating colours from the wallpaper"
 msgstr "Метод створення кольорів зі шпалер"
 
-#: effect-cpp/config/ThemePanel.cpp:1334
+#: effect-cpp/config/ThemePanel.cpp:1414
 msgid "Average"
 msgstr "Середній"
 
-#: effect-cpp/config/ThemePanel.cpp:1336
+#: effect-cpp/config/ThemePanel.cpp:1416
 msgid "Muted"
 msgstr "Приглушений"
 
-#: effect-cpp/config/ThemePanel.cpp:1337
+#: effect-cpp/config/ThemePanel.cpp:1417
 msgid "Matugen"
 msgstr "Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1355
+#: effect-cpp/config/ThemePanel.cpp:1435
 msgid "Tonal Spot"
 msgstr "Тональний акцент"
 
-#: effect-cpp/config/ThemePanel.cpp:1356
+#: effect-cpp/config/ThemePanel.cpp:1436
 msgid "Content"
 msgstr "Вміст"
 
-#: effect-cpp/config/ThemePanel.cpp:1357
+#: effect-cpp/config/ThemePanel.cpp:1437
 msgid "Expressive"
 msgstr "Виразна"
 
-#: effect-cpp/config/ThemePanel.cpp:1358
+#: effect-cpp/config/ThemePanel.cpp:1438
 msgid "Fidelity"
 msgstr "Точна"
 
-#: effect-cpp/config/ThemePanel.cpp:1359
+#: effect-cpp/config/ThemePanel.cpp:1439
 msgid "Fruit Salad"
 msgstr "Фруктовий салат"
 
-#: effect-cpp/config/ThemePanel.cpp:1360
+#: effect-cpp/config/ThemePanel.cpp:1440
 msgid "Monochrome"
 msgstr "Монохромна"
 
-#: effect-cpp/config/ThemePanel.cpp:1361
+#: effect-cpp/config/ThemePanel.cpp:1441
 msgid "Neutral"
 msgstr "Нейтральна"
 
-#: effect-cpp/config/ThemePanel.cpp:1362
+#: effect-cpp/config/ThemePanel.cpp:1442
 msgid "Rainbow"
 msgstr "Веселкова"
 
-#: effect-cpp/config/ThemePanel.cpp:1368
+#: effect-cpp/config/ThemePanel.cpp:1448
 msgid "Saturation"
 msgstr "Насиченість"
 
-#: effect-cpp/config/ThemePanel.cpp:1369
+#: effect-cpp/config/ThemePanel.cpp:1449
 msgid "Lightness"
 msgstr "Світлість"
 
-#: effect-cpp/config/ThemePanel.cpp:1370
+#: effect-cpp/config/ThemePanel.cpp:1450
 msgid "Darkness"
 msgstr "Темність"
 
-#: effect-cpp/config/ThemePanel.cpp:1371
+#: effect-cpp/config/ThemePanel.cpp:1451
 msgid "Less saturation"
 msgstr "Менша насиченість"
 
-#: effect-cpp/config/ThemePanel.cpp:1372
+#: effect-cpp/config/ThemePanel.cpp:1452
 msgid "Value"
 msgstr "Значення"
 
-#: effect-cpp/config/ThemePanel.cpp:1379
+#: effect-cpp/config/ThemePanel.cpp:1459
 msgid "Matugen mode"
 msgstr "Режим Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1380
+#: effect-cpp/config/ThemePanel.cpp:1460
 msgid "Matugen scheme"
 msgstr "Схема Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1381
+#: effect-cpp/config/ThemePanel.cpp:1461
 msgid "Matugen source"
 msgstr "Джерело Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1382
+#: effect-cpp/config/ThemePanel.cpp:1462
 msgid "Matugen contrast"
 msgstr "Контраст Matugen"
 
-#: effect-cpp/config/ThemePanel.cpp:1398
+#: effect-cpp/config/ThemePanel.cpp:1478
 msgid "Generate a light opaque colour scheme and app theme when Glass is off"
 msgstr "Створює світлу непрозору кольорову схему та тему застосунків, коли «Скло» вимкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:1410
+#: effect-cpp/config/ThemePanel.cpp:1490
 msgid "Apply this mode's Glass tint and enable the Glass effect"
 msgstr "Застосувати відтінок Glass цього режиму та ввімкнути ефект Glass"
 
-#: effect-cpp/config/ThemePanel.cpp:1411
+#: effect-cpp/config/ThemePanel.cpp:1491
 msgid "Apply this mode's outline colours and enable the Outlines effect"
 msgstr "Застосувати кольори контуру цього режиму та ввімкнути ефект контурів"
 
-#: effect-cpp/config/ThemePanel.cpp:1412
+#: effect-cpp/config/ThemePanel.cpp:1492
 msgid "Apply this mode's shadow colours and settings to Klass's window shadows"
 msgstr "Застосувати кольори й параметри тіней цього режиму до тіней вікон Klass"
 
-#: effect-cpp/config/ThemePanel.cpp:1413
+#: effect-cpp/config/ThemePanel.cpp:1493
 msgid "Show all options for the Glass, Outlines and Shadows effects"
 msgstr "Показати всі параметри ефектів Glass, контурів і тіней"
 
-#: effect-cpp/config/ThemePanel.cpp:1478
+#: effect-cpp/config/ThemePanel.cpp:1558
 msgid "Fastfetch logo"
 msgstr "Логотип Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1479
+#: effect-cpp/config/ThemePanel.cpp:1559
 msgid "Fastfetch colour"
 msgstr "Колір Fastfetch"
 
-#: effect-cpp/config/ThemePanel.cpp:1480
+#: effect-cpp/config/ThemePanel.cpp:1560
 msgid "OpenRGB profile"
 msgstr "Профіль OpenRGB"
 
-#: effect-cpp/config/ThemePanel.cpp:1567
+#: effect-cpp/config/ThemePanel.cpp:1647
 msgid "Shadow geometry and global options are applied to Klass's window shadows. Per-mode shadow colours are in the General tab."
 msgstr "Геометрія тіней і глобальні параметри застосовуються до тіней вікон Klass. Кольори тіней для кожного режиму — на вкладці «Загальні»."
 
-#: effect-cpp/config/ThemePanel.cpp:1636
+#: effect-cpp/config/ThemePanel.cpp:1716
 msgid "Draw shadows behind windows"
 msgstr "Малювати тіні за вікнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1638
+#: effect-cpp/config/ThemePanel.cpp:1718
 msgid "Show shadows under tiled windows"
 msgstr "Показувати тіні під плитковими вікнами"
 
-#: effect-cpp/config/ThemePanel.cpp:1675
+#: effect-cpp/config/ThemePanel.cpp:1755
 msgid "Modes switch at the configured times. Sunrise, sunset and noon anchors follow the sun for the location below; other scheduled modes keep their relative place between them."
 msgstr "Режими перемикаються у заданий час. Прив’язки сходу, заходу та полудня слідують за сонцем для вказаного нижче місця; інші заплановані режими зберігають відносне положення між ними."
 
-#: effect-cpp/config/ThemePanel.cpp:1693
+#: effect-cpp/config/ThemePanel.cpp:1773
 msgid "Search for a city or place…"
 msgstr "Знайти місто або місце…"
 
-#: effect-cpp/config/ThemePanel.cpp:1695
+#: effect-cpp/config/ThemePanel.cpp:1775
 msgid "Search"
 msgstr "Знайти"
 
-#: effect-cpp/config/ThemePanel.cpp:1699
+#: effect-cpp/config/ThemePanel.cpp:1779
 msgid "Search location"
 msgstr "Пошук місцеположення"
 
-#: effect-cpp/config/ThemePanel.cpp:1709
+#: effect-cpp/config/ThemePanel.cpp:1789
 msgid "Latitude"
 msgstr "Широта"
 
-#: effect-cpp/config/ThemePanel.cpp:1710
+#: effect-cpp/config/ThemePanel.cpp:1790
 msgid "Longitude"
 msgstr "Довгота"
 
-#: effect-cpp/config/ThemePanel.cpp:1716
+#: effect-cpp/config/ThemePanel.cpp:1796
 msgid "Sun times"
 msgstr "Час сонця"
 
-#: effect-cpp/config/ThemePanel.cpp:1725
+#: effect-cpp/config/ThemePanel.cpp:1805
 msgid "Add time"
 msgstr "Додати час"
 
-#: effect-cpp/config/ThemePanel.cpp:1930
+#: effect-cpp/config/ThemePanel.cpp:2010
 msgid "Choose wallpaper"
 msgstr "Вибрати обої"
 
-#: effect-cpp/config/ThemePanel.cpp:3270
+#: effect-cpp/config/ThemePanel.cpp:2083
+msgid "Could not run the theme script: %1"
+msgstr "Не вдалося запустити скрипт теми: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:3106
+msgid "Could not save the theme script: %1"
+msgstr "Не вдалося зберегти скрипт теми: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:3365
 msgid "Choose a wallpaper first."
 msgstr "Спочатку виберіть обої."
 
-#: effect-cpp/config/ThemePanel.cpp:3288
+#: effect-cpp/config/ThemePanel.cpp:3383
 msgid "Could not read colours from the wallpaper."
 msgstr "Не вдалося прочитати кольори з обоїв."
 
-#: effect-cpp/config/ThemePanel.cpp:3296
+#: effect-cpp/config/ThemePanel.cpp:3391
 msgid "Matugen is not installed."
 msgstr "Matugen не встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:3414
+#: effect-cpp/config/ThemePanel.cpp:3509
 msgid "Klass's wallpaper colour helper is missing (klass/theme-palette.py)."
 msgstr "Допоміжна програма Klass для кольорів обоїв відсутня (klass/theme-palette.py)."
 
-#: effect-cpp/config/ThemePanel.cpp:3438
+#: effect-cpp/config/ThemePanel.cpp:3533
 msgid "Accent colour"
 msgstr "Колір акценту"
 
-#: effect-cpp/config/ThemePanel.cpp:3469
+#: effect-cpp/config/ThemePanel.cpp:3564
 msgid "Mode name:"
 msgstr "Назва режиму:"
 
-#: effect-cpp/config/ThemePanel.cpp:3469
+#: effect-cpp/config/ThemePanel.cpp:3564
 msgid "New mode"
 msgstr "Новий режим"
 
-#: effect-cpp/config/ThemePanel.cpp:3610
+#: effect-cpp/config/ThemePanel.cpp:3580
+msgid "A mode name must start with a capital letter and contain only capital letters, digits or underscores, and must not collide with an existing mode. \"%1\" was not added."
+msgstr "Назва режиму має починатися з великої літери й містити лише великі літери, цифри або підкреслення та не має збігатися з наявним режимом. \"%1\" не додано."
+
+#: effect-cpp/config/ThemePanel.cpp:3718
 msgid ""
 "The theme schedule is on. This manual theme change will only last until the settings are closed.\n"
 "\n"
@@ -1073,79 +1085,113 @@ msgstr ""
 "\n"
 "Щоб вимкнути це попередження, увімкніть «Вимкнути попередження про ручну зміну теми» у розділі Додатково > Тема."
 
-#: effect-cpp/config/ThemePanel.cpp:3625
-msgid "The current theme script could not be found."
-msgstr "Не вдалося знайти поточний скрипт теми."
+#: effect-cpp/config/ThemePanel.cpp:3734
+msgid "The current theme script could not be found or is not executable."
+msgstr "Поточний скрипт теми не знайдено або він не є виконуваним."
 
-#: effect-cpp/config/ThemePanel.cpp:3836
+#: effect-cpp/config/ThemePanel.cpp:3945
 msgid "Schedule Off"
 msgstr "Розклад вимк."
 
-#: effect-cpp/config/ThemePanel.cpp:3837
+#: effect-cpp/config/ThemePanel.cpp:3946
 msgid "Schedule On"
 msgstr "Розклад увімк."
 
-#: effect-cpp/config/ThemePanel.cpp:3846
+#: effect-cpp/config/ThemePanel.cpp:3955
 msgid "Automatic mode is off"
 msgstr "Автоматичний режим вимкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:3846
+#: effect-cpp/config/ThemePanel.cpp:3955
 msgid "Automatic mode is on"
 msgstr "Автоматичний режим увімкнено"
 
-#: effect-cpp/config/ThemePanel.cpp:3994
+#: effect-cpp/config/ThemePanel.cpp:4117
 msgid "Install a schedule that switches modes automatically?"
 msgstr "Встановити розклад, який автоматично перемикає режими?"
 
-#: effect-cpp/config/ThemePanel.cpp:4052
+#: effect-cpp/config/ThemePanel.cpp:4157
+msgid "Could not create the systemd user directory %1."
+msgstr "Не вдалося створити користувацький каталог systemd %1."
+
+#: effect-cpp/config/ThemePanel.cpp:4179
+msgid ""
+"Could not write the schedule units:\n"
+"%1"
+msgstr "Не вдалося записати модулі розкладу:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4203
 msgid "Auto mode needs lingering to keep the timer running after logout. Enable it?"
 msgstr "Для автоматичного режиму потрібен lingering, щоб таймер працював після виходу з системи. Увімкнути?"
 
-#: effect-cpp/config/ThemePanel.cpp:4063
+#: effect-cpp/config/ThemePanel.cpp:4217
+msgid ""
+"Theme schedule was written, but some steps failed:\n"
+"%1"
+msgstr "Розклад теми записано, але деякі кроки не вдалися:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4219
 msgid "Theme schedule installed."
 msgstr "Розклад теми встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:4087
+#: effect-cpp/config/ThemePanel.cpp:4229
+msgid "Could not read the existing crontab."
+msgstr "Не вдалося прочитати наявний crontab."
+
+#: effect-cpp/config/ThemePanel.cpp:4237
+msgid "Could not read the existing crontab (exit %1)."
+msgstr "Не вдалося прочитати наявний crontab (код виходу %1)."
+
+#: effect-cpp/config/ThemePanel.cpp:4263
+msgid ""
+"Could not install the cron schedule:\n"
+"%1"
+msgstr "Не вдалося встановити розклад cron:\n%1"
+
+#: effect-cpp/config/ThemePanel.cpp:4271
 msgid "Theme schedule installed via cron."
 msgstr "Розклад теми встановлено через cron."
 
-#: effect-cpp/config/ThemePanel.cpp:4089
+#: effect-cpp/config/ThemePanel.cpp:4273
 msgid "No systemd user session or crontab found; the schedule was not installed."
 msgstr "Не знайдено сеансу користувача systemd або crontab; розклад не встановлено."
 
-#: effect-cpp/config/ThemePanel.cpp:4253
+#: effect-cpp/config/ThemePanel.cpp:4434
 msgid "Searching…"
 msgstr "Пошук…"
 
-#: effect-cpp/config/ThemePanel.cpp:4264
+#: effect-cpp/config/ThemePanel.cpp:4445
 msgid "Location search failed: %1"
 msgstr "Не вдалося знайти місцеположення: %1"
 
-#: effect-cpp/config/ThemePanel.cpp:4300
+#: effect-cpp/config/ThemePanel.cpp:4481
 msgid "No locations found"
 msgstr "Місць не знайдено"
 
-#: effect-cpp/config/ThemePanel.cpp:4434
+#: effect-cpp/config/ThemePanel.cpp:4591
+msgid "Could not save the theme schedule: %1"
+msgstr "Не вдалося зберегти розклад теми: %1"
+
+#: effect-cpp/config/ThemePanel.cpp:4623
 msgid "At time"
 msgstr "У заданий час"
 
-#: effect-cpp/config/ThemePanel.cpp:4435
+#: effect-cpp/config/ThemePanel.cpp:4624
 msgid "Sunrise"
 msgstr "Схід"
 
-#: effect-cpp/config/ThemePanel.cpp:4436
+#: effect-cpp/config/ThemePanel.cpp:4625
 msgid "Sunset"
 msgstr "Захід"
 
-#: effect-cpp/config/ThemePanel.cpp:4437
+#: effect-cpp/config/ThemePanel.cpp:4626
 msgid "Solar noon"
 msgstr "Сонячний полудень"
 
-#: effect-cpp/config/ThemePanel.cpp:4616
+#: effect-cpp/config/ThemePanel.cpp:4805
 msgid "Sunrise %1 · Solar noon %2 · Sunset %3"
 msgstr "Схід %1 · Сонячний полудень %2 · Захід %3"
 
-#: effect-cpp/config/ThemePanel.cpp:4624
+#: effect-cpp/config/ThemePanel.cpp:4813
 msgid "Effective: %1"
 msgstr "Діє: %1"
 
@@ -1420,32 +1466,32 @@ msgid "No hotkeys"
 msgstr "Немає гарячих клавіш"
 
 #. i18n: the title of the popup in the KDE Store version of Klass
-#: package/contents/ui/LightInstall.qml:151
+#: package/contents/ui/LightInstall.qml:168
 msgid "This is the light version of Klass"
 msgstr "Це полегшена версія Klass"
 
 #. i18n: the popup of the KDE Store version; the full version has these effects, built for the user's KWin
-#: package/contents/ui/LightInstall.qml:160
+#: package/contents/ui/LightInstall.qml:177
 msgid "It has no overview, no touchpad gestures and no window decorations (focus ring, borders, rounded corners). The full version adds them."
 msgstr "У ній немає огляду, жестів тачпада та оформлення вікон (кільце фокуса, рамки, заокруглені кути). Повна версія їх додає."
 
 #. i18n: the popup of the KDE Store version; %1 is a version number such as 1.3. A terminal opens, so the user sees every step
-#: package/contents/ui/LightInstall.qml:168
+#: package/contents/ui/LightInstall.qml:185
 msgid "A terminal opens that downloads Klass %1 from GitHub, checks it and runs its installer."
 msgstr "Відкриється термінал: він завантажить Klass %1 з GitHub, перевірить завантаження і запустить встановлювач."
 
 #. i18n: a button of the popup of the KDE Store version: install the full version now
-#: package/contents/ui/LightInstall.qml:177
+#: package/contents/ui/LightInstall.qml:194
 msgid "Install full version"
 msgstr "Встановити повну версію"
 
 #. i18n: a button of the popup of the KDE Store version: close it, it comes back with the next version
-#: package/contents/ui/LightInstall.qml:183
+#: package/contents/ui/LightInstall.qml:200
 msgid "Not now"
 msgstr "Не зараз"
 
 #. i18n: a button of the popup of the KDE Store version: never show it again
-#: package/contents/ui/LightInstall.qml:188
+#: package/contents/ui/LightInstall.qml:205
 msgid "Don't ask again"
 msgstr "Більше не питати"
 
@@ -1694,6 +1740,18 @@ msgid "Column"
 msgstr "Стовпець"
 
 #: package/contents/ui/config.ui
+msgid "Column 10"
+msgstr "Стовпець 10"
+
+#: package/contents/ui/config.ui
+msgid "Column 11"
+msgstr "Стовпець 11"
+
+#: package/contents/ui/config.ui
+msgid "Column 12"
+msgstr "Стовпець 12"
+
+#: package/contents/ui/config.ui
 msgid "Column left"
 msgstr "Стовпець ліворуч"
 
@@ -1736,6 +1794,42 @@ msgstr "Стовпець у кінець, фокус лишається"
 #: package/contents/ui/config.ui
 msgid "Column to end, keep the focus in place"
 msgstr "Стовпець у кінець, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10"
+msgstr "Стовпець на позицію 10"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10, keep focus"
+msgstr "Стовпець на позицію 10, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 10, keep the focus in place"
+msgstr "Стовпець на позицію 10, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11"
+msgstr "Стовпець на позицію 11"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11, keep focus"
+msgstr "Стовпець на позицію 11, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 11, keep the focus in place"
+msgstr "Стовпець на позицію 11, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12"
+msgstr "Стовпець на позицію 12"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12, keep focus"
+msgstr "Стовпець на позицію 12, фокус лишається"
+
+#: package/contents/ui/config.ui
+msgid "Column to position 12, keep the focus in place"
+msgstr "Стовпець на позицію 12, фокус лишається"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -1784,6 +1878,10 @@ msgstr "Втягнути або винести вікно праворуч"
 #: package/contents/ui/config.ui
 msgid "Consume window into column"
 msgstr "Втягнути вікно в стовпець"
+
+#: package/contents/ui/config.ui
+msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
+msgstr "Контекстні меню, підменю та виносні панелі Plasma швидко з'являються у зменшеному розмірі, а потім розгортаються з точки вказівника з невеликим пружинним ефектом наприкінці; під час закриття ці кроки виконуються у зворотному порядку. Це замінює окреме плавне з'явлення спливних вікон. Підказки, списки combo-box і сповіщення не змінюються"
 
 #: package/contents/ui/config.ui
 msgid "Corner radius"
@@ -2106,8 +2204,32 @@ msgid "Go back when switching to the current desktop"
 msgstr "Повертатися під час перемикання на поточну стільницю"
 
 #: package/contents/ui/config.ui
+msgid "Go to 10"
+msgstr "Перейти на 10"
+
+#: package/contents/ui/config.ui
+msgid "Go to 11"
+msgstr "Перейти на 11"
+
+#: package/contents/ui/config.ui
+msgid "Go to 12"
+msgstr "Перейти на 12"
+
+#: package/contents/ui/config.ui
 msgid "Go to last used"
 msgstr "До останньої використаної"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 10"
+msgstr "Стільниця: перейти на іменовану 10"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 11"
+msgstr "Стільниця: перейти на іменовану 11"
+
+#: package/contents/ui/config.ui
+msgid "Go to named desktop 12"
+msgstr "Стільниця: перейти на іменовану 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2130,6 +2252,10 @@ msgstr "Перейти на {}"
 #: package/contents/ui/config.ui
 msgid "Gradient"
 msgstr "Градієнт"
+
+#: package/contents/ui/config.ui
+msgid "Grow context menus and flyouts from the pointer"
+msgstr "Розгортати контекстні меню та виносні панелі з точки вказівника"
 
 #: package/contents/ui/config.ui
 msgid "Header"
@@ -2488,6 +2614,10 @@ msgid "Max scroll"
 msgstr "Макс. прокручування"
 
 #: package/contents/ui/config.ui
+msgid "Menus and flyouts"
+msgstr "Меню та виносні панелі"
+
+#: package/contents/ui/config.ui
 msgid "Meta"
 msgstr "Meta"
 
@@ -2534,6 +2664,54 @@ msgstr "Стовпець на попередній екран"
 #: package/contents/ui/config.ui
 msgid "Move column right"
 msgstr "Стовпець на екран праворуч"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10"
+msgstr "Стовпець на 10"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10, stay here"
+msgstr "Стовпець на 10, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 10, stay on this one"
+msgstr "Стовпець на 10, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11"
+msgstr "Стовпець на 11"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11, stay here"
+msgstr "Стовпець на 11, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 11, stay on this one"
+msgstr "Стовпець на 11, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12"
+msgstr "Стовпець на 12"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12, stay here"
+msgstr "Стовпець на 12, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move column to 12, stay on this one"
+msgstr "Стовпець на 12, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 10"
+msgstr "Стільниця: стовпець на іменовану 10"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 11"
+msgstr "Стільниця: стовпець на іменовану 11"
+
+#: package/contents/ui/config.ui
+msgid "Move column to named desktop 12"
+msgstr "Стільниця: стовпець на іменовану 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2604,6 +2782,18 @@ msgid "Move down"
 msgstr "Перемістити вниз"
 
 #: package/contents/ui/config.ui
+msgid "Move the current desktop to position 10"
+msgstr "Стільниця: перемістити поточну на позицію 10"
+
+#: package/contents/ui/config.ui
+msgid "Move the current desktop to position 11"
+msgstr "Стільниця: перемістити поточну на позицію 11"
+
+#: package/contents/ui/config.ui
+msgid "Move the current desktop to position 12"
+msgstr "Стільниця: перемістити поточну на позицію 12"
+
+#: package/contents/ui/config.ui
 #, c++-format
 msgid "Move the current desktop to position {}"
 msgstr "Стільниця: перемістити поточну на позицію {}"
@@ -2617,6 +2807,18 @@ msgid "Move the view just enough to show the focused column (niri: never)"
 msgstr "Зсувати вигляд рівно настільки, щоб показати стовпець у фокусі (niri: never)"
 
 #: package/contents/ui/config.ui
+msgid "Move this and later columns to 10"
+msgstr "Цей і наступні стовпці на 10"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later columns to 11"
+msgstr "Цей і наступні стовпці на 11"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later columns to 12"
+msgstr "Цей і наступні стовпці на 12"
+
+#: package/contents/ui/config.ui
 msgid "Move this and later columns to next"
 msgstr "Цей і наступні стовпці на наступну"
 
@@ -2628,6 +2830,18 @@ msgstr "Цей і наступні стовпці на попередню"
 #, c++-format
 msgid "Move this and later columns to {}"
 msgstr "Цей і наступні стовпці на {}"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 10"
+msgstr "Цей і наступні стовпці на 10"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 11"
+msgstr "Цей і наступні стовпці на 11"
+
+#: package/contents/ui/config.ui
+msgid "Move this and later to 12"
+msgstr "Цей і наступні стовпці на 12"
 
 #: package/contents/ui/config.ui
 msgid "Move this and later to next"
@@ -2673,6 +2887,54 @@ msgstr "Вікно на попередній екран"
 #: package/contents/ui/config.ui
 msgid "Move window right"
 msgstr "Вікно на екран праворуч"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10"
+msgstr "Вікно на 10"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10, stay here"
+msgstr "Вікно на 10, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 10, stay on this one"
+msgstr "Вікно на 10, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11"
+msgstr "Вікно на 11"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11, stay here"
+msgstr "Вікно на 11, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 11, stay on this one"
+msgstr "Вікно на 11, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12"
+msgstr "Вікно на 12"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12, stay here"
+msgstr "Вікно на 12, лишитися тут"
+
+#: package/contents/ui/config.ui
+msgid "Move window to 12, stay on this one"
+msgstr "Вікно на 12, лишитися на цій"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 10"
+msgstr "Стільниця: вікно на іменовану 10"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 11"
+msgstr "Стільниця: вікно на іменовану 11"
+
+#: package/contents/ui/config.ui
+msgid "Move window to named desktop 12"
+msgstr "Стільниця: вікно на іменовану 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2737,6 +2999,18 @@ msgstr "Вікно на {}, лишитися на цій"
 #: package/contents/ui/config.ui
 msgid "Move window up"
 msgstr "Вікно на екран вище"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 10"
+msgstr "Стільниця: дати цій назву 10"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 11"
+msgstr "Стільниця: дати цій назву 11"
+
+#: package/contents/ui/config.ui
+msgid "Name this desktop with name 12"
+msgstr "Стільниця: дати цій назву 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -2922,6 +3196,18 @@ msgstr "Розміщувати вкладку «Тема» першою на п�
 #: package/contents/ui/config.ui
 msgid "Position"
 msgstr "Положення"
+
+#: package/contents/ui/config.ui
+msgid "Preset 10"
+msgstr "Варіант 10"
+
+#: package/contents/ui/config.ui
+msgid "Preset 11"
+msgstr "Варіант 11"
+
+#: package/contents/ui/config.ui
+msgid "Preset 12"
+msgstr "Варіант 12"
 
 #: package/contents/ui/config.ui
 msgid "Preset heights"
@@ -3613,6 +3899,18 @@ msgid "Window"
 msgstr "Вікно"
 
 #: package/contents/ui/config.ui
+msgid "Window 10 in column"
+msgstr "Вікно 10 у стовпці"
+
+#: package/contents/ui/config.ui
+msgid "Window 11 in column"
+msgstr "Вікно 11 у стовпці"
+
+#: package/contents/ui/config.ui
+msgid "Window 12 in column"
+msgstr "Вікно 12 у стовпці"
+
+#: package/contents/ui/config.ui
 msgid "Window Rules"
 msgstr "Правила вікон"
 
@@ -3691,6 +3989,18 @@ msgstr "Стан вікна"
 #: package/contents/ui/config.ui
 msgid "Window titles"
 msgstr "Заголовки вікон"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 10"
+msgstr "Вікно в стовпець 10"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 11"
+msgstr "Вікно в стовпець 11"
+
+#: package/contents/ui/config.ui
+msgid "Window to column 12"
+msgstr "Вікно в стовпець 12"
 
 #: package/contents/ui/config.ui
 #, c++-format
@@ -3823,17 +4133,17 @@ msgid "window's own width"
 msgstr "власна ширина вікна"
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1312
+#: package/contents/ui/main.qml:1305
 msgid "Your Tiled Desktops regex is malformed, please review your Klass configuration"
 msgstr "Регулярний вираз у параметрі «Плиткові стільниці» некоректний. Перевірте налаштування Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1323
+#: package/contents/ui/main.qml:1316
 msgid "Your Window Rules JSON is malformed, please review your Klass configuration"
 msgstr "JSON у параметрі «Правила вікон» некоректний. Перевірте налаштування Klass."
 
 #. i18n: a notification; the name in the text is the setting of the same name in Klass's settings, translate it the same way
-#: package/contents/ui/main.qml:1334
+#: package/contents/ui/main.qml:1327
 msgid "Your preset widths are malformed, please review your Klass configuration"
 msgstr "Задані ширини стовпців некоректні. Перевірте налаштування Klass."
 
@@ -4667,322 +4977,310 @@ msgctxt "The ISO code of the language of this translation, two letters, keep it 
 msgid "en"
 msgstr "uk"
 
-#: tools/klass-mode:1099
+#: tools/klass-mode:1211
 msgid "Klass mode"
 msgstr "Режим Klass"
 
-#: tools/klass-mode:1135
+#: tools/klass-mode:1247
 msgid "Plasma mode"
 msgstr "Режим Plasma"
 
-#: tools/klass-update:490
+#: tools/klass-update:538
 msgid "Later"
 msgstr "Пізніше"
 
-#: tools/klass-update:490
+#: tools/klass-update:538
 msgid "Update"
 msgstr "Оновити"
 
-#: tools/klass-update:492
+#: tools/klass-update:549
 msgid "Run: klass-update install"
 msgstr "Виконайте: klass-update install"
 
-#: tools/klass-update:552
+#: tools/klass-update:674
 msgid "%1. Log: %2"
 msgstr "%1. Журнал: %2"
 
-#: tools/klass-update:552
+#: tools/klass-update:674
 msgid "Klass update failed"
 msgstr "Не вдалося оновити Klass"
 
-#: tools/klass-update:576
+#: tools/klass-update:697
 msgid "Klass %1 needs install.sh"
 msgstr "Для Klass %1 потрібен install.sh"
 
-#: tools/klass-update:576
+#: tools/klass-update:697
 msgid "Klass %1 needs packages or a one-time cleanup that takes sudo. Run: cd %2 && ./install.sh"
 msgstr "Для Klass %1 потрібні пакунки або одноразове очищення з правами sudo. Виконайте: cd %2 && ./install.sh"
 
-#: tools/klass-update:583
+#: tools/klass-update:706
 msgid "Klass %1 is installed. Log out and in so KWin loads the new effects."
 msgstr "Klass %1 встановлено. Вийдіть із сеансу й увійдіть знову, щоб KWin завантажив нові ефекти."
 
-#: tools/klass-update:583
+#: tools/klass-update:706
 msgid "Klass updated"
 msgstr "Klass оновлено"
 
-#: tools/klass-update:602
+#: tools/klass-update:730
 msgid "KWin %1 needs packages that take sudo. Run: %2"
 msgstr "Для KWin %1 потрібні пакунки, що вимагають sudo. Виконайте: %2"
 
-#: tools/klass-update:602
+#: tools/klass-update:730
 msgid "Klass's effects need a rebuild"
 msgstr "Ефекти Klass потрібно перезібрати"
 
-#: tools/klass-update:607
+#: tools/klass-update:736
 msgid "Klass's effects were not rebuilt"
 msgstr "Не вдалося перезібрати ефекти Klass"
 
-#: tools/klass-update:607
+#: tools/klass-update:736
 msgid "Rebuilding for KWin %1 failed. Log: %2"
 msgstr "Не вдалося перезібрати під KWin %1. Журнал: %2"
 
-#: tools/klass-update:616
+#: tools/klass-update:747
 msgid "Klass's effects were rebuilt"
 msgstr "Ефекти Klass перезібрано"
 
-#: tools/klass-update:616
+#: tools/klass-update:747
 msgid "Klass's effects were rebuilt for KWin %1, log out and in"
 msgstr "Ефекти Klass перезібрано під KWin %1. Вийдіть із сеансу й увійдіть знову."
 
-#: tools/klass-update:631
+#: tools/klass-update:769
 msgid "Its script is gone, so Klass's effects, commands and updater are being removed too."
 msgstr "Його скрипта більше немає, тому ефекти, команди та засіб оновлення Klass теж видаляються."
 
-#: tools/klass-update:631
+#: tools/klass-update:769
 msgid "Klass was removed"
 msgstr "Klass видалено"
 
-#: tools/klass-update:638
+#: tools/klass-update:784
 msgid "Klass could not be removed completely"
 msgstr "Klass не вдалося видалити повністю"
 
-#: tools/klass-update:638
+#: tools/klass-update:784
 msgid "Run the uninstaller yourself. Log: %1"
 msgstr "Запустіть деінсталятор самі. Журнал: %1"
 
-#: tools/klass-update:642
+#: tools/klass-update:788
 msgid "Klass was removed completely"
 msgstr "Klass видалено повністю"
 
-#: tools/klass-update:642
+#: tools/klass-update:788
 msgid "Log out and in so KWin lets go of Klass's effects."
 msgstr "Вийдіть із сеансу й увійдіть знову, щоб KWin відпустив ефекти Klass."
 
-#: tools/klass-update:657
+#: tools/klass-update:815
 msgid "Klass %1 is out"
 msgstr "Вийшов Klass %1"
 
-#: tools/klass-update:657
+#: tools/klass-update:815
 msgid "You have Klass %1. Update now?"
 msgstr "У вас Klass %1. Оновити зараз?"
 
-#: tools/niri2klass.py:231
+#: tools/niri2klass.py:240
 msgid "starts a program: a Plasma command shortcut (tools/niri2klass.py --apply makes them)"
 msgstr "запускає програму: команда-скорочення Plasma (їх створює tools/niri2klass.py --apply)"
 
-#: tools/niri2klass.py:232 tools/niri2klass.py:1148
+#: tools/niri2klass.py:241 tools/niri2klass.py:1320
 msgid "screenshots are Spectacle's"
 msgstr "знімки екрана — справа Spectacle"
 
-#: tools/niri2klass.py:233
+#: tools/niri2klass.py:242
 msgid "session and hardware actions are Plasma's"
 msgstr "дії сеансу й обладнання належать Plasma"
 
-#: tools/niri2klass.py:234
+#: tools/niri2klass.py:243
 msgid "keyboard layouts are Plasma's"
 msgstr "розкладки клавіатури належать Plasma"
 
-#: tools/niri2klass.py:235
+#: tools/niri2klass.py:244
 msgid "KWin has its own shortcut inhibit key"
 msgstr "у KWin є власна клавіша блокування скорочень"
 
-#: tools/niri2klass.py:236
+#: tools/niri2klass.py:245
 msgid "screencast targets are Plasma's"
 msgstr "цілі трансляції екрана належать Plasma"
 
-#: tools/niri2klass.py:237
+#: tools/niri2klass.py:246
 msgid "niri renderer debugging"
 msgstr "налагодження малювання niri"
 
-#: tools/niri2klass.py:238
+#: tools/niri2klass.py:247
 msgid "monitors are numbered by position, not named, and workspaces are not tied to a monitor (the nearest are focus-monitor-*, move-*-to-monitor-* and screen-switch)"
 msgstr "монітори нумеруються за положенням, а не за назвою, і стільниці не прив’язані до монітора (найближчі — focus-monitor-*, move-*-to-monitor-* та screen-switch)"
 
-#: tools/niri2klass.py:239
+#: tools/niri2klass.py:248
 msgid "this workspace reference is not mapped (a name with focus=false, or more than 12 names)"
 msgstr "це посилання на стільницю не відображається (назва з focus=false або понад 12 назв)"
 
-#: tools/niri2klass.py:240
+#: tools/niri2klass.py:249
 msgid "IPC and window switcher actions cannot be bound"
 msgstr "дії IPC та перемикача вікон не можна прив’язати"
 
-#: tools/niri2klass.py:245
+#: tools/niri2klass.py:254
 msgid "Klass has no such action"
 msgstr "у Klass немає такої дії"
 
-#: tools/niri2klass.py:251
+#: tools/niri2klass.py:260
 msgid "touchpad scrolling gives KWin no ticks to bind"
 msgstr "прокручування тачпадом не дає KWin подій для прив’язки"
 
-#: tools/niri2klass.py:253
+#: tools/niri2klass.py:262
 msgid "stylus buttons have no KWin hook"
 msgstr "у кнопок стилуса немає зачіпки в KWin"
 
-#: tools/niri2klass.py:255
+#: tools/niri2klass.py:264
 msgid "a modifier on its own cannot be bound"
 msgstr "модифікатор сам по собі прив’язати не можна"
 
-#: tools/niri2klass.py:257
+#: tools/niri2klass.py:266
 msgid "media and hardware keys are Plasma's (tools/niri2klass.py --apply makes command shortcuts of the spawn ones)"
 msgstr "мультимедійні й апаратні клавіші належать Plasma (для тих, що запускають програми, tools/niri2klass.py --apply створює команди-скорочення)"
 
-#: tools/niri2klass.py:258
+#: tools/niri2klass.py:267
 msgid "key or modifier Klass does not know"
 msgstr "клавіша або модифікатор, яких Klass не знає"
 
-#: tools/niri2klass.py:501
+#: tools/niri2klass.py:581
 msgid "release actions cannot be bound (kglobalaccel gets no key release)"
 msgstr "прив’язки на відпускання клавіші неможливі (kglobalaccel не отримує відпускання клавіші)"
 
-#: tools/niri2klass.py:1144
+#: tools/niri2klass.py:1316
 msgid "KWin scripts cannot read files (tools/niri2klass.py follows includes)"
 msgstr "скрипти KWin не можуть читати файли (tools/niri2klass.py обробляє include)"
 
-#: tools/niri2klass.py:1145
+#: tools/niri2klass.py:1317
 msgid "only its layout, background-color, backdrop-color and hot-corners are mapped; the display setup is Plasma's (Display settings)"
 msgstr "відображаються лише layout, background-color, backdrop-color та hot-corners; налаштування екранів — справа Plasma («Параметри екрана»)"
 
-#: tools/niri2klass.py:1146 tools/niri2klass.py:1147
+#: tools/niri2klass.py:1318 tools/niri2klass.py:1319
 msgid "programs start with Plasma's autostart"
 msgstr "програми запускаються автозапуском Plasma"
 
-#: tools/niri2klass.py:1149
+#: tools/niri2klass.py:1321
 msgid "layer-shell surfaces (panels, wallpapers) are Plasma's"
 msgstr "поверхні layer-shell (панелі, шпалери) належать Plasma"
 
-#: tools/niri2klass.py:1150
+#: tools/niri2klass.py:1322
 msgid "niri debug options"
 msgstr "параметри налагодження niri"
 
-#: tools/niri2klass.py:1151
+#: tools/niri2klass.py:1323
 msgid "environment variables belong to Plasma (~/.config/plasma-workspace/env)"
 msgstr "змінні середовища належать Plasma (~/.config/plasma-workspace/env)"
 
-#: tools/niri2klass.py:1152
+#: tools/niri2klass.py:1324
 msgid "the cursor theme is Plasma's"
 msgstr "тема курсора належить Plasma"
 
-#: tools/niri2klass.py:1153
+#: tools/niri2klass.py:1325
 msgid "the clipboard is Klipper's"
 msgstr "буфер обміну — справа Klipper"
 
-#: tools/niri2klass.py:1154
+#: tools/niri2klass.py:1326
 msgid "KWin runs XWayland itself"
 msgstr "XWayland запускає сам KWin"
 
-#: tools/niri2klass.py:1155
+#: tools/niri2klass.py:1327
 msgid "KWin scripts get no switch events"
 msgstr "скрипти KWin не отримують подій перемикачів"
 
-#: tools/niri2klass.py:1156 tools/niri2klass.py:1172
+#: tools/niri2klass.py:1328 tools/niri2klass.py:1344
 msgid "Alt+Tab is KWin's Task Switcher"
 msgstr "Alt+Tab — це перемикач завдань KWin"
 
-#: tools/niri2klass.py:1157
+#: tools/niri2klass.py:1329
 msgid "KWin scripts have no config reload notice"
 msgstr "у скриптів KWin немає сповіщення про перезавантаження конфігурації"
 
-#: tools/niri2klass.py:1158
+#: tools/niri2klass.py:1330
 msgid "Plasma's Keyboard settings (tools/niri2klass.py --input writes them)"
 msgstr "налаштування клавіатури Plasma (їх записує tools/niri2klass.py --input)"
 
-#: tools/niri2klass.py:1159
+#: tools/niri2klass.py:1331
 msgid "Plasma's Touchpad settings (tools/niri2klass.py --input writes them)"
 msgstr "налаштування тачпада Plasma (їх записує tools/niri2klass.py --input)"
 
-#: tools/niri2klass.py:1160 tools/niri2klass.py:1161 tools/niri2klass.py:1162
+#: tools/niri2klass.py:1332 tools/niri2klass.py:1333 tools/niri2klass.py:1334
 msgid "Plasma's Mouse settings"
 msgstr "налаштування миші Plasma"
 
-#: tools/niri2klass.py:1163
+#: tools/niri2klass.py:1335
 msgid "Plasma's Touchscreen settings"
 msgstr "налаштування сенсорного екрана Plasma"
 
-#: tools/niri2klass.py:1164
+#: tools/niri2klass.py:1336
 msgid "Plasma's Drawing Tablet settings"
 msgstr "налаштування графічного планшета Plasma"
 
-#: tools/niri2klass.py:1165
+#: tools/niri2klass.py:1337
 msgid "only used when niri runs inside another window"
 msgstr "використовується, лише коли niri працює всередині іншого вікна"
 
-#: tools/niri2klass.py:1166 tools/niri2klass.py:1167 tools/niri2klass.py:1168
+#: tools/niri2klass.py:1338 tools/niri2klass.py:1339 tools/niri2klass.py:1340
 msgid "not configurable yet"
 msgstr "поки не налаштовується"
 
-#: tools/niri2klass.py:1169
+#: tools/niri2klass.py:1341
 msgid "KWin scripts have no config reload notice to animate"
 msgstr "у скриптів KWin немає сповіщення про перезавантаження конфігурації, яке можна було б анімувати"
 
-#: tools/niri2klass.py:1170
+#: tools/niri2klass.py:1342
 msgid "Klass has no exit confirmation dialog"
 msgstr "у Klass немає вікна підтвердження виходу"
 
-#: tools/niri2klass.py:1171
+#: tools/niri2klass.py:1343
 msgid "the screenshot UI is Spectacle's"
 msgstr "інтерфейс знімків екрана — справа Spectacle"
 
-#: tools/niri2klass.py:1173
+#: tools/niri2klass.py:1345
 msgid "Klass has one layout for all screens"
 msgstr "у Klass одна розкладка на всі екрани"
 
-#: tools/niri2klass.py:1174
+#: tools/niri2klass.py:1346
 msgid "KWin's focus stealing prevention decides"
 msgstr "вирішує захист KWin від перехоплення фокуса"
 
-#: tools/niri2klass.py:1175
+#: tools/niri2klass.py:1347
 msgid "KWin cannot hide a window from screen casts"
 msgstr "KWin не вміє ховати вікно від трансляцій екрана"
 
-#: tools/niri2klass.py:1176
+#: tools/niri2klass.py:1348
 msgid "adaptive sync is set per output in Plasma's Display settings"
 msgstr "адаптивна синхронізація налаштовується для кожного екрана в параметрах екрана Plasma"
 
-#: tools/niri2klass.py:1177
+#: tools/niri2klass.py:1349
 msgid "Plasma's input settings; KWin has no per-window scroll scaling"
 msgstr "вхідні параметри Plasma; у KWin немає масштабування прокручування для окремих вікон"
 
-#: tools/niri2klass.py:1178
+#: tools/niri2klass.py:1350
 msgid "Plasma's input settings"
 msgstr "вхідні параметри Plasma"
 
-#: tools/niri2klass.py:1179
+#: tools/niri2klass.py:1351
 msgid "KWin gives scripts no xdg tiled state"
 msgstr "KWin не передає скриптам стан xdg tiled"
 
-#: tools/niri2klass.py:1180
+#: tools/niri2klass.py:1352
 msgid "the blur effect has no per-window script setting"
 msgstr "у ефекту розмиття немає налаштування для окремих вікон у скрипті"
 
-#: tools/niri2klass.py:1181
+#: tools/niri2klass.py:1353
 msgid "KWin draws popups itself"
 msgstr "спливні вікна малює сам KWin"
 
-#: tools/niri2klass.py:1191
+#: tools/niri2klass.py:1363
 msgid "not supported by Klass"
 msgstr "не підтримується Klass"
 
-#: tools/niri2klass.py:1298
+#: tools/niri2klass.py:1477
 msgid "layout/struts: ignored without gaps (Klass's gaps default is 16, niri's too, so add 'gaps 16' to use them)"
 msgstr "layout/struts: ігнорується без проміжків (типово в Klass проміжки 16, як і в niri, тож додайте «gaps 16», щоб їх використати)"
 
-#: tools/niri2klass.py:1378
+#: tools/niri2klass.py:1568
 msgid "workspace blocks: open-on-output is not mapped (the names are)"
 msgstr "workspace blocks: open-on-output не відображається (назви відображаються)"
 
-#: tools/niri2klass.py:1500
+#: tools/niri2klass.py:1690
 msgid "could not read Klass's default windowRules, yours replace them"
 msgstr "не вдалося прочитати типові windowRules Klass, ваші замінюють їх"
-
-#: package/contents/ui/config.ui
-msgid "Menus and flyouts"
-msgstr "Меню та виносні панелі"
-
-#: package/contents/ui/config.ui
-msgid "Context menus, submenus and Plasma flyouts fade in quickly at a smaller size, then grow out from the pointer with a small spring at the end; closing runs the same steps in reverse. This replaces their separate popup fade. Tooltips, combo-box lists and notifications are not changed"
-msgstr "Контекстні меню, підменю та виносні панелі Plasma швидко з'являються у зменшеному розмірі, а потім розгортаються з точки вказівника з невеликим пружинним ефектом наприкінці; під час закриття ці кроки виконуються у зворотному порядку. Це замінює окреме плавне з'явлення спливних вікон. Підказки, списки combo-box і сповіщення не змінюються"
-
-#: package/contents/ui/config.ui
-msgid "Grow context menus and flyouts from the pointer"
-msgstr "Розгортати контекстні меню та виносні панелі з точки вказівника"

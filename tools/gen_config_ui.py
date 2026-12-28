@@ -25,6 +25,7 @@ HOW KEYS GET A PLACE ON THE PAGE
   unknown groups follow alphabetically; rows are sorted alphabetically like System Settings does.
 """
 import re
+import sys
 from xml.sax.saxutils import escape
 
 PATH = "package/contents/ui/config.ui"
@@ -35,6 +36,8 @@ KEYS_DEF = "src/lib/keyBindings/definition.ts"
 TABS = ["Layout", "Focus & Mouse", "Animations", "Appearance", "Gestures & Overview", "Window Rules", "Shortcuts", "Advanced"]
 LABEL_WIDTH = 170  # px, the same in every group so the fields line up from group to group
 SHORTCUT_GROUPS = ["Focus", "Move", "Column", "Width", "Height", "Window", "Scroll", "Desktop", "Screen", "Overview"]
+# src/lib/keyBindings/loader.ts creates numKeyBinding.count ?? 12 slots for every "{}" action
+NUMBERED_SHORTCUTS = 12
 
 # name pattern -> tab, for keys that have no FIELDS row and no section field. First match wins.
 AUTO_TABS = [
@@ -598,7 +601,7 @@ def shortcut_rows():
         label = label[:1].upper() + label[1:]
         label = label.replace("{}th", "{}")  # the ordinal is made per number below ("1th" is not English)
         if "{}" in name:
-            for i in range(1, 10):
+            for i in range(1, NUMBERED_SHORTCUTS + 1):
                 groups.setdefault(group, []).append((label.replace("{}", ordinal(i) if "{}th" in desc else str(i)), name.replace("{}", str(i)).replace("-", "_"), label.replace("{}", "{") , i, name.replace("{}", "").replace("-", "_")))
         else:
             groups.setdefault(group, []).append((label, name.replace("-", "_"), label, 0, ""))
@@ -664,6 +667,7 @@ def shortcuts_page():
 # ---------------------------------------------------------------- the document
 
 def main():
+    out_path = sys.argv[1] if len(sys.argv) > 1 else PATH
     layout, auto, unknown = build_settings()
     pages = []
     for tab in TABS:
@@ -682,7 +686,7 @@ def main():
            '</layout></widget>\n'
            '<resources/><connections>' + ACCENT_LINKS + '<connection><sender>list_shortcutGroups</sender><signal>currentRowChanged(int)</signal>'
            '<receiver>stack_shortcuts</receiver><slot>setCurrentIndex(int)</slot></connection></connections></ui>\n')
-    open(PATH, "w", encoding="utf-8").write(doc)
+    open(out_path, "w", encoding="utf-8").write(doc)
     for line in auto:
         print("placed by rule:", line)
     for key in unknown:

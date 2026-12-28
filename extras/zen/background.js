@@ -24,6 +24,27 @@ const DEFAULT_PALETTE = {
   controlBg: "#294d5a",
 };
 
+const PALETTE_COLOR_KEYS = [
+  "accent", "accentHover", "inactive", "bg", "surface", "raised", "border",
+  "text", "textDim", "link", "linkHover", "linkVisited", "selectionBg",
+  "selectionFg", "controlBg",
+];
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function sanitizePalette(raw) {
+  const out = { ...DEFAULT_PALETTE };
+  if (!raw || typeof raw !== "object") return out;
+  if (typeof raw.mode === "string") out.mode = raw.mode.slice(0, 64);
+  if (typeof raw.light === "boolean") out.light = raw.light;
+  for (const key of PALETTE_COLOR_KEYS) {
+    const value = raw[key];
+    out[key] = typeof value === "string" && HEX_COLOR_RE.test(value)
+      ? value
+      : DEFAULT_PALETTE[key];
+  }
+  return out;
+}
+
 const DEFAULT_STATE = {
   enabled: true,
   transparent: true,
@@ -95,10 +116,7 @@ async function readData() {
   return {
     ...DEFAULT_STATE,
     ...value,
-    palette: {
-      ...DEFAULT_PALETTE,
-      ...(value.palette || {}),
-    },
+    palette: sanitizePalette(value.palette),
   };
 }
 
@@ -272,11 +290,10 @@ async function applyHostTheme(msg) {
   await withStateLock(async () => {
     const data = await readData();
     if (data.enabled === false) return;
-    data.palette = {
-      ...DEFAULT_PALETTE,
-      ...(msg.palette || {}),
-    };
-    data.mode = msg.mode || data.palette.mode || "";
+    data.palette = sanitizePalette(msg.palette);
+    data.mode = typeof msg.mode === "string"
+      ? msg.mode.slice(0, 64)
+      : (data.palette.mode || "");
     data.bridge = "connected";
     await saveData(data);
   });
@@ -439,20 +456,25 @@ async function waitForPagesSettled(target) {
   } catch (_) {
     return;
   }
+  let timeoutId = null;
   const timeout = new Promise((resolve) => {
-    setTimeout(() => resolve({ timeout: true }), CONTENT_SETTLE_TIMEOUT);
+    timeoutId = setTimeout(() => resolve({ timeout: true }), CONTENT_SETTLE_TIMEOUT);
   });
   const waits = [];
-  for (const tab of tabs) {
-    if (!tab || typeof tab.id !== "number" || tab.id < 0) continue;
-    try {
-      const request = browser.tabs
-        .sendMessage(tab.id, { type: "klassWaitSettled", target }, { frameId: 0 })
-        .catch(() => null);
-      waits.push(Promise.race([request, timeout]));
-    } catch (_) {}
+  try {
+    for (const tab of tabs) {
+      if (!tab || typeof tab.id !== "number" || tab.id < 0) continue;
+      try {
+        const request = browser.tabs
+          .sendMessage(tab.id, { type: "klassWaitSettled", target }, { frameId: 0 })
+          .catch(() => null);
+        waits.push(Promise.race([request, timeout]));
+      } catch (_) {}
+    }
+    if (waits.length) await Promise.allSettled(waits);
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
   }
-  if (waits.length) await Promise.allSettled(waits);
 }
 
 async function syncPageTheme() {
@@ -583,8 +605,17 @@ browser.commands.onCommand.addListener((command) => {
   }
 });
 
-browser.runtime.onMessage.addListener((msg) => {
+function isOwnOptionsPage(sender) {
+  if (!sender || sender.id !== browser.runtime.id) return false;
+  const optionsUrl = browser.runtime.getURL("options.html");
+  return typeof sender.url === "string" && sender.url.startsWith(optionsUrl);
+}
+
+browser.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || typeof msg !== "object") return undefined;
+  // Only our own options page may drive state-changing actions. Content
+  // scripts and other extensions have no reason to send these messages.
+  if (!isOwnOptionsPage(sender)) return undefined;
   if (msg.type === "setEnabled") {
     return setEnabled(Boolean(msg.enabled)).then((enabled) => ({
       ok: true,
@@ -626,7 +657,15 @@ browser.runtime.onMessage.addListener((msg) => {
   }
   if (msg.type === "getStatus") {
     return getData().then((data) => ({
-      ...data,
+      transparent: data.transparent,
+      pageEngine: data.pageEngine,
+      themePages: data.themePages,
+      themeWhenTransparent: data.themeWhenTransparent,
+      palette: data.palette,
+      mode: data.mode,
+      glassEnabled: data.glassEnabled,
+      bridge: data.bridge,
+      zenInternetBridge: data.zenInternetBridge,
       nativeConnected: Boolean(nativePort),
     }));
   }

@@ -501,16 +501,19 @@ class Grid {
         }
         this.desktop.recenterLoneColumn();
         if (columnToFocus !== null) {
-            switch (passFocus) {
-            case FocusPassing.Type.Immediate:
-                columnToFocus.getWindowToFocus().focus();
-                this.focusPasser.request(columnToFocus.getWindowToFocus().client.kwinClient);
-                this.ensureInView(columnToFocus);
-                return;
-            case FocusPassing.Type.OnUnfocus:
-                this.focusPasser.request(columnToFocus.getWindowToFocus().client.kwinClient);
-                this.ensureInView(columnToFocus);
-                return;
+            const target = columnToFocus.getWindowToFocus();
+            if (target !== null) {
+                switch (passFocus) {
+                case FocusPassing.Type.Immediate:
+                    target.focus();
+                    this.focusPasser.request(target.client.kwinClient, false, FocusPassing.Type.Immediate);
+                    this.ensureInView(columnToFocus);
+                    return;
+                case FocusPassing.Type.OnUnfocus:
+                    this.focusPasser.request(target.client.kwinClient, false, FocusPassing.Type.OnUnfocus);
+                    this.ensureInView(columnToFocus);
+                    return;
+                }
             }
         }
         this.desktop.autoAdjustScroll();
@@ -632,6 +635,15 @@ class Grid {
         for (const column of this.columns.iterator()) {
             column.updateWidth();
             column.resizeWindows();
+        }
+        this.columnsSetX(this.columns.getFirst());
+    }
+
+    // the tiling area changed because pinned windows appeared, went away or moved, while the screen stayed the same:
+    // preserve the columns' widths and presets and only clamp to the new limits
+    public onTilingAreaChanged() {
+        for (const column of this.columns.iterator()) {
+            column.fitToArea();
         }
         this.columnsSetX(this.columns.getFirst());
     }

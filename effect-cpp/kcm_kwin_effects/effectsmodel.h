@@ -235,6 +235,9 @@ public:
      */
     void requestAbout(const QModelIndex &index, QQuickItem *context);
 
+    // Effects hidden from the Desktop Effects list (handled by kcm_animations or toggled in Klass Appearance).
+    static QStringList defaultExcludeEffects();
+
 Q_SIGNALS:
     /**
      * This signal is emitted when the model is loaded or reloaded.

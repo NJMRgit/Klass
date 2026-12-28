@@ -325,10 +325,14 @@ void SettingsSearch::apply()
             }
         }
         int current = m_sections->currentRow();
-        if (current < 0 || current >= m_data.size() || m_sections->item(current)->isHidden()) {
+        const auto sectionHidden = [this](int row) {
+            const QListWidgetItem *item = m_sections ? m_sections->item(row) : nullptr;
+            return !item || item->isHidden();
+        };
+        if (current < 0 || current >= m_sections->count() || current >= m_data.size() || sectionHidden(current)) {
             current = 0;
             for (int i = 0; i < m_sections->count(); ++i) {
-                if (!m_sections->item(i)->isHidden()) {
+                if (!sectionHidden(i)) {
                     current = i;
                     break;
                 }
@@ -404,7 +408,8 @@ void SettingsSearch::apply()
         }
     } else {
         int current = m_sections->currentRow();
-        if (current < 0 || current >= m_data.size() || m_sections->item(current)->isHidden()) {
+        const QListWidgetItem *currentItem = (current >= 0 && current < m_sections->count()) ? m_sections->item(current) : nullptr;
+        if (current < 0 || current >= m_sections->count() || current >= m_data.size() || !currentItem || currentItem->isHidden()) {
             current = firstMatch;
             if (m_sections->currentRow() != current) {
                 m_sections->setCurrentRow(current);

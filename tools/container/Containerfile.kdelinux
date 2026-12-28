@@ -1,4 +1,6 @@
-# KDE Linux image for the nested-KWin install test, from the extracted root filesystem (see kdelinux.sh, which builds it):
+# KDE Linux image for the nested-KWin install test, from the extracted root filesystem (see kdelinux.sh, which builds it).
+# The base is a local image derived from the pinned Ubuntu image's erofs-utils step plus the downloaded KDE Linux ISO
+# named by SHA256SUMS; that ISO changes with every testing build, so this image is not reproducible by digest alone.
 FROM localhost/klass-kdelinux:base
 ENV LANG=C.UTF-8
 # the import carries no file capabilities, but a container could not use them anyway

@@ -29,8 +29,6 @@
 namespace Darkly
 {
 
-SettingsProvider *SettingsProvider::s_self = nullptr;
-
 //__________________________________________________________________
 SettingsProvider::SettingsProvider()
     : m_config(KSharedConfig::openConfig(QStringLiteral("darklyrc")))
@@ -39,20 +37,13 @@ SettingsProvider::SettingsProvider()
 }
 
 //__________________________________________________________________
-SettingsProvider::~SettingsProvider()
-{
-    s_self = nullptr;
-}
+SettingsProvider::~SettingsProvider() = default;
 
 //__________________________________________________________________
 SettingsProvider *SettingsProvider::self()
 {
-    // TODO: this is not thread safe!
-    if (!s_self) {
-        s_self = new SettingsProvider();
-    }
-
-    return s_self;
+    static SettingsProvider provider;
+    return &provider;
 }
 
 //__________________________________________________________________

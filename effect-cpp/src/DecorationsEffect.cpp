@@ -245,19 +245,42 @@ void appendQuads(std::vector<QVector2D> &vertices, const KWin::RenderViewport &v
     }
 }
 
+// Saves and restores the global GL blend state around our draws, like MirrorEffect::drawConverted does.
+struct BlendStateGuard
+{
+    GLboolean enabled = glIsEnabled(GL_BLEND);
+    GLint srcRgb = GL_ONE, dstRgb = GL_ZERO, srcAlpha = GL_ONE, dstAlpha = GL_ZERO;
+    BlendStateGuard()
+    {
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+    }
+    ~BlendStateGuard()
+    {
+        glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+        if (enabled) {
+            glEnable(GL_BLEND);
+        } else {
+            glDisable(GL_BLEND);
+        }
+    }
+};
+
 template<typename Vertex>
 void renderBlended(const std::vector<Vertex> &vertices)
 {
     if (vertices.empty()) {
         return;
     }
+    const BlendStateGuard blendGuard;
     KWin::GLVertexBuffer *vbo = KWin::GLVertexBuffer::streamingBuffer();
     vbo->reset();
     vbo->setVertices(vertices);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     vbo->render(GL_TRIANGLES);
-    glDisable(GL_BLEND);
 }
 
 // like niri's tab_rects: the rectangle of every tab of an indicator beside `area`; `progress` is the open animation
@@ -413,6 +436,10 @@ void Effect::refreshBlurPresence()
 
 void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KLASS_PT_DECL)
 {
+    if (!m_shadersReady) {
+        KWin::OffscreenEffect::prePaintScreen(data KLASS_PT_ARG);
+        return;
+    }
     // per-frame lookups/derived state for the windows are only valid for the frame being painted
     m_frameState.clear();
     // A screencast paints the scene again with a view of its own, on its own timer: the animations belong to the output's
@@ -567,6 +594,7 @@ void Effect::warmShaders()
     GLint drawFboBefore = 0, readFboBefore = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFboBefore);
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFboBefore);
+    const BlendStateGuard blendGuard;
     KWin::GLFramebuffer::pushFramebuffer(&fbo);
     glViewport(0, 0, 64, 64);
     QMatrix4x4 projection;
@@ -643,6 +671,10 @@ void Effect::warmShaders()
 
 void Effect::postPaintScreen()
 {
+    if (!m_shadersReady) {
+        KWin::OffscreenEffect::postPaintScreen();
+        return;
+    }
     if (m_screencastPass) {
         // the animations are advanced (and their repaints asked for) by the output's frames only
         KWin::OffscreenEffect::postPaintScreen();
@@ -1027,12 +1059,14 @@ Effect::Effect()
         KWin::ShaderTraits(), shaderPath(KLASS_SHADER_FILE("klass_ring", "vert")), shaderPath(KLASS_SHADER_FILE("klass_ring", "frag")));
     m_shadowShader = KWin::ShaderManager::instance()->generateShaderFromFile(
         KWin::ShaderTraits(), shaderPath(KLASS_SHADER_FILE("klass_ring", "vert")), shaderPath(KLASS_SHADER_FILE("klass_shadow", "frag")));
-    if (!m_cornerShader || !m_ringShader || !m_shadowShader) {
+    m_shadersReady = m_cornerShader && m_ringShader && m_shadowShader;
+    if (!m_shadersReady) {
         qCCritical(KLASS_DECO) << "Klass decorations: shaders not found or not valid, the effect does nothing";
-    } else {
-        // klass_motion mixes the old picture of a translucent window into the corner shader while it cross-fades
-        KWin::effects->setProperty("klassCornerMix", QVariant::fromValue<QObject *>(this));
+        // Leave the effect inert: no D-Bus object, input filters or watchers when the shaders are missing.
+        return;
     }
+    // klass_motion mixes the old picture of a translucent window into the corner shader while it cross-fades
+    KWin::effects->setProperty("klassCornerMix", QVariant::fromValue<QObject *>(this));
 
     KlassColor::reload();
     loadTabLabelStyle();
@@ -1209,28 +1243,66 @@ Effect::Effect()
         }
     });
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *w) {
+        const QUuid id = w->internalId();
         repaintPainted(w);
         if (m_active == w) {
             m_active = nullptr;
         }
-        m_tiledSent.remove(w->internalId());
-        m_offscreenHidden.remove(w->internalId());
-        m_park.remove(w->internalId());
-        m_inputShaped.remove(w->internalId());
-        m_windowOutputs.remove(w->internalId());
-        m_overhangShaped.remove(w->internalId());
-        m_windowOpacities.remove(w->internalId());
-        m_lastRing.remove(w->internalId());
-        m_parkPainted.remove(w->internalId());
-        m_textureView.remove(w->internalId());
-        m_viewDrawsWindow.remove(w->internalId());
+        m_tiledSent.remove(id);
+        m_offscreenHidden.remove(id);
+        m_park.remove(id);
+        m_inputShaped.remove(id);
+        m_windowOutputs.remove(id);
+        m_overhangShaped.remove(id);
+        m_windowOpacities.remove(id);
+        m_parkPainted.remove(id);
+        m_textureView.remove(id);
+        m_viewDrawsWindow.remove(id);
         m_painted.remove(w);
         m_frameState.remove(w);
-        m_alpha.remove(w->internalId());
+        m_alpha.remove(id);
         m_expanded.remove(w);
-        dropTabLabels([id = w->internalId()](const QUuid &label) { return label == id; });
+        m_visualPositions.remove(id);
+        m_lastVisualOffset.remove(id);
+        m_releasing.remove(id);
+        m_looks.remove(id);
+        m_urgent.remove(id);
+        m_forcedBlur.remove(id);
+        m_lastRing.remove(id);
+        m_tabGroupOf.remove(id);
+        m_tabOpen.remove(id);
+        for (auto it = m_tabHits.begin(); it != m_tabHits.end();) {
+            if (it.key() == id || it->shown == id || it->windows.contains(id)) {
+                it = m_tabHits.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        bool groupsChanged = false;
+        for (auto it = m_tabGroups.begin(); it != m_tabGroups.end();) {
+            if (it->windows.removeAll(id) > 0) {
+                groupsChanged = true;
+                if (it->windows.isEmpty()) {
+                    it = m_tabGroups.erase(it);
+                    continue;
+                }
+                it->active = std::clamp(it->active, 0, int(it->windows.size()) - 1);
+            }
+            ++it;
+        }
+        if (groupsChanged) {
+            m_tabGroupOf.clear();
+            for (int gi = 0; gi < m_tabGroups.size(); ++gi) {
+                for (const QUuid &member : std::as_const(m_tabGroups[gi].windows)) {
+                    m_tabGroupOf.insert(member, gi);
+                }
+            }
+            m_tabOpen.clear();
+            m_tabHits.clear();
+        }
+        dropTabLabels([id](const QUuid &label) { return label == id; });
 #ifdef KLASS_BORDER_RADIUS
-        m_ownRadius.remove(w->internalId());
+        m_ownRadius.remove(id);
 #endif
     });
     m_chordFilter = std::make_unique<PointerChordFilter>(this);
@@ -1309,6 +1381,10 @@ void Effect::syncItemRadius(KWin::EffectWindow *w, bool klassRounds)
 
 Effect::~Effect()
 {
+    if (!m_shadersReady) {
+        KlassDBus::unregisterObject(QStringLiteral("/KlassDecorations"), this);
+        return;
+    }
     restoreOffscreenWindows();
     // the urgent role is shared with Rounded Corners; do not leave it set when Klass goes away
     for (KWin::EffectWindow *w : KWin::effects->stackingOrder()) {
@@ -1438,6 +1514,9 @@ QAction *Effect::bind(Qt::KeyboardModifiers modifiers, const QString &trigger, c
 
 void Effect::debugWheel(int i)
 {
+    if (!KlassTestHooks::enabled()) {
+        return;
+    }
     if (i >= 0 && i < int(m_wheelActions.size())) {
         m_wheelActions[i]->trigger();
     }
@@ -1512,7 +1591,7 @@ void Effect::registerPointerBinds()
 
 bool Effect::isChordButton(Qt::MouseButton button) const
 {
-    if (!m_settings.klassEnabled) {
+    if (!isActive()) {
         return false;
     }
     return std::any_of(m_chords.begin(), m_chords.end(), [button](const PointerChord &chord) {
@@ -1539,6 +1618,9 @@ void Effect::runChord(Qt::MouseButton button, Qt::KeyboardModifiers modifiers, K
 
 bool Effect::hasAxisBind(Qt::KeyboardModifiers modifiers, KWin::PointerAxisDirection direction) const
 {
+    if (!isActive()) {
+        return false;
+    }
     modifiers &= Qt::MetaModifier | Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
     return std::any_of(m_axisBinds.begin(), m_axisBinds.end(), [modifiers, direction](const PointerAxisBind &bind) {
         return bind.modifiers == modifiers && bind.direction == direction;
@@ -1994,6 +2076,9 @@ QString Effect::pointerState()
 
 QString Effect::pointerFocus()
 {
+    if (!KlassTestHooks::enabled()) {
+        return QString();
+    }
     KWin::Window *focus = KWin::input() && KWin::input()->pointer() ? KWin::input()->pointer()->focus() : nullptr;
     return focus ? focus->internalId().toString() : QString();
 }
@@ -2005,8 +2090,16 @@ void Effect::warpPointer(const QString &xy)
     bool okY = false;
     const double x = parts.value(0).toDouble(&okX);
     const double y = parts.value(1).toDouble(&okY);
-    if (okX && okY && KWin::input() && KWin::input()->pointer()) {
-        KWin::input()->pointer()->warp(QPointF(x, y));
+    if (!okX || !okY || !std::isfinite(x) || !std::isfinite(y)) {
+        return;
+    }
+    const KWin::Rect bounds = KWin::effects->virtualScreenGeometry();
+    if (bounds.width() <= 0 || bounds.height() <= 0) {
+        return;
+    }
+    const QPointF target(std::clamp(x, double(bounds.left()), double(bounds.right())), std::clamp(y, double(bounds.top()), double(bounds.bottom())));
+    if (KWin::input() && KWin::input()->pointer()) {
+        KWin::input()->pointer()->warp(target);
     }
 }
 
@@ -2072,7 +2165,14 @@ void Effect::setInsertHint(const QString &json)
 {
     const QJsonObject object = QJsonDocument::fromJson(json.toUtf8()).object();
     const QJsonArray a = object.value(QStringLiteral("r")).toArray();
-    const KWin::RectF hint = a.size() == 4 ? KWin::RectF(a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()) : KWin::RectF();
+    KWin::RectF hint;
+    if (a.size() == 4 && a[0].isDouble() && a[1].isDouble() && a[2].isDouble() && a[3].isDouble()) {
+        const double x = a[0].toDouble(), y = a[1].toDouble(), w = a[2].toDouble(), h = a[3].toDouble();
+        if (std::isfinite(x) && std::isfinite(y) && std::isfinite(w) && std::isfinite(h) && w >= 0 && h >= 0
+            && std::abs(x) < 1e7 && std::abs(y) < 1e7 && w < 1e7 && h < 1e7) {
+            hint = KWin::RectF(x, y, w, h);
+        }
+    }
     const QUuid dragged = QUuid::fromString(object.value(QStringLiteral("w")).toString());
     if (hint == m_insertHint && dragged == m_hintWindow) {
         return;
@@ -2524,11 +2624,16 @@ void Effect::setParkedPositions(const QString &json)
 {
     const QJsonObject object = QJsonDocument::fromJson(json.toUtf8()).object();
     QSet<QUuid> wanted;
-    for (auto it = object.begin(); it != object.end(); ++it) {
+    int count = 0;
+    for (auto it = object.begin(); it != object.end() && count < 4096; ++it, ++count) {
         const QJsonArray xy = it.value().toArray();
         const QUuid uuid(it.key());
         KWin::EffectWindow *w = uuid.isNull() ? nullptr : KWin::effects->findWindow(uuid);
-        if (!w || xy.size() != 2) {
+        if (!w || xy.size() != 2 || !xy.at(0).isDouble() || !xy.at(1).isDouble()) {
+            continue;
+        }
+        const double px = xy.at(0).toDouble(), py = xy.at(1).toDouble();
+        if (!std::isfinite(px) || !std::isfinite(py) || std::abs(px) > 1e7 || std::abs(py) > 1e7) {
             continue;
         }
         wanted.insert(uuid);
@@ -2536,7 +2641,7 @@ void Effect::setParkedPositions(const QString &json)
             setInputShape(w, true);
             m_inputShaped.insert(uuid);
         }
-        const QPointF to(xy.at(0).toDouble(), xy.at(1).toDouble());
+        const QPointF to(px, py);
         const auto old = m_park.constFind(uuid);
         if (old != m_park.constEnd() && !old->toReal && old->to == to) {
             continue;
@@ -2572,11 +2677,16 @@ void Effect::setVisualPositions(const QString &json)
 {
     QHash<QUuid, QPointF> positions;
     const QJsonObject object = QJsonDocument::fromJson(json.toUtf8()).object();
-    for (auto it = object.begin(); it != object.end(); ++it) {
+    int count = 0;
+    for (auto it = object.begin(); it != object.end() && count < 4096; ++it, ++count) {
         const QJsonArray xy = it.value().toArray();
         const QUuid uuid(it.key());
-        if (!uuid.isNull() && xy.size() == 2) {
-            positions.insert(uuid, QPointF(xy.at(0).toDouble(), xy.at(1).toDouble()));
+        if (uuid.isNull() || xy.size() != 2 || !xy.at(0).isDouble() || !xy.at(1).isDouble()) {
+            continue;
+        }
+        const double px = xy.at(0).toDouble(), py = xy.at(1).toDouble();
+        if (std::isfinite(px) && std::isfinite(py) && std::abs(px) <= 1e7 && std::abs(py) <= 1e7) {
+            positions.insert(uuid, QPointF(px, py));
         }
     }
     auto repaint = [this](const QHash<QUuid, QPointF> &list) {
@@ -2629,7 +2739,7 @@ void Effect::reconfigure(ReconfigureFlags)
 
 bool Effect::isActive() const
 {
-    return m_cornerShader && m_ringShader && m_shadowShader && m_settings.klassEnabled;
+    return m_shadersReady && m_cornerShader && m_ringShader && m_shadowShader && m_settings.klassEnabled;
 }
 
 bool Effect::provides(Feature feature)
@@ -3189,7 +3299,7 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
     const bool hideShadow = decorated(w);
     const auto *mix = static_cast<const KlassMix::Info *>(w->data(KlassMix::Role).value<void *>());
     const bool veil = veilActive(w);
-    if (radius > 0 || hideShadow || mix || veil) {
+    if (m_shadersReady && (radius > 0 || hideShadow || mix || veil)) {
         const double scale = w->screen() ? w->screen()->scale() : 1.0;
         const auto frame = klassScaled(KWin::snapToPixels(w->frameGeometry(), scale), scale);
         const auto expanded = klassScaled(KWin::snapToPixels(w->expandedGeometry(), scale), scale);
@@ -3320,6 +3430,8 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
     if (dim < 1.0) {
         data.multiplyOpacity(dim);
     }
+    GLint activeTextureBefore = GL_TEXTURE0;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTextureBefore);
     if (mix && mix->old) {
         glActiveTexture(GL_TEXTURE1);
         mix->old->bind();
@@ -3331,6 +3443,7 @@ KLASS_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const
         mix->old->unbind();
         glActiveTexture(GL_TEXTURE0);
     }
+    glActiveTexture(activeTextureBefore);
     if (!result) {
         // A false from here ends the whole screen paint at this window, and a screencast sends the half-painted frame (the
         // wallpaper and whatever was below this window); the output just skips the frame, so it is never seen live. Draw the
@@ -3393,6 +3506,7 @@ void Effect::fillRect(const KWin::RenderTarget &renderTarget, const KWin::Render
         return;
     }
     const double alpha = color.alphaF() * opacity;
+    const BlendStateGuard blendGuard;
     KWin::GLShader *shader = KWin::ShaderManager::instance()->pushShader(KWin::ShaderTrait::UniformColor | KWin::ShaderTrait::TransformColorspace);
     setOutputColorspace(shader, renderTarget);
     shader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, logicalProjection(viewport));
@@ -3403,7 +3517,6 @@ void Effect::fillRect(const KWin::RenderTarget &renderTarget, const KWin::Render
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     vbo->render(GL_TRIANGLES);
-    glDisable(GL_BLEND);
     KWin::ShaderManager::instance()->popShader();
 }
 

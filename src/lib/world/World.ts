@@ -7,13 +7,14 @@ class World {
     private readonly keyBindings: KeyBindings;
     private readonly actions: Actions;
     private keyBindingsReleased = false;
-    private ownsKeyBindings = false;
     private settingsStartedAt = 0;
     private static readonly settingsStartTimeout = 10000;
     private readonly screenResizedDelayer: Delayer;
     private readonly gestureEndDelayer: Delayer;
-    private readonly gestureAnimationTimer: QmlTimer;
-    private readonly minSizeTimer: QmlTimer;
+    private readonly gestureAnimationTimer: QmlTimer | null;
+    private readonly minSizeTimer: QmlTimer | null;
+    private destroyed = false;
+    private ownsKeyBindings = false;
     private gestureDesktop: Desktop|null = null;
     private gestureRawId: number|undefined = undefined;
     private gestureVisualId: number|undefined = undefined;
@@ -82,8 +83,8 @@ class World {
             };
             this.actions = new Actions(actionsConfig);
             if (keyBindings === null) {
-                this.keyBindings = new KeyBindings(this, actionsConfig, config.shortcutKeys);
                 this.ownsKeyBindings = true;
+                this.keyBindings = new KeyBindings(this, actionsConfig, config.shortcutKeys);
             } else {
                 this.keyBindings = keyBindings;
                 keyBindings.setActions(this, actionsConfig);
@@ -100,42 +101,50 @@ class World {
             this.gestureSettleDuration = config.gestureSettleDuration;
             this.gestureDesktopSwitch = config.gestureDesktopSwitch;
             this.gestureEndDelayer = new Delayer(40, () => this.gestureRelease());
-            this.gestureAnimationTimer = initQmlTimer()!;
-            this.gestureAnimationTimer.interval = 16;
-            this.gestureAnimationTimer.repeat = true;
-            this.gestureAnimationTimer.triggered.connect(() => this.gestureAnimationStep());
+            this.gestureAnimationTimer = initQmlTimer();
+            if (this.gestureAnimationTimer !== null) {
+                this.gestureAnimationTimer.interval = 16;
+                this.gestureAnimationTimer.repeat = true;
+                this.gestureAnimationTimer.triggered.connect(() => this.gestureAnimationStep());
+            } else {
+                log("failed to create the gesture animation timer");
+            }
 
             // KWin has no signal for a change of a client's minimum size: look twice a second
-            this.minSizeTimer = initQmlTimer()!;
-            this.minSizeTimer.interval = 500;
-            this.minSizeTimer.repeat = true;
+            this.minSizeTimer = initQmlTimer();
             let minSizeTicks = 0;
-            this.minSizeTimer.triggered.connect(() => {
-                let changed = false;
-                const checkHidden = (minSizeTicks++ & 3) === 0;
-                // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
-                // edit mode ends), and KWin tells scripts nothing then: compare the work area too
-                for (const desktop of this.desktopManager.getAllDesktops()) {
-                    // shown desktops are checked every tick; hidden ones every 2 s (they are refreshed when shown)
-                    if ((checkHidden || desktop.isShown()) && desktop.grid.minHeightsChanged()) {
-                        desktop.onLayoutChanged();
-                        changed = true;
-                    }
-                    if (desktop.isAreaStale()) {
-                        const output = desktop.outputName;
-                        for (const sameOutput of this.desktopManager.getAllDesktops()) {
-                            if (sameOutput.outputName === output) {
-                                sameOutput.onLayoutChanged();
-                            }
+            if (this.minSizeTimer !== null) {
+                this.minSizeTimer.interval = 500;
+                this.minSizeTimer.repeat = true;
+                this.minSizeTimer.triggered.connect(() => {
+                    let changed = false;
+                    const checkHidden = (minSizeTicks++ & 3) === 0;
+                    // a panel can change the space it reserves without moving (Plasma's "Windows go below" panels do it when
+                    // edit mode ends), and KWin tells scripts nothing then: compare the work area too
+                    for (const desktop of this.desktopManager.getAllDesktops()) {
+                        // shown desktops are checked every tick; hidden ones every 2 s (they are refreshed when shown)
+                        if ((checkHidden || desktop.isShown()) && desktop.grid.minHeightsChanged()) {
+                            desktop.onLayoutChanged();
+                            changed = true;
                         }
-                        changed = true;
+                        if (desktop.isAreaStale()) {
+                            const output = desktop.outputName;
+                            for (const sameOutput of this.desktopManager.getAllDesktops()) {
+                                if (sameOutput.outputName === output) {
+                                    sameOutput.onLayoutChanged();
+                                }
+                            }
+                            changed = true;
+                        }
                     }
-                }
-                if (changed) {
-                    this.update();
-                }
-            });
-            this.minSizeTimer.start();
+                    if (changed) {
+                        this.update();
+                    }
+                });
+                this.minSizeTimer.start();
+            } else {
+                log("failed to create the minimum-size timer");
+            }
 
             this.closeRelayoutDelay = config.closeRelayoutDelay;
             this.closeRelayoutDelayer = new Delayer(config.closeRelayoutDelay, () => {
@@ -182,14 +191,23 @@ class World {
                 }
             }
             this.overview = new Overview(this, this.clientManager, this.desktopManager);
-            if (layout !== null) {
-                this.clientManager.prepareRestore(layout.floating, layout.manual, layout.floatingFrames);
+            try {
+                if (layout !== null) {
+                    this.clientManager.prepareRestore(layout.floating, layout.manual, layout.floatingFrames);
+                }
+                ClientState.Tiled.savedOwnFrames = new Map((layout?.ownFrames ?? []).filter(saved => saved !== null && typeof saved === "object" && typeof saved.id === "string" && Number.isFinite(saved.at)).map(saved => [saved.id, saved]));
+                this.addExistingClients(layout);
+            } catch (error: any) {
+                log("failed to restore the saved clients, starting clean:", error, error?.stack);
+            } finally {
+                ClientState.Tiled.savedOwnFrames = new Map();
             }
-            ClientState.Tiled.savedOwnFrames = new Map((layout?.ownFrames ?? []).map(saved => [saved.id, saved]));
-            this.addExistingClients(layout);
-            ClientState.Tiled.savedOwnFrames = new Map();
             if (layout !== null) {
-                this.restoreLayout(layout, config);
+                try {
+                    this.restoreLayout(layout, config);
+                } catch (error: any) {
+                    log("failed to restore the saved layout, starting clean:", error, error?.stack);
+                }
             }
             // the focused window keeps the focus (KWin does not say it again)
             const active = Workspace.activeWindow;
@@ -197,7 +215,11 @@ class World {
                 this.clientManager.onClientFocused(active);
             }
             if (layout !== null) {
-                this.restoreViews(layout);
+                try {
+                    this.restoreViews(layout);
+                } catch (error: any) {
+                    log("failed to restore the saved views, starting clean:", error, error?.stack);
+                }
             }
             this.rememberShownDesktops();
             this.update();
@@ -305,27 +327,40 @@ class World {
 
     private addExistingClients(layout: World.Layout | null) {
         let kwinClients = Workspace.windows;
+        const columns = layout !== null && Array.isArray(layout.columns) ? layout.columns : [];
         if (layout !== null) {
             const order = new Map<string, number>();
-            for (const column of layout.columns) {
+            for (const column of columns) {
+                if (column === null || typeof column !== "object" || !Array.isArray(column.windows)) {
+                    continue;
+                }
                 for (const window of column.windows) {
-                    order.set(window.id, order.size);
+                    if (window !== null && typeof window === "object" && typeof window.id === "string") {
+                        order.set(window.id, order.size);
+                    }
                 }
             }
             kwinClients = kwinClients.slice().sort((a, b) => (order.get(String(a.internalId)) ?? Infinity) - (order.get(String(b.internalId)) ?? Infinity));
         }
         const outputs = new Map<string, string>();
         if (layout !== null) {
-            for (const column of layout.columns) {
+            for (const column of columns) {
+                if (column === null || typeof column !== "object" || !Array.isArray(column.windows)) {
+                    continue;
+                }
                 for (const window of column.windows) {
-                    if (column.output !== undefined) {
+                    if (window !== null && typeof window === "object" && typeof window.id === "string" && typeof column.output === "string") {
                         outputs.set(window.id, column.output);
                     }
                 }
             }
         }
         for (const kwinClient of kwinClients) {
-            this.clientManager.addClient(kwinClient, true, outputs.get(String(kwinClient.internalId)));
+            try {
+                this.clientManager.addClient(kwinClient, true, outputs.get(String(kwinClient.internalId)));
+            } catch (error: any) {
+                log("failed to add a client while restoring:", error, error?.stack);
+            }
         }
     }
 
@@ -390,24 +425,31 @@ class World {
             byId.set(String(kwinClient.internalId), kwinClient);
         }
         const lastColumns = new Map<Grid, Column | null>();
-        for (const savedColumn of layout.columns) {
+        const savedColumns = Array.isArray(layout.columns) ? layout.columns : [];
+        for (const savedColumn of savedColumns) {
+            if (savedColumn === null || typeof savedColumn !== "object" || !Array.isArray(savedColumn.windows)) {
+                continue;
+            }
             const windows: Window[] = [];
             const savedWindows: typeof savedColumn.windows = [];
             for (const saved of savedColumn.windows) {
+                if (saved === null || typeof saved !== "object" || typeof saved.id !== "string") {
+                    continue;
+                }
                 const kwinClient = byId.get(saved.id);
-                const window = kwinClient === undefined ? null : this.clientManager.findTiledWindow(kwinClient);
+                const window = kwinClient === undefined ? null : this.clientManager.findOwnTiledWindow(kwinClient);
                 if (window === null || window.client.kwinClient !== kwinClient) {
                     continue;
                 }
                 windows.push(window);
                 savedWindows.push(saved);
-                if (saved.fullScreen) {
+                if (saved.fullScreen === true) {
                     window.client.windowedFullScreen = saved.windowedFullScreen === true;
                     window.client.setFullScreen(true);
                     if (window.client.windowedFullScreen) {
                         window.onFullScreenChanged(true);
                     }
-                } else if (saved.maximizedMode !== MaximizedMode.Unmaximized) {
+                } else if (Number.isInteger(saved.maximizedMode) && saved.maximizedMode >= MaximizedMode.Unmaximized && saved.maximizedMode <= MaximizedMode.Maximized && saved.maximizedMode !== MaximizedMode.Unmaximized) {
                     window.client.setMaximize(
                         saved.maximizedMode === MaximizedMode.Horizontally || saved.maximizedMode === MaximizedMode.Maximized,
                         saved.maximizedMode === MaximizedMode.Vertically || saved.maximizedMode === MaximizedMode.Maximized,
@@ -428,29 +470,33 @@ class World {
             grid.moveColumn(column, lastColumns.get(grid) ?? null);
             lastColumns.set(grid, column);
 
-            if (column.getWindowCount() === savedColumn.heightRatios.length) {
-                column.setHeightRatios(savedColumn.heightRatios);
+            const ratios = Array.isArray(savedColumn.heightRatios) && savedColumn.heightRatios.every(ratio => typeof ratio === "number" && Number.isFinite(ratio) && ratio > 0) ? savedColumn.heightRatios : [];
+            if (column.getWindowCount() === ratios.length) {
+                column.setHeightRatios(ratios);
             }
             if (column.getWindowCount() === savedWindows.length) {
                 savedWindows.forEach((saved, i) => {
                     if (saved.fixedHeight !== undefined) {
-                        windows[i].heightWeight = saved.heightWeight ?? 1;
-                        windows[i].fixedHeight = saved.fixedHeight ?? null;
-                        windows[i].presetHeightIndex = saved.presetHeightIndex ?? null;
+                        windows[i].heightWeight = typeof saved.heightWeight === "number" && Number.isFinite(saved.heightWeight) && saved.heightWeight > 0 ? saved.heightWeight : 1;
+                        windows[i].fixedHeight = typeof saved.fixedHeight === "number" && Number.isFinite(saved.fixedHeight) && saved.fixedHeight > 0 ? saved.fixedHeight : null;
+                        windows[i].presetHeightIndex = Number.isInteger(saved.presetHeightIndex) ? saved.presetHeightIndex ?? null : null;
                     }
                 });
                 column.resizeWindows();
             }
-            column.setTabbed(savedColumn.tabbed);
+            if (typeof savedColumn.tabbed === "boolean") {
+                column.setTabbed(savedColumn.tabbed);
+            }
             // niri's Column::update_config: proportional widths are resolved again against the new area and gaps, fixed
             // ones stay; the preset index goes when the preset widths changed, preset heights become automatic
-            if (savedColumn.width !== undefined) {
+            if (savedColumn.width !== undefined && savedColumn.width !== null && typeof savedColumn.width === "object" && Number.isFinite(savedColumn.width.width)) {
                 column.restoreWidth(savedColumn.width, layout.presetWidths === undefined || layout.presetWidths === config.presetWidths);
             }
             if (layout.presetHeights !== undefined && layout.presetHeights !== config.presetHeights) {
                 column.convertHeightsToAutoForConfig();
             }
         }
+        ClientState.Tiled.savedOwnFrames = new Map();
     }
 
     private restoreViews(layout: World.Layout) {
@@ -458,14 +504,18 @@ class World {
         for (const kwinClient of Workspace.windows) {
             byId.set(String(kwinClient.internalId), kwinClient);
         }
-        for (const view of layout.views) {
+        const views = Array.isArray(layout.views) ? layout.views : [];
+        for (const view of views) {
+            if (view === null || typeof view !== "object" || typeof view.desktop !== "string" || typeof view.scrollX !== "number" || !Number.isFinite(view.scrollX)) {
+                continue;
+            }
             const desktop = this.desktopManager.getDesktopByKey(view.desktop);
             if (desktop === undefined) {
                 continue;
             }
-            const kwinClient = view.focused === null ? undefined : byId.get(view.focused);
-            const window = kwinClient === undefined ? null : this.clientManager.findTiledWindow(kwinClient);
-            const active = Workspace.activeWindow === null ? null : this.clientManager.findTiledWindow(Workspace.activeWindow);
+            const kwinClient = typeof view.focused === "string" ? byId.get(view.focused) : undefined;
+            const window = kwinClient === undefined ? null : this.clientManager.findOwnTiledWindow(kwinClient);
+            const active = Workspace.activeWindow === null ? null : this.clientManager.findOwnTiledWindow(Workspace.activeWindow);
             if (window !== null && window.column.grid === desktop.grid && (active === null || active.column.grid !== desktop.grid)) {
                 window.column.onWindowFocused(window);
             }
@@ -483,7 +533,7 @@ class World {
         if (active === null || this.clientManager === undefined) {
             return null;
         }
-        const window = this.clientManager.findTiledWindow(active);
+        const window = this.clientManager.findOwnTiledWindow(active);
         if (window !== null) {
             return window.column.grid.desktop.outputName;
         }
@@ -492,7 +542,12 @@ class World {
     }
 
     public onWindowRemoved(kwinClient: KwinClient) {
+        this.overview.onWindowRemoved(kwinClient);
         this.dynamicDesktops.onWindowRemoved(kwinClient);
+    }
+
+    public onClientRemovedFromManager(kwinClient: KwinClient) {
+        this.overview.onWindowRemoved(kwinClient);
     }
 
     // do() calls that are running: KWin signals fired inside one run do() again on a half-done state, and the effects are
@@ -537,8 +592,9 @@ class World {
         if (overviewActive()) {
             try {
                 this.overview.sendLayout();
-            } catch (error) {
+            } catch (error: any) {
                 // a desktop KWin is removing: the next poll sends the layout
+                log("failed to send the overview layout:", error, error?.stack);
             }
         }
     }
@@ -600,15 +656,41 @@ class World {
         });
     }
 
-    public do(f: (clientManager: ClientManager, desktopManager: DesktopManager) => void) {
+    private runAndUpdate(f: () => void) {
         this.nesting++;
+        let failure: unknown = null;
         try {
-            f(this.clientManager, this.desktopManager);
+            f();
+        } catch (error) {
+            failure = error;
         } finally {
             this.nesting--;
         }
-        this.overview?.markLayoutDirty();
-        this.update();
+        try {
+            this.overview?.markLayoutDirty();
+            this.update();
+        } catch (error: any) {
+            log("failed to update the world:", error, error?.stack);
+            if (failure === null) {
+                failure = error;
+            }
+        } finally {
+            try {
+                this.flushChannels();
+            } catch (error: any) {
+                log("failed to flush the effect channels:", error, error?.stack);
+                if (failure === null) {
+                    failure = error;
+                }
+            }
+        }
+        if (failure !== null) {
+            throw failure;
+        }
+    }
+
+    public do(f: (clientManager: ClientManager, desktopManager: DesktopManager) => void) {
+        this.runAndUpdate(() => f(this.clientManager, this.desktopManager));
     }
 
     public doIfTiled(
@@ -621,14 +703,7 @@ class World {
         }
         const column = window.column;
         const grid = column.grid;
-        this.nesting++;
-        try {
-            f(this.clientManager, this.desktopManager, window, column, grid);
-        } finally {
-            this.nesting--;
-        }
-        this.overview?.markLayoutDirty();
-        this.update();
+        this.runAndUpdate(() => f(this.clientManager, this.desktopManager, window, column, grid));
     }
 
     public doIfTiledFocused(
@@ -811,14 +886,50 @@ class World {
 
     // raw swipe from klass_swipe: the uncapped finger travel of a 3-finger horizontal swipe
     public gestureRaw(json: string) {
-        let swipe: { id?: number, phase: string, end: boolean, ev: number[][], f?: number, d0?: number, ptr?: boolean, a?: string, c?: boolean };
+        let raw: unknown;
         try {
-            swipe = JSON.parse(json);
+            raw = JSON.parse(json);
         } catch (error: any) {
             return;
         }
+        if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+            log("gestureRaw: malformed payload");
+            return;
+        }
+        const payload = raw as Record<string, any>;
+        if (typeof payload.phase !== "string") {
+            log("gestureRaw: malformed phase", payload);
+            return;
+        }
+        if (payload.end !== undefined && typeof payload.end !== "boolean") {
+            log("gestureRaw: malformed end", payload.end);
+            return;
+        }
+        const phase = payload.phase;
+        const end = payload.end === true;
+        const id = typeof payload.id === "number" && Number.isFinite(payload.id) ? payload.id : undefined;
+        const f = typeof payload.f === "number" && Number.isFinite(payload.f) ? payload.f : undefined;
+        const d0 = typeof payload.d0 === "number" && Number.isFinite(payload.d0) ? payload.d0 : undefined;
+        const ptr = payload.ptr === true;
+        const cancelled = payload.c === true;
+        if (!Array.isArray(payload.ev)) {
+            log("gestureRaw: malformed event list", payload);
+            return;
+        }
+        const ev: number[][] = [];
+        for (const event of payload.ev) {
+            if (Array.isArray(event) && event.length >= 2 && event.every((value: unknown) => typeof value === "number" && Number.isFinite(value))) {
+                ev.push(event);
+            } else {
+                log("gestureRaw: ignoring malformed swipe event", event);
+            }
+        }
         // a: what the gesture's bind does (s view scroll, o overview, "" none of the polled ones); old effects send none
-        const action = swipe.a !== undefined ? swipe.a : (swipe.f === 4 ? "o" : "s");
+        const action = payload.a !== undefined ? payload.a : (f === 4 ? "o" : "s");
+        if (typeof action !== "string") {
+            log("gestureRaw: malformed action", action);
+            return;
+        }
         if (action === "") {
             return;
         }
@@ -828,13 +939,13 @@ class World {
             }
             // the window drag: [ms, dx, dy] in pixels, the end carries c (the touchpad cancelled it)
             this.do((clientManager) => {
-                for (const event of swipe.ev) {
+                for (const event of ev) {
                     if (event.length >= 3 && (event[1] !== 0 || event[2] !== 0)) {
-                        clientManager.gestureDragUpdate(swipe.id ?? 0, event[1], event[2]);
+                        clientManager.gestureDragUpdate(id ?? 0, event[1], event[2]);
                     }
                 }
-                if (swipe.end) {
-                    clientManager.gestureDragFinish(swipe.c === true);
+                if (end) {
+                    clientManager.gestureDragFinish(cancelled);
                     clientManager.gestureDragEnded();
                 }
             });
@@ -842,28 +953,28 @@ class World {
         }
         if (action === "o") {
             if (overviewEffectLoaded()) {
-                if (swipe.phase === "v") {
-                    this.overview.gestureUpdate(swipe.ev, swipe.id);
+                if (phase === "v") {
+                    this.overview.gestureUpdate(ev, id);
                 }
-                if (swipe.end) {
+                if (end) {
                     this.overview.gestureEnd();
                 }
             }
             return;
         }
-        if (swipe.phase === "h" && swipe.ev.length > 0 && swipe.id !== undefined && swipe.id === this.gestureCutId) {
+        if (phase === "h" && ev.length > 0 && id !== undefined && id === this.gestureCutId) {
             // the focus moved during this swipe (below): it has no say over the view any more
-        } else if (swipe.phase === "h" && swipe.ev.length > 0) {
+        } else if (phase === "h" && ev.length > 0) {
             this.gestureEndDelayer.stop();
             this.endGestureOnOtherDesktop();
-            if (swipe.id !== this.gestureRawId) {
+            if (id !== this.gestureRawId) {
                 // a swipe never continues the position or velocity of the one before it
-                this.gestureRawId = swipe.id;
+                this.gestureRawId = id;
                 this.cutGestureSettle();
                 this.gestureCutId = undefined;
                 this.gestureActiveAtStart = Workspace.activeWindow;
             } else if (this.focusMovedDuringGesture()) {
-                this.cutGestureByFocus(swipe.id);
+                this.cutGestureByFocus(id);
                 return;
             }
             this.stopGestureAnimation();
@@ -871,17 +982,17 @@ class World {
                 const currentDesktop = this.getGestureDesktop();
                 if (currentDesktop !== undefined) {
                     this.gestureDesktop = currentDesktop;
-                    for (const event of swipe.ev) {
-                        currentDesktop.gestureRawUpdate(event[1], event[0], swipe.d0 === undefined ? 0 : swipe.d0, swipe.ptr === true);
+                    for (const event of ev) {
+                        currentDesktop.gestureRawUpdate(event[1], event[0], d0 === undefined ? 0 : d0, ptr);
                     }
-                    if (this.gestureVisualId !== swipe.id && currentDesktop.isRawGesture()) {
-                        this.gestureVisualId = swipe.id;
-                        swipeCall("begin", Object.assign({ id: swipe.id }, currentDesktop.getRawVisual()));
+                    if (this.gestureVisualId !== id && currentDesktop.isRawGesture()) {
+                        this.gestureVisualId = id;
+                        swipeCall("begin", Object.assign({ id: id }, currentDesktop.getRawVisual()));
                     }
                 }
             });
         }
-        if (swipe.end) {
+        if (end) {
             this.gestureEndDelayer.stop();
             this.gestureRelease();
         }
@@ -1125,7 +1236,7 @@ class World {
             this.gestureFocusTarget(desktop);
         }
         this.gestureAnimation = { from: from, to: to, start: Date.now(), spring: raw !== null ? niriViewAnimation(this.viewAnimationConfig, from, to, raw.velocity) : null, visual: visual };
-        this.gestureAnimationTimer.start();
+        this.gestureAnimationTimer?.start();
     }
 
     private gestureAnimationStep() {
@@ -1149,7 +1260,7 @@ class World {
 
     private stopGestureAnimation() {
         this.gestureAnimation = null;
-        this.gestureAnimationTimer.stop();
+        this.gestureAnimationTimer?.stop();
     }
 
     private gestureFocusTarget(desktop: Desktop) {
@@ -1199,11 +1310,12 @@ class World {
 
     // the constructor threw: tear down what exists, each part on its own (the ones after the failure are not there)
     private abortConstruction() {
+        ClientState.Tiled.savedOwnFrames = new Map();
         const steps: (() => void)[] = [
             () => this.workspaceSignalManager.destroy(),
             () => this.gestureEndDelayer.destroy(),
-            () => this.gestureAnimationTimer.destroy(),
-            () => this.minSizeTimer.destroy(),
+            () => this.gestureAnimationTimer?.destroy(),
+            () => this.minSizeTimer?.destroy(),
             () => this.screenResizedDelayer.destroy(),
             () => this.closeRelayoutDelayer.destroy(),
             () => this.focusPasser.destroy(),
@@ -1223,20 +1335,32 @@ class World {
     }
 
     public destroy(forReload = false) {
-        this.overview.close();
-        this.dynamicDesktops.destroy();
-        this.gestureEndDelayer.destroy();
-        this.gestureAnimationTimer.destroy();
-        this.minSizeTimer.destroy();
-        this.focusPasser.destroy();
-        this.closeRelayoutDelayer.destroy();
-        this.screenResizedDelayer.destroy();
-        this.workspaceSignalManager.destroy();
-        if (!this.keyBindingsReleased) {
-            this.keyBindings.destroy();
+        if (this.destroyed) {
+            return;
         }
-        this.clientManager.destroy(forReload);
-        this.desktopManager.destroy();
+        this.destroyed = true;
+        const step = (what: string, f: () => void) => {
+            try {
+                f();
+            } catch (error: any) {
+                log(`failed to clean up ${what}:`, error, error?.stack);
+            }
+        };
+        step("the overview", () => this.overview.close());
+        step("the dynamic desktops", () => this.dynamicDesktops.destroy());
+        step("the gesture end timer", () => this.gestureEndDelayer.destroy());
+        step("the gesture animation timer", () => this.gestureAnimationTimer?.destroy());
+        step("the minimum-size timer", () => this.minSizeTimer?.destroy());
+        step("the close relayout timer", () => this.closeRelayoutDelayer.destroy());
+        step("the workspace signals", () => this.workspaceSignalManager.destroy());
+        if (!this.keyBindingsReleased) {
+            step("the key bindings", () => this.keyBindings.destroy());
+        }
+        // clients first: a docked window's teardown may ask for a screen resize, so the delayer must still exist
+        step("the clients", () => this.clientManager.destroy(forReload));
+        step("the desktops", () => this.desktopManager.destroy());
+        step("the focus passer", () => this.focusPasser.destroy());
+        step("the screen resize timer", () => this.screenResizedDelayer.destroy());
     }
 
     public onDesktopChanged() {
@@ -1277,7 +1401,14 @@ class World {
         return this.desktopManager.getCurrentKwinDesktop();
     }
 
+    public isDestroying() {
+        return this.destroyed;
+    }
+
     public onScreenResized(outputChanged = false) {
+        if (this.destroyed) {
+            return;
+        }
         if (outputChanged) {
             for (const desktop of this.desktopManager.getAllDesktops()) {
                 desktop.onScreenChanged();

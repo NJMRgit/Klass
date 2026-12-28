@@ -803,7 +803,9 @@ class Actions {
                 availableSpace - gapsWidth,
                 visibleColumns.map(column => ({ min: column.getMinWidth(), max: column.getMaxWidth() })),
             );
-        visibleColumns.forEach((column, index) => column.setWidth(widths[index], true));
+        if (widths.length === visibleColumns.length && widths.every(width => Number.isFinite(width))) {
+            visibleColumns.forEach((column, index) => column.setWidth(widths[index], true));
+        }
 
         desktop.scrollCenterRange(Range.fromRanges(
             visibleColumns[0],
@@ -881,6 +883,9 @@ class Actions {
         }
 
         const widths = fillSpace(availableSpace - gapsWidth, columnConstraints);
+        if (widths.length !== columns.length || !widths.every(width => Number.isFinite(width))) {
+            return false;
+        }
         columns.forEach((column, index) => column.setWidth(widths[index], true));
         desktop.scrollCenterRange(Range.fromRanges(firstColumn, lastColumn));
         return true;

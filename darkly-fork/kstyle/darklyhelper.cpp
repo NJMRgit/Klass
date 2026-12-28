@@ -109,20 +109,37 @@ public:
             return;
         Entry entry;
         entry.widget = widget;
-        m_entries.insert(widget, entry);
-        connect(widget, &QObject::destroyed, this, [this, widget] {
-            m_entries.remove(widget);
-            ensureTimer();
+        entry.destroyedConnection = connect(widget, &QObject::destroyed, this, [this, widget] {
+            const auto it = m_entries.find(widget);
+            if (it != m_entries.end())
+                m_entries.erase(it);
+            updateFilterAndTimer();
         });
-        if (qApp)
-            qApp->installEventFilter(this);
+        m_entries.insert(widget, entry);
+        m_geometryDirty = true;
+        updateFilterAndTimer();
+        requestPointerUpdate();
     }
 
     void unregisterWidget(QWidget *widget)
     {
-        if (m_entries.remove(widget)) {
-            ensureTimer();
-        }
+        const auto it = m_entries.find(widget);
+        if (it == m_entries.end())
+            return;
+        QObject::disconnect(it->destroyedConnection);
+        m_entries.erase(it);
+        updateFilterAndTimer();
+    }
+
+    void reset()
+    {
+        for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+            QObject::disconnect(it->destroyedConnection);
+        m_entries.clear();
+        m_pointerDirty = false;
+        m_hasPointer = false;
+        m_geometryDirty = true;
+        updateFilterAndTimer();
     }
 
     qreal intensityFor(const QWidget *widget) const
@@ -134,6 +151,8 @@ public:
 protected:
     bool eventFilter(QObject *, QEvent *event) override
     {
+        if (m_entries.isEmpty())
+            return false;
         switch (event->type()) {
         case QEvent::MouseMove:
         case QEvent::HoverEnter:
@@ -147,9 +166,16 @@ protected:
         case QEvent::MouseButtonRelease:
         case QEvent::WindowActivate:
         case QEvent::WindowDeactivate:
+            requestPointerUpdate();
+            break;
         case QEvent::Show:
         case QEvent::Hide:
-            touch(QCursor::pos());
+        case QEvent::Move:
+        case QEvent::Resize:
+        case QEvent::LayoutRequest:
+        case QEvent::ParentChange:
+            m_geometryDirty = true;
+            requestPointerUpdate();
             break;
         default:
             break;
@@ -161,8 +187,11 @@ private:
     struct Entry
     {
         QPointer<QWidget> widget;
+        QMetaObject::Connection destroyedConnection;
         qreal intensity = 0.0;
         qreal target = 0.0;
+        QRectF globalRect;
+        bool rectValid = false;
     };
 
     GlazeTracker()
@@ -174,34 +203,45 @@ private:
         connect(m_timer, &QTimer::timeout, this, [this] { tick(); });
         m_clock.start();
         m_lastTick = m_clock.elapsed();
-        if (qApp)
-            qApp->installEventFilter(this);
     }
 
     ~GlazeTracker() override
     {
-        if (qApp)
-            qApp->removeEventFilter(this);
+        if (m_filterInstalled) {
+            if (QCoreApplication *app = QCoreApplication::instance())
+                app->removeEventFilter(this);
+        }
     }
 
-    void touch(const QPointF &globalPointer)
+    void updateFilterAndTimer()
     {
-        updateTargets(globalPointer);
-        // Repaint controls with an active or fading glow immediately so the
-        // gradient center follows the pointer even when intensity is steady.
-        for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
-            QWidget *w = it->widget;
-            if (w && (it->target > 0.001 || it->intensity > 0.001) && w->isVisible())
-                w->update();
+        QCoreApplication *app = QCoreApplication::instance();
+        const bool wantFilter = !m_entries.isEmpty() && app;
+        if (wantFilter && !m_filterInstalled) {
+            app->installEventFilter(this);
+            m_filterInstalled = true;
+        } else if (!wantFilter && m_filterInstalled) {
+            if (app)
+                app->removeEventFilter(this);
+            m_filterInstalled = false;
         }
-        // With animations off, jump to the target now.
-        if (!StyleConfigData::animationsEnabled()) {
-            for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
-                it->intensity = it->target;
+        if (!wantFilter) {
             m_timer->stop();
-            return;
+            m_pointerDirty = false;
         }
-        ensureTimer();
+    }
+
+    // Coalesce pointer/state events into one update per timer tick instead of
+    // scanning every widget geometry and repainting on each individual event.
+    void requestPointerUpdate()
+    {
+        if (m_entries.isEmpty())
+            return;
+        m_pointerDirty = true;
+        if (!m_timer->isActive()) {
+            m_lastTick = m_clock.elapsed();
+            m_timer->start();
+        }
     }
 
     void updateTargets(const QPointF &globalPointer)
@@ -209,17 +249,30 @@ private:
         const QWidget *active = QApplication::activeWindow();
         const QWidget *popup = QApplication::activePopupWidget();
         const QWidget *modal = QApplication::activeModalWidget();
+        const bool pointerMoved = !m_hasPointer || m_lastPointer != globalPointer;
+        m_hasPointer = true;
+        m_lastPointer = globalPointer;
+        if (m_geometryDirty) {
+            for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+                it->rectValid = false;
+            m_geometryDirty = false;
+        }
         for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
             QWidget *w = it->widget;
+            if (!w)
+                continue;
             qreal target = 0.0;
-            if (w && w->isVisible() && w->isEnabled()) {
+            if (w->isVisible() && w->isEnabled()) {
                 QWidget *win = w->window();
                 const bool activeWindow = win
                     && (win->isActiveWindow() || win == active || win == popup || win == modal
                         || (active && win->isAncestorOf(active)));
                 if (activeWindow) {
-                    const QRectF rect(QPointF(w->mapToGlobal(QPoint(0, 0))), QSizeF(w->size()));
-                    const qreal dist = distanceToRect(globalPointer, rect);
+                    if (!it->rectValid) {
+                        it->globalRect = QRectF(QPointF(w->mapToGlobal(QPoint(0, 0))), QSizeF(w->size()));
+                        it->rectValid = true;
+                    }
+                    const qreal dist = distanceToRect(globalPointer, it->globalRect);
                     if (dist <= 0.0)
                         target = 1.0;
                     else if (dist < 60.0)
@@ -228,28 +281,12 @@ private:
                         target = qMax(target, 0.55);
                 }
             }
+            const qreal oldTarget = it->target;
             it->target = target;
-        }
-    }
-
-    void ensureTimer()
-    {
-        bool needs = false;
-        if (StyleConfigData::animationsEnabled()) {
-            for (auto it = m_entries.constBegin(); it != m_entries.constEnd(); ++it) {
-                if (qAbs(it->intensity - it->target) > 0.0005) {
-                    needs = true;
-                    break;
-                }
-            }
-        }
-        if (needs) {
-            if (!m_timer->isActive()) {
-                m_lastTick = m_clock.elapsed();
-                m_timer->start();
-            }
-        } else {
-            m_timer->stop();
+            const bool targetChanged = qAbs(oldTarget - target) > 0.0005;
+            const bool centerChanged = pointerMoved && (it->intensity > 0.001 || target > 0.001 || oldTarget > 0.001);
+            if (w->isVisible() && (targetChanged || centerChanged))
+                w->update();
         }
     }
 
@@ -258,7 +295,10 @@ private:
         const qint64 now = m_clock.elapsed();
         const qreal dt = qBound(qreal(0.0), qreal(now - m_lastTick) / 1000.0, qreal(0.05));
         m_lastTick = now;
-        updateTargets(QCursor::pos());
+        if (m_pointerDirty) {
+            m_pointerDirty = false;
+            updateTargets(QCursor::pos());
+        }
         const bool animate = StyleConfigData::animationsEnabled();
         const qreal fadeSeconds = 0.120; // colour/opacity fade
         bool needs = false;
@@ -279,7 +319,7 @@ private:
             if (qAbs(it->intensity - it->target) > 0.0005)
                 needs = true;
         }
-        if (!needs)
+        if (!needs && !m_pointerDirty)
             m_timer->stop();
     }
 
@@ -287,6 +327,11 @@ private:
     QTimer *m_timer = nullptr;
     QElapsedTimer m_clock;
     qint64 m_lastTick = 0;
+    QPointF m_lastPointer;
+    bool m_hasPointer = false;
+    bool m_pointerDirty = false;
+    bool m_geometryDirty = true;
+    bool m_filterInstalled = false;
 };
 
 // Glaze: controls are lit from the pointer and react as it gets closer
@@ -324,12 +369,13 @@ void renderGlaze(QPainter *painter, const QRectF &rect, qreal radius, const QPal
     painter->setRenderHint(QPainter::Antialiasing, true);
     QPainterPath path;
     path.addRoundedRect(rect, radius, radius);
-    painter->setClipPath(path);
+    painter->save();
+    painter->setClipPath(path, Qt::IntersectClip);
     painter->setPen(Qt::NoPen);
     painter->setBrush(gradient);
     painter->drawRect(rect);
-    painter->setClipping(false);
-    // Lit hairline edge (radial-gradient border).
+    painter->restore();
+    // Lit hairline edge (radial-gradient border); keep the caller's clip intact.
     if (!sunken) {
         QPen pen(QBrush(gradient), 1.0);
         painter->setBrush(Qt::NoBrush);
@@ -348,7 +394,8 @@ void renderWellInset(QPainter *painter, const QRectF &rect, qreal radius, const 
     painter->setRenderHint(QPainter::Antialiasing, true);
     QPainterPath path;
     path.addRoundedRect(rect, radius, radius);
-    painter->setClipPath(path);
+    painter->save();
+    painter->setClipPath(path, Qt::IntersectClip);
     const int depth = darkPalette(palette) ? 64 : 30;
     QLinearGradient top(0, rect.top(), 0, rect.top() + 3.0);
     top.setColorAt(0.0, QColor(0, 0, 0, depth));
@@ -357,7 +404,7 @@ void renderWellInset(QPainter *painter, const QRectF &rect, qreal radius, const 
     painter->setPen(Qt::NoPen);
     painter->setBrush(top);
     painter->drawRect(QRectF(rect.left(), rect.top(), rect.width(), 3.0));
-    painter->setClipping(false);
+    painter->restore();
     QColor hairline = darkPalette(palette) ? QColor(255, 255, 255, 34) : QColor(0, 0, 0, 34);
     painter->setBrush(Qt::NoBrush);
     painter->setPen(QPen(hairline, 1.0));
@@ -374,6 +421,11 @@ void glazeRegisterWidget(QWidget *widget)
 void glazeUnregisterWidget(QWidget *widget)
 {
     GlazeTracker::instance().unregisterWidget(widget);
+}
+
+void glazeReset()
+{
+    GlazeTracker::instance().reset();
 }
 
 //* contrast for arrow and treeline rendering
@@ -2466,7 +2518,7 @@ QColor Helper::transparentBarBgColor(QColor bgColor, QPainter *painter, const QR
             renderTransparentArea(painter, rect);
         } else if (StyleConfigData::menuBarOpacity() < 100 && StyleConfigData::menuBarOpacity() > 0) {
             // lower the opacity
-            bgColor.setAlphaF(StyleConfigData::menuBarOpacity() / 100.0);
+            bgColor.setAlphaF(opacityRatio(StyleConfigData::menuBarOpacity()));
             renderTransparentArea(painter, rect);
         }
         return bgColor;
@@ -2481,7 +2533,7 @@ QColor Helper::transparentBarBgColor(QColor bgColor, QPainter *painter, const QR
             renderTransparentArea(painter, rect);
         } else if (StyleConfigData::toolBarOpacity() < 100 && StyleConfigData::toolBarOpacity() > 0) {
             // lower the opacity
-            bgColor.setAlphaF(StyleConfigData::toolBarOpacity() / 100.0);
+            bgColor.setAlphaF(opacityRatio(StyleConfigData::toolBarOpacity()));
             renderTransparentArea(painter, rect);
         }
         return bgColor;
@@ -2496,7 +2548,7 @@ QColor Helper::transparentBarBgColor(QColor bgColor, QPainter *painter, const QR
             renderTransparentArea(painter, rect);
         } else if (StyleConfigData::tabBarOpacity() < 100 && StyleConfigData::tabBarOpacity() > 0) {
             // lower the opacity
-            bgColor.setAlphaF(StyleConfigData::tabBarOpacity() / 100.0);
+            bgColor.setAlphaF(opacityRatio(StyleConfigData::tabBarOpacity()));
             renderTransparentArea(painter, rect);
         }
         return bgColor;

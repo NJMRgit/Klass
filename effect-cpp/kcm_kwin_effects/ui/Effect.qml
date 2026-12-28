@@ -16,6 +16,9 @@ import org.kde.kcmutils as KCM
 QQC2.ItemDelegate {
     id: listItem
 
+    // provided by the list in main.qml: resolves the shared ButtonGroup for an exclusive group name
+    property var buttonGroupProvider: null
+
     hoverEnabled: true
 
     onClicked: {
@@ -37,7 +40,7 @@ QQC2.ItemDelegate {
 
             checked: model.StatusRole
             visible: _exclusive
-            QQC2.ButtonGroup.group: _exclusive ? effectsList.findButtonGroup(model.ExclusiveRole) : null
+            QQC2.ButtonGroup.group: _exclusive && listItem.buttonGroupProvider ? listItem.buttonGroupProvider(model.ExclusiveRole) : null
 
             onToggled: {
                 model.StatusRole = checked ? Qt.Checked : Qt.Unchecked;

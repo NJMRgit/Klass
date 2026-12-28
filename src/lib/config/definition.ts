@@ -1059,15 +1059,43 @@ function getConfigDef() {
 }
 
 // a number typed into kwinrc by hand (or imported) can be absurd: 99999999999 px of gap overflows KWin's integer geometry
-// and throws the windows off the screen. Numbers keep to +-100000, anything that is not a number is the default
+// and throws the windows off the screen. Numbers keep to +-100000; a trimmed decimal string is accepted, but empty
+// strings, arrays, booleans, hex/exponent strings and non-finite numbers fall back to the default. UInt floors and Int
+// rounds so settings that KWin reads as integers are never fractional.
 function sanitizeConfigNumber(type: string, value: unknown, fallback: unknown) {
     if (type !== "UInt" && type !== "Int" && type !== "Double") {
         return value;
     }
-    const n = Number(value);
-    if (typeof value === "boolean" || value === "" || value === null || value === undefined || !isFinite(n)) {
+    let n: number;
+    if (typeof value === "number") {
+        n = value;
+    } else if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
+            return fallback;
+        }
+        n = Number(trimmed);
+    } else {
+        return fallback;
+    }
+    if (!Number.isFinite(n)) {
         return fallback;
     }
     const limit = 100000;
-    return Math.min(limit, Math.max(type === "UInt" ? 0 : -limit, n));
+    if (type === "UInt") {
+        return Math.min(limit, Math.max(0, Math.floor(n)));
+    }
+    if (type === "Int") {
+        return Math.min(limit, Math.max(-limit, Math.round(n)));
+    }
+    return Math.min(limit, Math.max(-limit, n));
+}
+
+// one setting from the config definition, with the same type-aware clamping used when kwinrc is read
+function sanitizeConfigValue(name: string, value: unknown): unknown {
+    const def = configDef.find(entry => entry.name === name);
+    if (def === undefined) {
+        return value;
+    }
+    return sanitizeConfigNumber(def.type, value, def.default);
 }

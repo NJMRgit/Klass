@@ -87,6 +87,7 @@ ScrollViewKCM {
 
         delegate: Effect {
             width: ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
+            buttonGroupProvider: function(name) { return effectsList.findButtonGroup(name); }
         }
 
         section.property: "CategoryRole"

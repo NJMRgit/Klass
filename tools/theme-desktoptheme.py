@@ -79,6 +79,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import re
 import signal
@@ -89,6 +90,24 @@ import time
 from pathlib import Path
 
 THEME_NAME_DEFAULT = "klass"
+THEME_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def validate_theme_name(theme_name, what="theme name") -> str:
+    """Return a safe single-component Plasma style name or raise ValueError."""
+    if (not isinstance(theme_name, str)
+            or not THEME_NAME_RE.fullmatch(theme_name)
+            or theme_name in (".", "..")):
+        raise ValueError("invalid %s: %r" % (what, theme_name))
+    return theme_name
+
+
+def is_valid_theme_name(theme_name) -> bool:
+    try:
+        validate_theme_name(theme_name)
+        return True
+    except ValueError:
+        return False
 
 
 def _load_tokens():
@@ -150,8 +169,23 @@ def xdg_config_home() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
 
 
+def desktoptheme_root() -> Path:
+    return xdg_data_home() / "plasma" / "desktoptheme"
+
+
 def default_install_dir(theme_name: str) -> Path:
-    return xdg_data_home() / "plasma" / "desktoptheme" / theme_name
+    validate_theme_name(theme_name)
+    return desktoptheme_root() / theme_name
+
+
+def ensure_install_dir_contained(install_dir: Path, root: Path | None = None) -> Path:
+    """Resolve an install directory and require it inside the desktoptheme root."""
+    root = desktoptheme_root() if root is None else root
+    root_resolved = root.resolve(strict=False)
+    resolved = Path(install_dir).resolve(strict=False)
+    if resolved == root_resolved or not resolved.is_relative_to(root_resolved):
+        raise ValueError("theme install directory escapes desktoptheme root: %s" % install_dir)
+    return resolved
 
 
 def default_kwinrc() -> Path:
@@ -196,17 +230,21 @@ def read_kwin_radius(path: Path, default: float = DEFAULT_RADIUS) -> float:
         val = val.split("#", 1)[0].strip().strip('"')
         try:
             num = float(val)
-        except ValueError:
+        except (TypeError, ValueError, OverflowError):
             continue
-        if num >= 0:
+        if math.isfinite(num) and num >= 0:
             value = num
     return default if value is None else value
 
 
 def normalize_radius(value: float) -> float:
-    if value != value or value < 0:  # NaN or negative
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("corner radius must be a non-negative number")
-    return min(float(value), MAX_RADIUS)
+    if not math.isfinite(number) or number < 0:  # NaN/inf or negative
+        raise ValueError("corner radius must be a non-negative number")
+    return min(number, MAX_RADIUS)
 
 
 def _kwin_group_values(path: Path, group: str, keys: tuple[str, ...]) -> dict[str, str]:
@@ -230,6 +268,51 @@ def _kwin_group_values(path: Path, group: str, keys: tuple[str, ...]) -> dict[st
         if key in keys:
             found[key] = value.split("#", 1)[0].strip().strip('"')
     return found
+
+
+def _resolve_write_target(path: Path) -> Path:
+    """Resolve symlinks (including parents) so writes update the real target."""
+    return Path(path).resolve(strict=False)
+
+
+def _atomic_write_data(path: Path, data: bytes, mode: int | None = None,
+                       default_mode: int = 0o644) -> None:
+    target = _resolve_write_target(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        old_stat = target.stat()
+    except OSError:
+        old_stat = None
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+    tmp = Path(tmp_name)
+    fd_owned = True
+    try:
+        final_mode = mode if mode is not None else (
+            old_stat.st_mode & 0o7777 if old_stat is not None else default_mode)
+        os.fchmod(fd, final_mode)
+        if old_stat is not None:
+            try:
+                os.fchown(fd, old_stat.st_uid, old_stat.st_gid)
+            except OSError:
+                pass
+        with os.fdopen(fd, "wb") as handle:
+            fd_owned = False
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+        tmp = None
+    finally:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def _set_kwin_group_values(path: Path, group: str, updates: dict[str, str]) -> bool:
@@ -285,24 +368,7 @@ def _set_kwin_group_values(path: Path, group: str, updates: dict[str, str]) -> b
         changed = True
     if not changed:
         return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as handle:
-            handle.write("".join(lines))
-            handle.flush()
-            os.fsync(handle.fileno())
-        try:
-            os.chmod(tmp, path.stat().st_mode & 0o777)
-        except OSError:
-            pass
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    _atomic_write_data(path, "".join(lines).encode("utf-8", "surrogateescape"))
     return True
 
 
@@ -945,6 +1011,7 @@ def plasmarc_for(glass_mode: str) -> str:
 
 def build_theme_files(source_dir: Path, theme_name: str, radius: float, glass_mode: str,
                       version: str, include_extras: bool) -> dict[str, bytes]:
+    validate_theme_name(theme_name)
     files: dict[str, bytes] = {}
 
     for rel, kind, opts in GENERATED_SURFACES:
@@ -999,21 +1066,21 @@ def build_theme_files(source_dir: Path, theme_name: str, radius: float, glass_mo
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    _atomic_write_data(path, data, default_mode=0o644)
+
+
+def _safe_install_path(install_dir: Path, rel: str) -> Path:
+    if not isinstance(rel, str) or not rel:
+        raise ValueError("invalid theme file path: %r" % (rel,))
+    raw_parts = rel.split("/")
+    if rel.startswith("/") or "\\" in rel or any(part in ("", ".", "..") for part in raw_parts):
+        raise ValueError("invalid theme file path: %r" % (rel,))
+    root_resolved = install_dir.resolve(strict=False)
+    target = install_dir / Path(*raw_parts)
+    resolved = target.resolve(strict=False)
+    if resolved == root_resolved or not resolved.is_relative_to(root_resolved):
+        raise ValueError("theme file escapes install directory: %r" % (rel,))
+    return target
 
 
 def compare_or_write(install_dir: Path, files: dict[str, bytes], check: bool) -> tuple[list[str], int]:
@@ -1021,7 +1088,7 @@ def compare_or_write(install_dir: Path, files: dict[str, bytes], check: bool) ->
     unchanged = 0
     for rel in sorted(files):
         data = files[rel]
-        path = install_dir / rel
+        path = _safe_install_path(install_dir, rel)
         try:
             if path.is_file() and path.read_bytes() == data:
                 unchanged += 1
@@ -1038,7 +1105,7 @@ def read_manifest(install_dir: Path) -> dict:
     try:
         data = json.loads((install_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
 
 
@@ -1049,38 +1116,63 @@ def existing_generated_theme(install_dir: Path, theme_name: str) -> bool:
         return True
     try:
         meta = json.loads((install_dir / "metadata.json").read_text(encoding="utf-8"))
-        return meta.get("KPlugin", {}).get("Id") == theme_name
-    except (OSError, json.JSONDecodeError):
+        if not isinstance(meta, dict):
+            return False
+        kplugin = meta.get("KPlugin")
+        return isinstance(kplugin, dict) and kplugin.get("Id") == theme_name
+    except (OSError, ValueError):
         return False
 
 
 # ---- commands ------------------------------------------------------------------------------------
 
 
+def _manifest_theme(manifest: dict, fallback: str) -> str:
+    value = manifest.get("theme") if isinstance(manifest, dict) else None
+    if is_valid_theme_name(value):
+        return value
+    return fallback
+
+
+def _manifest_radius(manifest: dict, fallback: float) -> float:
+    value = manifest.get("radius") if isinstance(manifest, dict) else None
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= 0):
+        return float(value)
+    return fallback
+
+
 def resolve_config(args: argparse.Namespace, sync: bool) -> dict:
     """Resolve theme name/install dir/radius/glass for build or sync."""
-    install_dir = Path(args.install_dir).expanduser() if args.install_dir else None
-    theme_name = args.theme_name or THEME_NAME_DEFAULT
+    explicit_install = bool(args.install_dir)
+    install_dir = Path(args.install_dir).expanduser() if explicit_install else None
+    if args.theme_name is not None:
+        theme_name = validate_theme_name(args.theme_name)
+    else:
+        theme_name = THEME_NAME_DEFAULT
+    root = desktoptheme_root()
     if install_dir is None:
         # For --sync on the default location, infer the theme name from a manifest first.
         manifest_probe = read_manifest(default_install_dir(theme_name)) if sync else {}
-        if manifest_probe.get("theme"):
-            theme_name = manifest_probe["theme"]
+        theme_name = _manifest_theme(manifest_probe, theme_name)
         install_dir = default_install_dir(theme_name)
     manifest: dict = read_manifest(install_dir) if sync else {}
-    if not args.theme_name and manifest.get("theme"):
-        theme_name = manifest["theme"]
+    if not args.theme_name:
+        theme_name = _manifest_theme(manifest, theme_name)
+    if not explicit_install:
+        install_dir = ensure_install_dir_contained(install_dir, root)
     kwinrc = Path(args.kwinrc).expanduser() if args.kwinrc else default_kwinrc()
     if args.radius is not None:
         radius = normalize_radius(args.radius)
     else:
-        fallback = manifest.get("radius", DEFAULT_RADIUS) if sync else DEFAULT_RADIUS
-        radius = normalize_radius(read_kwin_radius(kwinrc, float(fallback)))
+        fallback = _manifest_radius(manifest, DEFAULT_RADIUS) if sync else DEFAULT_RADIUS
+        radius = normalize_radius(read_kwin_radius(kwinrc, fallback))
 
     if args.glass:
         glass_mode = args.glass
     elif sync:
-        glass_mode = manifest.get("glass", "auto")
+        manifest_glass = manifest.get("glass", "auto") if isinstance(manifest, dict) else "auto"
+        glass_mode = manifest_glass if isinstance(manifest_glass, str) else "auto"
     else:
         glass_mode = "auto"
     if glass_mode not in ("auto", "on", "off"):
@@ -1242,15 +1334,20 @@ def watch_kwinrc(args: argparse.Namespace, interval: float) -> int:
             file_sig = (st.st_mtime_ns, st.st_size)
         except OSError:
             file_sig = None
-        theme_name = args.theme_name or THEME_NAME_DEFAULT
-        install_dir = Path(args.install_dir).expanduser() if args.install_dir else default_install_dir(theme_name)
+        theme_name = validate_theme_name(args.theme_name) if args.theme_name else THEME_NAME_DEFAULT
+        install_dir = (Path(args.install_dir).expanduser() if args.install_dir
+                       else default_install_dir(theme_name))
         manifest = read_manifest(install_dir)
-        if manifest.get("theme"):
-            theme_name = manifest["theme"]
+        manifest_theme = manifest.get("theme") if isinstance(manifest, dict) else None
+        if is_valid_theme_name(manifest_theme):
+            theme_name = manifest_theme
             if not args.install_dir:
                 install_dir = default_install_dir(theme_name)
+        manifest_glass = manifest.get("glass") if isinstance(manifest, dict) else None
+        manifest_radius = manifest.get("radius") if isinstance(manifest, dict) else None
         return (file_sig, read_kwin_radius(kwinrc, DEFAULT_RADIUS), theme_name, str(install_dir),
-                manifest.get("glass"), manifest.get("radius"))
+                manifest_glass if isinstance(manifest_glass, str) else None,
+                manifest_radius if isinstance(manifest_radius, (int, float)) else None)
 
     last = None
     while not stop:
@@ -1303,14 +1400,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.radius is not None and (args.radius < 0 or args.radius != args.radius):
+    if args.theme_name is not None:
+        try:
+            validate_theme_name(args.theme_name)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    if args.radius is not None and (not math.isfinite(args.radius) or args.radius < 0):
         print("error: --radius must be a non-negative number", file=sys.stderr)
         return 2
     if args.radius is not None and args.radius > MAX_RADIUS:
         print(f"error: --radius is too large (maximum {fmt(MAX_RADIUS)} px)", file=sys.stderr)
         return 2
-    if args.interval <= 0:
-        print("error: --interval must be positive", file=sys.stderr)
+    if not math.isfinite(args.interval) or args.interval <= 0:
+        print("error: --interval must be a positive finite number", file=sys.stderr)
         return 2
     try:
         if args.watch:

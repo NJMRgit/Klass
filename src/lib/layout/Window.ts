@@ -164,8 +164,8 @@ class Window {
         this.client.focus(warp);
         const kwinClient = this.client.kwinClient;
         if (!this.isFocused()) {
-            // in some situations focus assignment just doesn't work, let's do it later
-            this.column.grid.focusPasser.request(kwinClient);
+            // in some situations focus assignment just doesn't work, let's do it later; a quiet focus stays quiet
+            this.column.grid.focusPasser.request(kwinClient, !warp, FocusPassing.Type.Immediate);
         }
     }
 
@@ -307,6 +307,7 @@ class Window {
             return;
         }
         this.userKeepAbove = this.client.kwinClient.keepAbove;
+        this.client.ownKeepAbove = this.userKeepAbove;
         this.updateLayering();
     }
 
@@ -318,10 +319,10 @@ class Window {
         try {
             // KWin makes keepBelow and keepAbove exclusive, so with the user's keepAbove neither is written
             if (config.tiledKeepBelow && !this.userKeepAbove) {
-                kwinClient.keepBelow = !outsideGrid && !(this.isFullScreenInGrid() && this.isFocused());
+                this.client.setKeepBelow(!outsideGrid && !(this.isFullScreenInGrid() && this.isFocused()));
             }
             if (config.maximizedKeepAbove && (outsideGrid || !this.userKeepAbove)) {
-                kwinClient.keepAbove = outsideGrid;
+                this.client.setKeepAbove(outsideGrid);
             }
         } finally {
             this.writingLayering = false;

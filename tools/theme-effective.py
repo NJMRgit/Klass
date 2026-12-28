@@ -16,7 +16,9 @@ emits KConfigWatcher's normal change notification when requested.
 Marker for older/newer helpers: KLASS_EFFECTIVE_BATCH_V1
 """
 import json
+import math
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -24,6 +26,35 @@ import sys
 from pathlib import Path
 
 GROUPS = ("Effect-blurplus", "Round-Corners")
+
+# KConfig identifiers are written directly into kwinrc section headers and
+# ``key=value`` lines.  Restrict them strictly so an override file (or a
+# ``--set`` argument) can never inject a new section or entry via newlines,
+# brackets, equals signs or whitespace.
+KCONFIG_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
+
+
+def validate_kconfig_name(value, kind="key"):
+    if not isinstance(value, str) or not KCONFIG_NAME_RE.fullmatch(value):
+        raise ValueError("invalid KConfig %s name: %r" % (kind, value))
+    return value
+
+
+def validate_kconfig_group(group):
+    return validate_kconfig_name(group, "group")
+
+
+def validate_kconfig_key(key):
+    return validate_kconfig_name(key, "key")
+
+
+def _finite_number(value):
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
+
+
+def _reject_json_constant(token):
+    raise ValueError("non-finite JSON value: %s" % token)
 
 # The selected mode's tint, outline and shadow colours belong to the theme
 # script, which writes them itself right after this merge. Do not copy the
@@ -45,6 +76,23 @@ MODE_COLOR_KEYS = {
 
 def config_home():
     return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+
+
+def schedule_paths():
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    return (state_home / "klass" / "schedule", Path.home() / ".klass-schedule")
+
+
+def read_scheduled_mode():
+    for path in schedule_paths():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith("_MODE="):
+                return line.split("=", 1)[1].strip().strip('"')
+    return ""
 
 
 def decode_kconfig(value):
@@ -122,12 +170,14 @@ def format_value(value):
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
+        if not _finite_number(value):
+            raise ValueError("non-finite numeric value: %r" % (value,))
         if isinstance(value, float) and value.is_integer():
             return str(int(value))
         return str(value)
-    if isinstance(value, list):
-        return ",".join(str(item) for item in value)
-    return str(value)
+    if isinstance(value, str):
+        return value
+    raise ValueError("unsupported override value type: %s" % type(value).__name__)
 
 
 def desired_groups(mode):
@@ -142,16 +192,27 @@ def desired_groups(mode):
     merged = {group: dict(defaults.get(group, {})) for group in GROUPS}
     if mode:
         try:
-            data = json.loads((home / "klass-theme-overrides.json").read_text(encoding="utf-8"))
+            data = json.loads(
+                (home / "klass-theme-overrides.json").read_text(encoding="utf-8"),
+                parse_constant=_reject_json_constant,
+            )
         except Exception:
             data = {}
         entry = data.get(mode.upper()) if isinstance(data, dict) else None
         if isinstance(entry, dict) and entry.get("advanced") is True:
             for group in GROUPS:
                 overrides = entry.get(group)
-                if isinstance(overrides, dict):
-                    for key, value in overrides.items():
-                        merged[group][str(key)] = format_value(value)
+                if not isinstance(overrides, dict):
+                    continue
+                for key, value in overrides.items():
+                    try:
+                        validate_kconfig_key(key)
+                        formatted = format_value(value)
+                    except ValueError:
+                        # Ignore malformed/untrusted override entries instead of
+                        # ever letting them reach kwinrc.
+                        continue
+                    merged[group][key] = formatted
     for group in GROUPS:
         for key in MODE_COLOR_KEYS.get(group, ()):
             merged[group].pop(key, None)
@@ -200,6 +261,13 @@ def _entry_key(raw):
 
 def _apply_operation(lines, group, key, value):
     """Apply one KConfig entry edit to lines in-place. Return True if changed."""
+    validate_kconfig_group(group)
+    validate_kconfig_key(key)
+    if value is not None:
+        if not isinstance(value, str):
+            value = format_value(value)
+        if not isinstance(value, str):
+            value = str(value)
     spans = _section_spans(lines)
     target_spans = [(h, e) for name, h, e in spans if name == group]
     if value is None:
@@ -266,7 +334,9 @@ def _file_snapshot(path):
 
 def _write_config_atomic(path, operations):
     """Apply (group, key, value|None) operations in one atomic file replace."""
-    target = os.path.realpath(path) if os.path.islink(path) else path
+    # Resolve the final symlink target (and any symlinked parents) so a
+    # symlinked kwinrc stays a symlink and its target is updated instead.
+    target = str(Path(path).resolve(strict=False))
     parent = os.path.dirname(target) or "."
     for _attempt in range(4):
         snapshot = _file_snapshot(target)
@@ -314,6 +384,7 @@ def _write_config_atomic(path, operations):
                 fd = None
                 f.write(new_text.encode("utf-8", "surrogateescape"))
                 f.flush()
+                os.fsync(f.fileno())
             if _file_snapshot(target) != snapshot:
                 os.unlink(tmp_path)
                 tmp_path = None
@@ -401,7 +472,14 @@ def write_config_ops(file_name, operations, notify=False):
     """
     ops = []
     for group, key, value in operations:
-        ops.append((str(group), str(key), None if value is None else str(value)))
+        group = validate_kconfig_group(group)
+        key = validate_kconfig_key(key)
+        if value is None:
+            ops.append((group, key, None))
+        else:
+            if isinstance(value, (list, tuple, dict, set)):
+                raise ValueError("unsupported KConfig value type: %s" % type(value).__name__)
+            ops.append((group, key, format_value(value) if not isinstance(value, str) else value))
     if not ops:
         return False
     path = Path(file_name)
@@ -452,21 +530,14 @@ def apply_effective(mode, extra_sets=None, notify=False):
     ops = effective_operations(mode)
     if extra_sets:
         for group, key, value in extra_sets:
-            ops.append((str(group), str(key), str(value)))
+            ops.append((group, key, value))
     return write_config_ops("kwinrc", ops, notify=notify)
 
 
 def _resolve_mode(mode):
     mode = str(mode or "")
     if mode in ("auto", "smart"):
-        mode = ""
-        try:
-            for line in (Path.home() / ".klass-schedule").read_text(encoding="utf-8").splitlines():
-                if line.startswith("_MODE="):
-                    mode = line.split("=", 1)[1].strip().strip('"')
-                    break
-        except OSError:
-            mode = ""
+        mode = read_scheduled_mode()
     return mode
 
 
@@ -506,12 +577,20 @@ def main(argv=None):
         else:
             i += 1
     mode = _resolve_mode(mode)
-    ops = effective_operations(mode)
-    for group, key, value in extra_sets:
-        ops.append((group, key, value))
-    for group, key in deletes:
-        ops.append((group, key, None))
-    write_config_ops("kwinrc", ops, notify=notify)
+    try:
+        ops = effective_operations(mode)
+        for group, key, value in extra_sets:
+            validate_kconfig_group(group)
+            validate_kconfig_key(key)
+            ops.append((group, key, value))
+        for group, key in deletes:
+            validate_kconfig_group(group)
+            validate_kconfig_key(key)
+            ops.append((group, key, None))
+        write_config_ops("kwinrc", ops, notify=notify)
+    except ValueError as exc:
+        print("theme-effective: %s" % exc, file=sys.stderr)
+        return 2
     return 0
 
 

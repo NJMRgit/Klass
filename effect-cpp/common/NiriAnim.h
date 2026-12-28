@@ -6,7 +6,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -27,6 +29,21 @@ struct Defaults
     static constexpr double openMs = 150, closeMs = 150;
 };
 
+// Config values come from an editable kwinrc, so every numeric value crossing into the animation maths must be
+// finite and bounded before it reaches sqrt/exp/log or a repaint loop.
+inline double finiteClamp(double value, double lo, double hi, double fallback)
+{
+    if (!std::isfinite(value)) {
+        return fallback;
+    }
+    return std::clamp(value, lo, hi);
+}
+
+inline double finiteOr(double value, double fallback = 0.0)
+{
+    return std::isfinite(value) ? value : fallback;
+}
+
 inline double easeOutExpo(double x)
 {
     return 1.0 - std::pow(2.0, -10.0 * x);
@@ -46,15 +63,17 @@ class Spring
 public:
     Spring() = default;
     Spring(double from, double to, double initialVelocity, double dampingRatio, double stiffness, double epsilon)
-        : m_from(from)
-        , m_to(to)
-        , m_v0(initialVelocity)
-        , m_damping(std::max(dampingRatio, 0.0) * 2.0 * std::sqrt(std::max(stiffness, 0.0)))
-        , m_stiffness(std::max(stiffness, 0.0))
-        , m_epsilon(std::max(epsilon, 0.0))
+        : m_from(finiteOr(from))
+        , m_to(finiteOr(to))
+        , m_v0(finiteOr(initialVelocity))
     {
-        m_duration = computeDuration();
-        m_clampedDuration = computeClampedDuration();
+        const double damping = finiteClamp(dampingRatio, 0.001, 100.0, 1.0);
+        const double normalizedStiffness = finiteClamp(stiffness, 1e-6, 1e9, 800.0);
+        m_stiffness = normalizedStiffness;
+        m_damping = damping * 2.0 * std::sqrt(normalizedStiffness);
+        m_epsilon = finiteClamp(epsilon, 1e-9, 1.0, 0.0001);
+        m_duration = finiteDuration(computeDuration(), 0.0);
+        m_clampedDuration = finiteDuration(computeClampedDuration(), m_duration);
     }
 
     // seconds until the spring is at rest
@@ -67,28 +86,46 @@ public:
     // like niri's Animation::value_at / clamped_value, t in seconds since the start
     double value(double t) const
     {
+        if (std::isnan(t)) {
+            return m_to;
+        }
         if (t <= 0) {
             return m_from;
         }
-        if (t >= m_duration) {
+        if (!(t < m_duration)) {
             return m_to;
         }
-        return oscillate(t);
+        const double v = oscillate(t);
+        return std::isfinite(v) ? v : m_to;
     }
     double clampedValue(double t) const
     {
-        if (t >= m_clampedDuration) {
+        if (std::isnan(t)) {
+            return m_to;
+        }
+        if (!(t < m_clampedDuration)) {
             return m_to;
         }
         // a negative initial velocity or an overshoot can leave the segment before the first reach: a clamped value
         // never does (the cross-fade of a resize and the open fade use it as a fraction)
         return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
     }
-    bool isDone(double t) const { return t >= m_duration; }
+    bool isDone(double t) const { return !(t < m_duration); }
 
 private:
+    static double finiteDuration(double d, double fallback)
+    {
+        if (!std::isfinite(d) || d < 0.0) {
+            return fallback;
+        }
+        return std::min(d, 1.0e6);
+    }
+
     double oscillate(double t) const
     {
+        if (!std::isfinite(t)) {
+            return m_to;
+        }
         const double m = 1.0;
         const double beta = m_damping / (2.0 * m);
         const double omega0 = std::sqrt(m_stiffness / m);
@@ -116,11 +153,17 @@ private:
         }
         const double omega0 = std::sqrt(m_stiffness);
         double x0 = -std::log(m_epsilon) / beta;
+        if (!std::isfinite(x0) || x0 <= 0.0) {
+            return 0.0;
+        }
         if (std::fabs(beta - omega0) <= double(std::numeric_limits<float>::epsilon()) || beta < omega0) {
             return x0;
         }
         double y0 = oscillate(x0);
         double m = (oscillate(x0 + delta) - y0) / delta;
+        if (!std::isfinite(y0) || !std::isfinite(m) || std::fabs(m) <= 1e-18) {
+            return 0.0;
+        }
         double x1 = (m_to - y0 + m * x0) / m;
         double y1 = oscillate(x1);
         int i = 0;
@@ -131,10 +174,13 @@ private:
             x0 = x1;
             y0 = y1;
             m = (oscillate(x0 + delta) - y0) / delta;
+            if (!std::isfinite(m) || std::fabs(m) <= 1e-18) {
+                return std::isfinite(x0) ? x0 : 0.0;
+            }
             x1 = (m_to - y0 + m * x0) / m;
             y1 = oscillate(x1);
-            if (!std::isfinite(y1)) {
-                return x0;
+            if (!std::isfinite(y1) || !std::isfinite(x1)) {
+                return std::isfinite(x0) ? x0 : 0.0;
             }
             ++i;
         }
@@ -152,6 +198,9 @@ private:
         }
         int i = 1;
         double y = oscillate(i / 1000.0);
+        if (!std::isfinite(y)) {
+            return m_duration;
+        }
         const double eps = std::numeric_limits<double>::epsilon();
         while ((m_to - m_from > eps && m_to - y > m_epsilon) || (m_from - m_to > eps && y - m_to > m_epsilon)) {
             if (i > 3000) {
@@ -159,8 +208,12 @@ private:
             }
             ++i;
             y = oscillate(i / 1000.0);
+            if (!std::isfinite(y)) {
+                return m_duration;
+            }
         }
-        return i / 1000.0;
+        const double result = i / 1000.0;
+        return std::isfinite(result) ? result : m_duration;
     }
 
     double m_from = 0, m_to = 0, m_v0 = 0;
@@ -174,6 +227,9 @@ private:
 // reaches its target continuously instead of snapping at a hard cutoff.
 inline double motionDistanceTimeFactor(double distancePx)
 {
+    if (!std::isfinite(distancePx)) {
+        return 1.0;
+    }
     const double d = std::fabs(distancePx);
     // Typical 500-600 px moves keep the configured speed (~1.0); short moves
     // are a little quicker and very long moves a little slower, clamped so
@@ -218,6 +274,9 @@ struct Curve
 
     double y(double x) const
     {
+        if (std::isnan(x)) {
+            return 0.0;
+        }
         x = std::clamp(x, 0.0, 1.0);
         switch (kind) {
         case Kind::Linear:
@@ -281,17 +340,17 @@ public:
         Anim a;
         a.m_spring = Spring(from, to, initialVelocity, dampingRatio, stiffness, epsilon);
         a.m_isSpring = true;
-        a.m_from = from;
-        a.m_to = to;
+        a.m_from = finiteOr(from);
+        a.m_to = finiteOr(to);
         return a;
     }
     static Anim easing(double from, double to, double durationMs, const Curve &curve)
     {
         Anim a;
         a.m_curve = curve;
-        a.m_duration = std::max(durationMs, 0.0) / 1000.0;
-        a.m_from = from;
-        a.m_to = to;
+        a.m_duration = finiteClamp(durationMs, 0.0, 600000.0, 0.0) / 1000.0;
+        a.m_from = finiteOr(from);
+        a.m_to = finiteOr(to);
         return a;
     }
 
@@ -309,18 +368,25 @@ public:
         if (m_duration <= 0) {
             return m_to; // an easing of 0 ms is the same
         }
+        if (std::isnan(t)) {
+            return m_to;
+        }
         if (t <= 0) {
             return m_from;
         }
-        if (t >= m_duration) {
+        if (!(t < m_duration)) {
             return m_to; // niri: after the duration the animation is at its target, whatever the curve gives at 1
         }
-        return m_curve.y(t / m_duration) * (m_to - m_from) + m_from;
+        const double v = m_curve.y(t / m_duration) * (m_to - m_from) + m_from;
+        return std::isfinite(v) ? v : m_to;
     }
     double clampedValue(double t) const
     {
         if (m_isSpring) {
             return m_spring.clampedValue(t);
+        }
+        if (std::isnan(t)) {
+            return m_to;
         }
         return std::clamp(value(t), std::min(m_from, m_to), std::max(m_from, m_to));
     }
@@ -336,7 +402,7 @@ public:
         const double b = std::min(t + h, duration());
         return b > a ? (value(b) - value(a)) / (b - a) : 0.0;
     }
-    bool isDone(double t) const { return m_off || (m_isSpring ? m_spring.isDone(t) : t >= m_duration); }
+    bool isDone(double t) const { return m_off || (m_isSpring ? m_spring.isDone(t) : !(t < m_duration)); }
     double from() const { return m_from; }
     double to() const { return m_to; }
 
@@ -383,34 +449,71 @@ struct Spec
     // a text that is not understood leaves `fallback`
     static Spec parse(const std::string &text, const Spec &fallback)
     {
+        // Bound the work done on a malformed/oversized config line before any allocation or recursion.
+        constexpr size_t MaxTextLength = 4096;
+        constexpr size_t MaxTokens = 16;
+        if (text.size() > MaxTextLength) {
+            return fallback;
+        }
         std::istringstream in(text);
         std::string word;
         if (!(in >> word)) {
             return fallback;
         }
-        Spec s = fallback;
         std::vector<double> n;
-        double v;
-        while (in >> v) {
+        std::string token;
+        while (in >> token) {
+            if (n.size() >= MaxTokens) {
+                return fallback;
+            }
+            errno = 0;
+            char *end = nullptr;
+            const double v = std::strtod(token.c_str(), &end);
+            if (end == token.c_str() || *end != '\0' || errno == ERANGE || !std::isfinite(v)) {
+                return fallback; // reject nan/inf, overflows and trailing garbage in a token
+            }
             n.push_back(v);
         }
         if (word == "off") {
+            if (!n.empty()) {
+                return fallback;
+            }
+            Spec s = fallback;
             s.kind = Kind::Off;
-        } else if (word == "spring" && n.size() == 3) {
-            // niri: damping-ratio 0.1 to 10, stiffness at least 1, epsilon 0.00001 to 0.1
-            s = springSpec(std::clamp(n[0], 0.1, 10.0), std::max(n[1], 1.0), std::clamp(n[2], 0.00001, 0.1));
-        } else if (word == "cubic-bezier" && n.size() == 5) {
-            s.kind = Kind::Easing;
-            s.ms = std::max(n[0], 0.0);
-            s.curve = Curve{Curve::Kind::CubicBezier, std::clamp(n[1], 0.0, 1.0), n[2], std::clamp(n[3], 0.0, 1.0), n[4]};
-        } else if (n.size() == 1 && (word == "linear" || word == "ease-out-quad" || word == "ease-out-cubic" || word == "ease-out-expo")) {
-            s.kind = Kind::Easing;
-            s.ms = std::max(n[0], 0.0);
-            s.curve.kind = word == "linear" ? Curve::Kind::Linear : word == "ease-out-quad" ? Curve::Kind::EaseOutQuad : word == "ease-out-cubic" ? Curve::Kind::EaseOutCubic : Curve::Kind::EaseOutExpo;
+            return s;
         }
-        return s;
+        if (word == "spring") {
+            if (n.size() != 3) {
+                return fallback;
+            }
+            // niri: damping-ratio 0.1 to 10, stiffness at least 1, epsilon 0.00001 to 0.1
+            return springSpec(finiteClamp(n[0], 0.1, 10.0, fallback.damping),
+                              finiteClamp(n[1], 1.0, 1.0e6, fallback.stiffness),
+                              finiteClamp(n[2], 0.00001, 0.1, fallback.epsilon));
+        }
+        if (word == "cubic-bezier") {
+            if (n.size() != 5) {
+                return fallback;
+            }
+            Spec s = fallback;
+            s.kind = Kind::Easing;
+            s.ms = finiteClamp(n[0], 0.0, 600000.0, 150.0);
+            s.curve = Curve{Curve::Kind::CubicBezier,
+                            finiteClamp(n[1], 0.0, 1.0, 0.0),
+                            finiteClamp(n[2], -10.0, 10.0, 0.0),
+                            finiteClamp(n[3], 0.0, 1.0, 1.0),
+                            finiteClamp(n[4], -10.0, 10.0, 0.0)};
+            return s;
+        }
+        if (n.size() == 1 && (word == "linear" || word == "ease-out-quad" || word == "ease-out-cubic" || word == "ease-out-expo")) {
+            Spec s = fallback;
+            s.kind = Kind::Easing;
+            s.ms = finiteClamp(n[0], 0.0, 600000.0, 150.0);
+            s.curve.kind = word == "linear" ? Curve::Kind::Linear : word == "ease-out-quad" ? Curve::Kind::EaseOutQuad : word == "ease-out-cubic" ? Curve::Kind::EaseOutCubic : Curve::Kind::EaseOutExpo;
+            return s;
+        }
+        return fallback;
     }
-
     // the text parse() reads
     std::string toString() const
     {
@@ -448,13 +551,18 @@ struct Spec
     // stiffness and the velocity per second shrinks with it, an easing lasts factor times as long
     Anim make(double from, double to, double initialVelocity = 0.0, double timeFactor = 1.0) const
     {
+        const double factor = finiteClamp(timeFactor, 1.0e-6, 1.0e6, 1.0);
         switch (kind) {
         case Kind::Off:
             return Anim::off(from, to);
-        case Kind::Spring:
-            return Anim::spring(from, to, initialVelocity / timeFactor, damping, stiffness / (timeFactor * timeFactor), epsilon);
+        case Kind::Spring: {
+            const double d = finiteClamp(damping, 0.001, 100.0, 1.0);
+            const double k = finiteClamp(stiffness, 1.0e-6, 1.0e9, 800.0);
+            const double e = finiteClamp(epsilon, 1.0e-9, 1.0, 0.0001);
+            return Anim::spring(from, to, finiteOr(initialVelocity) / factor, d, k / (factor * factor), e);
+        }
         case Kind::Easing:
-            return Anim::easing(from, to, ms * timeFactor, curve);
+            return Anim::easing(from, to, finiteClamp(ms, 0.0, 600000.0, 150.0) * factor, curve);
         }
         return Anim::off(from, to);
     }
@@ -463,7 +571,7 @@ struct Spec
     // niri's own time, and no time at all (animations off, KWin's speed at instant) makes it an immediate one
     Anim makeOnClock(double from, double to, double initialVelocity, double timeFactor) const
     {
-        return timeFactor > 0 ? make(from, to, initialVelocity) : Anim::off(from, to);
+        return (std::isfinite(timeFactor) && timeFactor > 0.0) ? make(from, to, initialVelocity) : Anim::off(from, to);
     }
 };
 
@@ -472,7 +580,9 @@ struct Spec
 // (A fallback of 1.0 for "off" once made the drag release of klass_swipe animate at normal speed.)
 inline double clockSpeed(double timeFactor)
 {
-    return timeFactor > 0 ? 1.0 / timeFactor : 1e6;
+    return (std::isfinite(timeFactor) && timeFactor > 0.0)
+        ? 1.0 / finiteClamp(timeFactor, 1.0e-6, 1.0e6, 1.0)
+        : 1e6;
 }
 
 // The `animations` block, per effect plugin (every plugin has its own copy and loads it from kwinrc, see AnimConfig.h)
@@ -521,10 +631,10 @@ struct Config
     }
 
     // the clock rate niri gives every animation: 1 / slowdown, and no time at all when they are off
-    double timeScale() const { return off ? 0.0 : 1.0 / std::max(slowdown, 0.001); }
+    double timeScale() const { return off ? 0.0 : 1.0 / finiteClamp(slowdown, 0.001, 1000.0, 1.0); }
     // the divisor of time for what the fingers drive (a gesture's release): niri's slowdown only, so neither the off switch
     // nor KWin's animation speed changes how a gesture feels
-    double gestureFactor() const { return std::max(slowdown, 0.001); }
+    double gestureFactor() const { return finiteClamp(slowdown, 0.001, 1000.0, 1.0); }
 
     // built once per change of the settings (a spring works out its duration with a loop)
     Anim move;      // window-movement, offset multiplier 1 -> 0
@@ -574,7 +684,8 @@ inline Spring gestureSpring(const Spec &spec, double from, double to, double vel
     case Spec::Kind::Spring:
         return Spring(from, to, velocity, spec.damping, spec.stiffness, spec.epsilon);
     case Spec::Kind::Easing: {
-        const double omega = 6.6 / std::max(spec.ms / 1000.0, 0.02);
+        const double ms = finiteClamp(spec.ms, 0.0, 600000.0, 150.0);
+        const double omega = 6.6 / std::max(ms / 1000.0, 0.02);
         return Spring(from, to, velocity, 1.0, omega * omega, 0.0005);
     }
     default:

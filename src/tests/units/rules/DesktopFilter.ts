@@ -39,3 +39,18 @@ tests.register("DesktopFilter", 1, () => {
     filter = new DesktopFilter("work");
     Assert.assert(!filter.shouldWorkOnDesktop(desktop2), { message: "Should not work on desktop2 (case mismatch)" });
 });
+
+tests.register("DesktopFilter: unsafe patterns and oversized desktop names are handled", 1, () => {
+    notificationInvalidTiledDesktops = { sendEvent: () => {} } as any;
+    const desktop = { __brand: "KwinDesktop" as const, id: "1", name: "Desktop 1" };
+    // a pathological regex falls back to "all desktops" instead of freezing
+    const unsafe = new DesktopFilter("(a+)+$");
+    Assert.assert(unsafe.shouldWorkOnDesktop(desktop));
+    // an oversized desktop name is not matched by the regex
+    const filter = new DesktopFilter("Desktop");
+    const long = { __brand: "KwinDesktop" as const, id: "2", name: "a".repeat(RustRegex.MAX_TEXT_LENGTH + 1) };
+    Assert.equal(filter.shouldWorkOnDesktop(long), false);
+    // a pattern over the length limit is rejected as invalid (all desktops fallback)
+    const huge = new DesktopFilter("x".repeat(RustRegex.MAX_PATTERN_LENGTH + 10));
+    Assert.assert(huge.shouldWorkOnDesktop(desktop));
+});
