@@ -54,7 +54,7 @@ package: build
 	rm -rf ./klass-pkg-tmp
 	mkdir -p ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}
 	cp -r ./package ./effect ./effect-cpp ./locale ./po ./darkly-fork ./extras ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
-	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/theme-colorscheme.py ./tools/theme-integrate.py ./tools/theme-effective.py ./tools/theme-kitty.py ./tools/theme-desktoptheme.py ./tools/theme-kde.py ./tools/theme-gtk.py ./tools/theme-tokens.py ./tools/glass-yapfast-theme.json ./tools/steam-theme.css ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
+	cp ./tools/install.sh ./tools/uninstall.sh ./tools/klass-mode ./tools/klass-update ./tools/niri2klass.py ./tools/theme-palette.py ./tools/theme-colorscheme.py ./tools/theme-integrate.py ./tools/theme-effective.py ./tools/theme-kitty.py ./tools/theme-desktoptheme.py ./tools/theme-kde.py ./tools/theme-gtk.py ./tools/theme-tokens.py ./tools/steam-theme.css ./tools/klass-theme-auto ./tools/klass ./LICENSE ./README.md ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	cp -r ./tools/systemd ./tools/man ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/
 	rm -rf ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/effect-cpp/build ./klass-pkg-tmp/klass_${subst .,_,${VERSION}}/darkly-fork/build
 	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C ./klass-pkg-tmp -cf - klass_${subst .,_,${VERSION}} | gzip -9n > ./klass_${subst .,_,${VERSION}}.tar.gz

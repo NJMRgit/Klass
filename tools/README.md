@@ -23,8 +23,7 @@ schedule helper and developer/test utilities.
 | `theme-desktoptheme.py` | `~/.local/share/klass/` | Build/sync the single unified `klass` Plasma style with Glass/translucent/solid/opaque variants and radius matching. |
 | `theme-gtk.py` | `~/.local/share/klass/` | Generate and select the `Klass` GTK 3/4 theme from active colours, Glass state and lightness. |
 | `theme-kitty.py` | `~/.local/share/klass/` | Managed kitty colour block and reversible s2udio theme; see `../docs/theme-kitty.md`. |
-| `theme-integrate.py` | `~/.local/share/klass/` | Apply a full Glass/opaque transition across Darkly/Dolphin, kitty/s2udio, Zen, GTK, Yapfast, Steam/Millennium, Plasma style and KDE; saves/restores state. |
-| `glass-yapfast-theme.json` | helper data | Base Klass Yapfast theme template transformed into Klass live/opaque packages. |
+| `theme-integrate.py` | `~/.local/share/klass/` | Apply a full Glass/opaque transition across Darkly/Dolphin, kitty/s2udio, GTK, Steam/Millennium, Plasma style and KDE; saves/restores state. |
 | `steam-theme.css` | helper data | Base live Klass Steam theme CSS for the Steam Linux Transparency plugin; see `theme-integrate.py` docstring and STLT. |
 | `gen_config_ui.py` | developer tool | Generates `package/contents/ui/config.ui` from config and shortcut definitions. |
 | `store-config-ui.mjs` | developer tool | Produces the KDE Store light version of the config UI (removes effect-only rows). |
@@ -56,9 +55,7 @@ A mode switch starts in `tools/klass`:
    synchronously when `KLASS_WAIT_FOR_INTEGRATE=1`). It fans out integrations in parallel:
    - Darkly/Dolphin opacity settings (`darklyrc`, including `OpaqueApps=dolphin`)
    - kitty/s2udio palette
-   - Zen Browser prefs/extension palettes
    - GTK theme generation/selection
-   - Yapfast generated theme packages and layout selection
    - Steam/Millennium state and CSS
    - Plasma style sync (`theme-desktoptheme.py --sync --glass ...`)
    - KDE accent/icons and `theme-kde.py --repair`

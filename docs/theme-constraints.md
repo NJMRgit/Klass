@@ -19,8 +19,8 @@ do not require (or modify) a running Plasma/KWin session.
   stores the original values once. Switching back to `glass=on` restores those files
   exactly and removes the saved state.
 * Changing the active palette or lightness while opaque updates every generated output:
-  KDE accent, kitty/s2udio, GTK, Zen palette, Yapfast live/opaque packages, Steam state/CSS
-  and the Plasma style, without resetting saved originals or creating duplicate themes.
+  KDE accent, kitty/s2udio, GTK, Steam state/CSS and the Plasma style, without resetting
+  saved originals or creating duplicate themes.
 * Switching to opaque after a palette change while in Glass mode uses the latest palette,
   not a stale cached theme.
 * Kitty managed blocks are appended once, preserve all lines outside the block byte for
@@ -87,12 +87,8 @@ do not require (or modify) a running Plasma/KWin session.
 * The Theme panel ignores stale `$XDG_STATE_HOME/klass/schedule` watcher updates (with a
   read-only fallback to the legacy `~/.klass-schedule`) while an apply is
   running/queued or when the file predates the current apply, preventing selection bounce.
-* Yapfast keeps exactly one `--theme-dev "<live path>"` flag in the menu and autostart
-  desktop entries, quoted so paths with spaces work, and never uses the malformed
-  `--themedev` spelling. Yapfast's Glass package uses 80% see-through with the composer
-  art overlay; the opaque package uses 0% see-through with solid account/profile art.
-* `--restore-all` reverses the integrations: Darkly/kitty/KDE accent/GTK/s2udio/Zen palette/
-  Steam state return to the original values and the integration state file is removed.
+* `--restore-all` reverses the integrations: Darkly/kitty/KDE accent/GTK/s2udio/Steam state
+  return to the original values and the integration state file is removed.
 
 ## Opaque palette and colour scheme rules
 
@@ -122,24 +118,6 @@ do not require (or modify) a running Plasma/KWin session.
   muted ≥ 4.76, accent ≥ 3.95, border ≥ 3.20, selection foreground ≥ 4.50, error/success
   ≥ 3.95 across the representative modes/levels/glass states, and replace the legacy
   low-contrast literals. Apply/restore is exact and idempotent.
-
-### Yapfast (`tools/theme-integrate.py`)
-
-* Glass and opaque palettes contain every required colour token, use lowercase
-  `#rrggbb` values, lock `live`/`loud`/`faint` to `#3ecf7e`/`#ff8c42`/`#8c8fa1`, and omit
-  the disabled danger tokens.
-* Text roles (`text`, `secondary`, `muted`, `link`, `accent-text`) meet 4.5:1 on every
-  text surface and `on-accent` meets 4.5:1 on accent/hover. If a bright neutral accent makes
-  4.5 mathematically impossible across all surfaces simultaneously, the palette must fall
-  back to the best achievable contrast rather than mid-grey mush.
-* Surface separation against `panel`: boxes/fields/menus/tooltip/composer/embed ≥ 1.44,
-  code ≥ 1.38, sunken ≥ 1.31, buttons ≥ 1.55 (hover ≥ 1.80), hover/row-hover ≥ 1.40/1.38,
-  active/row-selected ≥ 1.60, accent-soft ≥ 1.50; outlines ≥ 2.36 and edge ≥ 2.95.
-* Opaque themes are dark at lightness 0 and light at lightness 100; panel luminance stays
-  monotonic with lightness. Glass themes stay dark, and their package determines the
-  `see_through` window layer (80 Glass, 0 opaque).
-* Package manifests are deterministic and contain valid generated PNG art, metadata and
-  the surface layout rules above.
 
 ### Steam/Millennium (`tools/theme-integrate.py`)
 

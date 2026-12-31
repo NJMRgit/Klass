@@ -106,13 +106,6 @@ update to rebuild the effects. `./uninstall.sh` reverses the installation.
 Nix users can use the supplied flake. See [`nix/`](nix) and the comments at the top of
 [`tools/install.sh`](tools/install.sh) for details.
 
-## Extras and optional companions
-
-Optional integrations live under [`extras/`](extras/README.md):
-
-- [Klass for Zen Browser](extras/zen/README.md) — live transparency control and page theming.
-- [Yapfast helpers](extras/yapfast/README.md) — build/install helpers and Klass theme integration.
-
 ## Documentation for developers
 
 The root README is the tour. The implementation details live closer to the code:
@@ -124,7 +117,6 @@ The root README is the tour. The implementation details live closer to the code:
 - [`package/README.md`](package/README.md) — the KWin script package, QML UI and generated configuration.
 - [`tools/README.md`](tools/README.md) — installer, theme-switching script, theme helpers, scheduling and tests.
 - [`darkly-fork/README.md`](darkly-fork/README.md) — Dorkly, Klass's fork of the Darkly application style.
-- [`extras/README.md`](extras/README.md) — browser and companion app integrations.
 
 Useful commands:
 

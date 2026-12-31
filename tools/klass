@@ -709,15 +709,15 @@ if [ -n "$kde_helper" ] && command -v python3 >/dev/null 2>&1; then
     fi
 fi
 
-# The colour scheme alone does not cover the Plasma style, Dolphin/Dorkly opacity, kitty,
-# Zen Browser or Yapfast. The helper switches those with the same Glass state (and stores
-# their original values so enabling Glass again restores them).
+# The colour scheme alone does not cover the Plasma style, Dolphin/Dorkly opacity or kitty.
+# The helper switches those with the same Glass state (and stores their original values
+# so enabling Glass again restores them).
 if [ -n "$integrate_helper" ] && command -v python3 >/dev/null 2>&1; then
     if $glass_on; then glass_state=on; else glass_state=off; fi
-    # App integration can wait on accessibility/Zen; let the theme itself switch immediately.
+    # Let the theme itself switch immediately.
     # Under a systemd oneshot scheduler (blurswitch-auto.service) the unit's cgroup is
     # torn down as soon as the script returns, which killed a backgrounded helper before
-    # it updated Plasma style/kitty/Yapfast (leaving apps stale after scheduled switches).
+    # it updated Plasma style/kitty (leaving apps stale after scheduled switches).
     # Wait for it there only: desktop processes like kcmshell also inherit INVOCATION_ID
     # from their parent service, and waiting there froze the settings UI until the whole
     # integration (including the icon sync) finished.

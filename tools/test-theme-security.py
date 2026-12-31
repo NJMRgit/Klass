@@ -621,33 +621,6 @@ def test_i18n_placeholder(base):
           and 'tr("Between columns");' in res.stdout, res.stdout[:500])
 
 
-def test_zen_glass_flag(base):
-    print("\n-- apply_zen passes glass to Tokamak Zen palette --")
-    ti = load_tool("sec_ti3", "theme-integrate.py")
-    root = base / "zen"
-    with temp_env(root):
-        os.environ["KLASS_DESIGN_STYLE"] = "tokamak"
-        profile = Path(os.environ["XDG_CONFIG_HOME"]) / "zen" / "p.default"
-        (profile / "chrome").mkdir(parents=True)
-        (profile / "prefs.js").write_text("", encoding="utf-8")
-        (profile / "chrome" / "userChrome.css").write_text("", encoding="utf-8")
-        (profile / "extensions").mkdir(parents=True)
-        (profile / "extensions" / "klass-zen@local.xpi").write_bytes(b"klass-zen")
-        ti.zen_processes = lambda: []
-        ti.apply_zen("off", {}, active=(176, 114, 0), inactive=(112, 86, 37),
-                     light=False, lightness=0)
-        css_path = Path(os.environ["XDG_STATE_HOME"]) / "klass" / "zen-palette.css"
-        css = css_path.read_text(encoding="utf-8") if css_path.is_file() else ""
-        check("Zen opaque Tokamak CSS uses opaque Frost alpha (1.0)",
-              "--klass-frost-tint:" in css and "1.000)" in css and "0.900)" not in css,
-              css[-600:])
-        ti.apply_zen("on", {}, active=(176, 114, 0), inactive=(112, 86, 37),
-                     light=False, lightness=0)
-        css_on = css_path.read_text(encoding="utf-8")
-        check("Zen glass Tokamak CSS uses translucent Frost alpha (0.9)",
-              "0.900)" in css_on, css_on[-600:])
-
-
 def test_mono_index_hardlink(base):
     print("\n-- cached Klass-Mono index.theme not hardlinked --")
     kde = load_tool("sec_kde2", "theme-kde.py")
@@ -807,29 +780,6 @@ def test_non_utf8(base):
         check("integrate can replace non-UTF-8 config", cfg_file.read_text(encoding="utf-8") == "ok\n")
 
 
-def test_yapfast_malformed(base):
-    print("\n-- Yapfast malformed persisted colours --")
-    ti = load_tool("sec_ti6", "theme-integrate.py")
-    root = base / "yapfast-bad"
-    with temp_env(root):
-        layout = {
-            "theme": "custom:user",
-            "see_through": {"amount": 50},
-            "custom_themes": [
-                {"id": "custom:user", "name": "User", "base": "yap", "dark": True,
-                 "colours": {"panel": "#101010"}},
-                {"id": "custom:1", "name": "Klass", "base": "yap", "dark": True,
-                 "folder": "themes/klass/klass", "colours": "not-a-dict"},
-            ],
-        }
-        after, _changes = ti.yapfast_transform(layout, "off", (176, 114, 0), {})
-        check("Yapfast transform survives non-dict colours", isinstance(after, dict), after)
-        check("Yapfast repaired colours dict",
-              isinstance(next(t for t in after["custom_themes"] if t.get("name") == "Klass")["colours"], dict))
-        theme = ti._yapfast_finalize_palette({"colours": "bad"}, (176, 114, 0))
-        check("Yapfast finalize survives non-dict colours", isinstance(theme.get("colours"), dict), theme)
-
-
 def test_palette_cache(base):
     print("\n-- theme-palette cache key and method validation --")
     try:
@@ -880,13 +830,11 @@ def main():
         test_state_containment_kde(base)
         test_state_containment_gtk(base)
         test_i18n_placeholder(base)
-        test_zen_glass_flag(base)
         test_mono_index_hardlink(base)
         test_gtk_sanitizer()
         test_color_scheme_traversal(base)
         test_numeric_nonfinite(base)
         test_non_utf8(base)
-        test_yapfast_malformed(base)
         test_palette_cache(base)
     if FAILS:
         print("\n%d failure(s): %s" % (len(FAILS), ", ".join(FAILS)))

@@ -63,7 +63,7 @@ by `make build` from source:
 `make package` produces two artifacts:
 
 1. **Release tarball** (`klass_<version>.tar.gz`) — contains `package/`, `effect/`, `effect-cpp/`, `darkly-fork/`,
-   `extras/`, theme scripts and the installer. This is the full version.
+   theme scripts and the installer. This is the full version.
 2. **KDE Store `.kwinscript`** — the light package without compiled effects or `kcm_klass.so`. `make package` runs
    `tools/store-config-ui.mjs` to remove effect-only rows from its copy of `config.ui`, changes the config module to
    KWin's generic scripted page, sets `Edition.light: true`, and bundles `tools/light/install-full.sh`.

@@ -9,7 +9,6 @@ start with the README inside that folder:
 - [`../package/README.md`](../package/README.md) — KWin script package, QML UI and generated config.
 - [`../tools/README.md`](../tools/README.md) — theme script, helpers and installer.
 - [`../darkly-fork/README.md`](../darkly-fork/README.md) — Dorkly style fork notes and upstream Darkly build docs.
-- [`../extras/README.md`](../extras/README.md) — Zen Browser and Yapfast integrations.
 
 ## Topic guides
 
@@ -34,7 +33,7 @@ Klass has three cooperating layers:
    focus rings, spring animations, overview rendering and blur, raw touchpad swipe delivery, desktop-switch
    animation and the bundled Glass / Rounded Corners effects. A widget-based KCM provides the Klass settings page.
 3. **Theme tooling (`tools/` and `darkly-fork/`)** owns everything outside the tiling engine: Dorkly application
-   style, color schemes, Plasma style, the KDE accent/icons, GTK, terminals, browsers, Steam/Yapfast themes,
+   style, color schemes, Plasma style, the KDE accent/icons, GTK, terminals, Steam themes,
    wallpapers and scheduling. `tools/klass` is the entry point a mode switch invokes.
 
 ## Testing map

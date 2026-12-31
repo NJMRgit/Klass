@@ -1371,7 +1371,6 @@ install -m 755 "$(src_file theme-tokens.py)" "$data/klass/theme-tokens.py" 2>/de
 if [ -d "$darkly/desktoptheme" ] && [ ! -d "$data/klass/desktoptheme" ]; then
     cp -r "$darkly/desktoptheme" "$data/klass/desktoptheme"
 fi
-install -m 644 "$(src_file glass-yapfast-theme.json)" "$data/klass/glass-yapfast-theme.json" 2>/dev/null || true
 install -m 644 "$(src_file steam-theme.css)" "$data/klass/steam-theme.css" 2>/dev/null || true
 install -m 755 "$(src_file klass-theme-auto)" "$data/klass/klass-theme-auto" 2>/dev/null || true
 # Klass's bundled theme-switching script
@@ -1527,7 +1526,7 @@ if [ "$root" != "$rel" ] && [ "$here" != "$rel" ]; then
         rm -rf "$release_tmp/effect-cpp/build" "$release_tmp/darkly-fork/build"
         set_script_version "$release_tmp/package/metadata.json"
         cp -r "$(src_file man)" "$release_tmp/man" 2>/dev/null || true
-        for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py theme-tokens.py glass-yapfast-theme.json steam-theme.css klass-theme-auto klass klass-update; do
+        for f in install.sh uninstall.sh klass-mode niri2klass.py theme-palette.py theme-colorscheme.py theme-integrate.py theme-effective.py theme-kitty.py theme-desktoptheme.py theme-kde.py theme-gtk.py theme-tokens.py steam-theme.css klass-theme-auto klass klass-update; do
             if ! cp "$(src_file "$f")" "$release_tmp/$f"; then rel_ok=false; break; fi
         done
     fi

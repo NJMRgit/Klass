@@ -5,7 +5,7 @@ These tests encode the rules that keep the theme system coherent while it grows:
 
 * opaque colour schemes and themes never leak translucent surfaces
 * foreground/background contrast targets stay readable in every mode
-* kitty/s2udio, Yapfast and Steam palettes keep their documented constraints
+* kitty/s2udio and Steam palettes keep their documented constraints
 * Plasma style variants keep opaque/translucent roles and corner radii aligned
 * Appearance defaults/overrides keep the effective KWin radius invariant
 * generated files are deterministic and idempotent
@@ -399,146 +399,6 @@ def test_kitty_design():
                dolphin_colours["hover_background"], dolphin_colours["contrasts"], dolphin_state))
 
 
-def test_yapfast_design():
-    print("\n-- Yapfast design constraints --")
-    ti = load_tool("design_integrate", "theme-integrate.py")
-    template = ti.load_glass_template()["custom_themes"][0]
-    required = (set(template["colours"]) - {"danger", "danger-hover", "on-danger"}) | {
-        "accent-text", "on-accent", "text", "secondary", "muted", "link",
-        "menu", "composer", "code", "embed", "members", "account", "actions",
-        "tooltip", "row-selected", "on-tooltip", "row-selected-text", "mention-chip",
-        "live", "loud", "faint",
-    }
-    ground_targets = {
-        "raised": 1.44, "field": 1.44, "menu": 1.44, "actions": 1.44,
-        "composer": 1.44, "embed": 1.44, "tooltip": 1.44,
-        "code": 1.38, "sunken": 1.31, "button-default": 1.55,
-        "button-default-hover": 1.80, "hover": 1.40, "row-hover": 1.38,
-        "active": 1.60, "row-selected": 1.60, "accent-soft": 1.50,
-    }
-    outline_targets = {"line": 2.36, "outline": 2.36, "outline-chat": 2.36,
-                       "outline-field": 2.36, "edge": 2.95}
-    colors = [m[1] for m in MODES] + [(220, 40, 40), (73, 205, 120),
-                                      (150, 60, 200), (250, 220, 30), (255, 255, 255), (20, 20, 20)]
-    bad = []
-    worst_contrast = 99
-    for active in colors:
-        for level in LEVELS:
-            for glass in ("on", "off"):
-                theme = (ti.make_glass_yapfast_theme(template, active, active, "test")
-                         if glass == "on" else
-                         ti.make_opaque_yapfast_theme(template, active, "test", lightness=level))
-                cs = theme["colours"]
-                if not required.issubset(cs):
-                    bad.append(("missing keys", active, level, glass, sorted(required - set(cs))))
-                    continue
-                if any(not isinstance(v, str) or not HEX_RE.match(v) for v in cs.values()):
-                    bad.append(("invalid colour", active, level, glass))
-                if (cs["live"], cs["loud"], cs["faint"]) != ("#3ecf7e", "#ff8c42", "#8c8fa1"):
-                    bad.append(("status colours changed", active, level, glass))
-                if any(k in cs for k in ("danger", "danger-hover", "on-danger")):
-                    bad.append(("disabled danger keys present", active, level, glass))
-                rgb = {k: ti.parse_hex(v) for k, v in cs.items() if ti.parse_hex(v)}
-                grounds = [rgb[k] for k in ti.YAPFAST_TEXT_SURFACES if k in rgb]
-                dark_worst = min(ti.contrast_ratio((0, 0, 0), g) for g in grounds)
-                light_worst = min(ti.contrast_ratio((255, 255, 255), g) for g in grounds)
-                feasible = max(dark_worst, light_worst)
-                # Mid-tone bright accents make 4.5 unreachable on every surface simultaneously;
-                # the palette then falls back to the best achievable contrast (never mid-grey mush).
-                limit = 4.5 if feasible >= 4.55 else max(3.0, feasible - 0.03)
-                roles = [("text", 4.5), ("secondary", 4.5), ("muted", 4.5),
-                         ("link", 4.5), ("accent-text", 4.5)]
-                for key, target in roles:
-                    value = min(ti.contrast_ratio(rgb[key], g) for g in grounds)
-                    worst_contrast = min(worst_contrast, value)
-                    if value < min(target, limit) - 1e-6:
-                        bad.append(("contrast", key, active, level, glass, round(value, 3)))
-                on_accent = min(ti.contrast_ratio(rgb["on-accent"], rgb["accent"]),
-                                ti.contrast_ratio(rgb["on-accent"], rgb["accent-hover"]))
-                if on_accent < 4.5 - 1e-6:
-                    bad.append(("on-accent", active, level, glass, round(on_accent, 3)))
-                panel = rgb["panel"]
-                for key, target in ground_targets.items():
-                    value = ti.contrast_ratio(rgb[key], panel)
-                    if value < target - 1e-6:
-                        bad.append(("surface separation", key, active, level, glass, round(value, 3)))
-                for key, target in outline_targets.items():
-                    value = ti.contrast_ratio(rgb[key], panel)
-                    if value < target - 1e-6:
-                        bad.append(("outline separation", key, active, level, glass, round(value, 3)))
-                if glass == "on":
-                    if not theme.get("dark") or ti.relative_luminance(rgb["panel"]) > 0.12:
-                        bad.append(("glass must stay dark", active, level))
-                else:
-                    if level == 0 and not theme.get("dark"):
-                        bad.append(("L0 opaque should be dark", active))
-                    if level == 100 and theme.get("dark"):
-                        bad.append(("L100 opaque should be light", active))
-    check("Yapfast palette sweep keeps tokens, contrast and surface hierarchy",
-          not bad, f"{len(bad)} violations, worst text contrast={worst_contrast:.2f}, first={bad[:4]}")
-
-    # Package structure and window layer differ correctly between glass and opaque.
-    glass_theme = ti.make_glass_yapfast_theme(template, (176, 114, 0), (112, 86, 37), "live")
-    opaque_theme = ti.make_opaque_yapfast_theme(template, (176, 114, 0), "live", lightness=0)
-    glass_manifest = json.loads(dict(ti.yapfast_package_files(glass_theme, 80))["theme.json"])
-    opaque_manifest = json.loads(dict(ti.yapfast_package_files(opaque_theme, 0))["theme.json"])
-    gsurf = glass_manifest["art"]["surfaces"]
-    osurf = opaque_manifest["art"]["surfaces"]
-    check("Yapfast glass package: 80% see-through, composer overlay, no opaque slabs",
-          glass_manifest["window"]["see_through"] == 80
-          and gsurf.get("composer", {}).get("opacity") == 0
-          and "account" not in gsurf and "profile-pane" not in gsurf and "card" in gsurf)
-    check("Yapfast opaque package: 0% see-through, opaque account/profile art, no composer overlay",
-          opaque_manifest["window"]["see_through"] == 0
-          and all(k in osurf for k in ("account", "profile-pane", "card"))
-          and "composer" not in osurf)
-    png_entries = [(name, data) for name, data in ti.yapfast_package_files(glass_theme, 80)
-                   if name.endswith(".png")]
-    check("Yapfast package artwork is deterministic PNG",
-          {name for name, _ in png_entries} == {"art/panel.png", "art/sidebar.png"}
-          and all(data.startswith(b"\x89PNG\r\n\x1a\n") for _, data in png_entries)
-          and ti.yapfast_package_files(glass_theme, 80) == ti.yapfast_package_files(glass_theme, 80))
-    for manifest in (glass_manifest, opaque_manifest):
-        check("Yapfast manifest keeps metadata/version/shape",
-              manifest.get("id", "").startswith("local.klass.")
-              and manifest.get("theme_api") == 1
-              and manifest.get("shape", {}).get("outline_width") == 2
-              and manifest.get("shape", {}).get("card", {}).get("border") == 2)
-
-    # Lightness endpoints and monotonic panel luminance for opaque themes.
-    mono_bad = []
-    for active in [m[1] for m in MODES]:
-        lum = [ti.relative_luminance(ti.parse_hex(
-            ti.make_opaque_yapfast_theme(template, active, "x", lightness=level)["colours"]["panel"]))
-            for level in range(0, 101, 5)]
-        if any(lum[i] > lum[i + 1] + 0.005 for i in range(len(lum) - 1)):
-            mono_bad.append(active)
-    check("Yapfast opaque panel luminance is monotonic in lightness", not mono_bad, mono_bad)
-
-    # Launcher patching: exactly one --theme-dev, quoted paths with spaces, idempotent.
-    root = BASE / "home with space"
-    data = root / "data"
-    cfg = root / "config"
-    (data / "applications").mkdir(parents=True)
-    (cfg / "autostart").mkdir(parents=True)
-    menu = data / "applications" / "io.github.yapfast.Yapfast.desktop"
-    auto = cfg / "autostart" / "io.github.yapfast.Yapfast.desktop"
-    menu.write_text("[Desktop Entry]\nExec=/opt/yapfast --theme-dev=/old/path --open-link %u\n")
-    auto.write_text("[Desktop Entry]\nExec=/opt/yapfast --background\n")
-    with temp_env(root, HOME=str(root), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(cfg)):
-        changed = ti.ensure_yapfast_theme_dev()
-        live = str((data / "yapfast" / "themes" / "klass" / "live").resolve())
-        menu_exec = next(l for l in menu.read_text().splitlines() if l.startswith("Exec="))
-        auto_exec = next(l for l in auto.read_text().splitlines() if l.startswith("Exec="))
-        check("Yapfast theme-dev runs once and is idempotent",
-              changed is True and ti.ensure_yapfast_theme_dev() is False)
-        check("Yapfast menu entry replaces old flag and quotes spaced path",
-              menu_exec.count("--theme-dev") == 1 and f'--theme-dev "{live}"' in menu_exec
-              and "--open-link %u" in menu_exec, menu_exec)
-        check("Yapfast autostart appends the quoted flag", auto_exec == f'Exec=/opt/yapfast --background --theme-dev "{live}"',
-              auto_exec)
-
-
 def test_steam_design():
     print("\n-- Steam/Millennium design constraints --")
     ti = load_tool("design_integrate_steam", "theme-integrate.py")
@@ -816,9 +676,9 @@ def test_integration_order():
     ti = load_tool("design_integrate_order", "theme-integrate.py")
     calls = []
     barrier_errors = []
-    barrier = threading.Barrier(3)  # KDE sync + kitty + Yapfast must overlap
+    barrier = threading.Barrier(3)  # KDE sync + kitty + Steam must overlap
     names = ("apply_darkly", "apply_kde", "apply_kitty", "apply_s2udio_tool",
-             "apply_zen", "apply_gtk", "apply_yapfast", "apply_steam",
+             "apply_gtk", "apply_steam",
              "apply_plasma_style", "save_state")
     originals = {name: getattr(ti, name) for name in names}
     originals["load_state"] = ti.load_state
@@ -828,7 +688,7 @@ def test_integration_order():
                       XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config")):
             for name in names:
                 setattr(ti, name, lambda *a, _name=name, **k: calls.append(_name))
-            for name in ("apply_kde", "apply_kitty", "apply_yapfast"):
+            for name in ("apply_kde", "apply_kitty", "apply_steam"):
                 def synced(*a, _name=name, **k):
                     try:
                         barrier.wait(timeout=1.5)
@@ -837,12 +697,12 @@ def test_integration_order():
                     calls.append(_name)
                 setattr(ti, name, synced)
             ti.load_state = lambda: {}
-            ti.apply_glass("on", (176, 114, 0), (112, 86, 37), "klass", False, lightness=0)
+            ti.apply_glass("on", (176, 114, 0), (112, 86, 37), "klass", lightness=0)
     finally:
         for name, fn in originals.items():
             setattr(ti, name, fn)
-    check("independent integrations run concurrently (KDE, kitty, Yapfast overlap)",
-          not barrier_errors and all(n in calls for n in ("apply_kde", "apply_kitty", "apply_yapfast")),
+    check("independent integrations run concurrently (KDE, kitty, Steam overlap)",
+          not barrier_errors and all(n in calls for n in ("apply_kde", "apply_kitty", "apply_steam")),
           (calls, barrier_errors))
     check("all integration steps run and state is saved",
           set(names).issubset(calls), calls)
@@ -985,7 +845,6 @@ def test_effective_design():
 def main():
     try:
         test_kitty_design()
-        test_yapfast_design()
         test_steam_design()
         test_colorscheme_design()
         test_desktoptheme_design()

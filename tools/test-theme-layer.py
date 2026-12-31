@@ -209,7 +209,7 @@ def test_effective():
 
 
 def test_integrate_and_icons():
-    print("\n-- Steam / Zen CSS and folder icons --")
+    print("\n-- Steam CSS and folder icons --")
     ti = load_tool("design_integrate", "theme-integrate.py")
     palette = ti.steam_palette_colors((176, 114, 0), (112, 86, 37), 0)
     css = ti.design_steam_css(palette, "on")
@@ -219,9 +219,6 @@ def test_integrate_and_icons():
           "box-shadow: inset 0 1px 2px" in css and "border-color: var(--klass-well-hairline)" in css)
     check("Steam pointer glow uses radial gradient and Klass transitions",
           "radial-gradient(var(--klass-glaze-radius)" in css and "120ms linear" in css)
-    zen = ti.design_zen_css(palette, "on")
-    check("Zen palette gets Klass design tokens",
-          "--klass-pastel-bg" in zen and "--klass-glaze-fade" in zen and "--klass-veil-saturation" in zen)
 
     tkde = load_tool("design_kde", "theme-kde.py")
     sample = '<svg><path fill="#5294e2"/></svg>'
